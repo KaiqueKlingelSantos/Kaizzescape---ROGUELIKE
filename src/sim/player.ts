@@ -1,7 +1,7 @@
 import { FEEL, LOOM } from '../data/balance';
 import type { PlayerStats } from '../data/relics';
 import { applyDamage, canAct, makePacket, speedFactor } from '../combat/damage';
-import { moveTowards } from '../core/math';
+import { length, moveTowards } from '../core/math';
 import { Tile } from '../world/tilemap';
 import { moveActor } from './motion';
 import { spawnCast } from './spells';
@@ -63,7 +63,7 @@ export function updatePlayer(world: World, input: SimInput, dt: number): void {
   world.aimPointY = input.aimY;
   const ax = input.aimX - p.x;
   const ay = input.aimY - p.y;
-  const alen = Math.hypot(ax, ay);
+  const alen = length(ax, ay);
   if (alen > 0.05) {
     ps.aimDirX = ax / alen;
     ps.aimDirY = ay / alen;
@@ -109,7 +109,7 @@ function updateMovement(world: World, input: SimInput, onHazard: boolean, dt: nu
   const p = world.player;
   let mx = input.moveX;
   let my = input.moveY;
-  const len = Math.hypot(mx, my);
+  const len = length(mx, my);
   if (len > 1) { mx /= len; my /= len; }
   const speed = world.stats.moveSpeed * speedFactor(p) * (onHazard ? 1 - world.biome.hazard.slow : 1);
   const tvx = mx * speed;
@@ -126,7 +126,7 @@ function updateMovement(world: World, input: SimInput, onHazard: boolean, dt: nu
 function startDash(world: World, input: SimInput): void {
   const p = world.player;
   const ps = world.ps;
-  const len = Math.hypot(input.moveX, input.moveY);
+  const len = length(input.moveX, input.moveY);
   ps.dashDirX = len > 0.1 ? input.moveX / len : ps.aimDirX;
   ps.dashDirY = len > 0.1 ? input.moveY / len : ps.aimDirY;
   ps.dashCharges--;
@@ -165,7 +165,7 @@ function weaveStrike(world: World): void {
     const ang = Math.atan2(e.y - p.y, e.x - p.x);
     let d = Math.abs(ang - p.facing) % (Math.PI * 2);
     if (d > Math.PI) d = Math.PI * 2 - d;
-    if (d > half + Math.atan2(e.radius, Math.max(0.5, Math.hypot(e.x - p.x, e.y - p.y)))) continue;
+    if (d > half + Math.atan2(e.radius, Math.max(0.5, length(e.x - p.x, e.y - p.y)))) continue;
     applyDamage(world, e, makePacket({
       amount: world.stats.strikeDamage * world.stats.damageMul, sourceTeam: TEAM_PLAYER, critChance: world.stats.critChance,
       critMul: world.stats.critMul, sourceX: p.x, sourceY: p.y, knockback: FEEL.strikeKnockback,

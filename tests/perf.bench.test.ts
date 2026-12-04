@@ -1,0 +1,153 @@
+/// <reference types="node" />
+import { PerformanceObserver } from 'node:perf_hooks';
+import { afterAll, describe, expect, it } from 'vitest';
+import { SIGILS } from '../src/data/sigils';
+import { compileLoom } from '../src/magic/compiler';
+import { Rng } from '../src/core/rng';
+import { TEAM_ENEMY, TEAM_PLAYER } from '../src/sim/types';
+import { EMPTY_INPUT, type SimInput, type World } from '../src/sim/world';
+import { generateFloor } from '../src/world/dungeon';
+import { DT, forest, makeWorld } from './helpers';
+
+/**
+ * Headless performance benchmark of the simulation (no rendering). These numbers bound the CPU
+ * cost of gameplay per 60 Hz tick; rendering cost must be measured on real GPUs (see
+ * docs/PERFORMANCE_REPORT.md). Budgets are deliberately generous for shared CI machines, but
+ * still well under the 16.6 ms frame: the sim gets at most 4 ms on average.
+ */
+const report: string[] = [];
+afterAll(() => {
+  process.stdout.write(`\n=== KAIZZESCAPE sim benchmark (node ${process.version}) ===\n${report.join("\n")}\n\n`);
+});
+
+let gcCount = 0;
+let gcMs = 0;
+const gcObserver = new PerformanceObserver((list) => {
+  for (const e of list.getEntries()) { gcCount++; gcMs += e.duration; }
+});
+gcObserver.observe({ entryTypes: ['gc'] });
+/** GC entries are delivered to the observer asynchronously: yield one macrotask before reading. */
+const flushGc = () => new Promise<void>((r) => setTimeout(r, 30));
+
+function stats(samples: number[]): { avg: number; p50: number; p99: number; max: number } {
+  const s = samples.slice().sort((a, b) => a - b);
+  const avg = s.reduce((a, b) => a + b, 0) / s.length;
+  return { avg, p50: s[Math.floor(s.length * 0.5)], p99: s[Math.floor(s.length * 0.99)], max: s[s.length - 1] };
+}
+
+const fmt = (n: number) => n.toFixed(3);
+
+/** Puts the player in the first combat room and surrounds it with immortal enemies of every archetype. */
+function stressWorld(enemyCount: number): World {
+  const w = makeWorld(8919);
+  const room = w.floor.rooms.find((r) => r.type === 'combat' && r.spawnPoints.length > 0)!;
+  const p = w.player;
+  p.x = room.cx; p.y = room.cy;
+  const kinds = ['enemy.thornling', 'enemy.sporecaster', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.shaman', 'enemy.gloomwing'];
+  for (let i = 0; i < enemyCount; i++) {
+    const sp = room.spawnPoints[i % room.spawnPoints.length];
+    const ang = (i / enemyCount) * Math.PI * 2;
+    const a = w.spawnEnemy(kinds[i % kinds.length], sp.x + Math.cos(ang) * 0.6, sp.y + Math.sin(ang) * 0.6, { room: room.index });
+    a.hp = a.maxHp = 1e9; // keep the load constant for the whole measurement
+  }
+  return w;
+}
+
+function runTicks(w: World, ticks: number, input: (t: number) => SimInput): number[] {
+  const samples: number[] = new Array(ticks).fill(0);
+  for (let t = 0; t < ticks; t++) {
+    w.player.invuln = 10; // god mode: the measurement must not end in a game over
+    w.player.hp = w.player.maxHp;
+    const t0 = performance.now();
+    w.update(DT, input(t));
+    samples[t] = performance.now() - t0;
+  }
+  return samples;
+}
+
+describe('Simulation performance benchmark', () => {
+  it('generates floors fast enough for an instant loading transition', () => {
+    const times: number[] = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      const t0 = performance.now();
+      generateFloor(seed * 7919, forest);
+      times.push(performance.now() - t0);
+    }
+    const s = stats(times);
+    report.push(`generateFloor         avg ${fmt(s.avg)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  (40 seeds)`);
+    expect(s.p99).toBeLessThan(250);
+  });
+
+  it('compiles a full Loom in well under a millisecond', () => {
+    const rng = new Rng(99);
+    const looms = Array.from({ length: 500 }, () => Array.from({ length: 10 }, () => SIGILS[Math.floor(rng.next() * SIGILS.length)]));
+    for (const l of looms) compileLoom(l); // warm-up (JIT)
+    const t0 = performance.now();
+    let casts = 0;
+    for (let rep = 0; rep < 4; rep++) for (const l of looms) casts += compileLoom(l).casts.length;
+    const per = (performance.now() - t0) / (looms.length * 4);
+    report.push(`compileLoom (10 slots) avg ${fmt(per * 1000)} µs  (2000 random looms, ${casts} casts)`);
+    expect(per).toBeLessThan(0.5);
+  });
+
+  it('holds the 60 Hz sim budget with 60 enemies attacking and the player casting continuously', async () => {
+    const w = stressWorld(60);
+    // One mutable input object: the benchmark itself must not allocate per tick, or it pollutes the GC count.
+    const inp: SimInput = { ...EMPTY_INPUT, castHeld: true };
+    const input = (t: number): SimInput => {
+      const ang = t * 0.05;
+      inp.moveX = Math.cos(ang * 0.3) * 0.5; inp.moveY = Math.sin(ang * 0.3) * 0.5;
+      inp.aimX = w.player.x + Math.cos(ang) * 6; inp.aimY = w.player.y + Math.sin(ang) * 6;
+      inp.dashPressed = t % 90 === 0;
+      return inp;
+    };
+    runTicks(w, 240, input); // warm-up: JIT, pools, room lock
+    await flushGc();
+    const gc0 = gcCount; const gcMs0 = gcMs;
+    let peakProjectiles = 0;
+    let peakEnemies = 0;
+    const samples = runTicks(w, 1800, (t) => {
+      peakProjectiles = Math.max(peakProjectiles, w.activeProjectiles);
+      let n = 0;
+      for (const a of w.actors) if (a.alive && a.team === TEAM_ENEMY) n++;
+      peakEnemies = Math.max(peakEnemies, n);
+      return input(t);
+    });
+    await flushGc();
+    const s = stats(samples);
+    report.push(`stress 60 enemies     avg ${fmt(s.avg)} ms  p50 ${fmt(s.p50)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  ` +
+      `(1800 ticks, peak ${peakEnemies} enemies / ${peakProjectiles} projectiles, ${gcCount - gc0} GCs = ${fmt(gcMs - gcMs0)} ms)`);
+    expect(peakEnemies).toBeGreaterThanOrEqual(60);
+    expect(s.avg).toBeLessThan(4);
+    expect(s.p99).toBeLessThan(10);
+  });
+
+  it('handles projectile saturation (1,500 live projectiles) inside the budget', () => {
+    const w = stressWorld(10);
+    const p = w.player;
+    const room = w.floor.rooms.find((r) => r.type === 'combat' && r.spawnPoints.length > 0)!;
+    const rng = new Rng(7);
+    const fill = () => {
+      while (w.activeProjectiles < 1500) {
+        const ang = rng.next() * Math.PI * 2;
+        const team = rng.next() < 0.5 ? TEAM_PLAYER : TEAM_ENEMY;
+        w.spawnProjectile({ team, x: room.cx + (rng.next() - 0.5) * (room.w - 4), y: room.cy + (rng.next() - 0.5) * (room.h - 4),
+          vx: Math.cos(ang) * 9, vy: Math.sin(ang) * 9, life: 1.5, radius: 0.2, bounces: 2,
+          packet: { amount: 1, elements: [], potency: 1, critChance: 0, critMul: 2, sourceTeam: team, sourceX: p.x, sourceY: p.y, knockback: 0, lifesteal: 0, chillBonus: 0, root: false, flags: 0 } });
+      }
+    };
+    fill();
+    runTicks(w, 60, () => { fill(); return EMPTY_INPUT; });
+    const samples: number[] = [];
+    for (let t = 0; t < 600; t++) {
+      fill(); // keep the count saturated; spawning cost is excluded from the timing
+      p.invuln = 10; p.hp = p.maxHp;
+      const t0 = performance.now();
+      w.update(DT, { ...EMPTY_INPUT, aimX: p.x, aimY: p.y + 1 });
+      samples.push(performance.now() - t0);
+    }
+    const s = stats(samples);
+    report.push(`1500 projectiles      avg ${fmt(s.avg)} ms  p50 ${fmt(s.p50)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  (600 ticks)`);
+    expect(s.avg).toBeLessThan(6);
+  });
+});

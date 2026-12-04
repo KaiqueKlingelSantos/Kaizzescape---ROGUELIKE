@@ -75,18 +75,21 @@ export class Rng {
     return items[this.int(0, items.length)];
   }
 
-  /** Weighted pick; returns index. Weights <= 0 are never picked unless all are <= 0. */
-  weightedIndex(weights: readonly number[]): number {
+  /**
+   * Weighted pick; returns index. Weights <= 0 are never picked unless all are <= 0.
+   * `count` limits the pick to the first `count` weights (lets hot paths reuse a scratch array).
+   */
+  weightedIndex(weights: readonly number[], count = weights.length): number {
     let total = 0;
-    for (const w of weights) total += Math.max(0, w);
-    if (total <= 0) return this.int(0, weights.length);
+    for (let i = 0; i < count; i++) total += Math.max(0, weights[i]);
+    if (total <= 0) return this.int(0, count);
     let roll = this.next() * total;
-    for (let i = 0; i < weights.length; i++) {
+    for (let i = 0; i < count; i++) {
       const w = Math.max(0, weights[i]);
       if (roll < w) return i;
       roll -= w;
     }
-    return weights.length - 1;
+    return count - 1;
   }
 
   shuffle<T>(items: T[]): T[] {

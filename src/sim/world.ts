@@ -1,5 +1,5 @@
 import { EventBus } from '../core/events';
-import { SpatialHash } from '../core/spatialHash';
+import { QueryBuffer, SpatialHash } from '../core/spatialHash';
 import { streamFor, type Rng } from '../core/rng';
 import { BIOME_BY_ID, type BiomeDef } from '../data/biomes';
 import { COMBAT, FEEL } from '../data/balance';
@@ -77,7 +77,7 @@ export class World {
   private timers: Array<{ t: number; fn: () => void }> = [];
   private readonly byId = new Map<number, Actor>();
   private readonly hash = new SpatialHash<Actor>(2);
-  private readonly scratch: Actor[] = [];
+  private readonly scratch = new QueryBuffer<Actor>();
   private nextIdValue = 1;
   pendingPhase: Actor | null = null;
   victory = false;
@@ -160,9 +160,27 @@ export class World {
   }
 
   /** All living actors of `team` within radius (fresh array — safe to nest). */
+  /** Live actors of `team` overlapping the circle, as a new array (for event-driven callers). */
   queryTeam(team: number, x: number, y: number, r: number): Actor[] {
+    const buf = this.scratch;
+    this.hash.query(x, y, r, buf);
     const out: Actor[] = [];
-    for (const a of this.hash.query(x, y, r, this.scratch)) if (a.alive && a.team === team) out.push(a);
+    for (let i = 0; i < buf.count; i++) {
+      const a = buf.items[i];
+      if (a.alive && a.team === team) out.push(a);
+    }
+    return out;
+  }
+
+  /** Allocation-free variant for per-tick callers: fills `out` (reset first) and returns it. */
+  queryTeamInto(team: number, x: number, y: number, r: number, out: QueryBuffer<Actor>): QueryBuffer<Actor> {
+    const buf = this.scratch;
+    this.hash.query(x, y, r, buf);
+    out.reset();
+    for (let i = 0; i < buf.count; i++) {
+      const a = buf.items[i];
+      if (a.alive && a.team === team) out.push(a);
+    }
     return out;
   }
 
@@ -170,12 +188,13 @@ export class World {
     return this.queryTeam(team === TEAM_PLAYER ? TEAM_ENEMY : TEAM_PLAYER, x, y, r);
   }
 
-  nearestEnemyOf(team: number, x: number, y: number, r: number, exclude?: ReadonlySet<number>): Actor | null {
+  nearestEnemyOf(team: number, x: number, y: number, r: number, exclude?: ReadonlySet<number> | readonly number[]): Actor | null {
     let best: Actor | null = null;
     let bestD = r * r;
     const targetTeam = team === TEAM_PLAYER ? TEAM_ENEMY : TEAM_PLAYER;
     for (const a of this.actors) {
-      if (!a.alive || a.team !== targetTeam || a.ai?.state === 'spawning' || exclude?.has(a.id)) continue;
+      if (!a.alive || a.team !== targetTeam || a.ai?.state === 'spawning') continue;
+      if (exclude && (Array.isArray(exclude) ? (exclude as readonly number[]).includes(a.id) : (exclude as ReadonlySet<number>).has(a.id))) continue;
       const d = (a.x - x) ** 2 + (a.y - y) ** 2;
       if (d < bestD) { bestD = d; best = a; }
     }
@@ -197,12 +216,14 @@ export class World {
     if (this.activeProjectiles >= PROJECTILE_POOL) return null;
     for (const p of this.projectiles) {
       if (p.active) continue;
-      Object.assign(p, emptyProjectile(), init);
+      const hitIds = p.hitIds;
+      hitIds.length = 0; // reuse the pooled array unless the caller provides one
+      Object.assign(p, PROJECTILE_DEFAULTS, init);
+      if (!init.hitIds) p.hitIds = hitIds;
       p.active = true;
       p.id = this.nextId();
-      p.speed = Math.hypot(init.vx, init.vy);
+      p.speed = Math.sqrt(init.vx * init.vx + init.vy * init.vy);
       p.maxLife = p.life;
-      p.hitIds = [];
       this.activeProjectiles++;
       return p;
     }
@@ -352,6 +373,13 @@ export class World {
     }
   }
 }
+
+/** Scalar defaults applied when a pooled projectile is reused (packet and hitIds come from the spawner/pool). */
+const PROJECTILE_DEFAULTS: Readonly<Omit<Projectile, 'packet' | 'hitIds'>> = {
+  active: false, id: 0, team: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 0, radius: 0.2, life: 1, maxLife: 1, pierce: 0,
+  bounces: 0, homing: 0, homingTarget: 0, homingTimer: 0, splits: 0, generation: 0, detonate: false, shape: 'orb',
+  color: 0xffffff, pullRadius: 0, bounceBurst: 0, areaMul: 1,
+};
 
 function emptyProjectile(): Projectile {
   return {

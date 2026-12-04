@@ -1,13 +1,14 @@
 import type { TileMap } from '../world/tilemap';
 import type { Actor } from './types';
+import { length } from '../core/math';
 
 /**
  * Kinematic circle movement against the tile grid with axis-separated sliding.
  * Large moves are sub-stepped so fast dashes/lunges never tunnel through walls.
  */
 export function moveActor(map: TileMap, a: Actor, dx: number, dy: number, flying = false): void {
-  const passable = flying ? (t: number) => map.isFlyableTile(t) : (t: number) => map.isWalkableTile(t);
-  const dist = Math.hypot(dx, dy);
+  const passable = flying ? map.flyablePredicate : map.walkablePredicate;
+  const dist = length(dx, dy);
   const steps = Math.max(1, Math.ceil(dist / 0.25));
   const sx = dx / steps;
   const sy = dy / steps;
@@ -29,7 +30,7 @@ export function rayFreeDistance(map: TileMap, x: number, y: number, dirX: number
 export function hasLineOfSight(map: TileMap, x0: number, y0: number, x1: number, y1: number): boolean {
   const dx = x1 - x0;
   const dy = y1 - y0;
-  const dist = Math.hypot(dx, dy);
+  const dist = length(dx, dy);
   if (dist < 1e-4) return true;
   return rayFreeDistance(map, x0, y0, dx / dist, dy / dist, dist, 0.3) >= dist - 0.31;
 }

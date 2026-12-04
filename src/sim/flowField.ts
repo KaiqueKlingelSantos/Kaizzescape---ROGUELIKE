@@ -1,4 +1,5 @@
 import type { TileMap } from '../world/tilemap';
+import { length } from '../core/math';
 
 const UNREACHED = 0x7fffffff;
 const NEIGHBORS: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -65,7 +66,9 @@ export class FlowField {
     let best = dist[ty * w + tx];
     let bx = 0;
     let by = 0;
-    for (const [dx, dy] of NEIGHBORS) {
+    for (let k = 0; k < NEIGHBORS.length; k++) {
+      const dx = NEIGHBORS[k][0];
+      const dy = NEIGHBORS[k][1];
       const nx = tx + dx;
       const ny = ty + dy;
       if (!map.inBounds(nx, ny)) continue;
@@ -81,7 +84,7 @@ export class FlowField {
       }
     }
     if (best === UNREACHED || (bx === 0 && by === 0)) return false;
-    const len = Math.hypot(bx, by) || 1;
+    const len = length(bx, by) || 1;
     out.x = bx / len;
     out.y = by / len;
     return true;

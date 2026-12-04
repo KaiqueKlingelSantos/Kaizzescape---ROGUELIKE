@@ -3,6 +3,7 @@ import { COMBAT, FEEL } from '../data/balance';
 import type { World } from '../sim/world';
 import { DMG_GUARANTEED_CRIT, DMG_NO_REACT, DMG_REACTION, DMG_SHOCK_ARC } from '../sim/types';
 import { applyDamage, hasStatus, makePacket } from './damage';
+import { length } from '../core/math';
 
 /**
  * Resolves queued reactions once per tick. Reaction damage carries DMG_NO_REACT so reactions
@@ -79,7 +80,7 @@ function areaBurst(world: World, x: number, y: number, radius: number, amount: n
 
 function shockArc(world: World, x: number, y: number, base: number, team: number, sourceId: number): void {
   const candidates = world.queryEnemiesOfTeam(team, x, y, COMBAT.shockArcRange).filter((a) => a.id !== sourceId);
-  candidates.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+  candidates.sort((a, b) => length(a.x - x, a.y - y) - length(b.x - x, b.y - y));
   const targets = candidates.slice(0, COMBAT.shockArcTargets);
   if (targets.length === 0) return;
   for (const t of targets) {

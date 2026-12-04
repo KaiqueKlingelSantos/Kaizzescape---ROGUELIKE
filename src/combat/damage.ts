@@ -1,6 +1,7 @@
 import { ELEMENTS, REACTIONS, STATUS_INDEX, type ElementId, type ReactionDef, type StatusId } from '../data/elements';
 import { COMBAT, FEEL } from '../data/balance';
 import type { World } from '../sim/world';
+import { length } from '../core/math';
 import {
   DMG_DOT, DMG_GUARANTEED_CRIT, DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC,
   TEAM_PLAYER, type Actor, type DamagePacket,
@@ -124,7 +125,7 @@ export function applyStatus(world: World, target: Actor, element: ElementId, p: 
         if (n === target) continue;
         const dx = target.x - n.x;
         const dy = target.y - n.y;
-        const d = Math.hypot(dx, dy) || 1;
+        const d = length(dx, dy) || 1;
         const k = 6 * potency * (1 - (n.def?.knockbackResist ?? 0));
         n.kx += (dx / d) * k;
         n.ky += (dy / d) * k;
@@ -219,7 +220,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
     if (kb > 0) {
       const dx = target.x - p.sourceX;
       const dy = target.y - p.sourceY;
-      const d = Math.hypot(dx, dy) || 1;
+      const d = length(dx, dy) || 1;
       target.kx += (dx / d) * kb;
       target.ky += (dy / d) * kb;
     }
@@ -252,7 +253,7 @@ export function tickStatuses(world: World, a: Actor, dt: number): void {
   if (st.time[S.burning] > 0) { dot += st.power[S.burning] * 0.5; element = 'fire'; }
   if (st.time[S.poisoned] > 0) { dot += st.power[S.poisoned] * st.stacks[S.poisoned] * 0.5; element ??= 'poison'; }
   if (st.time[S.bleeding] > 0) {
-    const moving = Math.hypot(a.vx, a.vy) > 0.5 ? 1.6 : 0.6;
+    const moving = length(a.vx, a.vy) > 0.5 ? 1.6 : 0.6;
     dot += st.power[S.bleeding] * st.stacks[S.bleeding] * 0.5 * moving;
     element ??= 'blood';
   }

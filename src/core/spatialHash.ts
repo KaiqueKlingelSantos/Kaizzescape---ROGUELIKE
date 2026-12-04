@@ -9,19 +9,53 @@ export interface SpatialItem {
   radius: number;
 }
 
+/**
+ * Fixed-capacity result buffer filled by spatial queries. `items` keeps its backing store between
+ * queries (V8 drops an array's storage on `length = 0`, which would re-allocate on every push).
+ */
+export class QueryBuffer<T> {
+  readonly items: T[] = [];
+  count = 0;
+
+  reset(): void {
+    this.count = 0;
+  }
+
+  push(item: T): void {
+    if (this.count < this.items.length) this.items[this.count] = item;
+    else this.items.push(item);
+    this.count++;
+  }
+
+  includes(item: T): boolean {
+    for (let i = 0; i < this.count; i++) if (this.items[i] === item) return true;
+    return false;
+  }
+
+  /** Copies the live items into a new array (for event-driven callers that keep the result). */
+  toArray(): T[] {
+    return this.items.slice(0, this.count);
+  }
+}
+
 export class SpatialHash<T extends SpatialItem> {
-  private readonly buckets = new Map<number, T[]>();
-  private readonly used: T[][] = [];
+  private readonly buckets = new Map<number, QueryBuffer<T>>();
+  private readonly used: QueryBuffer<T>[] = [];
+  private usedCount = 0;
 
   constructor(private readonly cellSize = 2) {}
 
+  /**
+   * Cell key kept inside V8's small-integer range (< 2^30) so hashing never boxes a HeapNumber.
+   * Supports cell coordinates in [-4096, 4095] (±8 km at 2 m cells): far beyond any floor size.
+   */
   private key(cx: number, cy: number): number {
-    return (cx + 32768) * 65536 + (cy + 32768);
+    return (cx + 4096) * 8192 + (cy + 4096);
   }
 
   clear(): void {
-    for (const b of this.used) b.length = 0;
-    this.used.length = 0;
+    for (let i = 0; i < this.usedCount; i++) this.used[i].reset();
+    this.usedCount = 0;
   }
 
   insert(item: T): void {
@@ -35,21 +69,22 @@ export class SpatialHash<T extends SpatialItem> {
         const k = this.key(cx, cy);
         let bucket = this.buckets.get(k);
         if (!bucket) {
-          bucket = [];
+          bucket = new QueryBuffer<T>();
           this.buckets.set(k, bucket);
         }
-        if (bucket.length === 0) this.used.push(bucket);
+        if (bucket.count === 0) {
+          if (this.usedCount < this.used.length) this.used[this.usedCount] = bucket;
+          else this.used.push(bucket);
+          this.usedCount++;
+        }
         bucket.push(item);
       }
     }
   }
 
-  /**
-   * Calls `visit` once per item whose circle overlaps the query circle.
-   * `stamp` de-duplicates items spanning multiple cells.
-   */
-  query(x: number, y: number, radius: number, out: T[]): T[] {
-    out.length = 0;
+  /** Fills `out` with every item whose circle overlaps the query circle (each item once). */
+  query(x: number, y: number, radius: number, out: QueryBuffer<T>): QueryBuffer<T> {
+    out.reset();
     const cs = this.cellSize;
     const minX = Math.floor((x - radius) / cs);
     const maxX = Math.floor((x + radius) / cs);
@@ -59,7 +94,8 @@ export class SpatialHash<T extends SpatialItem> {
       for (let cy = minY; cy <= maxY; cy++) {
         const bucket = this.buckets.get(this.key(cx, cy));
         if (!bucket) continue;
-        for (const item of bucket) {
+        for (let i = 0; i < bucket.count; i++) {
+          const item = bucket.items[i];
           const r = radius + item.radius;
           const dx = item.x - x;
           const dy = item.y - y;

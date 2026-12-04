@@ -1,10 +1,12 @@
+import { QueryBuffer } from '../core/spatialHash';
 import { COMBAT } from '../data/balance';
-import type { AttackDef } from '../data/enemies';
+import type { AttackDef, EnemyDef } from '../data/enemies';
 import { applyDamage, canAct, hasStatus, makePacket, speedFactor } from '../combat/damage';
 import { explode } from './deliveries';
 import { hasLineOfSight, moveActor } from './motion';
 import { TEAM_ENEMY, type Actor, type AIState } from './types';
 import type { World } from './world';
+import { length } from '../core/math';
 
 /**
  * Enemy brains: a finite state machine (spawning → chase → windup → active → recover, with stagger
@@ -41,6 +43,25 @@ export function updateEnemies(world: World, dt: number): void {
   }
 }
 
+// Scratch buffers reused every tick (the simulation must not allocate per tick in combat).
+const OPTIONS: AttackDef[] = [];
+const WEIGHTS: number[] = [];
+const NEIGHBOURS = new QueryBuffer<Actor>();
+
+/** Attack cooldowns are stored as the world time at which the attack is ready again. */
+export function setCooldown(world: World, ai: AIState, attackId: string, seconds: number): void {
+  ai.cooldowns.set(attackId, world.time + seconds);
+}
+
+function cooldownReady(world: World, ai: AIState, attackId: string): boolean {
+  return (ai.cooldowns.get(attackId) ?? 0) <= world.time;
+}
+
+function meleeOnly(def: EnemyDef): boolean {
+  for (const atk of def.attacks) if (atk.token !== 'melee') return false;
+  return true;
+}
+
 function isBoss(a: Actor): boolean {
   return a.def?.archetype === 'boss';
 }
@@ -51,12 +72,11 @@ function updateEnemy(world: World, a: Actor, ai: AIState, dt: number): void {
     a.coreExposed -= dt;
     if (a.coreExposed <= 0) world.events.emit('bossCore', { exposed: false });
   }
-  for (const [id, t] of ai.cooldowns) if (t > 0) ai.cooldowns.set(id, t - dt);
 
   if (ai.state === 'spawning' || ai.state === 'transition') {
     ai.timer -= dt;
     if (ai.timer <= 0) {
-      if (ai.state === 'spawning') for (const atk of a.def!.attacks) ai.cooldowns.set(atk.id, 0.5 + world.rngAi.next() * 0.9);
+      if (ai.state === 'spawning') for (const atk of a.def!.attacks) setCooldown(world, ai, atk.id, 0.5 + world.rngAi.next() * 0.9);
       ai.state = 'chase';
     }
     return;
@@ -111,7 +131,7 @@ function applyExternalMotion(world: World, a: Actor, dt: number): void {
 function cancelAttack(world: World, a: Actor, ai: AIState): void {
   world.events.emit('telegraphCancel', { id: ai.telegraphId });
   releaseToken(world, a);
-  if (ai.attack) ai.cooldowns.set(ai.attack.id, ai.attack.cooldown * 0.5);
+  if (ai.attack) setCooldown(world, ai, ai.attack.id, ai.attack.cooldown * 0.5);
   ai.state = 'chase';
   ai.attack = null;
 }
@@ -122,19 +142,22 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
   ai.brainTimer = 0.1 + world.rngAi.next() * 0.06;
   const p = world.player;
   if (!p.alive) return;
-  const d = Math.hypot(p.x - a.x, p.y - a.y);
+  const d = length(p.x - a.x, p.y - a.y);
   const def = a.def!;
-  const options: AttackDef[] = [];
+  // Fixed scratch arrays indexed by an explicit count (no `length = 0`, which drops V8's backing store).
+  let n = 0;
   for (const atk of def.attacks) {
-    if ((ai.cooldowns.get(atk.id) ?? 0) > 0) continue;
+    if (!cooldownReady(world, ai, atk.id)) continue;
     if (d < atk.minRange || d > atk.maxRange) continue;
     if (atk.phases && !atk.phases.includes(a.phase)) continue;
     if (atk.kind === 'summon' && a.summonCount >= (isBoss(a) ? 6 : 4)) continue;
     if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
-    options.push(atk);
+    OPTIONS[n] = atk;
+    WEIGHTS[n] = atk.weight;
+    n++;
   }
-  if (options.length === 0) return;
-  const atk = options[world.rngAi.weightedIndex(options.map((o) => o.weight))];
+  if (n === 0) return;
+  const atk = OPTIONS[world.rngAi.weightedIndex(WEIGHTS, n)];
   if (!tryAcquireToken(world, atk)) return;
   ai.tokenHeld = atk.token !== 'none';
   startWindup(world, a, ai, atk);
@@ -189,7 +212,7 @@ function enemyPacket(a: Actor, atk: AttackDef, x = a.x, y = a.y) {
 
 function hitPlayerIfInCone(world: World, a: Actor, atk: AttackDef): void {
   const p = world.player;
-  const d = Math.hypot(p.x - a.x, p.y - a.y);
+  const d = length(p.x - a.x, p.y - a.y);
   if (d > atk.radius + p.radius) return;
   const ang = Math.atan2(p.y - a.y, p.x - a.x);
   let diff = Math.abs(ang - Math.atan2(a.ai!.dirY, a.ai!.dirX)) % (Math.PI * 2);
@@ -224,7 +247,7 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
     case 'slam':
       world.events.emit('explosion', { x: a.x, y: a.y, radius: atk.radius, color: a.def!.accent, element: null, enemy: true });
       world.events.emit('shake', { trauma: 0.25 });
-      if (Math.hypot(world.player.x - a.x, world.player.y - a.y) <= atk.radius + world.player.radius) applyDamage(world, world.player, enemyPacket(a, atk));
+      if (length(world.player.x - a.x, world.player.y - a.y) <= atk.radius + world.player.radius) applyDamage(world, world.player, enemyPacket(a, atk));
       break;
     case 'explode':
       explode(world, a.x, a.y, atk.radius, enemyPacket(a, atk), a.def!.accent, { hitsAll: true });
@@ -263,7 +286,7 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       const speed = atk.radius / atk.active;
       a.vx = ai.dirX * speed;
       a.vy = ai.dirY * speed;
-      if (!ai.hitDone && Math.hypot(p.x - a.x, p.y - a.y) <= a.radius + p.radius + 0.25) {
+      if (!ai.hitDone && length(p.x - a.x, p.y - a.y) <= a.radius + p.radius + 0.25) {
         ai.hitDone = true;
         applyDamage(world, p, enemyPacket(a, atk));
       }
@@ -281,7 +304,7 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       const progress = 1 - Math.max(0, ai.timer) / atk.active;
       const start = Math.atan2(ai.dirY, ai.dirX) - (atk.arcDeg * Math.PI) / 360;
       ai.emitAngle = start + progress * ((atk.arcDeg * Math.PI) / 180);
-      const d = Math.hypot(p.x - a.x, p.y - a.y);
+      const d = length(p.x - a.x, p.y - a.y);
       if (!ai.hitDone && d <= atk.radius) {
         let diff = Math.abs(Math.atan2(p.y - a.y, p.x - a.x) - ai.emitAngle) % (Math.PI * 2);
         if (diff > Math.PI) diff = Math.PI * 2 - diff;
@@ -304,7 +327,7 @@ function beginRecover(world: World, a: Actor, ai: AIState): void {
   releaseToken(world, a);
   ai.state = 'recover';
   ai.timer = atk.recovery;
-  ai.cooldowns.set(atk.id, atk.cooldown * (isBoss(a) && a.phase >= 3 ? 0.75 : 1));
+  setCooldown(world, ai, atk.id, atk.cooldown * (isBoss(a) && a.phase >= 3 ? 0.75 : 1));
   if (isBoss(a) && (atk.kind === 'rootSlam' || atk.kind === 'swipe' || atk.kind === 'spiral')) {
     a.coreExposed = atk.recovery + 0.4;
     world.events.emit('bossCore', { exposed: true });
@@ -316,9 +339,10 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
   const def = a.def!;
   const dx = p.x - a.x;
   const dy = p.y - a.y;
-  const d = Math.hypot(dx, dy) || 1;
-  let [minR, maxR] = def.preferredRange;
-  const meleeNoToken = def.attacks.every((x) => x.token === 'melee') && world.tokens.melee >= COMBAT.enemyMeleeTokens;
+  const d = length(dx, dy) || 1;
+  let minR = def.preferredRange[0];
+  let maxR = def.preferredRange[1];
+  const meleeNoToken = meleeOnly(def) && world.tokens.melee >= COMBAT.enemyMeleeTokens;
   if (meleeNoToken) { minR = 2.4; maxR = 3.4; }
   let mx = 0;
   let my = 0;
@@ -339,15 +363,17 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
     my = (dx / d) * ai.strafeSign * 0.7;
   }
   // Separation keeps crowds readable.
-  for (const o of world.queryTeam(TEAM_ENEMY, a.x, a.y, a.radius + 0.9)) {
+  const near = world.queryTeamInto(TEAM_ENEMY, a.x, a.y, a.radius + 0.9, NEIGHBOURS);
+  for (let i = 0; i < near.count; i++) {
+    const o = near.items[i];
     if (o === a) continue;
     const ox = a.x - o.x;
     const oy = a.y - o.y;
-    const od = Math.hypot(ox, oy) || 0.01;
+    const od = length(ox, oy) || 0.01;
     mx += (ox / od) * 0.8;
     my += (oy / od) * 0.8;
   }
-  const len = Math.hypot(mx, my);
+  const len = length(mx, my);
   if (len > 1) { mx /= len; my /= len; }
   const speed = def.speed * a.speedMul * speedFactor(a) * (isBoss(a) && a.phase >= 3 ? 1.25 : 1);
   const k = Math.min(1, dt * 8);

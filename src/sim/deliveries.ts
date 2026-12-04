@@ -5,6 +5,7 @@ import type { CastNode } from '../magic/compiler';
 import { hasLineOfSight } from './motion';
 import { TEAM_ENEMY, TEAM_PLAYER, type BeamSegment, type DamagePacket } from './types';
 import type { World } from './world';
+import { length } from '../core/math';
 
 /**
  * Non-projectile deliveries: explosions, beams, chains, areas, traps, orbitals, summons and
@@ -28,7 +29,7 @@ export function explode(world: World, x: number, y: number, radius: number, pack
     : world.queryEnemiesOfTeam(packet.sourceTeam, x, y, radius);
   for (const t of targets) {
     if (!hasLineOfSight(world.map, x, y, t.x, t.y)) continue;
-    const d = Math.hypot(t.x - x, t.y - y);
+    const d = length(t.x - x, t.y - y);
     const falloff = d <= radius * 0.5 ? 1 : 1 - 0.4 * ((d - radius * 0.5) / (radius * 0.5));
     applyDamage(world, t, { ...packet, amount: packet.amount * falloff, sourceX: x, sourceY: y, root: packet.root || !!opts.root, chillBonus: packet.chillBonus + (opts.chill ?? 0) });
   }
@@ -59,7 +60,7 @@ function distToSegment(px: number, py: number, s: BeamSegment): number {
   const vy = s.y1 - s.y0;
   const len2 = vx * vx + vy * vy || 1;
   const t = Math.max(0, Math.min(1, ((px - s.x0) * vx + (py - s.y0) * vy) / len2));
-  return Math.hypot(px - (s.x0 + vx * t), py - (s.y0 + vy * t));
+  return length(px - (s.x0 + vx * t), py - (s.y0 + vy * t));
 }
 
 export function castBeam(
@@ -116,7 +117,7 @@ export function castChain(
   const cone = Math.cos((75 * Math.PI) / 180);
   const candidates = world.queryEnemiesOfTeam(TEAM_PLAYER, ox, oy, range)
     .filter((e) => e.ai?.state !== 'spawning' && hasLineOfSight(world.map, ox, oy, e.x, e.y))
-    .map((e) => ({ e, d: Math.hypot(e.x - ox, e.y - oy) }))
+    .map((e) => ({ e, d: length(e.x - ox, e.y - oy) }))
     .filter(({ e, d }) => ((e.x - ox) * dx + (e.y - oy) * dy) / (d || 1) >= cone)
     .sort((a, b) => a.d - b.d);
   if (candidates.length === 0) {
@@ -204,7 +205,7 @@ function updateAreas(world: World, dt: number): void {
     if (a.homing > 0) {
       const t = world.nearestEnemyOf(a.team, a.x, a.y, 8);
       if (t) {
-        const d = Math.hypot(t.x - a.x, t.y - a.y) || 1;
+        const d = length(t.x - a.x, t.y - a.y) || 1;
         const nx = a.x + ((t.x - a.x) / d) * a.homing * dt;
         const ny = a.y + ((t.y - a.y) / d) * a.homing * dt;
         if (!world.map.solidAt(nx, ny)) { a.x = nx; a.y = ny; }
@@ -230,7 +231,7 @@ function updateTraps(world: World, dt: number): void {
     if (t.homing > 0) {
       const e = world.nearestEnemyOf(TEAM_PLAYER, t.x, t.y, 7);
       if (e) {
-        const d = Math.hypot(e.x - t.x, e.y - t.y) || 1;
+        const d = length(e.x - t.x, e.y - t.y) || 1;
         const nx = t.x + ((e.x - t.x) / d) * t.homing * dt;
         const ny = t.y + ((e.y - t.y) / d) * t.homing * dt;
         if (!world.map.solidAt(nx, ny)) { t.x = nx; t.y = ny; }
@@ -260,7 +261,7 @@ function updateOrbitals(world: World, dt: number): void {
     }
     // Orbitals shield the weaver from enemy projectiles.
     for (const p of world.projectiles) {
-      if (p.active && p.team === TEAM_ENEMY && Math.hypot(p.x - o.x, p.y - o.y) < o.radius + p.radius) world.killProjectile(p);
+      if (p.active && p.team === TEAM_ENEMY && length(p.x - o.x, p.y - o.y) < o.radius + p.radius) world.killProjectile(p);
     }
     if (o.life <= 0) {
       if (o.homing > 0 || o.splits > 0) launchShard(world, o.x, o.y, o.angle, o);
@@ -295,7 +296,7 @@ function updateSummons(world: World, dt: number): void {
       const target = world.nearestEnemyOf(TEAM_PLAYER, s.x, s.y, 9.5);
       if (target && hasLineOfSight(world.map, s.x, s.y, target.x, target.y)) {
         s.fireTimer = s.interval;
-        const d = Math.hypot(target.x - s.x, target.y - s.y) || 1;
+        const d = length(target.x - s.x, target.y - s.y) || 1;
         world.spawnProjectile({
           team: TEAM_PLAYER, x: s.x, y: s.y, vx: ((target.x - s.x) / d) * 17, vy: ((target.y - s.y) / d) * 17, radius: 0.16,
           life: 0.9, pierce: s.pierce, bounces: s.bounces, homing: s.homing, shape: 'orb', color: s.color, packet: { ...s.packet },

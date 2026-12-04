@@ -40,6 +40,10 @@ export class TileMap {
     return this.roomOf[ty * this.width + tx];
   }
 
+  /** Pre-bound passability predicates for circleFree: built once, so movement never allocates closures. */
+  readonly walkablePredicate = (t: number): boolean => this.isWalkableTile(t);
+  readonly flyablePredicate = (t: number): boolean => this.isFlyableTile(t);
+
   /** Walkable for ground actors. */
   isWalkableTile(t: number): boolean {
     return t === Tile.Floor || t === Tile.DoorOpen || t === Tile.Hazard;

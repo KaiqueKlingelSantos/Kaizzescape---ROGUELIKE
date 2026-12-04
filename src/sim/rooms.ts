@@ -2,9 +2,10 @@ import { ECONOMY, FEEL, ROOMS } from '../data/balance';
 import { getEnemy } from '../data/enemies';
 import type { Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
-import { releaseToken } from './enemyAI';
+import { releaseToken, setCooldown } from './enemyAI';
 import { TEAM_ENEMY, type Actor, type Interactable, type InteractableKind } from './types';
 import type { SimInput, World } from './world';
+import { length } from '../core/math';
 
 /**
  * Room flow for one floor: arming and sealing doors, encounter waves, clearing, rewards,
@@ -128,12 +129,12 @@ export class RoomDirector {
     const p = w.player;
     const wave = room.waves[index];
     if (!wave) return;
-    const far = room.spawnPoints.filter((sp) => Math.hypot(sp.x - p.x, sp.y - p.y) >= ROOMS.spawnMinPlayerDistance);
+    const far = room.spawnPoints.filter((sp) => length(sp.x - p.x, sp.y - p.y) >= ROOMS.spawnMinPlayerDistance);
     wave.forEach((slot, i) => {
       let x = slot.x;
       let y = slot.y;
       const radius = getEnemy(slot.enemyId).radius;
-      const tooClose = Math.hypot(x - p.x, y - p.y) < ROOMS.spawnMinPlayerDistance;
+      const tooClose = length(x - p.x, y - p.y) < ROOMS.spawnMinPlayerDistance;
       const blocked = !w.map.circleFree(x, y, radius, (t) => w.map.isWalkableTile(t));
       if ((tooClose || blocked) && far.length > 0) {
         const sp = far[(i + index * 3) % far.length];
@@ -234,7 +235,7 @@ export class RoomDirector {
           const cx = tx + 0.5;
           const cy = ty + 0.5;
           if (!map.circleFree(cx, cy, 0.45, (t) => t === Tile.Floor)) continue;
-          if (this.world.interactables.some((i) => Math.hypot(i.x - cx, i.y - cy) < 1.2)) continue;
+          if (this.world.interactables.some((i) => length(i.x - cx, i.y - cy) < 1.2)) continue;
           return { x: cx, y: cy };
         }
       }
@@ -383,7 +384,7 @@ export class RoomDirector {
       const k = w.pickups[i];
       const dx = p.x - k.x;
       const dy = p.y - k.y;
-      const d = Math.hypot(dx, dy) || 0.001;
+      const d = length(dx, dy) || 0.001;
       const wanted = p.alive && (k.kind === 'gold' || p.hp < p.maxHp);
       if (wanted && d < magnet) {
         const speed = 9 + (magnet - d) * 1.5;
@@ -399,7 +400,7 @@ export class RoomDirector {
       else k.vx = 0;
       if (map.isFlyableTile(map.get(Math.floor(k.x), Math.floor(ny)))) k.y = ny;
       else k.vy = 0;
-      if (wanted && Math.hypot(p.x - k.x, p.y - k.y) <= ROOMS.collectRadius + p.radius) {
+      if (wanted && length(p.x - k.x, p.y - k.y) <= ROOMS.collectRadius + p.radius) {
         if (k.kind === 'gold') {
           const amount = Math.max(1, Math.round(k.amount));
           w.run.gold += amount;
@@ -424,7 +425,7 @@ export class RoomDirector {
     for (let ty = minY; ty <= maxY; ty++) {
       for (let tx = minX; tx <= maxX; tx++) {
         if (map.get(tx, ty) !== Tile.SecretWall) continue;
-        if (Math.hypot(tx + 0.5 - x, ty + 0.5 - y) > radius + 0.75) continue;
+        if (length(tx + 0.5 - x, ty + 0.5 - y) > radius + 0.75) continue;
         if (this.revealAt(tx, ty)) return;
       }
     }
@@ -460,7 +461,7 @@ export class RoomDirector {
     ai.state = 'transition';
     ai.timer = ROOMS.bossTransition;
     boss.coreExposed = 0;
-    for (const id of ai.cooldowns.keys()) ai.cooldowns.set(id, 0.6 + w.rngAi.next() * 1.2);
+    for (const id of ai.cooldowns.keys()) setCooldown(w, ai, id, 0.6 + w.rngAi.next() * 1.2);
     this.clearEnemyThreats();
     w.requestHitStop(FEEL.hitStopBossPhase);
     w.events.emit('shake', { trauma: 0.6 });
@@ -487,7 +488,7 @@ export class RoomDirector {
       for (let x = room.x; x < room.x + room.w; x++) {
         const edge = Math.min(x - room.x, room.x + room.w - 1 - x, y - room.y, room.y + room.h - 1 - y);
         if (edge >= width || map.get(x, y) !== Tile.Floor) continue;
-        if (room.doors.some((d) => d.tiles.some((t) => Math.hypot(t.x - x, t.y - y) < 3))) continue;
+        if (room.doors.some((d) => d.tiles.some((t) => length(t.x - x, t.y - y) < 3))) continue;
         tiles.push(y * map.width + x);
       }
     }

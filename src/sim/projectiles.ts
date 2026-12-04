@@ -4,6 +4,7 @@ import { LOOM_LIMITS } from '../magic/compiler';
 import { explode, scheduleDetonation } from './deliveries';
 import { TEAM_ENEMY, type Actor, type Projectile } from './types';
 import type { World } from './world';
+import { length } from '../core/math';
 
 /**
  * Kinematic projectile simulation: homing → pull → sub-stepped sweep against tiles (bounce/impact)
@@ -29,8 +30,7 @@ function steerHoming(world: World, p: Projectile, dt: number): void {
   let target = p.homingTarget ? world.actorById(p.homingTarget) : undefined;
   if (!target || p.homingTimer <= 0) {
     p.homingTimer = 0.12;
-    const exclude = p.hitIds.length ? new Set(p.hitIds) : undefined;
-    target = world.nearestEnemyOf(p.team, p.x, p.y, 11, exclude) ?? undefined;
+    target = world.nearestEnemyOf(p.team, p.x, p.y, 11, p.hitIds.length ? p.hitIds : undefined) ?? undefined;
     p.homingTarget = target?.id ?? 0;
   }
   if (!target) return;
@@ -50,7 +50,7 @@ function pullEnemies(world: World, p: Projectile, dt: number): void {
   for (const e of world.queryEnemiesOfTeam(p.team, p.x, p.y, p.pullRadius)) {
     const dx = p.x - e.x;
     const dy = p.y - e.y;
-    const d = Math.hypot(dx, dy) || 1;
+    const d = length(dx, dy) || 1;
     const k = 22 * dt * (1 - d / p.pullRadius) * (1 - (e.def?.knockbackResist ?? 0));
     e.kx += (dx / d) * k * 4;
     e.ky += (dy / d) * k * 4;
