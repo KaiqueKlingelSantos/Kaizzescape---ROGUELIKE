@@ -1,0 +1,309 @@
+import type { ElementId, ReactionId, StatusId } from '../data/elements';
+import { STATUS_IDS } from '../data/elements';
+import type { AttackDef, EnemyDef } from '../data/enemies';
+import type { DeliveryKind, VisualShape } from '../data/sigils';
+import type { RewardType } from '../world/dungeon';
+
+export const TEAM_PLAYER = 0;
+export const TEAM_ENEMY = 1;
+
+/** Fixed-size status storage indexed by STATUS_INDEX (no allocation on apply). */
+export class StatusSet {
+  readonly time = new Float32Array(STATUS_IDS.length);
+  readonly stacks = new Uint8Array(STATUS_IDS.length);
+  readonly power = new Float32Array(STATUS_IDS.length);
+  dotTimer = 0;
+  clear(): void {
+    this.time.fill(0);
+    this.stacks.fill(0);
+    this.power.fill(0);
+  }
+}
+
+export type AIStateId = 'spawning' | 'chase' | 'windup' | 'active' | 'recover' | 'stagger' | 'transition' | 'dead';
+
+export interface AIState {
+  state: AIStateId;
+  timer: number;
+  brainTimer: number;
+  attack: AttackDef | null;
+  cooldowns: Map<string, number>;
+  aimX: number;
+  aimY: number;
+  dirX: number;
+  dirY: number;
+  strafeSign: number;
+  strafeTimer: number;
+  hitDone: boolean;
+  tokenHeld: boolean;
+  telegraphId: number;
+  repeatsLeft: number;
+  emitTimer: number;
+  emitAngle: number;
+}
+
+export interface Actor {
+  id: number;
+  team: number;
+  def: EnemyDef | null;
+  alive: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** External velocity (knockback, pulls); decays every tick. */
+  kx: number;
+  ky: number;
+  radius: number;
+  height: number;
+  facing: number;
+  hp: number;
+  maxHp: number;
+  poise: number;
+  maxPoise: number;
+  armor: number;
+  status: StatusSet;
+  flash: number;
+  invuln: number;
+  reactionCd: number;
+  elite: boolean;
+  damageMul: number;
+  speedMul: number;
+  roomIndex: number;
+  summonerId: number;
+  summonCount: number;
+  ai: AIState | null;
+  /** Boss-only: current phase (1-based) and weak-point window. */
+  phase: number;
+  coreExposed: number;
+}
+
+export interface DamagePacket {
+  amount: number;
+  elements: readonly ElementId[];
+  potency: number;
+  critChance: number;
+  critMul: number;
+  sourceTeam: number;
+  sourceX: number;
+  sourceY: number;
+  knockback: number;
+  lifesteal: number;
+  chillBonus: number;
+  root: boolean;
+  flags: number;
+}
+
+export const DMG_NO_REACT = 1;
+export const DMG_NO_STATUS = 2;
+export const DMG_DOT = 4;
+export const DMG_REACTION = 8;
+export const DMG_NO_CRIT = 16;
+export const DMG_GUARANTEED_CRIT = 32;
+export const DMG_SHOCK_ARC = 64;
+
+export interface Projectile {
+  active: boolean;
+  id: number;
+  team: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  speed: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  pierce: number;
+  bounces: number;
+  homing: number;
+  homingTarget: number;
+  homingTimer: number;
+  splits: number;
+  generation: number;
+  detonate: boolean;
+  shape: VisualShape;
+  color: number;
+  pullRadius: number;
+  bounceBurst: number;
+  areaMul: number;
+  packet: DamagePacket;
+  hitIds: number[];
+}
+
+export interface AreaZone {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  tick: number;
+  tickTimer: number;
+  growth: number;
+  homing: number;
+  detonate: boolean;
+  color: number;
+  elements: readonly ElementId[];
+  packet: DamagePacket;
+  team: number;
+  hazard: boolean;
+}
+
+export interface Trap {
+  id: number;
+  x: number;
+  y: number;
+  armTime: number;
+  life: number;
+  triggerRadius: number;
+  blastRadius: number;
+  homing: number;
+  splits: number;
+  color: number;
+  packet: DamagePacket;
+  rootOnBlast: boolean;
+  chill: number;
+}
+
+export interface Orbital {
+  id: number;
+  ownerId: number;
+  angle: number;
+  angularSpeed: number;
+  orbitRadius: number;
+  radius: number;
+  life: number;
+  rehit: number;
+  lastHit: Map<number, number>;
+  homing: number;
+  splits: number;
+  detonate: boolean;
+  color: number;
+  shape: VisualShape;
+  packet: DamagePacket;
+  x: number;
+  y: number;
+}
+
+export interface Summon {
+  id: number;
+  index: number;
+  x: number;
+  y: number;
+  life: number;
+  fireTimer: number;
+  interval: number;
+  color: number;
+  packet: DamagePacket;
+  pierce: number;
+  bounces: number;
+  homing: number;
+  detonate: boolean;
+}
+
+export interface GroundStrike {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  timer: number;
+  damage: number;
+  team: number;
+  element: ElementId | null;
+  telegraphId: number;
+}
+
+export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal';
+
+export interface Interactable {
+  id: number;
+  kind: InteractableKind;
+  x: number;
+  y: number;
+  room: number;
+  used: boolean;
+  price: number;
+  /** Sigil or relic id for shop items. */
+  itemId: string | null;
+  /** Offered ids for choice interactables (sigil/relic choice, shrine after payment). */
+  choices: string[];
+  /** Shrine: the HP offering has been made. */
+  paid: boolean;
+}
+
+export interface Pickup {
+  id: number;
+  kind: 'gold' | 'heal';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  amount: number;
+  life: number;
+}
+
+export interface TelegraphShape {
+  id: number;
+  kind: 'circle' | 'cone' | 'line' | 'ring';
+  x: number;
+  y: number;
+  radius: number;
+  angle: number;
+  arcDeg: number;
+  width: number;
+  duration: number;
+  /** For attached telegraphs (follows the actor). */
+  actorId: number;
+}
+
+export interface BeamSegment {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** Events consumed by presentation (VFX, audio, UI). Simulation never depends on listeners. */
+export interface SimEvents {
+  cast: { x: number; y: number; dirX: number; dirY: number; kinds: DeliveryKind[]; elements: ElementId[]; mana: number };
+  hit: { x: number; y: number; amount: number; crit: boolean; element: ElementId | null; targetId: number; toPlayer: boolean; dot: boolean };
+  heal: { x: number; y: number; amount: number };
+  immune: { x: number; y: number; targetId: number };
+  kill: { x: number; y: number; enemyId: string; elite: boolean; boss: boolean; actorId: number; color: number };
+  explosion: { x: number; y: number; radius: number; color: number; element: ElementId | null; enemy: boolean };
+  reaction: { x: number; y: number; id: ReactionId; name: string; color: number; radius: number };
+  beam: { segments: BeamSegment[]; color: number; width: number };
+  chainArc: { points: Array<{ x: number; y: number }>; color: number };
+  status: { targetId: number; status: StatusId };
+  playerHurt: { amount: number; hp: number };
+  playerDash: { x: number; y: number; dirX: number; dirY: number };
+  playerStrike: { x: number; y: number; angle: number; hits: number };
+  playerDeath: { revived: boolean };
+  telegraph: TelegraphShape;
+  telegraphCancel: { id: number };
+  spawnPortal: { x: number; y: number; duration: number; elite: boolean };
+  enemyAttack: { actorId: number; kind: string; x: number; y: number };
+  stagger: { actorId: number; x: number; y: number };
+  roomEnter: { room: number; type: string };
+  roomLocked: { room: number };
+  roomCleared: { room: number; reward: RewardType };
+  doorsChanged: { room: number };
+  pickup: { kind: 'gold' | 'heal'; amount: number; x: number; y: number };
+  interactPrompt: { id: number | null };
+  interact: { interactable: Interactable };
+  noMana: { needed: number };
+  loomRecharge: { duration: number };
+  secretRevealed: { x: number; y: number; room: number };
+  bossIntro: { name: string };
+  bossPhase: { phase: number };
+  bossCore: { exposed: boolean };
+  arenaChanged: { room: number };
+  hitStop: { duration: number };
+  shake: { trauma: number };
+  victory: Record<string, never>;
+  loot: { kind: 'sigil' | 'relic' | 'gold' | 'heal'; id: string | null; amount: number; x: number; y: number };
+  purchaseFailed: { id: number; reason: 'gold' | 'full' };
+  /** Tiles (map indices) about to turn into hazards: rendered as a pulsing warning. */
+  arenaWarning: { room: number; tiles: number[]; duration: number };
+}

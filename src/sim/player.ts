@@ -1,0 +1,215 @@
+import { FEEL, LOOM } from '../data/balance';
+import type { PlayerStats } from '../data/relics';
+import { applyDamage, canAct, makePacket, speedFactor } from '../combat/damage';
+import { moveTowards } from '../core/math';
+import { Tile } from '../world/tilemap';
+import { moveActor } from './motion';
+import { spawnCast } from './spells';
+import { DMG_DOT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER } from './types';
+import type { SimInput, World } from './world';
+
+export interface PlayerState {
+  mana: number;
+  dashCharges: number;
+  dashRechargeTimer: number;
+  dashTime: number;
+  dashDirX: number;
+  dashDirY: number;
+  dashHits: Set<number>;
+  strikeCooldown: number;
+  castCooldown: number;
+  recharge: number;
+  rechargeTotal: number;
+  castIndex: number;
+  bufferDash: number;
+  bufferStrike: number;
+  aimDirX: number;
+  aimDirY: number;
+  hazardTimer: number;
+  noManaCooldown: number;
+}
+
+export function createPlayerState(stats: PlayerStats): PlayerState {
+  return {
+    mana: stats.maxMana, dashCharges: stats.dashCharges, dashRechargeTimer: 0, dashTime: 0, dashDirX: 0, dashDirY: 1,
+    dashHits: new Set(), strikeCooldown: 0, castCooldown: 0, recharge: 0, rechargeTotal: 1, castIndex: 0,
+    bufferDash: 0, bufferStrike: 0, aimDirX: 0, aimDirY: 1, hazardTimer: 0, noManaCooldown: 0,
+  };
+}
+
+export function updatePlayer(world: World, input: SimInput, dt: number): void {
+  const p = world.player;
+  const ps = world.ps;
+  const stats = world.stats;
+  if (p.maxHp !== stats.maxHp) {
+    p.hp = Math.min(stats.maxHp, p.hp * (stats.maxHp / p.maxHp));
+    p.maxHp = stats.maxHp;
+  }
+  if (p.invuln > 0) p.invuln -= dt;
+  if (p.flash > 0) p.flash -= dt;
+  if (ps.noManaCooldown > 0) ps.noManaCooldown -= dt;
+  ps.mana = Math.min(stats.maxMana, ps.mana + stats.manaRegen * dt);
+
+  if (ps.dashCharges < stats.dashCharges) {
+    ps.dashRechargeTimer += dt;
+    if (ps.dashRechargeTimer >= FEEL.dashRecharge) {
+      ps.dashCharges++;
+      ps.dashRechargeTimer = 0;
+    }
+  } else ps.dashRechargeTimer = 0;
+
+  // Aim: direction from the player to the aim point on the gameplay plane.
+  world.aimPointX = input.aimX;
+  world.aimPointY = input.aimY;
+  const ax = input.aimX - p.x;
+  const ay = input.aimY - p.y;
+  const alen = Math.hypot(ax, ay);
+  if (alen > 0.05) {
+    ps.aimDirX = ax / alen;
+    ps.aimDirY = ay / alen;
+  }
+  p.facing = Math.atan2(ps.aimDirY, ps.aimDirX);
+
+  ps.bufferDash = input.dashPressed ? FEEL.inputBuffer : ps.bufferDash - dt;
+  ps.bufferStrike = input.strikePressed ? FEEL.inputBuffer : ps.bufferStrike - dt;
+
+  const onHazard = world.map.get(Math.floor(p.x), Math.floor(p.y)) === Tile.Hazard;
+  updateHazard(world, onHazard, dt);
+
+  if (ps.dashTime > 0) updateDash(world, dt);
+  else {
+    if (ps.bufferDash > 0 && ps.dashCharges > 0 && canAct(p)) startDash(world, input);
+    else updateMovement(world, input, onHazard, dt);
+  }
+
+  ps.strikeCooldown -= dt;
+  if (ps.bufferStrike > 0 && ps.strikeCooldown <= 0 && canAct(p) && ps.dashTime <= 0) {
+    ps.bufferStrike = 0;
+    weaveStrike(world);
+  }
+
+  ps.castCooldown -= dt;
+  if (ps.recharge > 0) ps.recharge -= dt;
+  if (input.castHeld && ps.castCooldown <= 0 && ps.recharge <= 0 && canAct(p)) tryCast(world);
+}
+
+function updateHazard(world: World, onHazard: boolean, dt: number): void {
+  const ps = world.ps;
+  if (!onHazard) {
+    ps.hazardTimer = 0;
+    return;
+  }
+  ps.hazardTimer -= dt;
+  if (ps.hazardTimer > 0) return;
+  ps.hazardTimer = 0.5;
+  applyDamage(world, world.player, makePacket({ amount: world.biome.hazard.dps * 0.5, sourceTeam: TEAM_ENEMY, elements: ['nature'], flags: DMG_NO_REACT | DMG_NO_STATUS | DMG_DOT, sourceX: world.player.x, sourceY: world.player.y }));
+}
+
+function updateMovement(world: World, input: SimInput, onHazard: boolean, dt: number): void {
+  const p = world.player;
+  let mx = input.moveX;
+  let my = input.moveY;
+  const len = Math.hypot(mx, my);
+  if (len > 1) { mx /= len; my /= len; }
+  const speed = world.stats.moveSpeed * speedFactor(p) * (onHazard ? 1 - world.biome.hazard.slow : 1);
+  const tvx = mx * speed;
+  const tvy = my * speed;
+  const accel = (len > 0.01 ? world.stats.moveSpeed / FEEL.accelTime : world.stats.moveSpeed / FEEL.decelTime) * dt;
+  p.vx = moveTowards(p.vx, tvx, accel);
+  p.vy = moveTowards(p.vy, tvy, accel);
+  moveActor(world.map, p, (p.vx + p.kx) * dt, (p.vy + p.ky) * dt);
+  const decay = Math.exp(-10 * dt);
+  p.kx *= decay;
+  p.ky *= decay;
+}
+
+function startDash(world: World, input: SimInput): void {
+  const p = world.player;
+  const ps = world.ps;
+  const len = Math.hypot(input.moveX, input.moveY);
+  ps.dashDirX = len > 0.1 ? input.moveX / len : ps.aimDirX;
+  ps.dashDirY = len > 0.1 ? input.moveY / len : ps.aimDirY;
+  ps.dashCharges--;
+  ps.dashTime = FEEL.dashDuration;
+  ps.bufferDash = 0;
+  ps.dashHits.clear();
+  p.invuln = Math.max(p.invuln, FEEL.dashInvuln);
+  world.events.emit('playerDash', { x: p.x, y: p.y, dirX: ps.dashDirX, dirY: ps.dashDirY });
+}
+
+function updateDash(world: World, dt: number): void {
+  const p = world.player;
+  const ps = world.ps;
+  const speed = FEEL.dashDistance / FEEL.dashDuration;
+  moveActor(world.map, p, ps.dashDirX * speed * dt, ps.dashDirY * speed * dt);
+  p.vx = ps.dashDirX * world.stats.moveSpeed;
+  p.vy = ps.dashDirY * world.stats.moveSpeed;
+  ps.dashTime -= dt;
+  const dashDamage = world.stats.dashDamage;
+  if (dashDamage > 0) {
+    for (const e of world.queryTeam(TEAM_ENEMY, p.x, p.y, p.radius + 0.3)) {
+      if (ps.dashHits.has(e.id)) continue;
+      ps.dashHits.add(e.id);
+      applyDamage(world, e, makePacket({ amount: dashDamage * world.stats.damageMul, sourceTeam: TEAM_PLAYER, elements: ['nature'], sourceX: p.x, sourceY: p.y, knockback: 3 }));
+    }
+  }
+}
+
+function weaveStrike(world: World): void {
+  const p = world.player;
+  const ps = world.ps;
+  ps.strikeCooldown = FEEL.strikeCooldown;
+  const half = (FEEL.strikeArcDeg * Math.PI) / 360;
+  let hits = 0;
+  for (const e of world.queryTeam(TEAM_ENEMY, p.x, p.y, FEEL.strikeReach)) {
+    const ang = Math.atan2(e.y - p.y, e.x - p.x);
+    let d = Math.abs(ang - p.facing) % (Math.PI * 2);
+    if (d > Math.PI) d = Math.PI * 2 - d;
+    if (d > half + Math.atan2(e.radius, Math.max(0.5, Math.hypot(e.x - p.x, e.y - p.y)))) continue;
+    applyDamage(world, e, makePacket({
+      amount: world.stats.strikeDamage * world.stats.damageMul, sourceTeam: TEAM_PLAYER, critChance: world.stats.critChance,
+      critMul: world.stats.critMul, sourceX: p.x, sourceY: p.y, knockback: FEEL.strikeKnockback,
+    }));
+    hits++;
+  }
+  if (hits > 0) ps.mana = Math.min(world.stats.maxMana, ps.mana + FEEL.strikeManaPerHit * hits);
+  // Environmental interaction: strikes crack secret walls.
+  world.rooms.tryRevealSecret(p.x + Math.cos(p.facing) * 1.2, p.y + Math.sin(p.facing) * 1.2, 1.4);
+  world.events.emit('playerStrike', { x: p.x, y: p.y, angle: p.facing, hits });
+}
+
+function tryCast(world: World): void {
+  const ps = world.ps;
+  const p = world.player;
+  const { casts } = world.run.compiled;
+  if (casts.length === 0) return;
+  if (ps.castIndex >= casts.length) ps.castIndex = 0;
+  const cast = casts[ps.castIndex];
+  if (ps.mana < cast.mana) {
+    if (ps.noManaCooldown <= 0) {
+      world.events.emit('noMana', { needed: cast.mana });
+      ps.noManaCooldown = 0.6;
+    }
+    ps.castCooldown = 0.1;
+    return;
+  }
+  ps.mana -= cast.mana;
+  const ox = p.x + ps.aimDirX * 0.6;
+  const oy = p.y + ps.aimDirY * 0.6;
+  spawnCast(world, cast, ox, oy, ps.aimDirX, ps.aimDirY, 1);
+  if (world.stats.echoChance > 0 && world.rngCombat.next() < world.stats.echoChance) {
+    world.addTimer(0.22, () => spawnCast(world, cast, world.player.x, world.player.y, world.ps.aimDirX, world.ps.aimDirY, 0.8));
+  }
+  world.events.emit('cast', {
+    x: ox, y: oy, dirX: ps.aimDirX, dirY: ps.aimDirY,
+    kinds: cast.nodes.map((n) => n.kind), elements: [...new Set(cast.nodes.flatMap((n) => n.elements))], mana: cast.mana,
+  });
+  ps.castCooldown = Math.max(LOOM.minCastDelay, (LOOM.baseCastDelay + cast.castDelay) * world.stats.castDelayMul);
+  ps.castIndex++;
+  if (ps.castIndex >= casts.length) {
+    ps.castIndex = 0;
+    ps.rechargeTotal = (LOOM.baseRecharge + 0.03 * world.run.loom.filter(Boolean).length) * world.stats.rechargeMul;
+    ps.recharge = ps.rechargeTotal;
+    world.events.emit('loomRecharge', { duration: ps.recharge });
+  }
+}

@@ -1,0 +1,325 @@
+import { COMBAT, LOOM } from '../data/balance';
+import type { ElementId } from '../data/elements';
+import { applyDamage } from '../combat/damage';
+import type { CastNode } from '../magic/compiler';
+import { hasLineOfSight } from './motion';
+import { TEAM_ENEMY, TEAM_PLAYER, type BeamSegment, type DamagePacket } from './types';
+import type { World } from './world';
+
+/**
+ * Non-projectile deliveries: explosions, beams, chains, areas, traps, orbitals, summons and
+ * enemy ground strikes. Each behavior is implemented once and parameterized by the cast node.
+ */
+export interface ExplodeOptions {
+  root?: boolean;
+  splits?: number;
+  element?: ElementId | null;
+  /** Hits every team (enemy exploders hurt their allies too). */
+  hitsAll?: boolean;
+  chill?: number;
+}
+
+export function explode(world: World, x: number, y: number, radius: number, packet: DamagePacket, color: number, opts: ExplodeOptions = {}): void {
+  const enemyCaused = packet.sourceTeam === TEAM_ENEMY;
+  world.events.emit('explosion', { x, y, radius, color, element: opts.element ?? packet.elements[0] ?? null, enemy: enemyCaused });
+  if (!enemyCaused) world.events.emit('shake', { trauma: Math.min(0.3, 0.06 + radius * 0.04) });
+  const targets = opts.hitsAll
+    ? [...world.queryTeam(TEAM_PLAYER, x, y, radius), ...world.queryTeam(TEAM_ENEMY, x, y, radius)]
+    : world.queryEnemiesOfTeam(packet.sourceTeam, x, y, radius);
+  for (const t of targets) {
+    if (!hasLineOfSight(world.map, x, y, t.x, t.y)) continue;
+    const d = Math.hypot(t.x - x, t.y - y);
+    const falloff = d <= radius * 0.5 ? 1 : 1 - 0.4 * ((d - radius * 0.5) / (radius * 0.5));
+    applyDamage(world, t, { ...packet, amount: packet.amount * falloff, sourceX: x, sourceY: y, root: packet.root || !!opts.root, chillBonus: packet.chillBonus + (opts.chill ?? 0) });
+  }
+  world.rooms.tryRevealSecret(x, y, radius);
+  const splits = opts.splits ?? 0;
+  if (splits > 0) {
+    world.addTimer(0.22, () => {
+      for (let i = 0; i < splits; i++) {
+        const a = (i / splits) * Math.PI * 2 + 0.4;
+        const cx = x + Math.cos(a) * radius * 0.95;
+        const cy = y + Math.sin(a) * radius * 0.95;
+        if (world.map.solidAt(cx, cy)) continue;
+        explode(world, cx, cy, radius * 0.55, { ...packet, amount: packet.amount * COMBAT.splitDamage }, color, { ...opts, splits: 0 });
+      }
+    });
+  }
+}
+
+export function scheduleDetonation(world: World, x: number, y: number, packet: DamagePacket, color: number, areaMul = 1): void {
+  world.events.emit('telegraph', { id: world.nextId(), kind: 'ring', x, y, radius: COMBAT.detonateRadius * areaMul, angle: 0, arcDeg: 360, width: 0, duration: COMBAT.detonateFuse, actorId: 0 });
+  world.addTimer(COMBAT.detonateFuse, () =>
+    explode(world, x, y, COMBAT.detonateRadius * areaMul, { ...packet, amount: packet.amount * COMBAT.detonateDamage }, color),
+  );
+}
+
+function distToSegment(px: number, py: number, s: BeamSegment): number {
+  const vx = s.x1 - s.x0;
+  const vy = s.y1 - s.y0;
+  const len2 = vx * vx + vy * vy || 1;
+  const t = Math.max(0, Math.min(1, ((px - s.x0) * vx + (py - s.y0) * vy) / len2));
+  return Math.hypot(px - (s.x0 + vx * t), py - (s.y0 + vy * t));
+}
+
+export function castBeam(
+  world: World, ox: number, oy: number, dx: number, dy: number, length: number, width: number,
+  bounces: number, detonate: boolean, color: number, packet: DamagePacket,
+): void {
+  const segments: BeamSegment[] = [];
+  const hit = new Set<number>();
+  let x = ox;
+  let y = oy;
+  let remaining = length;
+  for (let seg = 0; seg <= bounces && remaining > 0.3; seg++) {
+    let d = 0;
+    let wall = false;
+    while (d < remaining) {
+      const nx = x + dx * (d + 0.2);
+      const ny = y + dy * (d + 0.2);
+      if (world.map.solidAt(nx, ny)) { wall = true; break; }
+      d += 0.2;
+    }
+    const s: BeamSegment = { x0: x, y0: y, x1: x + dx * d, y1: y + dy * d };
+    segments.push(s);
+    const midX = (s.x0 + s.x1) / 2;
+    const midY = (s.y0 + s.y1) / 2;
+    for (const t of world.queryEnemiesOfTeam(packet.sourceTeam, midX, midY, d / 2 + width + 1.5)) {
+      if (hit.has(t.id) || distToSegment(t.x, t.y, s) > width + t.radius) continue;
+      hit.add(t.id);
+      applyDamage(world, t, { ...packet, sourceX: s.x0, sourceY: s.y0 });
+    }
+    remaining -= d;
+    x = s.x1;
+    y = s.y1;
+    if (!wall) break;
+    world.rooms.tryRevealSecret(x + dx * 0.4, y + dy * 0.4, 0.8);
+    const hitX = world.map.solidAt(x + dx * 0.3, y);
+    const hitY = world.map.solidAt(x, y + dy * 0.3);
+    if (hitX || !hitY) dx = -dx;
+    if (hitY || !hitX) dy = -dy;
+  }
+  world.events.emit('beam', { segments, color, width });
+  if (detonate) {
+    const last = segments[segments.length - 1];
+    scheduleDetonation(world, last.x1, last.y1, packet, color);
+  }
+}
+
+export function castChain(
+  world: World, ox: number, oy: number, dx: number, dy: number, node: CastNode, packet: DamagePacket, color: number, copies: number,
+): void {
+  const stats = node.delivery.stats!;
+  const range = stats.range * node.mods.speedMul;
+  const jumpRange = stats.radius * node.mods.areaMul;
+  const jumps = stats.count + Math.round((node.mods.bounces / 3) * 2) + node.effects.extraJumps;
+  const cone = Math.cos((75 * Math.PI) / 180);
+  const candidates = world.queryEnemiesOfTeam(TEAM_PLAYER, ox, oy, range)
+    .filter((e) => e.ai?.state !== 'spawning' && hasLineOfSight(world.map, ox, oy, e.x, e.y))
+    .map((e) => ({ e, d: Math.hypot(e.x - ox, e.y - oy) }))
+    .filter(({ e, d }) => ((e.x - ox) * dx + (e.y - oy) * dy) / (d || 1) >= cone)
+    .sort((a, b) => a.d - b.d);
+  if (candidates.length === 0) {
+    world.events.emit('chainArc', { points: [{ x: ox, y: oy }, { x: ox + dx * 2.5, y: oy + dy * 2.5 }], color });
+    return;
+  }
+  const globalHit = new Set<number>();
+  for (let c = 0; c < Math.min(copies, candidates.length); c++) {
+    let current = candidates[c].e;
+    if (globalHit.has(current.id)) continue;
+    const hit = new Set<number>([current.id]);
+    globalHit.add(current.id);
+    const points = [{ x: ox, y: oy }, { x: current.x, y: current.y }];
+    let amount = packet.amount;
+    applyDamage(world, current, { ...packet, sourceX: ox, sourceY: oy });
+    for (let j = 0; j < jumps; j++) {
+      const next = world.nearestEnemyOf(TEAM_PLAYER, current.x, current.y, jumpRange, hit);
+      if (!next || !hasLineOfSight(world.map, current.x, current.y, next.x, next.y)) break;
+      amount *= 0.9;
+      hit.add(next.id);
+      points.push({ x: next.x, y: next.y });
+      applyDamage(world, next, { ...packet, amount, sourceX: current.x, sourceY: current.y });
+      current = next;
+    }
+    world.events.emit('chainArc', { points, color });
+    if (node.mods.detonate) scheduleDetonation(world, current.x, current.y, packet, color, node.mods.areaMul);
+  }
+}
+
+export function spawnArea(world: World, x: number, y: number, node: CastNode, packet: DamagePacket, color: number): void {
+  const s = node.delivery.stats!;
+  world.areas.push({
+    id: world.nextId(), x, y, radius: s.radius * node.mods.areaMul, life: s.lifetime, maxLife: s.lifetime, tick: s.tick,
+    tickTimer: 0, growth: node.effects.areaGrowth, homing: node.mods.homing > 0 ? 1.5 : 0, detonate: node.mods.detonate,
+    color, elements: node.elements, packet, team: TEAM_PLAYER, hazard: false,
+  });
+}
+
+export function spawnTrap(world: World, x: number, y: number, node: CastNode, packet: DamagePacket, color: number): void {
+  const s = node.delivery.stats!;
+  world.traps.push({
+    id: world.nextId(), x, y, armTime: s.tick, life: s.lifetime, triggerRadius: 1.6 * node.mods.areaMul,
+    blastRadius: s.radius * node.mods.areaMul, homing: node.mods.homing > 0 ? 1.3 : 0, splits: node.mods.splits,
+    color, packet: { ...packet, knockback: 6 }, rootOnBlast: node.effects.rootOnBlast, chill: node.effects.chillOnHit,
+  });
+}
+
+export function spawnSummon(world: World, node: CastNode, packet: DamagePacket, color: number): void {
+  const s = node.delivery.stats!;
+  if (world.summons.length >= LOOM.maxSummons) world.summons.shift();
+  world.summons.push({
+    id: world.nextId(), index: world.summons.length, x: world.player.x, y: world.player.y, life: s.lifetime, fireTimer: 0.3,
+    interval: s.speed / node.mods.speedMul, color, packet, pierce: node.mods.pierce, bounces: node.mods.bounces,
+    homing: node.mods.homing, detonate: node.mods.detonate,
+  });
+  world.summons.forEach((m, i) => (m.index = i));
+}
+
+export function spawnOrbitals(world: World, node: CastNode, packet: DamagePacket, color: number, count: number): void {
+  const s = node.delivery.stats!;
+  const capped = Math.min(count, 12);
+  for (let i = 0; i < capped; i++) {
+    world.orbitals.push({
+      id: world.nextId(), ownerId: world.player.id, angle: (i / capped) * Math.PI * 2 + world.time * 2,
+      angularSpeed: s.speed * node.mods.speedMul, orbitRadius: s.range * (1 + (node.mods.areaMul - 1) * 0.5),
+      radius: s.radius * node.mods.areaMul, life: s.lifetime, rehit: s.tick, lastHit: new Map(), homing: node.mods.homing,
+      splits: node.mods.splits, detonate: node.mods.detonate, color, shape: s.shape, packet, x: world.player.x, y: world.player.y,
+    });
+  }
+}
+
+export function updateDeliveries(world: World, dt: number): void {
+  updateAreas(world, dt);
+  updateTraps(world, dt);
+  updateOrbitals(world, dt);
+  updateSummons(world, dt);
+  updateStrikes(world, dt);
+}
+
+function updateAreas(world: World, dt: number): void {
+  for (let i = world.areas.length - 1; i >= 0; i--) {
+    const a = world.areas[i];
+    a.life -= dt;
+    a.radius += a.growth * dt;
+    if (a.homing > 0) {
+      const t = world.nearestEnemyOf(a.team, a.x, a.y, 8);
+      if (t) {
+        const d = Math.hypot(t.x - a.x, t.y - a.y) || 1;
+        const nx = a.x + ((t.x - a.x) / d) * a.homing * dt;
+        const ny = a.y + ((t.y - a.y) / d) * a.homing * dt;
+        if (!world.map.solidAt(nx, ny)) { a.x = nx; a.y = ny; }
+      }
+    }
+    a.tickTimer -= dt;
+    if (a.tickTimer <= 0) {
+      a.tickTimer = a.tick;
+      for (const t of world.queryEnemiesOfTeam(a.team, a.x, a.y, a.radius)) applyDamage(world, t, { ...a.packet, sourceX: a.x, sourceY: a.y, knockback: 0 });
+    }
+    if (a.life <= 0) {
+      if (a.detonate) explode(world, a.x, a.y, a.radius * 1.1, { ...a.packet, amount: a.packet.amount * 4 }, a.color);
+      world.areas.splice(i, 1);
+    }
+  }
+}
+
+function updateTraps(world: World, dt: number): void {
+  for (let i = world.traps.length - 1; i >= 0; i--) {
+    const t = world.traps[i];
+    t.armTime -= dt;
+    t.life -= dt;
+    if (t.homing > 0) {
+      const e = world.nearestEnemyOf(TEAM_PLAYER, t.x, t.y, 7);
+      if (e) {
+        const d = Math.hypot(e.x - t.x, e.y - t.y) || 1;
+        const nx = t.x + ((e.x - t.x) / d) * t.homing * dt;
+        const ny = t.y + ((e.y - t.y) / d) * t.homing * dt;
+        if (!world.map.solidAt(nx, ny)) { t.x = nx; t.y = ny; }
+      }
+    }
+    const triggered = t.armTime <= 0 && world.queryTeam(TEAM_ENEMY, t.x, t.y, t.triggerRadius).some((e) => e.ai?.state !== 'spawning');
+    if (triggered) {
+      explode(world, t.x, t.y, t.blastRadius, t.packet, t.color, { root: t.rootOnBlast, splits: t.splits, chill: t.chill });
+      world.traps.splice(i, 1);
+    } else if (t.life <= 0) world.traps.splice(i, 1);
+  }
+}
+
+function updateOrbitals(world: World, dt: number): void {
+  const owner = world.player;
+  for (let i = world.orbitals.length - 1; i >= 0; i--) {
+    const o = world.orbitals[i];
+    o.life -= dt;
+    o.angle += o.angularSpeed * dt;
+    o.x = owner.x + Math.cos(o.angle) * o.orbitRadius;
+    o.y = owner.y + Math.sin(o.angle) * o.orbitRadius;
+    for (const e of world.queryTeam(TEAM_ENEMY, o.x, o.y, o.radius)) {
+      const last = o.lastHit.get(e.id) ?? -99;
+      if (world.time - last < o.rehit) continue;
+      o.lastHit.set(e.id, world.time);
+      applyDamage(world, e, { ...o.packet, sourceX: owner.x, sourceY: owner.y, knockback: 3 });
+    }
+    // Orbitals shield the weaver from enemy projectiles.
+    for (const p of world.projectiles) {
+      if (p.active && p.team === TEAM_ENEMY && Math.hypot(p.x - o.x, p.y - o.y) < o.radius + p.radius) world.killProjectile(p);
+    }
+    if (o.life <= 0) {
+      if (o.homing > 0 || o.splits > 0) launchShard(world, o.x, o.y, o.angle, o);
+      if (o.detonate) scheduleDetonation(world, o.x, o.y, o.packet, o.color);
+      world.orbitals.splice(i, 1);
+    }
+  }
+}
+
+function launchShard(world: World, x: number, y: number, angle: number, o: { homing: number; splits: number; color: number; packet: DamagePacket; radius: number }): void {
+  const target = world.nearestEnemyOf(TEAM_PLAYER, x, y, 12);
+  const dir = target ? Math.atan2(target.y - y, target.x - x) : angle + Math.PI / 2;
+  const speed = 18;
+  world.spawnProjectile({
+    team: TEAM_PLAYER, x, y, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, radius: o.radius, life: 1.4,
+    homing: o.homing, splits: o.splits, shape: 'shard', color: o.color, packet: { ...o.packet },
+  });
+}
+
+function updateSummons(world: World, dt: number): void {
+  const p = world.player;
+  for (let i = world.summons.length - 1; i >= 0; i--) {
+    const s = world.summons[i];
+    s.life -= dt;
+    const ang = world.time * 1.6 + (s.index / Math.max(1, world.summons.length)) * Math.PI * 2;
+    const tx = p.x + Math.cos(ang) * 1.5;
+    const ty = p.y + Math.sin(ang) * 1.5;
+    s.x += (tx - s.x) * Math.min(1, dt * 8);
+    s.y += (ty - s.y) * Math.min(1, dt * 8);
+    s.fireTimer -= dt;
+    if (s.fireTimer <= 0) {
+      const target = world.nearestEnemyOf(TEAM_PLAYER, s.x, s.y, 9.5);
+      if (target && hasLineOfSight(world.map, s.x, s.y, target.x, target.y)) {
+        s.fireTimer = s.interval;
+        const d = Math.hypot(target.x - s.x, target.y - s.y) || 1;
+        world.spawnProjectile({
+          team: TEAM_PLAYER, x: s.x, y: s.y, vx: ((target.x - s.x) / d) * 17, vy: ((target.y - s.y) / d) * 17, radius: 0.16,
+          life: 0.9, pierce: s.pierce, bounces: s.bounces, homing: s.homing, shape: 'orb', color: s.color, packet: { ...s.packet },
+        });
+      } else s.fireTimer = 0.15;
+    }
+    if (s.life <= 0) {
+      if (s.detonate) scheduleDetonation(world, s.x, s.y, s.packet, s.color);
+      world.summons.splice(i, 1);
+    }
+  }
+}
+
+function updateStrikes(world: World, dt: number): void {
+  for (let i = world.strikes.length - 1; i >= 0; i--) {
+    const s = world.strikes[i];
+    s.timer -= dt;
+    if (s.timer > 0) continue;
+    world.strikes.splice(i, 1);
+    world.events.emit('explosion', { x: s.x, y: s.y, radius: s.radius, color: 0xb6ff4a, element: s.element, enemy: true });
+    world.events.emit('shake', { trauma: 0.2 });
+    for (const t of world.queryEnemiesOfTeam(s.team, s.x, s.y, s.radius)) {
+      applyDamage(world, t, { amount: s.damage, elements: s.element ? [s.element] : [], potency: 1, critChance: 0, critMul: 1, sourceTeam: s.team, sourceX: s.x, sourceY: s.y, knockback: 6, lifesteal: 0, chillBonus: 0, root: false, flags: 0 });
+    }
+  }
+}
+

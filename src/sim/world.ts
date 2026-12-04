@@ -1,0 +1,370 @@
+import { EventBus } from '../core/events';
+import { SpatialHash } from '../core/spatialHash';
+import { streamFor, type Rng } from '../core/rng';
+import { BIOME_BY_ID, type BiomeDef } from '../data/biomes';
+import { COMBAT, FEEL } from '../data/balance';
+import { ELITE_AFFIX, getEnemy } from '../data/enemies';
+import type { PlayerStats } from '../data/relics';
+import { tickStatuses, type QueuedReaction } from '../combat/damage';
+import { processReactions } from '../combat/reactions';
+import type { Floor } from '../world/dungeon';
+import type { TileMap } from '../world/tilemap';
+import { updateDeliveries } from './deliveries';
+import { updateEnemies, releaseToken } from './enemyAI';
+import { FlowField } from './flowField';
+import { createPlayerState, updatePlayer, type PlayerState } from './player';
+import { updateProjectiles } from './projectiles';
+import { RoomDirector } from './rooms';
+import type { RunState } from './run';
+import {
+  StatusSet, TEAM_ENEMY, TEAM_PLAYER,
+  type Actor, type AIState, type AreaZone, type DamagePacket, type GroundStrike, type Interactable, type Orbital,
+  type Pickup, type Projectile, type SimEvents, type Summon, type Trap,
+} from './types';
+
+export interface SimInput {
+  /** World-space movement direction (camera-relative conversion happens in the input layer). */
+  moveX: number;
+  moveY: number;
+  /** World-space aim point on the gameplay plane. */
+  aimX: number;
+  aimY: number;
+  castHeld: boolean;
+  strikePressed: boolean;
+  dashPressed: boolean;
+  interactPressed: boolean;
+}
+
+export const EMPTY_INPUT: SimInput = { moveX: 0, moveY: 0, aimX: 0, aimY: 1, castHeld: false, strikePressed: false, dashPressed: false, interactPressed: false };
+
+const PROJECTILE_POOL = COMBAT.globalProjectileCap;
+
+/**
+ * The deterministic simulation of one floor. Fixed timestep, no rendering, no DOM:
+ * runs identically in the browser and in headless tests.
+ */
+export class World {
+  readonly events = new EventBus<SimEvents>();
+  readonly map: TileMap;
+  readonly biome: BiomeDef;
+  readonly rngCombat: Rng;
+  readonly rngAi: Rng;
+  time = 0;
+  tick = 0;
+  readonly actors: Actor[] = [];
+  readonly player: Actor;
+  readonly ps: PlayerState;
+  readonly projectiles: Projectile[] = [];
+  activeProjectiles = 0;
+  readonly areas: AreaZone[] = [];
+  readonly traps: Trap[] = [];
+  readonly orbitals: Orbital[] = [];
+  readonly summons: Summon[] = [];
+  readonly strikes: GroundStrike[] = [];
+  readonly pickups: Pickup[] = [];
+  readonly interactables: Interactable[] = [];
+  readonly reactionQueue: QueuedReaction[] = [];
+  readonly tokens = { melee: 0, ranged: 0 };
+  readonly flow: FlowField;
+  readonly rooms: RoomDirector;
+  /** Aim point on the gameplay plane (placed deliveries target it). */
+  aimPointX = 0;
+  aimPointY = 0;
+  hitStop = 0;
+  private hitStopCooldown = 0;
+  private timers: Array<{ t: number; fn: () => void }> = [];
+  private readonly byId = new Map<number, Actor>();
+  private readonly hash = new SpatialHash<Actor>(2);
+  private readonly scratch: Actor[] = [];
+  private nextIdValue = 1;
+  pendingPhase: Actor | null = null;
+  victory = false;
+  gameOver = false;
+
+  constructor(readonly floor: Floor, readonly run: RunState) {
+    this.map = floor.map;
+    const biome = BIOME_BY_ID.get(floor.biomeId);
+    if (!biome) throw new Error(`Unknown biome ${floor.biomeId}`);
+    this.biome = biome;
+    this.rngCombat = streamFor(floor.seed, 'combat');
+    this.rngAi = streamFor(floor.seed, 'ai');
+    for (let i = 0; i < PROJECTILE_POOL; i++) this.projectiles.push(emptyProjectile());
+    const start = floor.rooms[floor.startRoom];
+    this.player = this.createActor(TEAM_PLAYER, start.cx + 0.5, start.cy + 0.5, FEEL.playerRadius);
+    const stats = run.getStats();
+    this.player.maxHp = this.player.hp = stats.maxHp;
+    this.player.height = 1.6;
+    this.ps = createPlayerState(stats);
+    this.flow = new FlowField(this.map);
+    this.rooms = new RoomDirector(this);
+  }
+
+  get stats(): PlayerStats {
+    return this.run.getStats();
+  }
+
+  nextId(): number {
+    return this.nextIdValue++;
+  }
+
+  isPlayerTeam(team: number): boolean {
+    return team === TEAM_PLAYER;
+  }
+
+  actorById(id: number): Actor | undefined {
+    const a = this.byId.get(id);
+    return a && a.alive ? a : undefined;
+  }
+
+  private createActor(team: number, x: number, y: number, radius: number): Actor {
+    const a: Actor = {
+      id: this.nextId(), team, def: null, alive: true, x, y, vx: 0, vy: 0, kx: 0, ky: 0, radius, height: 1,
+      facing: Math.PI / 2, hp: 1, maxHp: 1, poise: 1, maxPoise: 1, armor: 0, status: new StatusSet(), flash: 0,
+      invuln: 0, reactionCd: 0, elite: false, damageMul: 1, speedMul: 1, roomIndex: -1, summonerId: 0, summonCount: 0,
+      ai: null, phase: 1, coreExposed: 0,
+    };
+    this.actors.push(a);
+    this.byId.set(a.id, a);
+    return a;
+  }
+
+  spawnEnemy(defId: string, x: number, y: number, opts: { elite?: boolean; room?: number; summonerId?: number } = {}): Actor {
+    const def = getEnemy(defId);
+    const elite = !!opts.elite;
+    const a = this.createActor(TEAM_ENEMY, x, y, def.radius * (elite ? ELITE_AFFIX.sizeMul : 1));
+    a.def = def;
+    a.elite = elite;
+    a.height = def.height * (elite ? ELITE_AFFIX.sizeMul : 1);
+    a.maxHp = a.hp = def.hp * (elite ? ELITE_AFFIX.hpMul : 1) * this.depthHpScale(opts.room ?? -1);
+    a.maxPoise = a.poise = def.poise * (elite ? ELITE_AFFIX.poiseMul : 1);
+    a.armor = def.armor;
+    a.damageMul = elite ? ELITE_AFFIX.damageMul : 1;
+    a.roomIndex = opts.room ?? this.map.roomAt(x, y);
+    a.summonerId = opts.summonerId ?? 0;
+    a.ai = createAI(this.rngAi.next());
+    this.events.emit('spawnPortal', { x, y, duration: COMBAT.spawnPortalTime, elite });
+    return a;
+  }
+
+  private depthHpScale(room: number): number {
+    const depth = room >= 0 ? this.floor.rooms[room].depth : 0;
+    return 1 + Math.max(0, depth - 1) * 0.08;
+  }
+
+  aliveEnemiesInRoom(room: number): number {
+    let n = 0;
+    for (const a of this.actors) if (a.alive && a.team === TEAM_ENEMY && a.roomIndex === room) n++;
+    return n;
+  }
+
+  /** All living actors of `team` within radius (fresh array — safe to nest). */
+  queryTeam(team: number, x: number, y: number, r: number): Actor[] {
+    const out: Actor[] = [];
+    for (const a of this.hash.query(x, y, r, this.scratch)) if (a.alive && a.team === team) out.push(a);
+    return out;
+  }
+
+  queryEnemiesOfTeam(team: number, x: number, y: number, r: number): Actor[] {
+    return this.queryTeam(team === TEAM_PLAYER ? TEAM_ENEMY : TEAM_PLAYER, x, y, r);
+  }
+
+  nearestEnemyOf(team: number, x: number, y: number, r: number, exclude?: ReadonlySet<number>): Actor | null {
+    let best: Actor | null = null;
+    let bestD = r * r;
+    const targetTeam = team === TEAM_PLAYER ? TEAM_ENEMY : TEAM_PLAYER;
+    for (const a of this.actors) {
+      if (!a.alive || a.team !== targetTeam || a.ai?.state === 'spawning' || exclude?.has(a.id)) continue;
+      const d = (a.x - x) ** 2 + (a.y - y) ** 2;
+      if (d < bestD) { bestD = d; best = a; }
+    }
+    return best;
+  }
+
+  addTimer(t: number, fn: () => void): void {
+    this.timers.push({ t, fn });
+  }
+
+  requestHitStop(duration: number): void {
+    if (this.hitStopCooldown > 0) return;
+    this.hitStop = Math.max(this.hitStop, duration);
+    this.hitStopCooldown = FEEL.hitStopRateLimit;
+    this.events.emit('hitStop', { duration });
+  }
+
+  spawnProjectile(init: Partial<Projectile> & { team: number; x: number; y: number; vx: number; vy: number; packet: DamagePacket }): Projectile | null {
+    if (this.activeProjectiles >= PROJECTILE_POOL) return null;
+    for (const p of this.projectiles) {
+      if (p.active) continue;
+      Object.assign(p, emptyProjectile(), init);
+      p.active = true;
+      p.id = this.nextId();
+      p.speed = Math.hypot(init.vx, init.vy);
+      p.maxLife = p.life;
+      p.hitIds = [];
+      this.activeProjectiles++;
+      return p;
+    }
+    return null;
+  }
+
+  killProjectile(p: Projectile): void {
+    if (!p.active) return;
+    p.active = false;
+    this.activeProjectiles--;
+  }
+
+  onPlayerDamaged(amount: number, dot: boolean): void {
+    if (!dot) this.player.invuln = Math.max(this.player.invuln, FEEL.hurtInvuln);
+    this.events.emit('playerHurt', { amount, hp: this.player.hp });
+    this.events.emit('shake', { trauma: Math.min(0.5, 0.15 + amount / 60) });
+  }
+
+  healPlayer(amount: number, silent = false): void {
+    if (!this.player.alive || amount <= 0) return;
+    const before = this.player.hp;
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount);
+    const healed = this.player.hp - before;
+    if (!silent && healed > 0.5) this.events.emit('heal', { x: this.player.x, y: this.player.y, amount: healed });
+  }
+
+  staggerActor(a: Actor): void {
+    if (!a.ai || !a.def) return;
+    a.poise = a.maxPoise;
+    if (a.def.archetype === 'exploder') return;
+    const boss = a.def.archetype === 'boss';
+    if (a.ai.state === 'windup' || a.ai.state === 'active') {
+      this.events.emit('telegraphCancel', { id: a.ai.telegraphId });
+    }
+    releaseToken(this, a);
+    a.ai.state = 'stagger';
+    a.ai.timer = boss ? COMBAT.bossStaggerTime : COMBAT.staggerTime;
+    if (boss) a.coreExposed = COMBAT.bossStaggerTime;
+    this.events.emit('stagger', { actorId: a.id, x: a.x, y: a.y });
+  }
+
+  clampBossDamage(target: Actor, amount: number): number {
+    if (target.def?.archetype !== 'boss' || target.phase >= 3) return amount;
+    const threshold = target.maxHp * (target.phase === 1 ? 0.66 : 0.33);
+    if (target.hp - amount <= threshold) {
+      this.pendingPhase = target;
+      return Math.max(0, target.hp - threshold);
+    }
+    return amount;
+  }
+
+  killActor(a: Actor): void {
+    if (!a.alive) return;
+    if (a.team === TEAM_PLAYER) {
+      if (this.run.revivesLeft() > 0) {
+        this.run.revivesUsed++;
+        a.hp = a.maxHp * 0.5;
+        a.invuln = 2;
+        this.events.emit('playerDeath', { revived: true });
+        return;
+      }
+      a.alive = false;
+      a.hp = 0;
+      this.gameOver = true;
+      this.events.emit('playerDeath', { revived: false });
+      return;
+    }
+    a.alive = false;
+    a.hp = 0;
+    releaseToken(this, a);
+    if (a.ai && (a.ai.state === 'windup' || a.ai.state === 'active')) this.events.emit('telegraphCancel', { id: a.ai.telegraphId });
+    const def = a.def!;
+    const boss = def.archetype === 'boss';
+    this.run.kills++;
+    if (a.elite) {
+      this.run.elitesKilled++;
+      this.requestHitStop(FEEL.hitStopKillElite);
+    }
+    if (a.summonerId) {
+      const summoner = this.byId.get(a.summonerId);
+      if (summoner) summoner.summonCount = Math.max(0, summoner.summonCount - 1);
+    }
+    this.events.emit('kill', { x: a.x, y: a.y, enemyId: def.id, elite: a.elite, boss, actorId: a.id, color: def.accent });
+    this.dropGold(a.x, a.y, def.gold * (a.elite ? ELITE_AFFIX.goldMul : 1) * this.stats.goldMul);
+    if (this.rngCombat.next() < (a.elite ? 0.6 : 0.06)) this.dropPickup('heal', a.x, a.y, 12);
+    if (boss) this.rooms.onBossKilled(a);
+  }
+
+  dropGold(x: number, y: number, total: number): void {
+    const coins = Math.min(8, Math.max(1, Math.round(total / 4)));
+    const per = total / coins;
+    for (let i = 0; i < coins; i++) this.dropPickup('gold', x, y, per);
+  }
+
+  dropPickup(kind: 'gold' | 'heal', x: number, y: number, amount: number): void {
+    const ang = this.rngCombat.next() * Math.PI * 2;
+    const sp = 2 + this.rngCombat.next() * 3;
+    this.pickups.push({ id: this.nextId(), kind, x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, amount, life: 40 });
+  }
+
+  /** Advances the simulation by one fixed step. */
+  update(dt: number, input: SimInput): void {
+    if (this.hitStopCooldown > 0) this.hitStopCooldown -= dt;
+    if (this.hitStop > 0) {
+      this.hitStop -= dt;
+      return; // input is buffered by the caller and read next tick
+    }
+    this.time += dt;
+    this.tick++;
+    this.run.time += dt;
+
+    for (let i = this.timers.length - 1; i >= 0; i--) {
+      const t = this.timers[i];
+      t.t -= dt;
+      if (t.t <= 0) {
+        this.timers.splice(i, 1);
+        t.fn();
+      }
+    }
+
+    this.hash.clear();
+    for (const a of this.actors) if (a.alive) this.hash.insert(a);
+
+    if (this.player.alive) updatePlayer(this, input, dt);
+    updateEnemies(this, dt);
+    updateProjectiles(this, dt);
+    updateDeliveries(this, dt);
+    for (const a of this.actors) if (a.alive) tickStatuses(this, a, dt);
+    processReactions(this);
+    if (this.pendingPhase) {
+      const boss = this.pendingPhase;
+      this.pendingPhase = null;
+      this.rooms.beginBossPhase(boss);
+    }
+    this.rooms.update(dt, input);
+    this.compactActors();
+  }
+
+  private compactActors(): void {
+    if (this.tick % 120 !== 0) return;
+    for (let i = this.actors.length - 1; i >= 0; i--) {
+      const a = this.actors[i];
+      if (!a.alive && a.team !== TEAM_PLAYER) {
+        this.actors.splice(i, 1);
+        this.byId.delete(a.id);
+      }
+    }
+  }
+}
+
+function emptyProjectile(): Projectile {
+  return {
+    active: false, id: 0, team: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 0, radius: 0.2, life: 1, maxLife: 1, pierce: 0,
+    bounces: 0, homing: 0, homingTarget: 0, homingTimer: 0, splits: 0, generation: 0, detonate: false, shape: 'orb',
+    color: 0xffffff, pullRadius: 0, bounceBurst: 0, areaMul: 1,
+    packet: { amount: 0, elements: [], potency: 1, critChance: 0, critMul: 2, sourceTeam: 0, sourceX: 0, sourceY: 0, knockback: 0, lifesteal: 0, chillBonus: 0, root: false, flags: 0 },
+    hitIds: [],
+  };
+}
+
+function createAI(phase: number): AIState {
+  return {
+    state: 'spawning', timer: COMBAT.spawnPortalTime, brainTimer: phase * 0.1, attack: null, cooldowns: new Map(),
+    aimX: 0, aimY: 0, dirX: 0, dirY: 1, strafeSign: phase > 0.5 ? 1 : -1, strafeTimer: 1 + phase, hitDone: false,
+    tokenHeld: false, telegraphId: 0, repeatsLeft: 0, emitTimer: 0, emitAngle: 0,
+  };
+}
