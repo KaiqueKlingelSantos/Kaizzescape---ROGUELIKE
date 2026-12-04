@@ -1,0 +1,146 @@
+import * as THREE from 'three';
+import type { TelegraphShape } from '../sim/types';
+import type { World } from '../sim/world';
+
+/**
+ * Ground telegraph decals. The outline appears instantly at full size; the inner fill grows to the
+ * edge exactly when the attack lands (driven by the attack's data duration, not by the effect).
+ * Shapes match the hit tests in enemyAI (same radius/arc/width data). A colorblind-safe mode swaps
+ * to a high-contrast yellow-white palette with stripes.
+ */
+const VERT = /* glsl */ `
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+
+const FRAG = /* glsl */ `
+varying vec2 vUv;
+uniform vec3 uColor;
+uniform float uProgress;
+uniform float uKind;
+uniform float uArc;
+uniform float uAlpha;
+uniform float uStripes;
+uniform float uTime;
+void main() {
+  vec2 p = vUv * 2.0 - 1.0;
+  float d = length(p);
+  float inside; float edge; float fill;
+  if (uKind < 0.5) {            // circle
+    inside = step(d, 1.0);
+    edge = smoothstep(0.86, 0.94, d) * inside;
+    fill = step(d, uProgress);
+  } else if (uKind < 1.5) {     // cone, +x forward
+    float a = abs(atan(p.y, p.x));
+    inside = step(d, 1.0) * step(a, uArc);
+    edge = max(smoothstep(0.88, 0.96, d), smoothstep(uArc - 0.06, uArc, a)) * inside;
+    fill = step(d, uProgress);
+  } else if (uKind < 2.5) {     // line, grows from origin (-x) forward
+    inside = step(abs(p.y), 1.0) * step(abs(p.x), 1.0);
+    edge = max(smoothstep(0.78, 0.92, abs(p.y)), smoothstep(0.94, 0.99, abs(p.x))) * inside;
+    fill = step((p.x + 1.0) * 0.5, uProgress);
+  } else {                      // ring: angular sweep around the actor
+    inside = step(0.78, d) * step(d, 1.0);
+    float ang = (atan(p.y, p.x) + 3.14159265) / 6.2831853;
+    edge = inside;
+    fill = step(ang, uProgress);
+  }
+  if (inside < 0.5) discard;
+  float stripes = uStripes > 0.5 ? step(0.5, fract((p.x + p.y) * 4.0 - uTime * 2.0)) * 0.5 + 0.5 : 1.0;
+  float a = (edge * 0.95 + fill * 0.42 * stripes + 0.1) * uAlpha;
+  gl_FragColor = vec4(uColor * (0.6 + edge * 0.8 + fill * 0.5), a);
+}`;
+
+interface Live {
+  id: number;
+  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  shape: TelegraphShape;
+  elapsed: number;
+  flash: number;
+}
+
+export class TelegraphView {
+  readonly group = new THREE.Group();
+  private readonly pool: Array<THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>> = [];
+  private readonly live: Live[] = [];
+  private time = 0;
+  colorblind = false;
+
+  private take(): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+    const free = this.pool.find((m) => !m.visible);
+    if (free) { free.visible = true; return free; }
+    const geo = new THREE.PlaneGeometry(2, 2);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.NormalBlending,
+      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uStripes: { value: 0 }, uTime: { value: 0 } },
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.renderOrder = 5;
+    this.pool.push(mesh);
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  add(shape: TelegraphShape): void {
+    const mesh = this.take();
+    const u = mesh.material.uniforms;
+    const kind = shape.kind === 'circle' ? 0 : shape.kind === 'cone' ? 1 : shape.kind === 'line' ? 2 : 3;
+    u.uKind.value = kind;
+    u.uArc.value = ((shape.arcDeg || 360) * Math.PI) / 360;
+    u.uProgress.value = 0;
+    u.uAlpha.value = 1;
+    u.uStripes.value = this.colorblind ? 1 : 0;
+    (u.uColor.value as THREE.Color).set(this.colorblind ? new THREE.Color(1.6, 1.5, 0.9) : new THREE.Color(1.5, 0.28, 0.12));
+    this.live.push({ id: shape.id, mesh, shape: { ...shape }, elapsed: 0, flash: 0 });
+    this.place(this.live[this.live.length - 1], shape.x, shape.y);
+  }
+
+  cancel(id: number): void {
+    const i = this.live.findIndex((l) => l.id === id);
+    if (i < 0) return;
+    this.live[i].mesh.visible = false;
+    this.live.splice(i, 1);
+  }
+
+  private place(l: Live, x: number, y: number): void {
+    const s = l.shape;
+    const m = l.mesh;
+    m.rotation.set(0, -s.angle, 0);
+    if (s.kind === 'line') {
+      const len = s.radius;
+      m.position.set(x + Math.cos(s.angle) * len * 0.5, 0.045, y + Math.sin(s.angle) * len * 0.5);
+      m.scale.set(len / 2, 1, s.width / 2);
+    } else {
+      m.position.set(x, 0.045 + (s.kind === 'ring' ? 0.01 : 0), y);
+      m.scale.set(s.radius, 1, s.radius);
+    }
+  }
+
+  update(dt: number, world: World): void {
+    this.time += dt;
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const l = this.live[i];
+      const u = l.mesh.material.uniforms;
+      u.uTime.value = this.time;
+      if (l.flash > 0) {
+        l.flash -= dt;
+        u.uAlpha.value = Math.max(0, l.flash / 0.12);
+        if (l.flash <= 0) { l.mesh.visible = false; this.live.splice(i, 1); }
+        continue;
+      }
+      l.elapsed += dt;
+      const t = Math.min(1, l.elapsed / Math.max(0.01, l.shape.duration));
+      u.uProgress.value = t;
+      if (l.shape.actorId) {
+        const a = world.actorById(l.shape.actorId);
+        if (a) this.place(l, a.x, a.y);
+      }
+      if (t >= 1) l.flash = 0.12;
+    }
+  }
+
+  clear(): void {
+    for (const l of this.live) l.mesh.visible = false;
+    this.live.length = 0;
+  }
+}

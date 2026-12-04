@@ -1,0 +1,167 @@
+# KAIZZESCAPE — Game Design Document
+
+> Living document. Status markers: **Done** (implemented + verified by tests or a recorded run), **Partial**, **Not started**.
+> Implementation status per feature lives in `ROADMAP.md`; this document defines intent and acceptance criteria.
+
+## 1. Vision
+
+**Genre:** 3D isometric action roguelike with real-time spell weaving.
+**Platform:** PC / Steam (keyboard + mouse and gamepad; Steam Deck as a verified-target goal). Premium, single purchase, no microtransactions.
+**One-line pitch:** *You are the last Weaver trapped in a prison-dimension made of forgotten spells. Weave sigils into your Loom, invent forbidden magic, and tear your way out — one floor at a time.*
+
+### Pillars
+1. **Spellcraft freedom.** A Loom of slots and interchangeable sigils (deliveries, modifiers, elements, multicasts). Combinations produce new behaviors, reactions and synergies, not just bigger numbers.
+2. **Responsive, readable combat.** Input is instant. Every enemy threat is telegraphed. Feedback is layered (flash, hit stop, shake, sound, numbers).
+3. **Every run is different and meaningful.** Procedural floors, path choices, relics, shops, shrines, secrets and permanent Sanctum progression.
+4. **Spectacle with clarity.** Magic is the brightest thing on screen. It never hides a telegraph.
+5. **Fair and respectful.** No grind walls, no paid power, accessibility options from day one.
+
+## 2. World & Lore (original IP)
+
+- **The Weave** is the living fabric of reality; magic is the act of pulling threads from it.
+- **The Loomkeepers** were an order of mages who wove spells as physical artifacts called **sigils**. Fearing the Weavers' power, the **Hollow Sovereign** folded reality and sealed every Weaver inside **the Unwoven**, a prison-dimension built out of discarded spells.
+- **Kaizz, the Last Weaver**, wakes in the Unwoven with a cracked Loom and a stolen name. Each floor is a layer of the prison; each boss is a **Warden** bound to keep the Weavers in.
+- Biomes (layers of the prison): **The Forgotten Forest** (implemented), The Abyssal Catacombs, The Crimson Citadel, The Arcane Ruins, The Void Dimension (design targets, see ROADMAP).
+- **Echoes** are fragments of escaped memories. Weavers carry them back to **the Sanctum**, a pocket of the Weave between runs, to rebuild the **Weaver's Constellation** (meta progression).
+- Characters: **Kaizz** (The Last Weaver, balanced), **Vessa** (The Bloodbinder, durable, lifesteal), **Orin** (The Starwright, glass cannon, extra Loom slot).
+
+All names, characters, creatures, art, UI and audio are original. Reference games are quality bars only.
+
+## 3. Core Loop
+
+```
+Sanctum (spend Echoes, pick Weaver) → Floor (procedural rooms) → fight / loot / weave → Warden (3 phases)
+      ↑                                                                                 │
+      └──────────── Run summary: Echoes earned, unlocks, achievements ◄─────────────────┘
+```
+- **Moment to moment (seconds):** move, aim, cast the Loom, dash through danger, strike up close for mana.
+- **Room to room (minutes):** doors seal → waves → doors open → reward (sigil choice, gold, healing, relic) → choose the next door.
+- **Run (20–30 min target):** build a Loom that breaks the game in a new way each time.
+- **Meta (hours):** Constellation nodes, characters, new sigils in the loot pool, achievements.
+
+## 4. Controls (defaults, all rebindable)
+
+| Action | Keyboard / Mouse | Gamepad |
+|---|---|---|
+| Move | WASD (camera-relative) | Left stick |
+| Aim | Mouse cursor on the ground plane | Right stick (with light aim assist) |
+| Cast Loom | Left mouse (hold) | Right trigger (hold) |
+| Weave strike (melee, restores mana) | Right mouse | Right bumper |
+| Dash (i-frames) | Space | Left trigger / A |
+| Interact | E | X |
+| Loom & inventory | Tab | Back/View |
+| Map | M | D-pad up |
+| Pause | Esc | Start/Menu |
+
+## 5. Magic System — the Loom
+
+### 5.1 Sigils (32 implemented)
+- **Deliveries (8 kinds, 9 sigils):** projectile (Spark Bolt, Heavy Orb), beam (Prism Lance), explosion (Rune Burst), area (Mire Field), summon (Wisp Familiar), trap (Glyph Mine), orbital (Orbit Shards), chain (Arc Chain).
+- **Modifiers (11):** Multishot, Ricochet, Piercing, Homing, Splitting, Delayed Detonation, Quickening (velocity), Expansion (area), Echo (repeated casting), Elemental Conversion, Empower.
+- **Multicasts (2):** Twin Cast, Triple Cast. A multicast draws the next N deliveries into one cast.
+- **Elements (10):** Fire, Ice, Lightning, Poison, Arcane, Shadow, Light, Nature, Blood, Gravity.
+
+### 5.2 Compilation rules (implemented in `src/magic/compiler.ts`, tested)
+- The Loom is read left to right. Modifiers and elements accumulate onto the **next delivery**; a multicast groups the following deliveries into one simultaneous cast.
+- At most **2 elements** per delivery (3rd is reported as a diagnostic). Modifiers stack with diminishing caps (e.g. extra copies, bounces, pierce).
+- Diagnostics are shown in the crafting UI: wasted modifiers (no delivery after them), element overflow, empty Loom, multicast without enough deliveries.
+- **Synergies (12, data-driven):** detected from element/modifier/delivery tags on a node, e.g. *Cinder Volley* (fire + multishot projectile), *Frost Nova* (ice explosion), *Storm Lattice* (lightning chain + split), *Singularity Bolt* (gravity heavy orb), *Miasma* (poison area), *Radiant Lance* (light beam), *Crimson Halo* (blood orbitals), *Bramble Snare* (nature trap), *Resonance* (arcane echo), *Shade Pact* (shadow summon), *Thermal Flux* (fire + ice), *Cluster Storm* (multicast + detonation).
+
+### 5.3 Elements, statuses and reactions
+Each element applies one status. A second element hitting a target that carries a status may trigger **one reaction per hit** (internal cooldown 0.35 s per target; reaction damage can never trigger another reaction):
+
+| Reaction | Requires | Incoming | Effect |
+|---|---|---|---|
+| Steam Burst | Burning | Ice | AoE + stun |
+| Thermal Shock | Frozen | Fire | 250% bonus damage |
+| Shatter | Frozen | Gravity/Blood | Guaranteed crit + shards |
+| Superconduct | Shocked | Ice | Vulnerable (+40% damage taken) |
+| Toxic Blaze | Poisoned | Fire | AoE scaling with poison stacks |
+| Wildfire | Rooted | Fire | Burning spreads to all nearby |
+| Eclipse | Cursed | Light | Radiant burst |
+| Hemorrhage | Bleeding | Shadow | Consumes bleed for instant damage |
+| Storm Core | Heavy | Lightning | Lightning chains through all heavy foes |
+| Arcane Detonation | Marked | any non-arcane | AoE scaling with distinct statuses |
+
+Lightning's *shocked* status arcs to 2 nearby enemies on the next hit and is consumed (no arc spam).
+
+## 6. Combat
+
+- **Player:** 100 HP, 110 mana regenerating 32/s, 2 dash charges (0.9 s recharge, 0.24 s i-frames), weave strike (120° arc, restores 5 mana per enemy hit), revive only through relics.
+- **Damage pipeline:** crit → elemental resistance → armor → taken multipliers (cursed, vulnerable, chilled bonus, exposed boss core) → reactions → statuses → HP / poise → feedback.
+- **Poise & stagger:** non-DoT damage depletes poise; at 0 the enemy is staggered (attack cancelled, telegraph removed). Bosses expose their core while staggered.
+- **Feel:** input buffer 0.15 s, acceleration 0.07 s, hit stop on crits/reactions/elite kills/boss phases (rate-limited), trauma-based screen shake (scalable / off in settings), hit flash.
+- **Environment:** thornbramble hazard tiles (DoT + slow), cracked walls hiding secret rooms (any spell, explosion, beam or strike breaks them), doors that seal during fights, arena hazards during the boss fight.
+
+### Acceptance criteria (combat)
+- [x] Every enemy attack emits a telegraph from the attacker before damage (test: `combat.test.ts › every enemy attack is telegraphed`).
+- [x] At most 2 melee and 3 ranged attackers act simultaneously (attack tokens; test).
+- [x] Dash i-frames make the player immune (test).
+- [x] Reactions never chain; ICD respected; shock arcs consume shocked (tests).
+- [ ] Hit feedback (flash, numbers, sound, shake) visible and audible for every hit type — verified in the browser build (see DEVELOPMENT_LOG for the latest E2E evidence).
+
+## 7. Enemies & Boss (Forgotten Forest)
+
+| Enemy | Archetype | Behavior | Counterplay |
+|---|---|---|---|
+| Thornling | Rusher (melee) | Swarms, quick cone swipe | Kite, AoE |
+| Sporecaster | Ranged caster | Keeps distance, spore volleys | Close in, pierce |
+| Duskstalker | Assassin | Telegraphed long lunge | Dash sideways |
+| Barkhide Brute | Tank | Slow, armored, ground slam | Fire (weak), keep distance |
+| Hollow Shaman | Summoner | Summons Thornlings, hollow bolts | Prioritize |
+| Gloomwing | Flyer | Flies over obstacles, dive attack | Gravity, lightning |
+| Bramblebomb | Exploder | Rushes and detonates (hurts enemies too) | Kill early or bait into groups |
+
+Elite variants (bigger, +HP/poise/damage, more gold) appear in elite rooms.
+
+**Boss — Thornveil, the Rootbound Warden (3 phases):**
+1. Root slams (3 telegraphed strikes at the player's position), thorn ring, heavy swipe. Core exposed after big attacks.
+2. (≤ 66% HP) adds Bramblebomb brood and a 180° vine sweep; the arena edge grows thornbramble (warned 1.5 s before it lands).
+3. (≤ 33% HP) bloom spiral bullet pattern, faster cadence; the hazard ring widens.
+- Phases are never skipped (damage clamps at thresholds); transitions are immune and clear hostile projectiles.
+
+## 8. Dungeon Generation (implemented, validated on 500 seeds)
+
+Graph-first: critical path start → 4–6 combat rooms → boss; branches: shop, treasure, elite (required), event shrine, extra combat, extra treasure, secret (probabilistic). Grid embedding guarantees no overlaps; obstacles never disconnect a room; spawn points keep 5 m from doors; encounter budgets scale with depth; validation retries up to 40 attempts. Seeds are shareable codes.
+
+## 9. Progression
+
+- **In-run:** sigils (choices biased toward your build tags), relics (16), gold, shop (sigils, relic, healing), shrine (trade 15% max HP for a relic choice), chests, secrets.
+- **Meta (Sanctum):** Echoes earned from rooms, elites, boss and achievements. The **Weaver's Constellation** skill tree grants permanent stat nodes, unlocks sigils in the loot pool and unlocks characters (Vessa by Echoes, Orin by defeating the Warden).
+- **Achievements:** local achievement set designed to map 1:1 to Steam achievements later (no Steam calls without owner credentials).
+
+## 10. UI / UX — screens and acceptance criteria
+
+| Screen | Must show / allow |
+|---|---|
+| Main menu | Live 3D scene, title, New Run, Sanctum, Collection, Settings, Quit (desktop build only) |
+| Character select | Weaver portrait/model, stats, starting Loom, lock state + unlock condition |
+| HUD | HP with delayed damage trail, mana, dash charges, Loom slots with active cast highlight + recharge, gold, relic row, boss bar with phase notches, room objective toasts, interact prompt, damage numbers (capped, toggleable), low-HP vignette |
+| Loom (crafting) | Slots in cast order with group brackets; bag of sigils; drag & drop (mouse) and select-and-place (keyboard/gamepad); per-cast mana, cast delay, recharge; compiler diagnostics; active synergies; tooltips with stats |
+| Inventory | Sigils by kind/element/rarity, relics with descriptions |
+| Relic & sigil collection | All relics/sigils, undiscovered as silhouettes |
+| Skill tree (Constellation) | Nodes with state, cost and effect, buy with Echoes |
+| Map | Visited rooms, room types, current position, uncleared/cleared state |
+| Pause | Resume, Settings, Abandon run |
+| Settings | Audio buses, screen shake, hit stop, damage numbers, UI scale, reduce flashing, colorblind-safe telegraphs, quality/bloom/resolution scale, control rebinding (keyboard + gamepad), language (English / Português) |
+| Victory / Defeat | Run summary (time, rooms, kills, damage, reactions), Echoes earned, unlocks, achievements; New Run focused |
+| Choices / dialogs | Sigil or relic choice cards with rarity frame + label (not color only), shrine offering confirm |
+
+Common criteria: every screen operable by mouse, keyboard and gamepad; no hover-only info; text ≥ 18 px at 1080p and UI scale 80–150%; all strings from the localization table (EN + PT-BR); rarity shown by color **and** frame/label.
+
+## 11. Art Direction
+
+- **Look:** stylized low-poly 3D built procedurally in code (no third-party art assets), saturated magic against a desaturated, foggy forest; strong rim/emissive accents on actors; HDR bloom only on magic and threats.
+- **Readability hierarchy:** player > enemy threats (telegraphs, hostile projectiles: dark core + hot magenta-red rim) > player spells (element colors) > enemies > environment.
+- **Element shape language:** fire rising embers, ice falling shards, lightning jagged sparks, poison bubbles, arcane rings, shadow dark-cored violet, light soft halos, nature leaves, blood droplets, gravity inward spiral.
+
+## 12. Audio Direction
+
+- Procedural WebAudio synthesis (no third-party samples): per-delivery cast sounds tinted by element, impact layers (hit, crit, kill), reaction stingers, UI sounds, door and boss cues.
+- **Adaptive music:** generative layers (drone, pulse, arpeggio, percussion) crossfading by state (explore → combat → boss phases), in the biome's key and tempo.
+- Voice limiting and per-sound cooldowns so 30 hits sound like one impact, not noise.
+
+## 13. Vertical Slice Scope
+
+1 biome (Forgotten Forest) · playable character Kaizz (+2 unlockable) · 7 enemy archetypes (≥ 5 required) · 1 three-phase boss · 32 sigils (≥ 15 required) · Loom crafting UI · inventory · HUD · procedural VFX and audio · meta progression and save.
+Out of scope for the slice: biomes 2–5, co-op, Steamworks calls (needs owner credentials), localization beyond EN/PT-BR.

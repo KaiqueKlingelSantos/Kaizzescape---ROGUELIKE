@@ -1,0 +1,158 @@
+import type { ElementId } from '../data/elements';
+import { ELEMENTS, STATUS_INDEX } from '../data/elements';
+import type { Unsubscribe } from '../core/events';
+import { TEAM_ENEMY } from '../sim/types';
+import type { World } from '../sim/world';
+import type { DamageNumbers } from '../ui/damageNumbers';
+import { EntityView, hexToCss } from './entities';
+import { FxView } from './fx';
+import { LevelView } from './level';
+import { ParticleSystem } from './particles';
+import type { GameRenderer } from './renderer';
+import { TelegraphView } from './telegraphs';
+
+/**
+ * Presentation of one floor: subscribes to simulation events and drives level, entities, VFX,
+ * telegraphs, damage numbers and camera feedback. Disposed when the floor ends. Reads sim state only.
+ */
+export interface FeelSettings {
+  shake: number;
+  damageNumbers: boolean;
+  colorblindTelegraphs: boolean;
+  reduceFlashing: boolean;
+}
+
+export class WorldView {
+  readonly level: LevelView;
+  readonly entities: EntityView;
+  readonly fx: FxView;
+  readonly telegraphs = new TelegraphView();
+  readonly particles: ParticleSystem;
+  private readonly subs: Unsubscribe[] = [];
+  private ambientTimer = 0;
+
+  constructor(private readonly r: GameRenderer, readonly world: World, private readonly numbers: DamageNumbers, feel: FeelSettings) {
+    this.particles = new ParticleSystem(r.currentSettings.quality === 'low' ? 3000 : 6000);
+    this.particles.density = r.currentSettings.quality === 'low' ? 0.5 : 1;
+    this.level = new LevelView(world.floor, world.biome);
+    this.fx = new FxView(this.particles);
+    const ch = world.run.character;
+    this.entities = new EntityView(this.particles, r.iso.camera, ch.color, ch.accent);
+    r.setBiomeLighting(world.biome.palette);
+    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.particles.points);
+    this.applyFeel(feel);
+    r.iso.snap(world.player.x, world.player.y);
+    this.bind();
+  }
+
+  applyFeel(feel: FeelSettings): void {
+
+    this.r.iso.shakeScale = feel.shake;
+    this.numbers.enabled = feel.damageNumbers;
+    this.telegraphs.colorblind = feel.colorblindTelegraphs;
+    this.fx.lightScale = feel.reduceFlashing ? 0.4 : 1;
+  }
+
+  private elementColor(e: ElementId | null, fallback = 0xffffff): number {
+    return e ? ELEMENTS[e].color : fallback;
+  }
+
+  private bind(): void {
+    const ev = this.world.events;
+    const w = this.world;
+    const s = this.subs;
+    s.push(ev.on('hit', (h) => {
+      const color = h.toPlayer ? '#ff5c6c' : h.element ? hexToCss(ELEMENTS[h.element].color) : undefined;
+      this.numbers.spawn(h.x, h.y, h.amount, { crit: h.crit, color, targetId: h.targetId, toPlayer: h.toPlayer, dot: h.dot });
+      if (!h.dot) this.particles.elementBurst(h.element, this.elementColor(h.element, h.toPlayer ? 0xff3d5a : 0xdff6ff), h.x, h.y, 0.9, h.crit ? 1.6 : 0.7);
+    }));
+    s.push(ev.on('immune', (e) => this.particles.burst(e.x, e.y, 1, 0xbfe9ff, { count: 6, speed: 2.5, life: 0.25, size: 0.25, flat: 1, drag: 4 }, 1.4)));
+    s.push(ev.on('explosion', (e) => {
+      this.fx.shockwave(e.x, e.y, e.radius, e.color, e.enemy, e.radius >= 1.6);
+      if (e.radius >= 0.8) this.particles.elementBurst(e.element, e.color, e.x, e.y, 0.6, Math.min(3, 0.6 + e.radius * 0.6));
+    }));
+    s.push(ev.on('reaction', (e) => {
+      this.fx.shockwave(e.x, e.y, Math.max(1.5, e.radius), e.color, false, true);
+      this.particles.burst(e.x, e.y, 1, e.color, { count: 50, speed: 7, life: 0.7, size: 0.32, drag: 2.5, up: 2, gravity: 3 }, 2.8);
+      this.numbers.spawn(e.x, e.y, 0, { text: e.name, color: hexToCss(e.color), big: true });
+    }));
+    s.push(ev.on('beam', (e) => this.fx.beam(e.segments, e.color, e.width)));
+    s.push(ev.on('chainArc', (e) => this.fx.arc(e.points, e.color)));
+    s.push(ev.on('telegraph', (t) => this.telegraphs.add(t)));
+    s.push(ev.on('telegraphCancel', (t) => this.telegraphs.cancel(t.id)));
+    s.push(ev.on('kill', (k) => this.entities.onKill(k.actorId, k.color)));
+    s.push(ev.on('spawnPortal', (p) => {
+      this.particles.burst(p.x, p.y, 0.1, p.elite ? 0xffc94a : 0xb36bff, { count: p.elite ? 40 : 24, speed: 2.2, life: p.duration, size: 0.28, flat: 1, drag: 1, gravity: -2.5 }, 2.2);
+      this.fx.shockwave(p.x, p.y, 1.1, p.elite ? 0xffc94a : 0xb36bff, false, false);
+    }));
+    s.push(ev.on('playerDash', (d) => this.particles.burst(d.x, d.y, 0.8, w.run.character.accent, { count: 18, speed: 2, life: 0.35, size: 0.3, drag: 3 }, 2)));
+    s.push(ev.on('playerStrike', (st) => {
+      for (let i = 0; i < 9; i++) {
+        const a = st.angle + ((i / 8) - 0.5) * (2 * Math.PI / 3);
+        this.particles.emit(st.x + Math.cos(a) * 1.6, st.y + Math.sin(a) * 1.6, 0.9, Math.cos(a) * 3, Math.sin(a) * 3, 0, w.run.character.accent, 0.2, 0.3, 0.05, 0, 3, 2.2);
+      }
+    }));
+    s.push(ev.on('playerHurt', () => this.particles.burst(w.player.x, w.player.y, 1, 0xff3d5a, { count: 12, speed: 4, life: 0.35, size: 0.22, drag: 3 }, 2)));
+    s.push(ev.on('heal', (h) => {
+      this.particles.burst(h.x, h.y, 0.5, 0x5cff8a, { count: 14, speed: 1.2, life: 0.9, size: 0.22, gravity: -3, drag: 1.5, spread: 0.8 }, 2);
+      this.numbers.spawn(h.x, h.y, h.amount, { color: '#5cff8a', text: `+${Math.round(h.amount)}` });
+    }));
+    s.push(ev.on('pickup', (p) => this.particles.burst(p.x, p.y, 0.4, p.kind === 'gold' ? 0xffc94a : 0x5cff8a, { count: 5, speed: 2, life: 0.3, size: 0.16, drag: 3 }, 2)));
+    s.push(ev.on('shake', (e) => this.r.iso.addTrauma(e.trauma)));
+    s.push(ev.on('doorsChanged', () => this.level.refreshDynamic()));
+    s.push(ev.on('secretRevealed', (e) => {
+      this.level.refreshDynamic();
+      this.particles.burst(e.x, e.y, 0.8, 0x7cf3ff, { count: 40, speed: 5, life: 0.8, size: 0.3, drag: 2, gravity: 6, up: 2 }, 2.2);
+      this.r.iso.addTrauma(0.3);
+    }));
+    s.push(ev.on('arenaWarning', (e) => this.level.showWarning(e.tiles)));
+    s.push(ev.on('arenaChanged', () => { this.level.clearWarning(); this.level.refreshDynamic(); }));
+    s.push(ev.on('status', (st) => {
+      const a = w.actorById(st.targetId);
+      if (a && st.status === 'frozen') this.particles.burst(a.x, a.y, 1, 0x8fe8ff, { count: 20, speed: 3, life: 0.5, size: 0.22, gravity: 8, up: 2 }, 2.2);
+    }));
+    s.push(ev.on('cast', (c) => {
+      const col = c.elements.length ? ELEMENTS[c.elements[c.elements.length - 1]].color : 0xbfe9ff;
+      this.particles.burst(c.x, c.y, 1, col, { count: 6, speed: 2.5, life: 0.2, size: 0.22, drag: 4 }, 2.2);
+    }));
+    s.push(ev.on('bossPhase', () => this.r.iso.addTrauma(0.7)));
+  }
+
+  /** Per render frame (variable rate); the simulation advances separately at a fixed 60 Hz. */
+  update(dt: number, aimX: number, aimY: number): void {
+    const w = this.world;
+    const p = w.player;
+    this.r.iso.update(dt, p.x, p.y, aimX, aimY);
+    this.r.followLight(this.r.iso.focusX, this.r.iso.focusY);
+    this.level.update(dt);
+    this.entities.update(dt, w);
+    this.fx.update(dt, w);
+    this.telegraphs.update(dt, w);
+    // Ambient fireflies near the camera focus (biome identity, cheap).
+    this.ambientTimer -= dt;
+    if (this.ambientTimer <= 0) {
+      this.ambientTimer = 0.08;
+      const fx = this.r.iso.focusX + (Math.random() - 0.5) * 30;
+      const fy = this.r.iso.focusY + (Math.random() - 0.5) * 30;
+      if (w.map.walkableAt(fx, fy)) this.particles.emit(fx, fy, 0.5 + Math.random() * 1.5, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, 0.1, w.biome.palette.accent, 3.5, 0.09, 0.02, -0.05, 0.3, 1.6);
+    }
+    for (const a of w.actors) {
+      if (!a.alive || a.team !== TEAM_ENEMY) continue;
+      if (a.status.time[STATUS_INDEX.burning] > 0 && Math.random() < dt * 8) this.particles.emit(a.x, a.y, 0.8, 0, 0, 1.6, 0xff6a1f, 0.4, 0.22, 0, -2, 2, 2.4);
+    }
+    const ppm = this.r.height / (21 / this.r.iso.zoom) * this.r.renderer.getPixelRatio();
+    this.particles.setScale(ppm);
+    this.particles.update(dt);
+  }
+
+  dispose(): void {
+    for (const u of this.subs) u();
+    this.subs.length = 0;
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.particles.points);
+    this.level.dispose();
+    this.entities.clear();
+    this.fx.clear();
+    this.telegraphs.clear();
+    this.numbers.clear();
+  }
+}

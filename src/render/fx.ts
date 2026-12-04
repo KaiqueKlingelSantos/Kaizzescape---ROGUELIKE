@@ -1,0 +1,346 @@
+import * as THREE from 'three';
+import { TEAM_ENEMY, type BeamSegment } from '../sim/types';
+import type { World } from '../sim/world';
+import type { ParticleSystem } from './particles';
+
+/**
+ * Pooled, allocation-free (per frame) views for transient magic: projectiles (instanced, HDR cores
+ * with additive halos), beams, chain arcs, shock rings, flash lights, ground areas, traps, orbitals,
+ * summons and pickups. Hostile projectiles use a reserved look (dark core, hot magenta rim) so they
+ * never read like player spells.
+ */
+const HOSTILE_RIM = new THREE.Color(2.6, 0.25, 0.75);
+const tmpColor = new THREE.Color();
+const tmpObj = new THREE.Object3D();
+
+function hdr(hex: number, k: number): THREE.Color {
+  return tmpColor.setHex(hex).multiplyScalar(k);
+}
+
+class InstancedPool {
+  readonly mesh: THREE.InstancedMesh;
+  n = 0;
+  constructor(geo: THREE.BufferGeometry, mat: THREE.Material, readonly cap: number) {
+    this.mesh = new THREE.InstancedMesh(geo, mat, cap);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+  }
+  begin(): void {
+    this.n = 0;
+  }
+  push(obj: THREE.Object3D, color?: THREE.Color): void {
+    if (this.n >= this.cap) return;
+    obj.updateMatrix();
+    this.mesh.setMatrixAt(this.n, obj.matrix);
+    if (color) this.mesh.setColorAt(this.n, color);
+    this.n++;
+  }
+  end(): void {
+    this.mesh.count = this.n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+interface Transient {
+  obj: THREE.Mesh | THREE.Line;
+  life: number;
+  maxLife: number;
+  kind: 'beam' | 'arc' | 'ring' | 'flash';
+  radius: number;
+}
+
+export class FxView {
+  readonly group = new THREE.Group();
+  private readonly orbs: InstancedPool;
+  private readonly shards: InstancedPool;
+  private readonly halos: InstancedPool;
+  private readonly hostileCores: InstancedPool;
+  private readonly hostileHalos: InstancedPool;
+  private readonly coins: InstancedPool;
+  private readonly healOrbs: InstancedPool;
+  private readonly orbitals: InstancedPool;
+  private readonly wisps: InstancedPool;
+  private readonly areaPool: THREE.Mesh[] = [];
+  private readonly trapPool: THREE.Mesh[] = [];
+  private readonly transients: Transient[] = [];
+  private readonly beamPool: THREE.Mesh[] = [];
+  private readonly arcPool: THREE.Line[] = [];
+  private readonly ringPool: THREE.Mesh[] = [];
+  private readonly flashPool: THREE.Mesh[] = [];
+  private readonly lights: Array<{ light: THREE.PointLight; life: number; peak: number }> = [];
+  private time = 0;
+  private trailToggle = false;
+  lightScale = 1;
+
+  constructor(private readonly particles: ParticleSystem) {
+    const additive = (opacity: number) => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
+    const sphere = new THREE.SphereGeometry(1, 12, 8);
+    const shardGeo = new THREE.OctahedronGeometry(1, 0);
+    shardGeo.scale(1.9, 0.55, 0.55);
+    this.orbs = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 1024);
+    this.shards = new InstancedPool(shardGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), 512);
+    this.halos = new InstancedPool(sphere, additive(0.32), 1024);
+    this.hostileCores = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: 0x12030a }), 512);
+    this.hostileHalos = new InstancedPool(sphere, additive(0.55), 512);
+    const coinGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.04, 10);
+    coinGeo.rotateX(Math.PI / 2);
+    this.coins = new InstancedPool(coinGeo, new THREE.MeshStandardMaterial({ color: 0xffc94a, emissive: new THREE.Color(0xffb020), emissiveIntensity: 1.4, metalness: 0.8, roughness: 0.3 }), 256);
+    this.healOrbs = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 2.4, 0.9) }), 64);
+    this.orbitals = new InstancedPool(shardGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), 96);
+    this.wisps = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 16);
+    for (const p of [this.halos, this.orbs, this.shards, this.hostileHalos, this.hostileCores, this.coins, this.healOrbs, this.orbitals, this.wisps]) this.group.add(p.mesh);
+    for (let i = 0; i < 4; i++) {
+      const light = new THREE.PointLight(0xffffff, 0, 9, 2);
+      light.position.set(0, -100, 0);
+      this.lights.push({ light, life: 0, peak: 0 });
+      this.group.add(light);
+    }
+  }
+
+  // ------------------------------------------------------------------ transients
+  private take<T extends THREE.Object3D>(pool: T[], make: () => T): T {
+    const o = pool.find((p) => !p.visible) ?? (() => { const m = make(); pool.push(m); this.group.add(m); return m; })();
+    o.visible = true;
+    return o;
+  }
+
+  beam(segments: BeamSegment[], color: number, width: number): void {
+    for (const s of segments) {
+      const len = Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
+      if (len < 0.05) continue;
+      for (const layer of [0, 1]) {
+        const m = this.take(this.beamPool, () => {
+          const g = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+          g.rotateZ(Math.PI / 2);
+          return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        });
+        const w = layer === 0 ? width : width * 0.35;
+        m.position.set((s.x0 + s.x1) / 2, 0.9, (s.y0 + s.y1) / 2);
+        m.rotation.set(0, -Math.atan2(s.y1 - s.y0, s.x1 - s.x0), 0);
+        m.scale.set(len, w, w);
+        (m.material as THREE.MeshBasicMaterial).color.copy(layer === 0 ? hdr(color, 2.2) : tmpColor.setRGB(3, 3, 3));
+        this.transients.push({ obj: m, life: 0.16, maxLife: 0.16, kind: 'beam', radius: w });
+      }
+      this.particles.burst(s.x1, s.y1, 0.9, color, { count: 5, speed: 4, life: 0.25, size: 0.2, drag: 3 });
+    }
+  }
+
+  arc(points: Array<{ x: number; y: number }>, color: number): void {
+    if (points.length < 2) return;
+    const line = this.take(this.arcPool, () => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(64 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      l.frustumCulled = false;
+      return l;
+    });
+    const attr = line.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const arr = attr.array as Float32Array;
+    let n = 0;
+    for (let i = 0; i < points.length - 1 && n < 60; i++) {
+      const a = points[i];
+      const b = points[i + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const steps = Math.min(8, Math.max(2, Math.round(len / 0.6)));
+      for (let k = 0; k <= steps && n < 63; k++) {
+        if (i > 0 && k === 0) continue;
+        const t = k / steps;
+        const off = k === 0 || k === steps ? 0 : (Math.random() - 0.5) * 0.7;
+        arr[n * 3] = a.x + dx * t - (dy / len) * off;
+        arr[n * 3 + 1] = 0.9 + (k === 0 || k === steps ? 0 : (Math.random() - 0.5) * 0.4);
+        arr[n * 3 + 2] = a.y + dy * t + (dx / len) * off;
+        n++;
+      }
+      this.particles.burst(b.x, b.y, 0.9, color, { count: 4, speed: 6, life: 0.18, size: 0.16, drag: 4 }, 3);
+    }
+    line.geometry.setDrawRange(0, n);
+    attr.needsUpdate = true;
+    (line.material as THREE.LineBasicMaterial).color.copy(hdr(color, 3.2));
+    this.transients.push({ obj: line, life: 0.14, maxLife: 0.14, kind: 'arc', radius: 0 });
+  }
+
+  /** Expanding shock ring + floor flash + optional light. */
+  shockwave(x: number, y: number, radius: number, color: number, hostile: boolean, big: boolean): void {
+    const ring = this.take(this.ringPool, () => {
+      const g = new THREE.RingGeometry(0.82, 1, 48);
+      g.rotateX(-Math.PI / 2);
+      return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    });
+    ring.position.set(x, 0.06, y);
+    (ring.material as THREE.MeshBasicMaterial).color.copy(hostile ? HOSTILE_RIM : hdr(color, 2));
+    this.transients.push({ obj: ring, life: 0.32, maxLife: 0.32, kind: 'ring', radius: Math.max(0.4, radius) });
+    if (radius >= 1.2) {
+      const flash = this.take(this.flashPool, () => {
+        const g = new THREE.CircleGeometry(1, 32);
+        g.rotateX(-Math.PI / 2);
+        return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      });
+      flash.position.set(x, 0.04, y);
+      flash.scale.setScalar(radius);
+      (flash.material as THREE.MeshBasicMaterial).color.copy(hostile ? HOSTILE_RIM : hdr(color, 0.9));
+      this.transients.push({ obj: flash, life: 0.12, maxLife: 0.12, kind: 'flash', radius });
+    }
+    if (big) this.flashLight(x, y, color, radius);
+  }
+
+  flashLight(x: number, y: number, color: number, radius: number): void {
+    let slot = this.lights[0];
+    for (const l of this.lights) if (l.life < slot.life) slot = l;
+    slot.light.color.setHex(color);
+    slot.light.position.set(x, 1.6, y);
+    slot.light.distance = 4 + radius * 3;
+    slot.peak = (6 + radius * 4) * this.lightScale;
+    slot.life = 0.22;
+  }
+
+  // ------------------------------------------------------------------ per frame
+  update(dt: number, world: World): void {
+    this.time += dt;
+    this.trailToggle = !this.trailToggle;
+    this.updateProjectiles(world);
+    this.updateZones(world);
+    this.updatePickups(world);
+    for (let i = this.transients.length - 1; i >= 0; i--) {
+      const t = this.transients[i];
+      t.life -= dt;
+      const k = Math.max(0, t.life / t.maxLife);
+      const mat = t.obj.material as THREE.MeshBasicMaterial;
+      mat.opacity = t.kind === 'ring' ? k * 0.9 : k;
+      if (t.kind === 'ring') t.obj.scale.setScalar(t.radius * (0.25 + 0.75 * (1 - k * k)));
+      if (t.kind === 'beam') t.obj.scale.set(t.obj.scale.x, t.radius * (0.6 + 0.4 * k), t.radius * (0.6 + 0.4 * k));
+      if (t.life <= 0) {
+        t.obj.visible = false;
+        this.transients.splice(i, 1);
+      }
+    }
+    for (const l of this.lights) {
+      if (l.life <= 0) { l.light.intensity = 0; continue; }
+      l.life -= dt;
+      l.light.intensity = l.peak * Math.max(0, l.life / 0.22);
+    }
+  }
+
+  private updateProjectiles(world: World): void {
+    this.orbs.begin(); this.shards.begin(); this.halos.begin(); this.hostileCores.begin(); this.hostileHalos.begin();
+    const emitTrails = world.activeProjectiles < 260 || this.trailToggle;
+    for (const p of world.projectiles) {
+      if (!p.active) continue;
+      const h = p.team === TEAM_ENEMY ? 0.8 : 0.95;
+      tmpObj.position.set(p.x, h, p.y);
+      tmpObj.rotation.set(0, -Math.atan2(p.vy, p.vx), 0);
+      const r = p.radius;
+      if (p.team === TEAM_ENEMY) {
+        tmpObj.scale.setScalar(r * 0.75);
+        this.hostileCores.push(tmpObj);
+        tmpObj.scale.setScalar(r * 1.45);
+        this.hostileHalos.push(tmpObj, HOSTILE_RIM);
+        continue;
+      }
+      const core = hdr(p.color, 2.6);
+      if (p.shape === 'shard') {
+        tmpObj.scale.setScalar(r * 0.9);
+        this.shards.push(tmpObj, core);
+      } else {
+        tmpObj.scale.setScalar(r * (p.shape === 'heavyOrb' ? 0.85 : 0.7));
+        this.orbs.push(tmpObj, core);
+      }
+      tmpObj.scale.setScalar(r * (p.shape === 'heavyOrb' ? 2.2 : 1.9));
+      this.halos.push(tmpObj, hdr(p.color, 1.2));
+      if (emitTrails) this.particles.emit(p.x, p.y, h, -p.vx * 0.05, -p.vy * 0.05, 0.2, p.color, 0.22, r * 1.3, 0, 0, 2, 1.8);
+    }
+    this.orbs.end(); this.shards.end(); this.halos.end(); this.hostileCores.end(); this.hostileHalos.end();
+  }
+
+  private zoneMesh(pool: THREE.Mesh[], i: number, trap: boolean): THREE.Mesh {
+    if (pool[i]) return pool[i];
+    const g = trap ? new THREE.RingGeometry(0.55, 1, 6, 1) : new THREE.CircleGeometry(1, 40);
+    g.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    pool[i] = m;
+    this.group.add(m);
+    return m;
+  }
+
+  private updateZones(world: World): void {
+    world.areas.forEach((a, i) => {
+      const m = this.zoneMesh(this.areaPool, i, false);
+      m.visible = true;
+      m.position.set(a.x, 0.035 + i * 0.001, a.y);
+      m.scale.setScalar(a.radius);
+      const fadeIn = Math.min(1, (a.maxLife - a.life) * 6);
+      const fadeOut = Math.min(1, a.life * 2);
+      const mat = m.material as THREE.MeshBasicMaterial;
+      mat.color.copy(hdr(a.color, 0.55 + Math.sin(this.time * 5 + i) * 0.12));
+      mat.opacity = 0.55 * fadeIn * fadeOut;
+      if (Math.random() < 0.35) {
+        const ang = Math.random() * Math.PI * 2;
+        const rr = Math.sqrt(Math.random()) * a.radius;
+        this.particles.emit(a.x + Math.cos(ang) * rr, a.y + Math.sin(ang) * rr, 0.1, 0, 0, 0.8 + Math.random(), a.color, 0.8, 0.22, 0.05, -0.5, 1, 1.6);
+      }
+    });
+    for (let i = world.areas.length; i < this.areaPool.length; i++) this.areaPool[i].visible = false;
+    world.traps.forEach((t, i) => {
+      const m = this.zoneMesh(this.trapPool, i, true);
+      m.visible = true;
+      m.position.set(t.x, 0.05, t.y);
+      m.rotation.y = this.time * (t.armTime > 0 ? 0.6 : 2.2);
+      const armed = t.armTime <= 0;
+      m.scale.setScalar(armed ? 0.7 + Math.sin(this.time * 8) * 0.05 : 0.5);
+      const mat = m.material as THREE.MeshBasicMaterial;
+      mat.color.copy(hdr(t.color, armed ? 2.4 : 0.9));
+      mat.opacity = armed ? 0.95 : 0.5;
+    });
+    for (let i = world.traps.length; i < this.trapPool.length; i++) this.trapPool[i].visible = false;
+
+    this.orbitals.begin();
+    for (const o of world.orbitals) {
+      tmpObj.position.set(o.x, 1.0, o.y);
+      tmpObj.rotation.set(0, -o.angle - Math.PI / 2, 0);
+      tmpObj.scale.setScalar(o.radius * 0.9);
+      this.orbitals.push(tmpObj, hdr(o.color, 2.6));
+      if (this.trailToggle) this.particles.emit(o.x, o.y, 1.0, 0, 0, 0, o.color, 0.25, o.radius, 0, 0, 2, 1.6);
+    }
+    this.orbitals.end();
+    this.wisps.begin();
+    for (const s of world.summons) {
+      const bob = Math.sin(this.time * 4 + s.index) * 0.15;
+      tmpObj.position.set(s.x, 1.5 + bob, s.y);
+      tmpObj.rotation.set(0, 0, 0);
+      tmpObj.scale.setScalar(0.2);
+      this.wisps.push(tmpObj, hdr(s.color, 3));
+      if (this.trailToggle) this.particles.emit(s.x, s.y, 1.5 + bob, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, -0.3, s.color, 0.5, 0.2, 0, 0, 1, 1.8);
+    }
+    this.wisps.end();
+  }
+
+  private updatePickups(world: World): void {
+    this.coins.begin();
+    this.healOrbs.begin();
+    for (const k of world.pickups) {
+      const bob = 0.35 + Math.sin(this.time * 5 + k.id) * 0.08;
+      tmpObj.position.set(k.x, bob, k.y);
+      if (k.kind === 'gold') {
+        tmpObj.rotation.set(0, this.time * 5 + k.id, 0);
+        tmpObj.scale.setScalar(1);
+        this.coins.push(tmpObj);
+      } else {
+        tmpObj.rotation.set(0, 0, 0);
+        tmpObj.scale.setScalar(0.2 + Math.sin(this.time * 6) * 0.02);
+        this.healOrbs.push(tmpObj);
+      }
+    }
+    this.coins.end();
+    this.healOrbs.end();
+  }
+
+  clear(): void {
+    for (const t of this.transients) t.obj.visible = false;
+    this.transients.length = 0;
+    for (const l of this.lights) { l.life = 0; l.light.intensity = 0; }
+  }
+}

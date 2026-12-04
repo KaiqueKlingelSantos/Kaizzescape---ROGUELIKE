@@ -71,6 +71,8 @@ export class World {
   aimPointX = 0;
   aimPointY = 0;
   hitStop = 0;
+  /** Accessibility/feel setting: hit stop can be disabled without affecting anything else. */
+  hitStopEnabled = true;
   private hitStopCooldown = 0;
   private timers: Array<{ t: number; fn: () => void }> = [];
   private readonly byId = new Map<number, Actor>();
@@ -185,7 +187,7 @@ export class World {
   }
 
   requestHitStop(duration: number): void {
-    if (this.hitStopCooldown > 0) return;
+    if (!this.hitStopEnabled || this.hitStopCooldown > 0) return;
     this.hitStop = Math.max(this.hitStop, duration);
     this.hitStopCooldown = FEEL.hitStopRateLimit;
     this.events.emit('hitStop', { duration });
