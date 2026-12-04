@@ -238,6 +238,8 @@ async function autopilotRun(browser) {
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(artifacts, '11-victory.png') });
   check('victory screen shows Echoes earned', (await page.locator('.result-title.victory').count()) === 1 && (await state()).echoes > 0, `echoes ${(await state()).echoes}`);
+  const ach = await state();
+  check('debug autopilot run never reports achievements to the platform layer', ach.achievements > 0 && ach.platformAchievements === 0, `profile ${ach.achievements}, platform ${ach.platformAchievements}`);
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__kzs);
   await page.waitForTimeout(800);

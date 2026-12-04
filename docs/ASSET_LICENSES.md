@@ -1,0 +1,44 @@
+# KAIZZESCAPE — Asset Licenses and Sources
+
+> Rule: no copyrighted asset is used without authorization. Every shipped third-party component is listed here with its license, and its license text ships in `public/licenses/` (copied into every build as `dist/licenses/`).
+
+## 1. Original content (owned by the project)
+
+All of the following is created by this repository's source code at runtime. **No third-party art, model, texture, animation, sound effect or music file is included.**
+
+| Content | Where it is made | Notes |
+|---|---|---|
+| 3D models (Weavers, 7 enemies, boss, props, level geometry) | `src/render/models.ts`, `src/render/level.ts` | Built from three.js primitive geometry in code |
+| VFX (projectiles, beams, explosions, areas, particles, telegraphs, outlines) | `src/render/fx.ts`, `particles.ts`, `telegraphs.ts` | Procedural meshes and shaders |
+| Icons (sigils, elements, UI glyphs) | `src/ui/icons.ts` | Hand-written 24×24 SVG paths |
+| UI art (panels, frames, ornaments) | `src/ui/styles.css` | CSS only |
+| Sound effects and music | `src/audio/audio.ts` | WebAudio synthesis at runtime |
+| Names, lore, characters, creatures, sigils, relics | `src/data/*.ts`, `docs/GDD.md` | Original IP. Reference games inspired mechanics only. |
+
+## 2. Third-party components shipped in the game
+
+| Component | Version | License | Use | License text |
+|---|---|---|---|---|
+| three.js | 0.187.0 | MIT | 3D rendering | `public/licenses/three.js-MIT.txt` |
+| Cinzel (600, 700) via @fontsource/cinzel | 5.3.0 | SIL OFL 1.1 | Display typeface (titles) | `public/licenses/Cinzel-OFL-1.1.txt` |
+| Inter (400, 600, 800) via @fontsource/inter | 5.3.0 | SIL OFL 1.1 | UI typeface | `public/licenses/Inter-OFL-1.1.txt` |
+
+OFL 1.1 allows bundling and redistributing the fonts with software, including commercial software, provided the license accompanies them. The fonts must not be sold on their own. A combined notice is in `public/licenses/THIRD_PARTY_NOTICES.txt`.
+
+## 3. Development-only tools (not shipped)
+
+| Tool | Version | License |
+|---|---|---|
+| TypeScript | 7.0.2 | Apache-2.0 |
+| Vite | 8.4.1 | MIT |
+| Vitest | 5.1.2 | MIT |
+| @types/three | 0.187.0 | MIT |
+| @types/node | 22.x | MIT |
+| Playwright (pre-installed in the environment, used by `e2e/smoke.mjs`) | – | Apache-2.0 |
+
+## 4. Before adding any external asset
+
+1. Confirm the license allows commercial use and redistribution inside a game. Prefer CC0, CC-BY, MIT or OFL. Avoid "personal use only" and NC licenses.
+2. Record source URL, author, license, version and date in §2, and add the license text to `public/licenses/`.
+3. Never use assets ripped from other games, including the reference titles.
+4. Store-page capsule art and trailer music follow the same rule (see `STEAM_PREP.md`).

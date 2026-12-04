@@ -1,0 +1,99 @@
+# KAIZZESCAPE — Build Instructions
+
+## Requirements
+
+- Node.js 22 LTS (tested with v22.23.5) and npm.
+- A browser with WebGL 2 for playing: current Chrome, Edge, Firefox or Safari.
+- Optional:
+  - Bun, for `scripts/*.ts` (soak test, floor dump);
+  - Playwright with Chromium, for the E2E smoke test.
+
+## Install
+
+```bash
+npm ci
+```
+
+## Play (development server with hot reload)
+
+```bash
+npm run dev
+```
+
+Open the printed URL (default `http://localhost:5173`). Dev builds enable the debug hooks: `window.__kzs.state()` and the model gallery at `/gallery.html`.
+
+## Production build
+
+```bash
+npm run build
+```
+
+This runs `tsc --noEmit`, then `vite build`, and writes `dist/` (about 1.7 MB) with relative asset paths (`base: './'`), so the folder can be served from any static host or loaded by a desktop wrapper. Third-party license texts are copied to `dist/licenses/`.
+
+Preview the production bundle locally:
+
+```bash
+npm run preview
+```
+
+This serves `http://localhost:4173`. Vite 8 allows only one `vite preview` per project at a time.
+
+## Tests
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm test
+```
+
+This runs the unit and simulation tests: compiler, dungeon (500 seeds), combat, rooms, full autopilot floors, determinism, meta/save, i18n, icons and run tracker.
+
+```bash
+npm run bench
+```
+
+This runs the simulation benchmark with CPU budgets and prints a table.
+
+```bash
+npm run probe:alloc
+```
+
+This is the opt-in V8 allocation profile of the combat simulation. It sets an environment variable inline, so on Windows use Git Bash or WSL.
+
+```bash
+npm run build && npm run e2e
+```
+
+This is the E2E smoke test on the production bundle in headless Chromium. It covers the keyboard/mouse flow, a virtual gamepad flow and a full autopilot run. It takes about 2 minutes; add `--fast` to skip the full run (`node e2e/smoke.mjs --fast`). Screenshots go to `e2e/artifacts/`. By default the E2E uses SwiftShader (software GL); set `E2E_GPU=1` to use the machine's GPU.
+
+## Debug URL parameters (dev builds, or any build with `?debug=1`)
+
+| Parameter | Effect |
+|---|---|
+| `debug=1` | Enables `window.__kzs.state()` in production builds |
+| `seed=N` | Fixed run seed |
+| `autopilot=1` | A bot plays the run through the real input path |
+| `god=1` | Autopilot only: player is invulnerable |
+| `speed=N` | Simulation time scale (for example 4) |
+
+Runs driven by the autopilot update the local profile (useful for QA) but never report achievements to the platform layer.
+
+## Headless tools
+
+```bash
+bun scripts/soak.ts 10
+```
+
+Plays 10 full floors headless and prints throughput. Add `--god` for invulnerability.
+
+```bash
+bun scripts/print-floor.ts 1234
+```
+
+Prints an ASCII dump of a generated floor for the given seed.
+
+## Desktop / Steam build (not implemented yet)
+
+The planned path is an Electron or Tauri wrapper around `dist/`, plus steamworks.js. See `STEAM_PREP.md`. It requires the project owner's Steamworks App ID and credentials. Nothing in this repository talks to Steam today.

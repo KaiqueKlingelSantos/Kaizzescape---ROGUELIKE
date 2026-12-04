@@ -344,8 +344,11 @@ class App implements UiContext {
     s.ended = true;
     s.tracker?.update();
     const outcome = applyRun(this.profile, s.tracker!.facts(victory));
+    // Debug autopilot / god-mode runs still update the local profile (QA relies on it) but are never
+    // reported to the platform layer, so a cheated run can never unlock a store achievement.
+    const reportToPlatform = !s.pilot;
     for (const a of outcome.newAchievements) {
-      this.platform.unlockAchievement(a.id);
+      if (reportToPlatform) this.platform.unlockAchievement(a.id);
       this.hud.toast(t('achievement.unlocked', { name: a.name }), 'gold');
     }
     this.saveProfile();
@@ -503,6 +506,7 @@ class App implements UiContext {
       fps: Math.round(this.fps), hp: w?.player.hp, maxHp: w?.player.maxHp, px: w?.player.x, py: w?.player.y, mana: w?.ps.mana, kills: w?.run.kills, rooms: w?.run.roomsCleared,
       room: w?.rooms.current, gold: w?.run.gold, loom: w?.run.loom, bag: w?.run.bag, casts: w?.run.compiled.casts.length,
       victory: w?.victory, gameOver: w?.gameOver, echoes: this.profile.echoes, runs: this.profile.runs, time: w?.run.time,
+      achievements: this.profile.achievements.length, platformAchievements: this.platform instanceof NullPlatform ? this.platform.unlocked.length : null,
       enemies: w ? w.actors.filter((a) => a.alive && a.team !== w.player.team).length : 0, projectiles: w ? w.projectiles.filter((p) => p.active).length : 0,
     };
   }

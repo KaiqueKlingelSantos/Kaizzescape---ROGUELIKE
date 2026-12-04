@@ -1,0 +1,76 @@
+# KAIZZESCAPE — Roadmap and Feature Status
+
+> **Done** = implemented and verified (test, E2E check, recorded run or reviewed screenshot; evidence listed). **Partial** = works, with known gaps listed. **Not started** = no code yet.
+> Last verification: `npm test` 69 passed (+1 opt-in probe), `npm run bench` within budget, `npm run build && npm run e2e` 28/28.
+
+## M1 — Vertical slice (current milestone)
+
+### Foundation
+| Feature | Status | Evidence / gaps |
+|---|---|---|
+| Architecture (module boundaries, sim/presentation split, composition root) | Done | `TECHNICAL_ARCHITECTURE.md`; the sim runs headless in 60+ tests |
+| Deterministic fixed-step simulation, seeded RNG streams | Done | `simulation.test.ts` determinism digest |
+| Isometric camera, camera-relative movement, mouse + gamepad aim, aim assist | Done | E2E "WASD moves the player", "left stick moves the player" |
+| Dash with i-frames, weave strike, input buffer | Done | `combat.test.ts` |
+| Environment: Forgotten Forest biome (tiles, props, hazards, secret walls, doors) | Done | E2E screenshots 03, 09, 10 |
+
+### Magic
+| Feature | Status | Evidence / gaps |
+|---|---|---|
+| 8 delivery kinds (projectile, beam, explosion, area, summon, trap, orbital, chain; 9 sigils) | Done | `compiler.test.ts`, `combat.test.ts` |
+| Modifiers (11; required: 10) | Done | Compiler tests per modifier |
+| Multicast (twin, triple) | Done | Compiler tests |
+| 10 elements, 13 statuses, 10 reactions (ICD, no chaining) | Done | `combat.test.ts` reaction tests. The autopilot doesn't trigger reactions (KZS-021). |
+| 12 data-driven synergies | Done | Compiler tests |
+| Visual spell builder (Loom): drag-and-drop, select-and-place, cast groups, mana/delay/recharge, diagnostics, synergies | Done | E2E Loom checks (mouse and gamepad), screenshot 04 |
+
+### Enemies and combat
+| Feature | Status | Evidence / gaps |
+|---|---|---|
+| 7 enemy archetypes (rusher, caster, assassin, tank, summoner, flyer, exploder) + elites | Done | `combat.test.ts`, autopilot floors |
+| Telegraphs for every enemy attack; attack tokens | Done | `combat.test.ts` |
+| Boss: Thornveil, 3 phases, core exposure, arena hazards, no phase skipping | Done | `simulation.test.ts` (phases 2 and 3 on 3 seeds), E2E full run |
+| Hit feedback: flash, hit stop, shake, damage numbers, SFX | Partial | Visible in screenshots. SFX play without errors but have **not been reviewed by ear** (the dev environment has no audio output). |
+
+### World and progression
+| Feature | Status | Evidence / gaps |
+|---|---|---|
+| Procedural floors (graph-first, validated, retries, secrets, shop, shrine, treasure, elite) | Done | `dungeon.test.ts` (500 seeds) |
+| Relics (16), gold, shop, shrine, chests, sigil choices biased by build | Done | `rooms.test.ts`, `meta.test.ts` |
+| Meta: Echoes, Constellation skill tree (16 nodes), sigil unlocks | Done | `meta.test.ts`, E2E Sanctum purchase |
+| Characters (3; 2 unlockable) | Done | Character select screenshot 02; unlock on Warden kill shown on victory screen 11 |
+| Achievements (12, local; cheated runs never reach the platform layer) | Done | `meta.test.ts`, `ui-data.test.ts`, E2E checks |
+| Save: versioned, checksummed, backup, migrations | Done | `meta.test.ts`, E2E persistence after reload |
+
+### UI, audio, platform
+| Feature | Status | Evidence / gaps |
+|---|---|---|
+| Screens: main menu (live 3D), character select, HUD, Loom/inventory, relics, Sanctum (skill tree, collection, achievements, history), map, settings, pause, choices, shrine, victory/defeat | Done | E2E screenshots 01–12 |
+| Full keyboard/mouse and gamepad navigation, rebinding, device glyphs | Partial | Verified with a virtual pad only (KZS-020) |
+| Accessibility: UI scale, shake scale, hit stop toggle, damage numbers toggle, reduce flashing, colorblind-safe telegraphs, aim assist | Done | Settings screenshots 07/08 |
+| Localization EN / PT-BR | Partial | UI chrome complete, with a parity test. Content texts are English only (KZS-016). |
+| Adaptive procedural music + SFX | Partial | State machine verified in code and tests. Not reviewed by ear. |
+| Performance: sim budget and allocations | Partial | Sim 0.15 ms/tick in the stress test; GC reduced 6× but not zero (KZS-018) |
+| 60 FPS on real GPUs and Steam Deck | Not started | Needs hardware (PERFORMANCE_REPORT §5) |
+| Steam integration | Not started | Platform seam and docs ready (`STEAM_PREP.md`); needs the owner's credentials |
+
+## M2 — Steam-ready demo (next)
+
+1. Desktop wrapper (Electron recommended), with window mode, resolution and V-sync options.
+2. `SteamPlatform`: achievements, Steam Cloud, rich presence, Steam Input config. Needs the owner's App ID.
+3. Hardware performance pass: discrete GPU, integrated GPU and Steam Deck. Then lock the quality presets.
+4. Physical gamepad pass (Xbox, DualSense, Deck).
+5. Content localization (KZS-016), plus a pseudo-localization overflow check.
+6. Audio review by ear and a mix pass.
+7. Tutorial and onboarding room (first run teaches Loom basics), plus seed-sharing UI.
+8. Playtest build (Steam Playtest app), then telemetry-free feedback form.
+
+## M3 — Content expansion
+
+- Biomes 2–5 (Abyssal Catacombs, Crimson Citadel, Arcane Ruins, Void Dimension), each with 5+ enemies and a 3-phase Warden. **Not started.**
+- More sigils (target 60+), relic synergies, events, curses and a heat/difficulty ladder.
+- Daily seeded run and leaderboards (Steam).
+
+## M4 — Early Access / 1.0
+
+Owner decision on Early Access vs 1.0, pricing (premium, no microtransactions), Next Fest timing, trailer and press kit.

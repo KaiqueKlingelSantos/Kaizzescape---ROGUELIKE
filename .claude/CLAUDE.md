@@ -16,6 +16,10 @@
 4. Data-driven content, tests for every rule, zero GC in combat, quality gates from each skill.
 5. **Never simulate features or ship placeholders as final.** Report status as Done (with evidence) / Partial / Not started. If the editor or tests cannot run in the current environment, say so explicitly.
 
+## Detected stack (Step 0 result, see docs/TECHNICAL_ARCHITECTURE.md ADR-001)
+No game engine is installed in the development environment, so the game is built on TypeScript 7 + three.js 0.187 (WebGL 2) + Vite 8, with Vitest 5 tests and a Playwright E2E smoke test. Apply the skills' Unity guidance through its principles (module boundaries, data catalogs in `src/data`, sim/presentation split, pooling, zero-GC hot paths), not its Unity APIs. Still re-run Step 0 every session: if a Unity/Godot/Unreal project appears, stop and reassess.
+Gates before any commit: `npm run typecheck`, `npm test`, `npm run bench`; for UI/flow changes also `npm run build && npm run e2e`.
+
 ## Current milestone target: Vertical slice
 1 character · 1 arena biome · 5 enemies (rusher, tank, caster, summoner, exploder/flyer) · 1 three-phase boss · ≥ 15 combinable spell components · functional spell-crafting UI · inventory · HUD · final-quality VFX/SFX.
 
