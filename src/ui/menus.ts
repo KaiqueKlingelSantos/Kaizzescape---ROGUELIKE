@@ -1,0 +1,440 @@
+import { CHARACTERS, type CharacterDef } from '../data/characters';
+import { getRelic } from '../data/relics';
+import { getSigil } from '../data/sigils';
+import { ACTIONS, cloneBindings, DEFAULT_BINDINGS, keyLabel, padLabel, type Action, type UiNav } from '../input/input';
+import { buyCharacter, characterUnlocked, type RunOutcome } from '../meta/progression';
+import type { RunState } from '../sim/run';
+import type { Interactable } from '../sim/types';
+import type { Language, Settings } from '../save/save';
+import { CHARACTER_BY_ID } from '../data/characters';
+import { clear, confirmDialog, focusFirst, h, navButton, type Screen } from './dom';
+import { formatNumber, formatTime, t, type StringKey } from './i18n';
+import { icon, sigilIcon } from './icons';
+import type { UiContext } from './context';
+import { kbd, rarityClass, sigilChip, sigilTint } from './widgets';
+
+/** Menu screens: main menu, character select, pause, settings, run results, choices and shrine. */
+
+// ------------------------------------------------------------------ main menu
+export class MainMenu implements Screen {
+  readonly root: HTMLElement;
+
+  constructor(ctx: UiContext) {
+    const p = ctx.profile;
+    const list = h('div', { class: 'menu-list' },
+      navButton(t('menu.newRun'), () => ctx.openCharacterSelect(), 'btn menu-item', { 'data-autofocus': true, id: 'btn-new-run' }),
+      navButton(t('menu.sanctum'), () => ctx.openSanctum('constellation'), 'btn menu-item'),
+      navButton(t('menu.collection'), () => ctx.openSanctum('collection'), 'btn menu-item'),
+      navButton(t('menu.settings'), () => ctx.openSettings(), 'btn menu-item'),
+      ctx.quit ? navButton(t('menu.quit'), () => ctx.quit?.(), 'btn menu-item') : null,
+    );
+    this.root = h('div', { class: 'menu-screen' },
+      h('div', null,
+        h('div', { class: 'menu-brand' },
+          h('h1', { class: 'logo', text: 'KAIZZESCAPE' }),
+          h('div', { class: 'logo-thread' }),
+          h('p', { class: 'tagline', text: t('app.tagline') }),
+        ),
+        list,
+      ),
+      h('div', { class: 'menu-footer' }, h('span', { text: t('menu.version', { v: ctx.version }) })),
+      h('div', { class: 'menu-profile' }, icon('echoes'), t('menu.profile', { runs: p.runs, wins: p.wins, echoes: formatNumber(p.echoes) })),
+    );
+  }
+
+  onBack(): void {
+    // Root screen: back does nothing.
+  }
+}
+
+// ------------------------------------------------------------------ character select
+export class CharacterSelect implements Screen {
+  readonly root: HTMLElement;
+  private selected: CharacterDef;
+  private readonly list = h('div', { class: 'char-list' });
+  private readonly detail = h('div', { class: 'panel char-detail' });
+
+  constructor(private readonly ctx: UiContext, private readonly onPreview: (id: string) => void) {
+    const last = ctx.profile.history[ctx.profile.history.length - 1]?.character;
+    this.selected = CHARACTER_BY_ID.get(last && characterUnlocked(ctx.profile, last) ? last : 'char.kaizz')!;
+    this.root = h('div', { class: 'char-screen' },
+      h('div', { class: 'col', style: { justifyContent: 'space-between' } },
+        h('div', { class: 'row' }, navButton(['‹ ', t('common.back')], () => ctx.stack.pop(), 'btn ghost'), h('h2', { class: 'title-l', text: t('char.title') })),
+        this.list,
+      ),
+      this.detail,
+    );
+    this.render();
+  }
+
+  private render(): void {
+    clear(this.list);
+    for (const c of CHARACTERS) {
+      const unlocked = characterUnlocked(this.ctx.profile, c.id);
+      const card = h('button', { class: `char-card${c === this.selected ? ' selected' : ''}${unlocked ? '' : ' locked'}`, type: 'button', 'data-nav': true, 'data-char': c.id, 'data-autofocus': c === this.selected ? true : undefined },
+        h('div', { class: 'char-swatch', style: { background: `linear-gradient(90deg, #${c.color.toString(16).padStart(6, '0')}, #${c.accent.toString(16).padStart(6, '0')})` } }),
+        h('span', { class: 'char-name', text: c.name }),
+        h('span', { class: 'small muted', text: c.title }),
+        unlocked ? null : h('span', { class: 'small', style: { display: 'flex', gap: '0.3rem', alignItems: 'center', color: 'var(--warn)' } }, icon('lock'), t('common.locked')),
+      );
+      card.addEventListener('focus', () => { if (this.selected !== c) { this.selected = c; this.renderDetail(); this.markSelected(); this.onPreview(c.id); } });
+      card.addEventListener('click', () => this.primary());
+      this.list.append(card);
+    }
+    this.renderDetail();
+  }
+
+  private markSelected(): void {
+    for (const el of Array.from(this.list.children)) el.classList.toggle('selected', (el as HTMLElement).dataset.char === this.selected.id);
+  }
+
+  private primary(): void {
+    const c = this.selected;
+    if (characterUnlocked(this.ctx.profile, c.id)) {
+      this.ctx.sound('confirm');
+      this.ctx.startRun(c.id);
+      return;
+    }
+    if (c.unlock.kind === 'echoes' && buyCharacter(this.ctx.profile, c.id)) {
+      this.ctx.sound('confirm');
+      this.ctx.saveProfile();
+      this.render();
+      this.root.querySelector<HTMLElement>(`[data-char="${c.id}"]`)?.focus();
+      return;
+    }
+    this.ctx.sound('error');
+  }
+
+  private renderDetail(): void {
+    const c = this.selected;
+    const s = c.stats;
+    const unlocked = characterUnlocked(this.ctx.profile, c.id);
+    clear(this.detail);
+    const stats = h('div', { class: 'stat-grid' });
+    const rows: Array<[StringKey, string]> = [
+      ['char.stat.hp', String(s.maxHp)], ['char.stat.mana', String(s.maxMana)], ['char.stat.regen', `${s.manaRegen}/s`],
+      ['char.stat.speed', s.moveSpeed.toFixed(1)], ['char.stat.crit', `${Math.round(s.critChance * 100)}%`], ['char.stat.slots', String(c.loomSlots)],
+    ];
+    for (const [k, v] of rows) stats.append(h('span', { text: t(k) }), h('span', { text: v }));
+    const loom = h('div', { class: 'chip-row' }, ...c.startLoom.filter((x): x is string => !!x).map((id) => sigilChip(id, 'mini-sigil', 'div', { tabindex: -1 })));
+    const bag = h('div', { class: 'chip-row' }, ...c.startBag.map((id) => sigilChip(id, 'mini-sigil', 'div', { tabindex: -1 })));
+    let action: HTMLElement;
+    if (unlocked) action = navButton(t('char.start'), () => this.primary(), 'btn primary big', { id: 'btn-start-run' });
+    else if (c.unlock.kind === 'echoes') {
+      const btn = navButton([icon('echoes'), t('char.unlockFor', { cost: c.unlock.cost })], () => this.primary(), 'btn big');
+      btn.disabled = this.ctx.profile.echoes < c.unlock.cost;
+      action = btn;
+    } else action = h('p', { class: 'muted', style: { display: 'flex', gap: '0.4rem', alignItems: 'center' } }, icon('lock'), t('char.unlockAchievement', { text: c.unlock.kind === 'achievement' ? c.unlock.text : '' }));
+    this.detail.append(
+      h('h2', { class: 'title-l', text: c.name }),
+      h('div', { class: 'muted', text: c.title }),
+      h('p', { class: 'lore', text: c.lore }),
+      stats,
+      h('div', { class: 'section-title', text: t('char.startingLoom') }), loom,
+      h('div', { class: 'section-title', text: t('char.startingBag') }), bag,
+      h('div', { class: 'row', style: { marginTop: '0.6rem' } }, action, h('span', { class: 'small muted' }, icon('echoes'), ` ${formatNumber(this.ctx.profile.echoes)}`)),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ pause
+export class PauseScreen implements Screen {
+  readonly root: HTMLElement;
+
+  constructor(ctx: UiContext, run: RunState, resume: () => void, abandon: () => void) {
+    this.root = h('div', { class: 'center dim' },
+      h('div', { class: 'panel pause-panel', role: 'dialog' },
+        h('h2', { class: 'title-l', text: t('pause.title'), style: { textAlign: 'center' } }),
+        h('p', { class: 'small muted', style: { textAlign: 'center' }, text: t('pause.runInfo', { time: formatTime(run.time), rooms: run.roomsCleared, kills: run.kills }) }),
+        h('div', { class: 'thread' }),
+        navButton(t('pause.resume'), resume, 'btn primary', { 'data-autofocus': true }),
+        navButton(t('menu.settings'), () => ctx.openSettings(), 'btn'),
+        navButton(t('pause.abandon'), () => confirmDialog(ctx.stack, t('pause.abandonConfirm'), t('pause.abandon'), t('common.back'), abandon), 'btn danger'),
+      ),
+    );
+    this.onBack = resume;
+  }
+
+  onBack: () => void;
+}
+
+// ------------------------------------------------------------------ settings
+export type SettingsTab = 'audio' | 'gameplay' | 'video' | 'accessibility' | 'controls';
+
+export class SettingsScreen implements Screen {
+  readonly root: HTMLElement;
+  private readonly tabs = h('div', { class: 'tabs', role: 'tablist' });
+  private readonly body = h('div', { class: 'settings-body' });
+  /** Id of the control that last changed (restored after a rebuild, e.g. a language switch). */
+  lastFocusId: string | undefined;
+
+  constructor(private readonly ctx: UiContext, private tab: SettingsTab = 'audio', focusId?: string) {
+    this.root = h('div', { class: 'center dim' },
+      h('div', { class: 'panel settings-panel', role: 'dialog' },
+        h('div', { class: 'row' }, h('h2', { class: 'title-l', text: t('settings.title') }), h('div', { class: 'spacer' }), navButton(t('common.close'), () => this.close(), 'btn ghost')),
+        this.tabs,
+        this.body,
+      ),
+    );
+    this.lastFocusId = focusId;
+    this.render(focusId);
+  }
+
+  get currentTab(): SettingsTab {
+    return this.tab;
+  }
+
+  onShow(): void {
+    if (this.lastFocusId) this.body.querySelector<HTMLElement>(`#${this.lastFocusId}`)?.focus({ preventScroll: true });
+  }
+
+  private get s(): Settings {
+    return this.ctx.profile.settings;
+  }
+
+  private close(): void {
+    if (this.ctx.input.rebinding) return;
+    this.ctx.stack.pop();
+  }
+
+  onBack(): void {
+    this.close();
+  }
+
+  onNav(nav: UiNav): boolean {
+    if (this.ctx.input.rebinding) return true;
+    if (nav === 'tabPrev' || nav === 'tabNext') {
+      const order: SettingsTab[] = ['audio', 'gameplay', 'video', 'accessibility', 'controls'];
+      const i = order.indexOf(this.tab);
+      this.tab = order[(i + (nav === 'tabNext' ? 1 : order.length - 1)) % order.length];
+      this.render();
+      focusFirst(this.body);
+      return true;
+    }
+    return false;
+  }
+
+  private changed(focusId?: string): void {
+    this.lastFocusId = focusId;
+    this.ctx.applySettings();
+    this.ctx.saveProfile();
+    this.render(focusId);
+  }
+
+  private render(focusId?: string): void {
+    clear(this.tabs);
+    const tabs: Array<[SettingsTab, StringKey]> = [['audio', 'settings.audio'], ['gameplay', 'settings.gameplay'], ['video', 'settings.video'], ['accessibility', 'settings.accessibility'], ['controls', 'settings.controls']];
+    for (const [id, key] of tabs) this.tabs.append(navButton(t(key), () => { this.tab = id; this.render(); }, `tab${this.tab === id ? ' active' : ''}`, { role: 'tab', 'aria-selected': String(this.tab === id) }));
+    clear(this.body);
+    const s = this.s;
+    const pct = (v: number) => `${Math.round(v * 100)}%`;
+    switch (this.tab) {
+      case 'audio':
+        this.slider('master', 'settings.master', () => s.master, (v) => { s.master = v; }, 0, 1, 0.1, pct);
+        this.slider('music', 'settings.music', () => s.music, (v) => { s.music = v; }, 0, 1, 0.1, pct);
+        this.slider('sfx', 'settings.sfx', () => s.sfx, (v) => { s.sfx = v; }, 0, 1, 0.1, pct);
+        this.slider('ui', 'settings.ui', () => s.ui, (v) => { s.ui = v; }, 0, 1, 0.1, pct);
+        break;
+      case 'gameplay':
+        this.slider('shake', 'settings.shake', () => s.shake, (v) => { s.shake = v; }, 0, 1.5, 0.25, pct);
+        this.toggle('hitStop', 'settings.hitStop', () => s.hitStop, (v) => { s.hitStop = v; });
+        this.toggle('damageNumbers', 'settings.damageNumbers', () => s.damageNumbers, (v) => { s.damageNumbers = v; });
+        this.slider('aimAssist', 'settings.aimAssist', () => s.aimAssist, (v) => { s.aimAssist = v; }, 0, 1, 0.25, pct);
+        this.choice('language', 'settings.language', () => s.language, (v) => { s.language = v as Language; }, [['en', t('lang.en')], ['pt', t('lang.pt')]]);
+        break;
+      case 'video':
+        this.choice('quality', 'settings.quality', () => s.quality, (v) => { s.quality = v as Settings['quality']; }, [['low', t('settings.quality.low')], ['medium', t('settings.quality.medium')], ['high', t('settings.quality.high')]]);
+        this.slider('resolutionScale', 'settings.resolution', () => s.resolutionScale, (v) => { s.resolutionScale = v; }, 0.5, 1, 0.125, pct);
+        this.toggle('bloom', 'settings.bloom', () => s.bloom, (v) => { s.bloom = v; });
+        break;
+      case 'accessibility':
+        this.slider('uiScale', 'settings.uiScale', () => s.uiScale, (v) => { s.uiScale = v; }, 0.8, 1.5, 0.1, pct);
+        this.toggle('reduceFlashing', 'settings.reduceFlashing', () => s.reduceFlashing, (v) => { s.reduceFlashing = v; });
+        this.toggle('colorblind', 'settings.colorblind', () => s.colorblind, (v) => { s.colorblind = v; });
+        break;
+      case 'controls':
+        this.renderControls();
+        break;
+    }
+    if (focusId) this.body.querySelector<HTMLElement>(`#${focusId}`)?.focus({ preventScroll: true });
+  }
+
+  private row(labelKey: StringKey, control: HTMLElement): void {
+    this.body.append(h('div', { class: 'setting' }, h('label', { text: t(labelKey) }), control));
+  }
+
+  private slider(id: string, key: StringKey, get: () => number, set: (v: number) => void, min: number, max: number, step: number, fmt: (v: number) => string): void {
+    const v = get();
+    const dec = navButton('−', () => { set(Math.max(min, +(v - step).toFixed(3))); this.changed(`set-${id}-dec`); }, 'btn', { id: `set-${id}-dec`, 'aria-label': `${t(key)} −` });
+    const inc = navButton('+', () => { set(Math.min(max, +(v + step).toFixed(3))); this.changed(`set-${id}-inc`); }, 'btn', { id: `set-${id}-inc`, 'aria-label': `${t(key)} +` });
+    dec.disabled = v <= min + 1e-6;
+    inc.disabled = v >= max - 1e-6;
+    if (dec.disabled) dec.setAttribute('data-nav-disabled-ok', '');
+    if (inc.disabled) inc.setAttribute('data-nav-disabled-ok', '');
+    const meter = h('div', { class: 'meter' }, h('i', { style: { width: `${((v - min) / (max - min)) * 100}%` } }));
+    this.row(key, h('div', { class: 'stepper' }, dec, h('div', { class: 'col', style: { gap: '0.2rem', alignItems: 'center' } }, h('span', { class: 'value', text: fmt(v) }), meter), inc));
+  }
+
+  private toggle(id: string, key: StringKey, get: () => boolean, set: (v: boolean) => void): void {
+    const v = get();
+    this.row(key, h('div', { class: 'stepper' }, navButton(v ? t('common.on') : t('common.off'), () => { set(!v); this.changed(`set-${id}`); }, `btn${v ? ' primary' : ''}`, { id: `set-${id}`, 'aria-pressed': String(v), style: 'min-width:8rem' })));
+  }
+
+  private choice(id: string, key: StringKey, get: () => string, set: (v: string) => void, options: Array<[string, string]>): void {
+    const v = get();
+    const i = Math.max(0, options.findIndex((o) => o[0] === v));
+    const prev = navButton('‹', () => { set(options[(i + options.length - 1) % options.length][0]); this.changed(`set-${id}-prev`); }, 'btn', { id: `set-${id}-prev` });
+    const next = navButton('›', () => { set(options[(i + 1) % options.length][0]); this.changed(`set-${id}-next`); }, 'btn', { id: `set-${id}-next` });
+    this.row(key, h('div', { class: 'stepper' }, prev, h('span', { class: 'value', text: options[i][1] }), next));
+  }
+
+  private renderControls(): void {
+    const input = this.ctx.input;
+    this.body.append(h('div', { class: 'bind-row' }, h('span'), h('b', { class: 'small muted', text: t('settings.keyboard') }), h('b', { class: 'small muted', text: t('settings.gamepad') })));
+    for (const action of ACTIONS) {
+      const keys = input.bindings.keys[action].map(keyLabel).join(' / ') || '—';
+      const pads = input.bindings.pad[action].map(padLabel).join(' / ') || '—';
+      const kb = navButton(keys, () => this.rebind(action, 'key', kb), 'btn', { id: `bind-${action}-key` });
+      const pb = navButton(pads, () => this.rebind(action, 'pad', pb), 'btn', { id: `bind-${action}-pad` });
+      this.body.append(h('div', { class: 'bind-row' }, h('span', { text: t(`action.${action}` as StringKey) }), kb, pb));
+    }
+    this.body.append(h('div', { class: 'thread' }),
+      h('div', { class: 'row' },
+        navButton(t('settings.resetBindings'), () => {
+          input.bindings = cloneBindings(DEFAULT_BINDINGS);
+          this.s.bindings = cloneBindings(input.bindings);
+          this.changed();
+        }, 'btn'),
+        navButton(t('settings.resetProgress'), () => confirmDialog(this.ctx.stack, t('settings.resetProgressConfirm'), t('settings.resetProgress'), t('common.back'), () => this.ctx.resetProgress()), 'btn danger'),
+      ));
+  }
+
+  private rebind(action: Action, kind: 'key' | 'pad', btn: HTMLButtonElement): void {
+    const input = this.ctx.input;
+    if (input.rebinding) return;
+    btn.textContent = kind === 'key' ? t('settings.pressKey') : t('settings.pressButton');
+    btn.classList.add('listening');
+    // Defer so the click that started rebinding is not captured as the new binding.
+    window.setTimeout(() => input.startRebind(action, kind, () => {
+      this.s.bindings = cloneBindings(input.bindings);
+      this.changed(`bind-${action}-${kind}`);
+    }), 0);
+  }
+}
+
+// ------------------------------------------------------------------ results
+export class ResultScreen implements Screen {
+  readonly root: HTMLElement;
+
+  constructor(ctx: UiContext, run: RunState, victory: boolean, outcome: RunOutcome, onNewRun: () => void) {
+    const stat = (key: StringKey, value: string, i: number) => h('div', { class: 'result-stat', style: { animationDelay: `${300 + i * 90}ms` } }, h('b', { text: value }), h('span', { text: t(key) }));
+    const total = outcome.echoes + outcome.achievementEchoes;
+    const achievements = outcome.newAchievements.length
+      ? h('div', { class: 'col', style: { alignItems: 'center' } }, h('div', { class: 'section-title', text: t('result.achievements') }),
+        h('div', { class: 'ach-list' }, ...outcome.newAchievements.map((a) => h('span', { class: 'ach-pill' }, icon('star'), `${a.name} · +${a.echoes}`))))
+      : null;
+    const unlocks = outcome.newCharacters.length
+      ? h('div', { class: 'col', style: { alignItems: 'center' } }, h('div', { class: 'section-title', text: t('result.unlocks') }),
+        ...outcome.newCharacters.map((id) => h('b', { class: 'title-m', text: CHARACTER_BY_ID.get(id)?.name ?? id })))
+      : null;
+    this.root = h('div', { class: 'result-screen dim' },
+      h('div', { class: 'panel result-panel' },
+        h('h1', { class: `result-title ${victory ? 'victory' : 'defeat'}`, text: victory ? t('result.victory') : t('result.defeat') }),
+        h('p', { class: 'muted', text: victory ? t('result.victorySub') : t('result.defeatSub') }),
+        h('div', { class: 'result-stats' },
+          stat('result.time', formatTime(run.time), 0), stat('result.rooms', String(run.roomsCleared), 1), stat('result.kills', String(run.kills), 2),
+          stat('result.elites', String(run.elitesKilled), 3), stat('result.damage', formatNumber(run.damageDealt), 4), stat('result.reactions', String(run.reactions), 5),
+        ),
+        h('div', { class: 'echo-total' }, icon('echoes', 'icon lg'), `+${total} ${t('common.echoes')}`),
+        outcome.achievementEchoes ? h('p', { class: 'small muted', text: t('result.achievementEchoes', { n: outcome.achievementEchoes }) }) : null,
+        achievements,
+        unlocks,
+        h('div', { class: 'row', style: { justifyContent: 'center', marginTop: '0.6rem' } },
+          navButton(t('result.newRun'), onNewRun, 'btn primary big', { 'data-autofocus': true, id: 'btn-result-new' }),
+          navButton(t('result.sanctum'), () => ctx.openSanctum('constellation'), 'btn big'),
+          navButton(t('result.menu'), () => ctx.goToMenu(), 'btn big ghost'),
+        ),
+      ),
+    );
+  }
+
+  onBack(): void {
+    // Results require an explicit choice.
+  }
+}
+
+// ------------------------------------------------------------------ choice cards
+export class ChoiceScreen implements Screen {
+  readonly root: HTMLElement;
+
+  constructor(it: Interactable, pick: (id: string) => void, later: () => void) {
+    const relic = it.kind !== 'sigilChoice';
+    const cards = it.choices.map((id, i) => {
+      let card: HTMLElement;
+      if (relic) {
+        const r = getRelic(id);
+        card = h('button', { class: `choice-card ${rarityClass(r.rarity)}`, type: 'button', 'data-nav': true, 'data-choice': id, 'data-autofocus': i === 0 ? true : undefined },
+          h('span', { class: 'glyph', text: r.glyph, style: { color: r.color } }),
+          h('span', { class: 'name', text: r.name }),
+          h('span', { class: `rlabel rl-${r.rarity}`, text: t(`rarity.${r.rarity}` as StringKey) }),
+          h('p', { class: 'desc', text: r.description }),
+        );
+      } else {
+        const s = getSigil(id);
+        const ic = sigilIcon(id, 'icon xl');
+        const tint = sigilTint(s);
+        if (tint) ic.style.color = tint;
+        card = h('button', { class: `choice-card ${rarityClass(s.rarity)}`, type: 'button', 'data-nav': true, 'data-choice': id, 'data-autofocus': i === 0 ? true : undefined },
+          ic,
+          h('span', { class: 'name', text: s.name }),
+          h('span', { class: `rlabel rl-${s.rarity}`, text: t(`rarity.${s.rarity}` as StringKey) }),
+          h('span', { class: 'small muted', text: t(`kind.${s.kind}` as StringKey) }),
+          h('p', { class: 'desc', text: s.description }),
+          h('span', { class: 'meta', text: `${t('stat.mana')} ${s.mana}${s.stats?.damage ? ` · ${t('stat.damage')} ${s.stats.damage}` : ''}` }),
+        );
+      }
+      card.addEventListener('click', () => pick(id));
+      return card;
+    });
+    this.root = h('div', { class: 'choice-screen dim' },
+      h('h2', { class: 'title-l', text: relic ? t('choice.relicTitle') : t('choice.sigilTitle') }),
+      h('div', { class: 'choice-row' }, ...cards),
+      navButton(t('common.leaveForLater'), later, 'btn ghost'),
+    );
+    this.onBack = later;
+  }
+
+  onBack: () => void;
+}
+
+// ------------------------------------------------------------------ shrine
+export class ShrineScreen implements Screen {
+  readonly root: HTMLElement;
+
+  constructor(hpCost: number, accept: () => void, decline: () => void) {
+    this.root = h('div', { class: 'center dim' },
+      h('div', { class: 'panel modal', role: 'dialog' },
+        h('div', { class: 'row' }, icon('shrine', 'icon lg'), h('h2', { class: 'title-m', text: t('shrine.title') })),
+        h('p', { class: 'modal-text', text: t('shrine.body', { hp: hpCost }) }),
+        h('div', { class: 'row end' },
+          navButton(t('shrine.decline'), decline, 'btn ghost', { 'data-autofocus': true }),
+          navButton([icon('heart'), t('shrine.accept', { hp: hpCost })], accept, 'btn danger'),
+        ),
+      ),
+    );
+    this.onBack = decline;
+  }
+
+  onBack: () => void;
+}
+
+/** Pad hint text for the Loom footer ("A select / place · B close"). */
+export function loomPadHint(ctx: UiContext): string {
+  return ctx.input.lastDevice === 'gamepad' ? t('loom.helpPad', { confirm: padLabel(0), back: padLabel(1) }) : '';
+}
+
+/** Small helper so other modules can show a key glyph with a label. */
+export function glyphLabel(ctx: UiContext, action: Action, text: string): HTMLElement {
+  return h('span', { class: 'row', style: { gap: '0.4rem' } }, kbd(ctx.input.glyph(action)), text);
+}
+

@@ -172,7 +172,7 @@ export class FxView {
       return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     });
     ring.position.set(x, 0.06, y);
-    (ring.material as THREE.MeshBasicMaterial).color.copy(hostile ? HOSTILE_RIM : hdr(color, 2));
+    (ring.material as THREE.MeshBasicMaterial).color.copy(hostile ? HOSTILE_RIM : hdr(color, 1.5));
     this.transients.push({ obj: ring, life: 0.32, maxLife: 0.32, kind: 'ring', radius: Math.max(0.4, radius) });
     if (radius >= 1.2) {
       const flash = this.take(this.flashPool, () => {
@@ -292,8 +292,8 @@ export class FxView {
       const armed = t.armTime <= 0;
       m.scale.setScalar(armed ? 0.7 + Math.sin(this.time * 8) * 0.05 : 0.5);
       const mat = m.material as THREE.MeshBasicMaterial;
-      mat.color.copy(hdr(t.color, armed ? 2.4 : 0.9));
-      mat.opacity = armed ? 0.95 : 0.5;
+      mat.color.copy(hdr(t.color, armed ? 1.25 : 0.7));
+      mat.opacity = armed ? 0.8 : 0.45;
     });
     for (let i = world.traps.length; i < this.trapPool.length; i++) this.trapPool[i].visible = false;
 

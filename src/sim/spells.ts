@@ -6,9 +6,10 @@ import { castBeam, castChain, explode, spawnArea, spawnOrbitals, spawnSummon, sp
 import { rayFreeDistance } from './motion';
 import { TEAM_PLAYER, type DamagePacket } from './types';
 import type { World } from './world';
+import { length } from '../core/math';
 
 /** Neutral Weave color used when a cast carries no element. */
-export const RAW_WEAVE_COLOR = 0xbfe9ff;
+export const RAW_WEAVE_COLOR = 0x8ccfff;
 
 export function nodeColor(node: CastNode): number {
   return node.elements.length ? ELEMENTS[node.elements[node.elements.length - 1]].color : RAW_WEAVE_COLOR;
@@ -52,7 +53,7 @@ function placementPoint(world: World, ox: number, oy: number, dirX: number, dirY
   const p = world.player;
   const dx = world.aimPointX - p.x;
   const dy = world.aimPointY - p.y;
-  const want = Math.min(range, Math.max(1.2, Math.hypot(dx, dy)));
+  const want = Math.min(range, Math.max(1.2, length(dx, dy)));
   const free = rayFreeDistance(world.map, ox, oy, dirX, dirY, want);
   return { x: ox + dirX * free, y: oy + dirY * free };
 }

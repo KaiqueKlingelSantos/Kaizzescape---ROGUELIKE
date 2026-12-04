@@ -1,0 +1,533 @@
+import '@fontsource/cinzel/600.css';
+import '@fontsource/cinzel/700.css';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/inter/800.css';
+import '../ui/styles.css';
+import { AudioEngine } from '../audio/audio';
+import { ROOMS } from '../data/balance';
+import { BIOME_BY_ID } from '../data/biomes';
+import { CHARACTER_BY_ID } from '../data/characters';
+import { Autopilot } from '../dev/autopilot';
+import { cloneBindings, InputManager } from '../input/input';
+import { applyRun, metaModifiers, metaUnlockedSigils } from '../meta/progression';
+import { NullPlatform, type PlatformServices } from '../platform/platform';
+import { GameRenderer } from '../render/renderer';
+import { WorldView, type FeelSettings } from '../render/worldView';
+import { defaultProfile, SaveStore, type KeyValueStore, type Profile } from '../save/save';
+import { RunState } from '../sim/run';
+import type { Interactable } from '../sim/types';
+import { EMPTY_INPUT, World, type SimInput } from '../sim/world';
+import { DamageNumbers } from '../ui/damageNumbers';
+import { h, ScreenStack, type Screen } from '../ui/dom';
+import { Hud } from '../ui/hud';
+import { detectLanguage, setLanguage, t } from '../ui/i18n';
+import { LoomScreen } from '../ui/loom';
+import { MapScreen } from '../ui/map';
+import { CharacterSelect, ChoiceScreen, loomPadHint, MainMenu, PauseScreen, ResultScreen, SettingsScreen, ShrineScreen } from '../ui/menus';
+import { SanctumScreen, type SanctumTab } from '../ui/sanctum';
+import type { UiContext } from '../ui/context';
+import { generateFloor } from '../world/dungeon';
+import { AudioBinder } from './audioBinder';
+import { RunTracker } from './runTracker';
+
+/**
+ * Composition root and game-flow state machine (menu → run → results). Owns the fixed-step loop:
+ * the simulation advances at exactly 60 Hz (accumulator) while rendering runs at display rate.
+ */
+const VERSION = '0.1.0';
+const DT = 1 / 60;
+const BIOME_ID = 'biome.forgotten_forest';
+
+type AppState = 'menu' | 'run' | 'results';
+
+interface Session {
+  world: World;
+  view: WorldView;
+  demo: boolean;
+  tracker: RunTracker | null;
+  binder: AudioBinder | null;
+  pilot: Autopilot | null;
+  endTimer: number;
+  ended: boolean;
+  unsubs: Array<() => void>;
+}
+
+class LocalStore implements KeyValueStore {
+  private readonly fallback = new Map<string, string>();
+  getItem(key: string): string | null {
+    try { return window.localStorage.getItem(key); } catch { return this.fallback.get(key) ?? null; }
+  }
+  setItem(key: string, value: string): void {
+    try { window.localStorage.setItem(key, value); } catch { this.fallback.set(key, value); throw new Error('storage unavailable'); }
+  }
+  removeItem(key: string): void {
+    try { window.localStorage.removeItem(key); } catch { this.fallback.delete(key); }
+  }
+}
+
+const params = new URLSearchParams(location.search);
+const DEBUG = import.meta.env.DEV || params.has('debug');
+
+class App implements UiContext {
+  readonly version = VERSION;
+  readonly input: InputManager;
+  readonly stack: ScreenStack;
+  readonly quit = null;
+  profile: Profile;
+  private readonly renderer: GameRenderer;
+  private readonly audio = new AudioEngine();
+  private readonly saves = new SaveStore(new LocalStore());
+  private readonly platform: PlatformServices = new NullPlatform();
+  private hud: Hud;
+  private readonly numbers: DamageNumbers;
+  private state: AppState = 'menu';
+  private session: Session | null = null;
+  private acc = 0;
+  private last = performance.now();
+  private time = 0;
+  private menuCharacter = 'char.kaizz';
+  private readonly aim = { x: 0, y: 0 };
+  private aimDir = { x: 0, y: 1 };
+  private readonly simInput: SimInput = { ...EMPTY_INPUT };
+  private timeScale = DEBUG ? Math.max(0.25, Math.min(8, Number(params.get('speed') ?? 1) || 1)) : 1;
+  private language: string;
+  private frames = 0;
+  private fpsTime = 0;
+  fps = 0;
+
+  constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
+    this.renderer = new GameRenderer(canvas);
+    this.input = new InputManager(canvas);
+    this.profile = this.saves.load(detectLanguage());
+    this.language = this.profile.settings.language;
+    this.stack = new ScreenStack(uiRoot, (k) => this.audio.ui(k));
+    const dmgLayer = h('div', { class: 'dmg-layer' });
+    uiRoot.append(dmgLayer);
+    this.numbers = new DamageNumbers(dmgLayer);
+    this.hud = new Hud(this.input);
+    uiRoot.append(this.hud.root);
+    this.input.onUiNav = (n) => {
+      if (this.stack.size > 0 && !this.input.rebinding) this.stack.nav(n);
+    };
+    this.input.onDeviceChange = () => this.hud.refreshHints();
+    const unlock = () => {
+      if (this.audio.ready) return;
+      this.audio.unlock();
+      this.audio.applyVolumes(this.profile.settings);
+      if (this.session?.binder) this.session.binder.apply();
+      else this.audio.setMusic('menu', 50, 92);
+    };
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+    window.addEventListener('resize', () => this.resize());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.state === 'run' && this.stack.size === 0) this.openPause();
+    });
+    this.applySettings();
+    this.resize();
+    if (this.saves.lastLoadSource === 'backup') window.setTimeout(() => this.hud.toast(t('toast.loadedBackup'), 'warn'), 500);
+    this.goToMenu();
+    requestAnimationFrame(this.frame);
+  }
+
+  // ---------------------------------------------------------------- UiContext
+  readonly sound = (k: 'hover' | 'confirm' | 'back' | 'error' | 'open') => this.audio.ui(k);
+
+  saveProfile(): void {
+    if (!this.saves.save(this.profile)) this.hud.toast(t('toast.saveFailed', { err: this.saves.lastError ?? '?' }), 'warn');
+  }
+
+  applySettings(): void {
+    const s = this.profile.settings;
+    setLanguage(s.language);
+    this.renderer.applySettings({ quality: s.quality, resolutionScale: s.resolutionScale, bloom: s.bloom, reduceFlashing: s.reduceFlashing });
+    this.audio.applyVolumes(s);
+    if (!this.input.rebinding) this.input.bindings = cloneBindings(s.bindings);
+    if (this.session) {
+      this.session.view.applyFeel(this.feel());
+      this.session.world.hitStopEnabled = s.hitStop;
+    }
+    this.updateUiScale();
+    this.hud.refreshHints();
+    if (s.language !== this.language) {
+      this.language = s.language;
+      this.rebuildForLanguage();
+    }
+  }
+
+  private feel(): FeelSettings {
+    const s = this.profile.settings;
+    return { shake: s.shake, damageNumbers: s.damageNumbers, colorblindTelegraphs: s.colorblind, reduceFlashing: s.reduceFlashing };
+  }
+
+  /** Language switch: rebuild the screens under Settings so every string updates immediately. */
+  private rebuildForLanguage(): void {
+    const top = this.stack.top;
+    const settings = top instanceof SettingsScreen ? { tab: top.currentTab, focus: top.lastFocusId } : null;
+    if (this.state === 'menu') {
+      this.stack.clear();
+      this.stack.push(new MainMenu(this));
+    } else if (this.state === 'run' && this.session) {
+      this.stack.clear();
+      this.openPause();
+    }
+    const old = this.hud.root;
+    const hud = new Hud(this.input);
+    old.replaceWith(hud.root);
+    this.hud = hud;
+    if (this.session && !this.session.demo) { hud.bind(this.session.world); hud.setVisible(this.state === 'run'); }
+    if (settings) this.stack.push(new SettingsScreen(this, settings.tab, settings.focus));
+  }
+
+  startRun(characterId: string): void {
+    const seed = DEBUG && params.has('seed') ? Number(params.get('seed')) >>> 0 : (Math.floor(Math.random() * 0x7fffffff) ^ Date.now()) >>> 0;
+    const run = new RunState(seed, characterId, metaModifiers(this.profile), metaUnlockedSigils(this.profile));
+    this.menuCharacter = characterId;
+    this.stack.clear();
+    this.beginSession(run, false);
+    this.state = 'run';
+    this.hud.bind(this.session!.world);
+    this.hud.setVisible(true);
+    this.input.gameplayEnabled = true;
+    this.input.flush();
+    this.platform.setPresence(`${CHARACTER_BY_ID.get(characterId)?.name ?? ''} — ${t('room.combat')}`);
+  }
+
+  goToMenu(): void {
+    this.state = 'menu';
+    this.hud.setVisible(false);
+    this.hud.unbind();
+    this.input.gameplayEnabled = false;
+    this.showMenuBackdrop(this.menuCharacter);
+    this.stack.replace(new MainMenu(this));
+    if (this.audio.ready) this.audio.setMusic('menu', 50, 92);
+  }
+
+  openSettings(): void {
+    this.stack.push(new SettingsScreen(this));
+  }
+
+  openSanctum(tab: SanctumTab = 'constellation'): void {
+    this.stack.push(new SanctumScreen(this, tab));
+  }
+
+  openCharacterSelect(): void {
+    this.stack.push(new CharacterSelect(this, (id) => this.showMenuBackdrop(id)));
+  }
+
+  resetProgress(): void {
+    this.saves.reset();
+    const lang = this.profile.settings.language;
+    this.profile = defaultProfile(lang);
+    this.profile.settings = { ...this.profile.settings };
+    this.saveProfile();
+    this.applySettings();
+    this.goToMenu();
+  }
+
+  // ---------------------------------------------------------------- sessions
+  private showMenuBackdrop(characterId: string): void {
+    if (this.session?.demo && this.session.world.run.character.id === characterId) return;
+    const run = new RunState(20271, characterId, [], []);
+    this.beginSession(run, true);
+  }
+
+  private beginSession(run: RunState, demo: boolean): void {
+    this.endSession();
+    const biome = BIOME_BY_ID.get(BIOME_ID)!;
+    const floor = generateFloor(run.seed, biome);
+    const world = new World(floor, run);
+    world.hitStopEnabled = this.profile.settings.hitStop;
+    const view = new WorldView(this.renderer, world, this.numbers, this.feel());
+    const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, ended: false, unsubs: [] };
+    if (demo) {
+      // Frame the hero on the right-hand side of the screen, away from the menu column.
+      view.cameraOffset.x = -this.renderer.iso.right.x * 6;
+      view.cameraOffset.y = -this.renderer.iso.right.y * 6;
+    } else {
+      session.tracker = new RunTracker(world);
+      session.binder = new AudioBinder(this.audio, world);
+      if (this.audio.ready) session.binder.apply();
+      if (DEBUG && params.has('autopilot')) session.pilot = new Autopilot(world, { godMode: params.has('god') });
+      session.unsubs.push(
+        world.events.on('interact', (e) => this.onInteract(e.interactable)),
+        world.events.on('victory', () => { session.endTimer = 1.4; }),
+        world.events.on('kill', (e) => { if (e.boss) this.platform.setPresence('Thornveil defeated'); }),
+      );
+    }
+    this.aim.x = world.player.x;
+    this.aim.y = world.player.y + 4;
+    this.session = session;
+  }
+
+  private endSession(): void {
+    const s = this.session;
+    if (!s) return;
+    for (const u of s.unsubs) u();
+    s.tracker?.dispose();
+    s.binder?.dispose();
+    s.view.dispose();
+    s.world.events.clear();
+    this.session = null;
+  }
+
+  private onInteract(it: Interactable): void {
+    const s = this.session;
+    if (!s || s.demo || s.pilot) return;
+    const rooms = s.world.rooms;
+    if (it.kind === 'shrine' && !it.paid) {
+      const cost = Math.round(s.world.player.maxHp * ROOMS.shrineHpCost);
+      const screen = new ShrineScreen(cost, () => {
+        this.stack.pop();
+        if (rooms.acceptShrine(it.id)) s.tracker?.noteShrineAccepted();
+      }, () => this.closeModal(screen));
+      this.openModal(screen);
+      return;
+    }
+    if (it.kind === 'sigilChoice' || it.kind === 'relicChoice' || (it.kind === 'shrine' && it.paid && !it.used)) {
+      const screen = new ChoiceScreen(it, (pick) => {
+        if (rooms.choose(it.id, pick)) this.audio.ui('confirm');
+        this.closeModal(screen);
+      }, () => this.closeModal(screen));
+      this.openModal(screen);
+    }
+  }
+
+  private openModal(screen: Screen): void {
+    this.input.gameplayEnabled = false;
+    this.audio.ui('open');
+    this.stack.push(screen);
+  }
+
+  private closeModal(screen: Screen): void {
+    this.stack.remove(screen);
+    if (this.stack.size === 0 && this.state === 'run') {
+      this.input.gameplayEnabled = true;
+      this.input.flush();
+    }
+  }
+
+  private openPause(): void {
+    const s = this.session;
+    if (!s || s.demo) return;
+    const screen: PauseScreen = new PauseScreen(this, s.world.run, () => this.closeModal(screen), () => this.finishRun(false));
+    this.openModal(screen);
+  }
+
+  private openLoom(): void {
+    const s = this.session;
+    if (!s) return;
+    const screen: LoomScreen = new LoomScreen(s.world.run, this.sound, () => {
+      // A rewoven Loom restarts from its first cast.
+      if (screen.modified) { s.world.ps.castIndex = 0; this.saveRunFactsHint(); }
+      this.closeModal(screen);
+    }, () => loomPadHint(this));
+    this.openModal(screen);
+  }
+
+  /** Loom changes may complete the "Full Loom" achievement fact; the tracker samples it next tick. */
+  private saveRunFactsHint(): void {
+    this.session?.tracker?.update();
+  }
+
+  private openMap(): void {
+    const s = this.session;
+    if (!s) return;
+    const screen: MapScreen = new MapScreen(s.world, this.renderer.iso, () => this.closeModal(screen));
+    this.openModal(screen);
+  }
+
+  private finishRun(victory: boolean): void {
+    const s = this.session;
+    if (!s || s.demo || s.ended) return;
+    s.ended = true;
+    s.tracker?.update();
+    const outcome = applyRun(this.profile, s.tracker!.facts(victory));
+    for (const a of outcome.newAchievements) {
+      this.platform.unlockAchievement(a.id);
+      this.hud.toast(t('achievement.unlocked', { name: a.name }), 'gold');
+    }
+    this.saveProfile();
+    this.state = 'results';
+    this.input.gameplayEnabled = false;
+    this.hud.setVisible(false);
+    this.audio.stinger(victory);
+    this.audio.setMusic(victory ? 'victory' : 'defeat', s.world.biome.music.root, s.world.biome.music.bpm);
+    const character = s.world.run.character.id;
+    this.stack.replace(new ResultScreen(this, s.world.run, victory, outcome, () => this.startRun(character)));
+  }
+
+  // ---------------------------------------------------------------- frame loop
+  private resize(): void {
+    this.renderer.resize(window.innerWidth, window.innerHeight);
+    this.updateUiScale();
+  }
+
+  private updateUiScale(): void {
+    const k = Math.max(0.74, Math.min(2.2, window.innerHeight / 1080)) * this.profile.settings.uiScale;
+    document.documentElement.style.fontSize = `${(18 * k).toFixed(2)}px`;
+  }
+
+  private buildInput(world: World): SimInput {
+    const inp = this.simInput;
+    const iso = this.renderer.iso;
+    const mv = this.input.move;
+    inp.moveX = iso.right.x * mv.x + iso.forward.x * mv.y;
+    inp.moveY = iso.right.y * mv.x + iso.forward.y * mv.y;
+    const p = world.player;
+    if (this.input.lastDevice === 'gamepad') {
+      if (this.input.aimStick.active) {
+        let dx = iso.right.x * this.input.aimStick.x + iso.forward.x * this.input.aimStick.y;
+        let dy = iso.right.y * this.input.aimStick.x + iso.forward.y * this.input.aimStick.y;
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len; dy /= len;
+        [dx, dy] = this.aimAssist(world, dx, dy);
+        this.aimDir = { x: dx, y: dy };
+      } else if (Math.hypot(inp.moveX, inp.moveY) > 0.3) {
+        const len = Math.hypot(inp.moveX, inp.moveY);
+        const [dx, dy] = this.aimAssist(world, inp.moveX / len, inp.moveY / len);
+        this.aimDir = { x: dx, y: dy };
+      }
+      this.aim.x = p.x + this.aimDir.x * 8;
+      this.aim.y = p.y + this.aimDir.y * 8;
+    } else {
+      iso.groundFromNdc(this.input.mouseNdc.x, this.input.mouseNdc.y, this.aim, 0.6);
+    }
+    inp.aimX = this.aim.x;
+    inp.aimY = this.aim.y;
+    inp.castHeld = this.input.held('cast');
+    inp.strikePressed = this.input.consume('strike');
+    inp.dashPressed = this.input.consume('dash');
+    inp.interactPressed = this.input.consume('interact');
+    return inp;
+  }
+
+  /** Gamepad aim assist: bends the aim toward the best enemy inside a cone (strength from settings). */
+  private aimAssist(world: World, dx: number, dy: number): [number, number] {
+    const strength = this.profile.settings.aimAssist;
+    if (strength <= 0) return [dx, dy];
+    const p = world.player;
+    const cone = Math.cos((8 + 14 * strength) * (Math.PI / 180));
+    let best: { x: number; y: number } | null = null;
+    let bestScore = -Infinity;
+    for (const e of world.queryEnemiesOfTeam(p.team, p.x, p.y, 16)) {
+      const ex = e.x - p.x, ey = e.y - p.y;
+      const d = Math.hypot(ex, ey) || 1;
+      const dot = (ex * dx + ey * dy) / d;
+      if (dot < cone) continue;
+      const score = dot * 2 - d / 16;
+      if (score > bestScore) { bestScore = score; best = { x: ex / d, y: ey / d }; }
+    }
+    if (!best) return [dx, dy];
+    const k = 0.35 + 0.5 * strength;
+    const nx = dx + (best.x - dx) * k, ny = dy + (best.y - dy) * k;
+    const l = Math.hypot(nx, ny) || 1;
+    return [nx / l, ny / l];
+  }
+
+  private handleGlobalInput(): void {
+    const inp = this.input;
+    if (this.state !== 'run' || !this.session || inp.rebinding) {
+      inp.consume('pause'); inp.consume('loom'); inp.consume('map');
+      return;
+    }
+    const top = this.stack.top;
+    if (inp.consume('loom')) {
+      if (top instanceof LoomScreen) top.onBack();
+      else if (!top) this.openLoom();
+    }
+    if (inp.consume('map')) {
+      if (top instanceof MapScreen) this.closeModal(top);
+      else if (!top) this.openMap();
+    }
+    if (inp.consume('pause') && !top) this.openPause();
+  }
+
+  private readonly frame = (now: number): void => {
+    requestAnimationFrame(this.frame);
+    const rawDt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    this.time += rawDt;
+    this.frames++;
+    this.fpsTime += rawDt;
+    if (this.fpsTime >= 1) { this.fps = this.frames / this.fpsTime; this.frames = 0; this.fpsTime = 0; }
+    this.input.update(rawDt);
+    this.handleGlobalInput();
+    const s = this.session;
+    if (s) {
+      const w = s.world;
+      const simulate = !s.demo && this.state === 'run' && this.stack.size === 0;
+      if (simulate) {
+        this.acc += rawDt * this.timeScale;
+        let steps = 0;
+        const maxSteps = Math.ceil(5 * this.timeScale);
+        while (this.acc >= DT && steps < maxSteps) {
+          const input = s.pilot ? s.pilot.next(DT) : this.buildInput(w);
+          if (s.pilot) { this.aim.x = input.aimX; this.aim.y = input.aimY; }
+          w.update(DT, input);
+          s.tracker?.update();
+          this.acc -= DT;
+          steps++;
+          if (w.gameOver && s.endTimer < 0) s.endTimer = 1.8;
+        }
+        if (steps === maxSteps) this.acc = 0; // drop backlog after a long stall instead of spiralling
+        if (s.endTimer > 0) {
+          s.endTimer -= rawDt;
+          if (s.endTimer <= 0) this.finishRun(w.victory);
+        }
+      } else {
+        this.acc = 0;
+      }
+      if (s.demo) {
+        // Slow drift around the hero for the menu backdrop.
+        this.aim.x = w.player.x + Math.cos(this.time * 0.15) * 10;
+        this.aim.y = w.player.y + Math.sin(this.time * 0.15) * 10;
+      } else if (!s.pilot && this.input.lastDevice === 'kbm' && simulate) {
+        this.renderer.iso.groundFromNdc(this.input.mouseNdc.x, this.input.mouseNdc.y, this.aim, 0.6);
+      }
+      s.view.update(rawDt, this.aim.x, this.aim.y);
+      s.binder?.update();
+      if (!s.demo && this.state === 'run') this.hud.update(rawDt, this.renderer.iso, window.innerWidth, window.innerHeight);
+    }
+    this.numbers.update(rawDt, this.renderer.iso, window.innerWidth, window.innerHeight);
+    this.stack.update(rawDt);
+    this.renderer.render();
+  };
+
+  /** Read-only state for automated smoke tests (debug builds or ?debug only). */
+  debugState(): Record<string, unknown> {
+    const w = this.session?.world;
+    return {
+      state: this.state, demo: this.session?.demo ?? null, screens: this.stack.size, top: this.stack.top?.constructor.name ?? null,
+      fps: Math.round(this.fps), hp: w?.player.hp, maxHp: w?.player.maxHp, px: w?.player.x, py: w?.player.y, mana: w?.ps.mana, kills: w?.run.kills, rooms: w?.run.roomsCleared,
+      room: w?.rooms.current, gold: w?.run.gold, loom: w?.run.loom, bag: w?.run.bag, casts: w?.run.compiled.casts.length,
+      victory: w?.victory, gameOver: w?.gameOver, echoes: this.profile.echoes, runs: this.profile.runs, time: w?.run.time,
+      enemies: w ? w.actors.filter((a) => a.alive && a.team !== w.player.team).length : 0, projectiles: w ? w.projectiles.filter((p) => p.active).length : 0,
+    };
+  }
+}
+
+function boot(): void {
+  const canvas = document.getElementById('game') as HTMLCanvasElement;
+  const ui = document.getElementById('ui') as HTMLElement;
+  const loading = document.getElementById('loading');
+  let app: App;
+  try {
+    app = new App(canvas, ui);
+  } catch (e) {
+    console.error(e);
+    const lang = detectLanguage();
+    setLanguage(lang);
+    document.body.append(h('div', { class: 'fatal', text: `${t('app.webglError')} (${(e as Error).message})` }));
+    loading?.remove();
+    return;
+  }
+  if (DEBUG) (window as unknown as { __kzs: { state: () => Record<string, unknown> } }).__kzs = { state: () => app.debugState() };
+  if (loading) {
+    loading.classList.add('hide');
+    window.setTimeout(() => loading.remove(), 500);
+  }
+}
+
+boot();

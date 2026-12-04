@@ -9,7 +9,7 @@ export const ISO = {
   yawDeg: 45,
   pitchDeg: 52,
   distance: 60,
-  viewHeight: 21,
+  viewHeight: 18,
   followSharpness: 9,
   lookAhead: 0.18,
   lookAheadMax: 3.2,

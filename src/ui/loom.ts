@@ -1,0 +1,270 @@
+import { LOOM } from '../data/balance';
+import { getRelic } from '../data/relics';
+import { getSigil, RARITIES, type SigilKind } from '../data/sigils';
+import type { SynergyDef } from '../data/synergies';
+import type { CompiledCast } from '../magic/compiler';
+import type { UiNav } from '../input/input';
+import type { RunState } from '../sim/run';
+import { clear, focusFirst, h, navButton, setTip, type Screen, type UiSound } from './dom';
+import { t, type StringKey } from './i18n';
+import { icon } from './icons';
+import { rarityClass, sigilChip } from './widgets';
+
+/**
+ * The Loom: spell crafting + inventory. Slots in cast order grouped by compiled cast (with per-cast
+ * mana and delay), the sigil bag, compiler diagnostics and active synergies — all read from the real
+ * compiler output, so what the screen shows is exactly what the player will cast.
+ * Input: HTML drag-and-drop with the mouse, or select-then-place with mouse/keyboard/gamepad.
+ * Commands go through RunState (placeInSlot / swapSlots / removeFromSlot); the UI holds no rules.
+ */
+type Held = { from: 'bag'; index: number } | { from: 'slot'; index: number } | null;
+type Filter = 'all' | SigilKind;
+const KIND_ORDER: SigilKind[] = ['delivery', 'multicast', 'modifier', 'element'];
+
+export class LoomScreen implements Screen {
+  readonly root: HTMLElement;
+  private readonly body = h('div', { class: 'col' });
+  private readonly tabs = h('div', { class: 'tabs', role: 'tablist' });
+  private tab: 'loom' | 'relics' = 'loom';
+  private held: Held = null;
+  private filter: Filter = 'all';
+  private changed = false;
+  private dragging: Held = null;
+
+  constructor(private readonly run: RunState, private readonly sound: UiSound, private readonly close: () => void, private readonly padHint: () => string) {
+    this.root = h('div', { class: 'loom-screen dim' },
+      h('div', { class: 'panel loom-panel', role: 'dialog', 'aria-label': t('loom.title') },
+        h('div', { class: 'loom-head' },
+          h('h2', { class: 'title-l', text: t('loom.title') }),
+          h('span', { class: 'small muted', text: t('loom.paused') }),
+          h('div', { class: 'spacer' }),
+          navButton(t('common.close'), () => this.close(), 'btn ghost'),
+        ),
+        this.tabs,
+        this.body,
+      ),
+    );
+    this.render();
+  }
+
+  /** True when the Loom layout changed since the screen opened. */
+  get modified(): boolean {
+    return this.changed;
+  }
+
+  onBack(): void {
+    if (this.held) {
+      this.held = null;
+      this.render();
+      return;
+    }
+    this.close();
+  }
+
+  onNav(nav: UiNav): boolean {
+    if (nav === 'tabPrev' || nav === 'tabNext') {
+      this.tab = this.tab === 'loom' ? 'relics' : 'loom';
+      this.held = null;
+      this.sound('hover');
+      this.render();
+      focusFirst(this.root);
+      return true;
+    }
+    return false;
+  }
+
+  private renderTabs(): void {
+    clear(this.tabs);
+    const mk = (id: 'loom' | 'relics', key: StringKey) => {
+      const b = navButton(t(key), () => { this.tab = id; this.held = null; this.render(); }, `tab${this.tab === id ? ' active' : ''}`, { role: 'tab', 'aria-selected': String(this.tab === id) });
+      this.tabs.append(b);
+    };
+    mk('loom', 'loom.tabLoom');
+    mk('relics', 'loom.tabRelics');
+  }
+
+  private render(focusSel?: string): void {
+    this.renderTabs();
+    clear(this.body);
+    if (this.tab === 'loom') this.renderLoom();
+    else this.renderRelics();
+    if (focusSel) {
+      const el = this.root.querySelector<HTMLElement>(focusSel);
+      el?.focus({ preventScroll: true });
+    }
+  }
+
+  // ---------------------------------------------------------------- interactions
+  private apply(target: { to: 'slot'; index: number } | { to: 'bag' }, src: Held): void {
+    if (!src) return;
+    const run = this.run;
+    if (target.to === 'slot') {
+      if (src.from === 'bag') run.placeInSlot(src.index, target.index);
+      else run.swapSlots(src.index, target.index);
+    } else if (src.from === 'slot') run.removeFromSlot(src.index);
+    else return;
+    this.changed = true;
+    this.sound('confirm');
+  }
+
+  private clickSlot(index: number): void {
+    const id = this.run.loom[index];
+    if (this.held) {
+      if (this.held.from === 'slot' && this.held.index === index) this.held = null;
+      else { this.apply({ to: 'slot', index }, this.held); this.held = null; }
+    } else if (id) {
+      this.held = { from: 'slot', index };
+      this.sound('open');
+    } else {
+      this.sound('error');
+    }
+    this.render(`[data-slot="${index}"]`);
+  }
+
+  private clickBag(index: number): void {
+    if (this.held && this.held.from === 'bag' && this.held.index === index) this.held = null;
+    else if (this.held && this.held.from === 'slot') { this.apply({ to: 'bag' }, this.held); this.held = null; }
+    else { this.held = { from: 'bag', index }; this.sound('open'); }
+    this.render(this.held ? `[data-slot="0"]` : `[data-bag="${index}"]`);
+  }
+
+  private dropTarget(el: HTMLElement, target: { to: 'slot'; index: number } | { to: 'bag' }): void {
+    el.addEventListener('dragover', (e) => {
+      if (!this.dragging) return;
+      e.preventDefault();
+      el.classList.add('drop-target');
+    });
+    el.addEventListener('dragleave', () => el.classList.remove('drop-target'));
+    el.addEventListener('drop', (e) => {
+      e.preventDefault();
+      el.classList.remove('drop-target');
+      const src = this.dragging;
+      this.dragging = null;
+      this.held = null;
+      this.apply(target, src);
+      this.render(target.to === 'slot' ? `[data-slot="${target.index}"]` : undefined);
+    });
+  }
+
+  private draggable(el: HTMLElement, src: Held): void {
+    el.setAttribute('draggable', 'true');
+    el.addEventListener('dragstart', (e) => {
+      this.dragging = src;
+      e.dataTransfer?.setData('text/plain', 'sigil');
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+    });
+    el.addEventListener('dragend', () => { this.dragging = null; });
+  }
+
+  // ---------------------------------------------------------------- weave tab
+  private renderLoom(): void {
+    const run = this.run;
+    const compiled = run.compiled;
+    const castOfSlot = new Map<number, number>();
+    compiled.casts.forEach((c, i) => c.slots.forEach((s) => castOfSlot.set(s, i)));
+    const diagSlots = new Set(compiled.diagnostics.filter((d) => d.slot >= 0).map((d) => d.slot));
+
+    // Slots grouped by cast.
+    const slotsRow = h('div', { class: 'loom-slots' });
+    let group: { el: HTMLElement; inner: HTMLElement; cast: number } | null = null;
+    for (let s = 0; s < run.loom.length; s++) {
+      const cast = castOfSlot.get(s) ?? -1;
+      if (!group || group.cast !== cast || cast === -1) {
+        const inner = h('div', { class: 'slots-inner' });
+        const c: CompiledCast | null = cast >= 0 ? compiled.casts[cast] : null;
+        const label: HTMLElement = c
+          ? h('div', { class: 'group-label' }, h('b', { text: t('loom.cast', { n: cast + 1 }) }), h('span', { text: `${t('loom.mana', { n: Math.round(c.mana) })} · ${t('loom.delay', { n: (LOOM.baseCastDelay + c.castDelay).toFixed(2) })}` }))
+          : h('div', { class: 'group-label', style: { visibility: run.loom[s] ? 'visible' : 'hidden' } }, h('span', { text: '—' }));
+        group = { el: h('div', { class: `group-wrap${c ? '' : ' wasted'}` }, inner, label), inner, cast };
+        slotsRow.append(group.el);
+      }
+      const id = run.loom[s];
+      const held = this.held?.from === 'slot' && this.held.index === s;
+      let el: HTMLElement;
+      if (id) {
+        el = sigilChip(id, `slot${held ? ' held' : ''}${diagSlots.has(s) ? ' diag' : ''}`, 'button', { type: 'button', 'data-nav': true, 'data-slot': s, 'aria-label': `${s + 1}: ${getSigil(id).name}`, 'data-autofocus': s === 0 && !this.held ? true : undefined });
+        this.draggable(el, { from: 'slot', index: s });
+      } else {
+        el = h('button', { class: 'slot empty', type: 'button', 'data-nav': true, 'data-slot': s, 'aria-label': `${s + 1}: ${t('loom.empty')}`, 'data-autofocus': s === 0 && !this.held ? true : undefined }, icon('mana'));
+        setTip(el, () => t('loom.empty'));
+      }
+      el.append(h('span', { class: 'slot-index', text: String(s + 1) }));
+      el.addEventListener('click', () => this.clickSlot(s));
+      this.dropTarget(el, { to: 'slot', index: s });
+      group.inner.append(el);
+    }
+
+    // Bag with kind filter.
+    const filters = h('div', { class: 'row wrap' });
+    for (const f of ['all', ...KIND_ORDER] as Filter[]) {
+      filters.append(navButton(f === 'all' ? t('loom.filterAll') : t(`kind.${f}` as StringKey), () => { this.filter = f; this.render(); }, `tab${this.filter === f ? ' active' : ''}`));
+    }
+    const bag = h('div', { class: 'bag', 'data-bag-zone': true });
+    const entries = run.bag.map((id, index) => ({ id, index, def: getSigil(id) }))
+      .filter((e) => this.filter === 'all' || e.def.kind === this.filter)
+      .sort((a, b) => KIND_ORDER.indexOf(a.def.kind) - KIND_ORDER.indexOf(b.def.kind) || RARITIES.indexOf(b.def.rarity) - RARITIES.indexOf(a.def.rarity) || a.def.name.localeCompare(b.def.name));
+    if (run.bag.length === 0) bag.append(h('p', { class: 'small muted', text: t('loom.bagEmpty') }));
+    for (const e of entries) {
+      const held = this.held?.from === 'bag' && this.held.index === e.index;
+      const el = sigilChip(e.id, `slot${held ? ' held' : ''}`, 'button', { type: 'button', 'data-nav': true, 'data-bag': e.index, 'aria-label': e.def.name });
+      el.addEventListener('click', () => this.clickBag(e.index));
+      this.draggable(el, { from: 'bag', index: e.index });
+      bag.append(el);
+    }
+    if (this.held?.from === 'slot') {
+      const back = navButton([icon('conversion'), t('loom.toBag')], () => { this.apply({ to: 'bag' }, this.held); this.held = null; this.render(); }, 'btn', { 'data-autofocus': true });
+      bag.append(back);
+    }
+    this.dropTarget(bag, { to: 'bag' });
+
+    // Diagnostics + synergies.
+    const diag = h('div', null, h('div', { class: 'section-title', text: t('loom.diagnostics') }));
+    if (compiled.diagnostics.length === 0) diag.append(h('div', { class: 'diag-item info' }, icon('check'), t('loom.noDiagnostics')));
+    for (const d of compiled.diagnostics) {
+      diag.append(h('div', { class: `diag-item ${d.severity}` }, icon(d.severity === 'warning' ? 'warning' : 'info'), t(`diag.${d.code}` as StringKey, { slot: d.slot + 1 })));
+    }
+    const synergies = new Map<string, SynergyDef>();
+    for (const c of compiled.casts) for (const n of c.nodes) for (const syn of n.synergies) synergies.set(syn.id, syn);
+    const syn = h('div', null, h('div', { class: 'section-title', text: t('loom.synergies') }));
+    if (synergies.size === 0) syn.append(h('p', { class: 'small muted', text: t('loom.noSynergies') }));
+    for (const s of synergies.values()) syn.append(h('div', { class: 'syn-item' }, h('b', { text: s.name }), h('span', { text: s.description })));
+
+    const filled = run.loom.filter(Boolean).length;
+    const recharge = (LOOM.baseRecharge + 0.03 * filled) * run.getStats().rechargeMul;
+    const holding = this.held
+      ? t('loom.selected', { name: getSigil(this.held.from === 'bag' ? run.bag[this.held.index] : run.loom[this.held.index]!).name })
+      : '';
+
+    this.body.append(
+      h('div', { class: 'section-title', text: t('loom.slots') }),
+      slotsRow,
+      h('div', { class: 'row' },
+        h('span', { class: 'small muted', text: t('loom.cycle', { mana: Math.round(compiled.cycleMana), recharge: recharge.toFixed(2) }) }),
+        h('div', { class: 'spacer' }),
+        h('span', { class: 'holding', text: holding }),
+      ),
+      h('div', { class: 'row' }, h('div', { class: 'section-title', text: t('loom.bag') }), h('div', { class: 'spacer' }), filters),
+      bag,
+      h('div', { class: 'loom-cols' }, diag, syn),
+      h('p', { class: 'loom-help', text: `${t('loom.help')} ${this.padHint()}` }),
+    );
+  }
+
+  // ---------------------------------------------------------------- relics tab
+  private renderRelics(): void {
+    const grid = h('div', { class: 'relic-grid' });
+    if (this.run.relics.length === 0) grid.append(h('p', { class: 'muted', text: t('loom.noRelics') }));
+    for (const id of this.run.relics) {
+      const r = getRelic(id);
+      grid.append(h('div', { class: 'relic-card', tabindex: 0, 'data-nav': true },
+        h('div', { class: `relic-icon ${rarityClass(r.rarity)}` }, h('span', { text: r.glyph, style: { color: r.color } })),
+        h('div', { class: 'col', style: { gap: '0.15rem' } },
+          h('b', { text: r.name, style: { fontFamily: 'var(--title)' } }),
+          h('span', { class: `rlabel rl-${r.rarity}`, text: t(`rarity.${r.rarity}` as StringKey) }),
+          h('span', { class: 'small muted', text: r.description }),
+        ),
+      ));
+    }
+    this.body.append(grid);
+  }
+}

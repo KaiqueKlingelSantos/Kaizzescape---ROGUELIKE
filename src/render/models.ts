@@ -48,14 +48,22 @@ function track(r: ModelRig, ...mats: THREE.MeshStandardMaterial[]): void {
 /** Kaizz, the Last Weaver: hooded robe, floating Loom halo, glowing hands. */
 export function buildWeaver(color: number, accent: number): ModelRig {
   const r = rig(2.0);
-  const robe = std(color, { roughness: 0.9 });
-  const trim = std(0x0d1424);
+  const robe = std(color, { roughness: 0.75, emissive: new THREE.Color(accent), emissiveIntensity: 0.06 });
+  const trim = std(0x1a2440);
   const glow = glowMat(accent, 3);
   const skin = std(0x0a0d14);
   track(r, robe, trim, skin, glow);
   r.glow.push(glow);
   const robeGeo = new THREE.ConeGeometry(0.46, 1.25, 8, 1, true);
   r.body.add(mesh(robeGeo, robe, 0, 0.62, 0));
+  // Inverted-hull rim in the accent color: the player silhouette must read first in any fight.
+  const rim = new THREE.MeshBasicMaterial({ color: new THREE.Color(accent).multiplyScalar(0.75), side: THREE.BackSide });
+  const robeRim = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.33, 8, 1, false), rim);
+  robeRim.position.set(0, 0.6, 0);
+  r.body.add(robeRim);
+  const hoodRim = new THREE.Mesh(new THREE.ConeGeometry(0.31, 0.63, 8), rim);
+  hoodRim.position.set(0, 1.61, -0.03);
+  r.body.add(hoodRim);
   r.body.add(mesh(new THREE.CylinderGeometry(0.2, 0.3, 0.45, 8), trim, 0, 1.15, 0));
   const hood = mesh(new THREE.ConeGeometry(0.27, 0.55, 8), robe, 0, 1.62, -0.03);
   r.body.add(hood);
@@ -78,7 +86,36 @@ export function buildWeaver(color: number, accent: number): ModelRig {
   return r;
 }
 
+const ENEMY_OUTLINE = new THREE.MeshBasicMaterial({ color: 0x07060c, side: THREE.BackSide });
+
+/**
+ * Inverted-hull outline: a dark back-face shell on every sizeable mesh, parented to the mesh so it
+ * follows animated parts. Gives enemies a crisp silhouette against any floor color.
+ */
+function addOutline(r: ModelRig, mat: THREE.Material, thickness = 0.07): ModelRig {
+  const meshes: THREE.Mesh[] = [];
+  r.body.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+  for (const m of meshes) {
+    const geo = m.geometry;
+    // Flat or double-sided meshes (wings, capes) have no "inside": a back-face shell would show as a solid black copy.
+    const mat0 = Array.isArray(m.material) ? m.material[0] : m.material;
+    if (geo.type === 'PlaneGeometry' || geo.type === 'ShapeGeometry' || mat0.side === THREE.DoubleSide) continue;
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    const radius = geo.boundingSphere!.radius;
+    if (radius < 0.07) continue;
+    const shell = new THREE.Mesh(geo, mat);
+    shell.scale.setScalar(1 + thickness / radius);
+    shell.castShadow = false;
+    m.add(shell);
+  }
+  return r;
+}
+
 export function buildEnemy(shape: EnemyShape, color: number, accent: number): ModelRig {
+  return addOutline(buildEnemyBody(shape, color, accent), ENEMY_OUTLINE);
+}
+
+function buildEnemyBody(shape: EnemyShape, color: number, accent: number): ModelRig {
   switch (shape) {
     case 'thornling': return thornling(color, accent);
     case 'sporecaster': return sporecaster(color, accent);
@@ -200,7 +237,7 @@ function shaman(color: number, accent: number): ModelRig {
 function gloomwing(color: number, accent: number): ModelRig {
   const r = rig(2.3);
   const skin = std(color);
-  const wing = std(0x24364a, { side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+  const wing = std(0x2f4660, { side: THREE.DoubleSide, transparent: true, opacity: 0.92, emissive: new THREE.Color(accent), emissiveIntensity: 0.12 });
   const glow = glowMat(accent, 2.8);
   track(r, skin, wing, glow);
   r.glow.push(glow);
@@ -211,8 +248,18 @@ function gloomwing(color: number, accent: number): ModelRig {
   for (const s of [-1, 1]) {
     const pivot = new THREE.Group();
     pivot.position.set(0.18 * s, 0.05, 0);
-    const w = mesh(new THREE.CircleGeometry(0.5, 3), wing, 0.42 * s, 0, 0);
+    // Scalloped membrane wing (bat-like silhouette reads as "flyer" from the iso camera).
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0.08);
+    shape.lineTo(0.62, 0.3);
+    shape.lineTo(0.95, 0.12);
+    shape.quadraticCurveTo(0.78, 0.0, 0.8, -0.2);
+    shape.quadraticCurveTo(0.62, -0.08, 0.5, -0.28);
+    shape.quadraticCurveTo(0.36, -0.12, 0.22, -0.26);
+    shape.quadraticCurveTo(0.12, -0.08, 0, -0.1);
+    const w = mesh(new THREE.ShapeGeometry(shape, 4), wing, 0.02 * s, 0, 0);
     w.rotation.x = -Math.PI / 2;
+    if (s < 0) w.scale.x = -1;
     pivot.add(w);
     r.body.add(pivot);
     r.parts[s < 0 ? 'wingL' : 'wingR'] = pivot;

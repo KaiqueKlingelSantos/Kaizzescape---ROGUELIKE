@@ -1,0 +1,274 @@
+// KAIZZESCAPE end-to-end smoke test against the production build (vite preview).
+// Usage: npm run build && npm run e2e            (add --fast to skip the full autopilot run)
+// Requires Playwright (`npm i -D playwright && npx playwright install chromium`, or a global install).
+// Software GL (SwiftShader) is used by default so it runs on GPU-less CI; set E2E_GPU=1 to use the GPU.
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require('playwright')); } catch {
+  console.error('Playwright is not installed. Run: npm i -D playwright && npx playwright install chromium');
+  process.exit(2);
+}
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const artifacts = path.join(root, 'e2e', 'artifacts');
+mkdirSync(artifacts, { recursive: true });
+const PORT = 4179;
+const BASE = `http://localhost:${PORT}/`;
+const FAST = process.argv.includes('--fast');
+const results = [];
+let failed = false;
+
+function check(name, ok, detail = '') {
+  results.push({ name, ok, detail });
+  if (!ok) failed = true;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
+}
+
+async function waitForServer(url, ms = 20000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try { const r = await fetch(url); if (r.ok) return true; } catch { /* retry */ }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
+}
+
+// Run the Vite CLI directly with node (not through npx) so killing the child really stops the server.
+const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
+let serverErr = '';
+server.stderr.on('data', (d) => { serverErr += d; });
+const cleanup = () => { try { server.kill(); } catch { /* already gone */ } };
+process.on('exit', cleanup);
+
+const gl = process.env.E2E_GPU ? [] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+
+async function newPage(browser, query, initScript) {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  const errors = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(`${e.message}\n${e.stack ?? ''}`));
+  if (initScript) await page.addInitScript(initScript);
+  await page.goto(BASE + query, { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__kzs, null, { timeout: 20000 });
+  return { page, errors, state: () => page.evaluate(() => window.__kzs.state()) };
+}
+
+async function waitState(state, pred, ms, step = 250) {
+  const end = Date.now() + ms;
+  let s;
+  while (Date.now() < end) {
+    s = await state();
+    if (pred(s)) return s;
+    await new Promise((r) => setTimeout(r, step));
+  }
+  return s;
+}
+
+async function keyboardMouseFlow(browser) {
+  const { page, errors, state } = await newPage(browser, '?debug=1&seed=8919');
+  await page.waitForTimeout(1500);
+  check('menu renders with 3D backdrop', (await state()).state === 'menu' && (await page.locator('.logo').isVisible()));
+  await page.screenshot({ path: path.join(artifacts, '01-menu.png') });
+
+  await page.click('#btn-new-run');
+  await page.waitForSelector('.char-card');
+  check('character select lists 3 weavers', (await page.locator('.char-card').count()) === 3);
+  await page.screenshot({ path: path.join(artifacts, '02-character-select.png') });
+  await page.click('#btn-start-run');
+  let s = await waitState(state, (x) => x.state === 'run', 5000);
+  check('run starts from character select', s.state === 'run', `room ${s.room}`);
+
+  const start = await state();
+  await page.mouse.move(1150, 420);
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(1200);
+  await page.keyboard.up('KeyW');
+  s = await state();
+  check('WASD moves the player (camera-relative)', Math.hypot(s.px - start.px, s.py - start.py) > 1.5, `moved ${Math.hypot(s.px - start.px, s.py - start.py).toFixed(2)} m`);
+
+  const manaBefore = (await state()).mana;
+  await page.mouse.down();
+  await page.waitForTimeout(250);
+  const mid = await state();
+  await page.waitForTimeout(600);
+  await page.mouse.up();
+  check('holding the mouse casts the Loom (mana spent)', mid.mana < manaBefore - 1, `mana ${manaBefore.toFixed(0)} → ${mid.mana.toFixed(0)}`);
+  await page.screenshot({ path: path.join(artifacts, '03-hud-combat.png') });
+
+  // Loom: drag a bag sigil into the first empty slot and verify the compiled weave changed.
+  await page.keyboard.press('Tab');
+  await page.waitForSelector('.loom-panel');
+  const before = await state();
+  const emptyIndex = before.loom.findIndex((x) => x === null);
+  await page.locator('[data-bag]').first().dragTo(page.locator(`[data-slot="${emptyIndex}"]`));
+  await page.waitForTimeout(300);
+  const after = await state();
+  check('Loom drag-and-drop weaves a bag sigil into a slot', after.loom[emptyIndex] !== null && after.bag.length === before.bag.length - 1, `slot ${emptyIndex + 1} = ${after.loom[emptyIndex]}`);
+  // Select-then-place with the keyboard path: click slot 1, then the bag "return" button.
+  await page.click('[data-slot="0"]');
+  await page.waitForSelector('.slot.held');
+  check('Loom select-and-place holds a sigil', (await page.locator('.slot.held').count()) === 1);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  check('Esc releases the held sigil without closing the Loom', (await page.locator('.loom-panel').count()) === 1 && (await page.locator('.slot.held').count()) === 0);
+  await page.screenshot({ path: path.join(artifacts, '04-loom.png') });
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(400);
+  check('Tab closes the Loom and resumes play', (await state()).screens === 0);
+
+  await page.keyboard.press('KeyM');
+  await page.waitForSelector('.map-canvas');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(artifacts, '05-map.png') });
+  await page.keyboard.press('KeyM');
+  await page.waitForTimeout(300);
+  check('map opens and closes', (await state()).screens === 0);
+
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.pause-panel');
+  const t0 = (await state()).time;
+  await page.waitForTimeout(700);
+  check('pause freezes the simulation', (await state()).time === t0);
+  await page.screenshot({ path: path.join(artifacts, '06-pause.png') });
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.waitForSelector('.settings-panel');
+  await page.getByRole('tab', { name: 'Gameplay' }).click();
+  await page.click('#set-language-next');
+  await page.waitForTimeout(300);
+  const ptTitle = await page.locator('.settings-panel h2').textContent();
+  check('language switch to Português applies immediately', ptTitle === 'Configurações', `title "${ptTitle}"`);
+  await page.screenshot({ path: path.join(artifacts, '07-settings-pt.png') });
+  await page.click('#set-language-next');
+  await page.getByRole('tab', { name: 'Controls' }).click();
+  await page.click('#bind-dash-key');
+  await page.waitForTimeout(100);
+  await page.keyboard.press('KeyQ');
+  await page.waitForTimeout(300);
+  const dashLabel = await page.locator('#bind-dash-key').textContent();
+  check('rebinding a key updates the binding', dashLabel.startsWith('Q'), `dash = "${dashLabel}"`);
+  await page.screenshot({ path: path.join(artifacts, '08-settings-controls.png') });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  check('Esc backs out of settings and pause', (await state()).screens === 0);
+  // The rebinding must persist in the save.
+  const saved = await page.evaluate(() => localStorage.getItem('kaizzescape.profile') ?? '');
+  check('settings are saved to the versioned profile', saved.includes('"KeyQ"') && saved.includes('"format":"kzs"'));
+  check('no console errors in keyboard/mouse flow', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await page.close();
+}
+
+async function gamepadFlow(browser) {
+  // Fake standard-mapping gamepad driven from the test (the Gamepad API cannot be emulated natively).
+  const init = () => {
+    const pad = { id: 'E2E Virtual Pad (standard)', index: 0, connected: true, mapping: 'standard', timestamp: 0,
+      axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false })) };
+    window.__pad = pad;
+    navigator.getGamepads = () => [pad, null, null, null];
+  };
+  const { page, errors, state } = await newPage(browser, '?debug=1&seed=16838', init);
+  await page.waitForTimeout(1200);
+  const press = async (i) => {
+    await page.evaluate((b) => { window.__pad.buttons[b].pressed = true; window.__pad.buttons[b].value = 1; }, i);
+    await page.waitForTimeout(150);
+    await page.evaluate((b) => { window.__pad.buttons[b].pressed = false; window.__pad.buttons[b].value = 0; }, i);
+    await page.waitForTimeout(150);
+  };
+  await press(0); // A on "New Run" (autofocused)
+  await page.waitForSelector('.char-card');
+  await page.waitForTimeout(300);
+  await press(0); // A on the focused Kaizz card starts the run
+  let s = await waitState(state, (x) => x.state === 'run', 5000);
+  check('gamepad: A navigates menu → character select → run', s.state === 'run');
+  const start = await state();
+  await page.evaluate(() => { window.__pad.axes[1] = -1; });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { window.__pad.axes[1] = 0; });
+  s = await state();
+  check('gamepad: left stick moves the player', Math.hypot(s.px - start.px, s.py - start.py) > 1.5, `moved ${Math.hypot(s.px - start.px, s.py - start.py).toFixed(2)} m`);
+  await press(8); // View → Loom
+  await page.waitForSelector('.loom-panel');
+  await press(13); // d-pad down moves focus into the bag
+  await press(0); // pick up the focused sigil
+  check('gamepad: d-pad + A select a sigil in the Loom', (await page.locator('.slot.held').count()) === 1);
+  await press(1); // B releases
+  await press(1); // B closes
+  await page.waitForTimeout(300);
+  check('gamepad: B backs out of the Loom', (await state()).screens === 0);
+  await press(9); // Menu → pause
+  await page.waitForSelector('.pause-panel');
+  await press(1);
+  await page.waitForTimeout(300);
+  check('gamepad: Menu pauses and B resumes', (await state()).screens === 0);
+  check('no console errors in gamepad flow', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await page.close();
+}
+
+async function autopilotRun(browser) {
+  const { page, errors, state } = await newPage(browser, '?debug=1&autopilot=1&god=1&speed=4&seed=8919');
+  await page.waitForTimeout(1000);
+  await page.click('#btn-new-run');
+  await page.click('#btn-start-run');
+  const t0 = Date.now();
+  let shots = 0;
+  let s = await state();
+  let maxEnemies = 0;
+  while (Date.now() - t0 < 9 * 60 * 1000) {
+    s = await state();
+    maxEnemies = Math.max(maxEnemies, s.enemies);
+    if (s.state === 'results') break;
+    if (s.enemies > 0 && shots < 3 && (Date.now() - t0) > shots * 20000) {
+      await page.screenshot({ path: path.join(artifacts, `09-combat-${shots}.png`) });
+      shots++;
+    }
+    if (s.room !== undefined && s.enemies > 0 && s.top === null && (Date.now() - t0) > 60000 && shots === 3) {
+      await page.screenshot({ path: path.join(artifacts, '10-late-combat.png') });
+      shots++;
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  check('autopilot completes a full run in the real build (boss + exit portal)', s.state === 'results' && s.victory === true, `rooms ${s.rooms}, kills ${s.kills}, game time ${s.time?.toFixed(0)} s, wall ${(Date.now() - t0) / 1000 | 0} s`);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: path.join(artifacts, '11-victory.png') });
+  check('victory screen shows Echoes earned', (await page.locator('.result-title.victory').count()) === 1 && (await state()).echoes > 0, `echoes ${(await state()).echoes}`);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__kzs);
+  await page.waitForTimeout(800);
+  const after = await state();
+  check('profile persists across reload (runs + Echoes)', after.runs === 1 && after.echoes > 0, `runs ${after.runs}, echoes ${after.echoes}`);
+  await page.click('#btn-new-run');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  await page.getByRole('button', { name: 'Sanctum' }).click();
+  await page.waitForSelector('.sky');
+  await page.screenshot({ path: path.join(artifacts, '12-sanctum.png') });
+  const owned0 = await page.locator('.star.owned').count();
+  await page.click('[data-node="node.kindled"]');
+  await page.waitForTimeout(300);
+  check('Sanctum: buying a Constellation node spends Echoes', (await page.locator('.star.owned').count()) === owned0 + 1);
+  check('no console errors during the full run', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await page.close();
+}
+
+try {
+  if (!(await waitForServer(BASE))) { console.error(`vite preview did not start (did you run \`npm run build\`?)\n${serverErr}`); process.exit(2); }
+  const browser = await chromium.launch({ args: gl });
+  await keyboardMouseFlow(browser);
+  await gamepadFlow(browser);
+  if (!FAST) await autopilotRun(browser);
+  await browser.close();
+} catch (e) {
+  check('e2e harness', false, e.stack ?? String(e));
+} finally {
+  cleanup();
+}
+console.log(`\n${results.filter((r) => r.ok).length}/${results.length} checks passed. Screenshots: ${artifacts}`);
+process.exit(failed ? 1 : 0);

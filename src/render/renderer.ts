@@ -41,8 +41,8 @@ export class GameRenderer {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    this.hemi = new THREE.HemisphereLight(0x8fb3c7, 0x1c261f, 1.15);
-    this.key = new THREE.DirectionalLight(0xffe0b5, 2.1);
+    this.hemi = new THREE.HemisphereLight(0x8fb3c7, 0x2a3a2e, 1.75);
+    this.key = new THREE.DirectionalLight(0xffe0b5, 2.7);
     this.key.position.set(-14, 30, 8);
     this.key.shadow.mapSize.set(2048, 2048);
     const sc = this.key.shadow.camera;

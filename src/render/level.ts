@@ -66,7 +66,7 @@ export class LevelView {
     this.doorMat = new THREE.MeshStandardMaterial({ color: 0x0b1416, emissive: accent, emissiveIntensity: 1.6, transparent: true, opacity: 0.78, roughness: 0.4 });
     this.warnMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.25, 0.12), transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false });
     this.secretMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: accent, emissiveIntensity: 0.12, roughness: 0.95 });
-    this.mushroomMat = new THREE.MeshStandardMaterial({ color: 0x1b3b37, emissive: new THREE.Color(0x5cf2c8), emissiveIntensity: 2.4, roughness: 0.6 });
+    this.mushroomMat = new THREE.MeshStandardMaterial({ color: 0x1b3b37, emissive: new THREE.Color(0x5cf2c8), emissiveIntensity: 1.0, roughness: 0.6 });
     this.buildFloor();
     this.buildWalls();
     this.buildObstacles();
@@ -344,7 +344,7 @@ export class LevelView {
     this.time += dt;
     this.doorMat.emissiveIntensity = 1.3 + Math.sin(this.time * 4) * 0.35;
     this.warnMat.opacity = 0.3 + (Math.sin(this.time * 14) * 0.5 + 0.5) * 0.4;
-    this.mushroomMat.emissiveIntensity = 2.1 + Math.sin(this.time * 1.3) * 0.4;
+    this.mushroomMat.emissiveIntensity = 0.85 + Math.sin(this.time * 1.3) * 0.2;
   }
 
   dispose(): void {

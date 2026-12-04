@@ -1,0 +1,71 @@
+import type { AudioEngine, MusicState } from '../audio/audio';
+import type { Unsubscribe } from '../core/events';
+import { RARITIES, getSigil } from '../data/sigils';
+import { getRelic } from '../data/relics';
+import type { World } from '../sim/world';
+
+/**
+ * Maps simulation events to sound effects and drives the adaptive music state
+ * (explore → combat → boss) from the room director. Presentation-only: the sim never calls audio.
+ */
+export class AudioBinder {
+  private readonly subs: Unsubscribe[] = [];
+  private music: MusicState = 'explore';
+
+  constructor(private readonly audio: AudioEngine, private readonly world: World) {
+    const ev = world.events;
+    const a = audio;
+    this.subs.push(
+      ev.on('cast', (e) => a.cast(e.kinds, e.elements)),
+      ev.on('hit', (e) => { if (!e.dot) a.hit(e.crit, e.element, e.toPlayer); }),
+      ev.on('explosion', (e) => a.explosion(e.radius, e.enemy)),
+      ev.on('reaction', (e) => a.reaction(e.id)),
+      ev.on('kill', (e) => a.kill(e.elite, e.boss)),
+      ev.on('playerDash', () => a.dash()),
+      ev.on('playerStrike', (e) => a.strike(e.hits)),
+      ev.on('pickup', (e) => a.pickup(e.kind)),
+      ev.on('telegraph', (e) => {
+        const actor = world.actorById(e.actorId);
+        a.telegraph(actor?.def?.archetype === 'boss');
+      }),
+      ev.on('roomLocked', () => a.doors(true)),
+      ev.on('roomCleared', () => { a.doors(false); a.roomCleared(); }),
+      ev.on('bossIntro', () => a.bossIntro()),
+      ev.on('bossPhase', (e) => { if (e.phase > 1) a.bossPhase(); }),
+      ev.on('noMana', () => a.noMana()),
+      ev.on('secretRevealed', () => a.secret()),
+      ev.on('purchaseFailed', () => a.ui('error')),
+      ev.on('loot', (e) => {
+        if (e.kind === 'sigil' && e.id) a.loot(RARITIES.indexOf(getSigil(e.id).rarity));
+        else if (e.kind === 'relic' && e.id) a.loot(RARITIES.indexOf(getRelic(e.id).rarity));
+      }),
+    );
+  }
+
+  /** Per frame: pick the music layer set from the current room state. */
+  update(): void {
+    const w = this.world;
+    let state: MusicState = 'explore';
+    if (w.victory) state = 'victory';
+    else if (w.gameOver) state = 'defeat';
+    else {
+      const cur = w.rooms.current;
+      if (cur >= 0 && w.rooms.state[cur].phase === 'active') state = cur === w.floor.bossRoom ? 'boss' : 'combat';
+    }
+    if (state !== this.music) {
+      this.music = state;
+      this.apply();
+    }
+  }
+
+  /** (Re)applies the current state, e.g. right after the audio context unlocks. */
+  apply(): void {
+    const m = this.world.biome.music;
+    this.audio.setMusic(this.music, m.root, m.bpm);
+  }
+
+  dispose(): void {
+    for (const u of this.subs) u();
+    this.subs.length = 0;
+  }
+}

@@ -1,0 +1,379 @@
+import { FEEL, ROOMS } from '../data/balance';
+import { ELEMENTS, STATUS_IDS, type StatusId } from '../data/elements';
+import { getRelic } from '../data/relics';
+import { getSigil } from '../data/sigils';
+import type { Unsubscribe } from '../core/events';
+import type { InputManager } from '../input/input';
+import type { IsoCamera } from '../render/isoCamera';
+import type { CompileResult } from '../magic/compiler';
+import type { Actor, Interactable } from '../sim/types';
+import type { World } from '../sim/world';
+import { clear, h } from './dom';
+import { formatNumber, t, type StringKey } from './i18n';
+import { icon } from './icons';
+import { Minimap } from './map';
+import { kbd, relicChip, sigilChip } from './widgets';
+
+/**
+ * Combat HUD. Event-driven where possible; per-frame work only touches values that changed (bar
+ * transforms, cooldown sweeps), so steady-state frames do no DOM text writes.
+ */
+const STATUS_COLOR: Partial<Record<StatusId, number>> = {};
+for (const e of Object.values(ELEMENTS)) STATUS_COLOR[e.status] = e.color;
+STATUS_COLOR.frozen = 0x9fe8ff;
+STATUS_COLOR.vulnerable = 0xff8a5b;
+STATUS_COLOR.stunned = 0xfff1c1;
+
+class ResourceBar {
+  readonly root: HTMLElement;
+  private readonly fill: HTMLElement;
+  private readonly trail: HTMLElement | null;
+  private readonly label: HTMLElement;
+  private shown = -1;
+  private trailValue = 1;
+  private trailDelay = 0;
+  private lastText = '';
+
+  constructor(cls: string, withTrail: boolean) {
+    this.fill = h('div', { class: 'fill' });
+    this.trail = withTrail ? h('div', { class: 'trail' }) : null;
+    this.label = h('div', { class: 'label' });
+    this.root = h('div', { class: `bar ${cls}` }, this.trail, this.fill, this.label);
+  }
+
+  set(value: number, max: number, dt: number): void {
+    const pct = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
+    if (Math.abs(pct - this.shown) > 0.0005) {
+      if (pct < this.shown) this.trailDelay = 0.4;
+      else if (pct > this.trailValue) this.trailValue = pct;
+      this.shown = pct;
+      this.fill.style.transform = `scaleX(${pct.toFixed(4)})`;
+    }
+    if (this.trail) {
+      if (this.trailDelay > 0) this.trailDelay -= dt;
+      else if (this.trailValue > pct) {
+        this.trailValue = Math.max(pct, this.trailValue - dt * 1.2);
+        this.trail.style.transform = `scaleX(${this.trailValue.toFixed(4)})`;
+      }
+    }
+    const text = `${Math.ceil(value)} / ${Math.round(max)}`;
+    if (text !== this.lastText) { this.lastText = text; this.label.textContent = text; }
+  }
+
+  pulse(cls: string): void {
+    this.root.classList.remove(cls);
+    void this.root.offsetWidth; // restart the CSS animation
+    this.root.classList.add(cls);
+  }
+}
+
+interface Toast { el: HTMLElement; life: number; text: string }
+
+export class Hud {
+  readonly root: HTMLElement;
+  private readonly hp = new ResourceBar('hp', true);
+  private readonly mana = new ResourceBar('mana', false);
+  private readonly dashPips = h('div', { class: 'dash-pips' });
+  private readonly revive = h('div', { class: 'revive' });
+  private readonly statuses = h('div', { class: 'statuses' });
+  private readonly statusEls: HTMLElement[] = [];
+  private readonly gold = h('div', { class: 'gold' });
+  private readonly goldText = h('span');
+  private readonly relicRow = h('div', { class: 'relic-row' });
+  private readonly loomBar = h('div', { class: 'loom-bar' });
+  private readonly rechargeOverlay = h('div', { class: 'recharge' });
+  private readonly boss = h('div', { class: 'boss' });
+  private readonly bossName = h('div', { class: 'boss-name' });
+  private readonly bossBar = new ResourceBar('boss-hp', true);
+  private readonly bossPhase = h('div', { class: 'boss-phase' });
+  private readonly toasts = h('div', { class: 'toasts' });
+  private readonly prompt = h('div', { class: 'prompt' });
+  private readonly vignette = h('div', { class: 'vignette' });
+  private readonly hurt = h('div', { class: 'hurt-flash' });
+  private readonly hints = h('div', { class: 'hints' });
+  readonly minimap = new Minimap();
+  private readonly toastList: Toast[] = [];
+  private readonly subs: Unsubscribe[] = [];
+  private world: World | null = null;
+  private compiledRef: CompileResult | null = null;
+  private groupEls: Array<{ el: HTMLElement; cast: number }> = [];
+  private lastCast = -1;
+  private lastAfford = '';
+  private lastGold = -1;
+  private relicCount = -1;
+  private dashCount = -1;
+  private bossId = -1;
+  private promptId: number | null = null;
+  private lastPromptText = '';
+  private lowHp = false;
+  private time = 0;
+  private lastStatusMask = -1;
+  private noManaToast = 0;
+  private readonly screenPos = { x: 0, y: 0 };
+
+  constructor(private readonly input: InputManager) {
+    this.gold.append(icon('gold'), this.goldText);
+    for (const id of STATUS_IDS) {
+      const color = `#${(STATUS_COLOR[id] ?? 0xffffff).toString(16).padStart(6, '0')}`;
+      const el = h('div', { class: 'status-chip', style: { color, display: 'none' } }, t(`status.${id}` as StringKey));
+      this.statusEls.push(el);
+      this.statuses.append(el);
+    }
+    this.loomBar.append(this.rechargeOverlay, h('div', { class: 'recharge-label', text: t('hud.recharging') }));
+    const bossBarWrap = this.bossBar.root;
+    for (const f of [0.66, 0.33]) bossBarWrap.append(h('div', { class: 'notch', style: { left: `${f * 100}%` } }));
+    this.boss.append(this.bossName, bossBarWrap, this.bossPhase);
+    this.root = h('div', { id: 'hud' },
+      this.vignette,
+      this.hurt,
+      h('div', { class: 'hud-tl' },
+        this.hp.root,
+        this.mana.root,
+        h('div', { class: 'hud-sub' }, this.dashPips, this.revive, this.statuses),
+      ),
+      h('div', { class: 'hud-tr' }, this.gold, this.minimap.canvas, this.relicRow),
+      this.boss,
+      this.toasts,
+      this.prompt,
+      h('div', { class: 'hud-bottom' }, this.loomBar),
+      this.hints,
+    );
+    this.refreshHints();
+  }
+
+  setVisible(v: boolean): void {
+    this.root.classList.toggle('visible', v);
+  }
+
+  refreshHints(): void {
+    clear(this.hints);
+    const row = (action: 'loom' | 'map' | 'pause', key: StringKey) => h('div', null, kbd(this.input.glyph(action)), t(key));
+    this.hints.append(row('loom', 'hud.loomHint'), row('map', 'hud.mapHint'), row('pause', 'hud.pauseHint'));
+    this.lastPromptText = '';
+  }
+
+  bind(world: World): void {
+    this.unbind();
+    this.world = world;
+    this.compiledRef = null;
+    this.lastGold = -1;
+    this.relicCount = -1;
+    this.dashCount = -1;
+    this.bossId = -1;
+    this.promptId = null;
+    this.lastStatusMask = -1;
+    this.boss.classList.remove('visible');
+    this.prompt.classList.remove('visible');
+    for (const toast of this.toastList) toast.el.remove();
+    this.toastList.length = 0;
+    const ev = world.events;
+    this.subs.push(
+      ev.on('playerHurt', () => {
+        this.hurt.classList.remove('on');
+        void this.hurt.offsetWidth;
+        this.hurt.classList.add('on');
+      }),
+      ev.on('heal', (e) => { if (e.amount >= 1) this.hp.pulse('heal'); }),
+      ev.on('roomLocked', () => this.toast(t('toast.roomSealed'), 'warn')),
+      ev.on('roomCleared', () => this.toast(t('toast.roomCleared'), 'good big')),
+      ev.on('secretRevealed', () => this.toast(t('toast.secret'), 'good')),
+      ev.on('noMana', () => {
+        this.mana.pulse('short');
+        if (this.noManaToast <= 0) { this.toast(t('toast.noMana'), 'warn'); this.noManaToast = 2.5; }
+      }),
+      ev.on('purchaseFailed', (e) => this.toast(e.reason === 'gold' ? t('toast.noGold') : t('toast.fullHealth'), 'warn')),
+      ev.on('loot', (e) => {
+        if (e.kind === 'sigil' && e.id) this.toast(t('toast.newSigil', { name: getSigil(e.id).name }), 'good');
+        else if (e.kind === 'relic' && e.id) this.toast(t('toast.newRelic', { name: getRelic(e.id).name }), 'good');
+      }),
+      ev.on('playerDeath', (e) => { if (e.revived) this.toast(t('toast.revived'), 'good big'); }),
+      ev.on('bossIntro', (e) => {
+        this.bossName.textContent = e.name;
+        this.boss.classList.add('visible');
+        this.bossId = -1;
+      }),
+      ev.on('bossPhase', (e) => {
+        this.bossPhase.textContent = t('hud.phase', { n: e.phase });
+        if (e.phase > 1) this.toast(t('toast.bossPhase'), 'warn big');
+      }),
+      ev.on('interactPrompt', (e) => { this.promptId = e.id; this.lastPromptText = ''; }),
+      ev.on('kill', (e) => {
+        if (e.boss) {
+          this.boss.classList.remove('visible');
+          this.toast(t('toast.portal'), 'gold big');
+        }
+      }),
+    );
+    this.bossPhase.textContent = t('hud.phase', { n: 1 });
+  }
+
+  unbind(): void {
+    for (const u of this.subs) u();
+    this.subs.length = 0;
+    this.world = null;
+  }
+
+  toast(text: string, kind = ''): void {
+    if (this.toastList.some((x) => x.text === text && x.life > 1.6)) return;
+    const el = h('div', { class: `toast ${kind}`, text });
+    this.toasts.append(el);
+    this.toastList.push({ el, life: kind.includes('big') ? 3 : 2.4, text });
+    while (this.toastList.length > 4) this.toastList.shift()!.el.remove();
+  }
+
+  private buildLoom(world: World): void {
+    const run = world.run;
+    const compiled = run.compiled;
+    this.compiledRef = compiled;
+    for (const g of this.groupEls) g.el.remove();
+    this.groupEls = [];
+    const castOfSlot = new Map<number, number>();
+    compiled.casts.forEach((c, i) => c.slots.forEach((s) => castOfSlot.set(s, i)));
+    let current: { el: HTMLElement; cast: number } | null = null;
+    for (let s = 0; s < run.loom.length; s++) {
+      const cast = castOfSlot.get(s) ?? -1;
+      if (!current || current.cast !== cast || cast === -1) {
+        current = { el: h('div', { class: cast >= 0 ? 'cast-group' : 'cast-group loose' }), cast };
+        this.groupEls.push(current);
+        this.loomBar.insertBefore(current.el, this.rechargeOverlay);
+      }
+      const id = run.loom[s];
+      current.el.append(id ? sigilChip(id, 'hud-slot') : h('div', { class: 'hud-slot empty' }));
+    }
+    this.lastCast = -1;
+    this.lastAfford = '';
+  }
+
+  private bossActor(world: World): Actor | null {
+    if (this.bossId >= 0) {
+      const a = world.actorById(this.bossId);
+      if (a && a.alive) return a;
+    }
+    const b = world.actors.find((a) => a.alive && a.def?.archetype === 'boss');
+    this.bossId = b ? b.id : -1;
+    return b ?? null;
+  }
+
+  private promptText(it: Interactable, world: World): string {
+    const name = it.itemId ? (it.kind === 'shopRelic' ? getRelic(it.itemId).name : it.kind === 'shopSigil' ? getSigil(it.itemId).name : '') : '';
+    return t(`prompt.${it.kind}` as StringKey, { name, price: it.price, hp: Math.round(world.player.maxHp * ROOMS.shrineHpCost) });
+  }
+
+  update(dt: number, cam: IsoCamera, width: number, height: number): void {
+    const world = this.world;
+    if (!world) return;
+    this.time += dt;
+    if (this.noManaToast > 0) this.noManaToast -= dt;
+    const p = world.player;
+    const ps = world.ps;
+    const stats = world.stats;
+    const run = world.run;
+    this.hp.set(p.hp, p.maxHp, dt);
+    this.mana.set(ps.mana, stats.maxMana, dt);
+
+    // Dash pips.
+    if (this.dashCount !== stats.dashCharges) {
+      this.dashCount = stats.dashCharges;
+      clear(this.dashPips);
+      for (let i = 0; i < stats.dashCharges; i++) this.dashPips.append(h('div', { class: 'dash-pip' }, h('i')));
+    }
+    const pips = this.dashPips.children;
+    for (let i = 0; i < pips.length; i++) {
+      const fillEl = pips[i].firstElementChild as HTMLElement;
+      const v = i < ps.dashCharges ? 1 : i === ps.dashCharges ? ps.dashRechargeTimer / FEEL.dashRecharge : 0;
+      const tr = `scaleX(${v.toFixed(2)})`;
+      if (fillEl.style.transform !== tr) fillEl.style.transform = tr;
+    }
+    const reviveReady = run.revivesLeft() > 0;
+    if (reviveReady !== (this.revive.childElementCount > 0)) {
+      clear(this.revive);
+      if (reviveReady) this.revive.append(icon('heart'), t('hud.revive'));
+    }
+
+    // Player statuses (bitmask compare avoids DOM writes when nothing changes).
+    let mask = 0;
+    for (let i = 0; i < STATUS_IDS.length; i++) if (p.status.time[i] > 0) mask |= 1 << i;
+    if (mask !== this.lastStatusMask) {
+      this.lastStatusMask = mask;
+      for (let i = 0; i < STATUS_IDS.length; i++) this.statusEls[i].style.display = mask & (1 << i) ? 'flex' : 'none';
+    }
+
+    // Gold + relics.
+    if (run.gold !== this.lastGold) {
+      if (this.lastGold >= 0 && run.gold > this.lastGold) {
+        this.gold.classList.remove('bump');
+        void this.gold.offsetWidth;
+        this.gold.classList.add('bump');
+      }
+      this.lastGold = run.gold;
+      this.goldText.textContent = formatNumber(run.gold);
+    }
+    if (run.relics.length !== this.relicCount) {
+      this.relicCount = run.relics.length;
+      clear(this.relicRow);
+      for (const id of run.relics) this.relicRow.append(relicChip(id, 'relic-chip'));
+    }
+
+    // Loom bar.
+    if (run.compiled !== this.compiledRef) this.buildLoom(world);
+    const casts = run.compiled.casts;
+    const active = casts.length ? ps.castIndex % casts.length : -1;
+    if (active !== this.lastCast) {
+      this.lastCast = active;
+      for (const g of this.groupEls) g.el.classList.toggle('active', g.cast === active);
+    }
+    let afford = '';
+    for (const c of casts) afford += ps.mana >= c.mana ? '1' : '0';
+    if (afford !== this.lastAfford) {
+      this.lastAfford = afford;
+      for (const g of this.groupEls) g.el.classList.toggle('unaffordable', g.cast >= 0 && afford[g.cast] === '0');
+    }
+    const recharging = ps.recharge > 0;
+    this.loomBar.classList.toggle('recharging', recharging);
+    this.rechargeOverlay.style.setProperty('--p', recharging ? (ps.recharge / Math.max(0.01, ps.rechargeTotal)).toFixed(3) : '0');
+
+    // Boss bar.
+    if (this.boss.classList.contains('visible')) {
+      const b = this.bossActor(world);
+      if (b) {
+        this.bossBar.set(b.hp, b.maxHp, dt);
+        this.boss.classList.toggle('immune', b.ai?.state === 'transition');
+      }
+    }
+
+    // Interact prompt (anchored above the interactable).
+    const it = this.promptId !== null ? world.rooms.interactableById(this.promptId) : undefined;
+    if (it && !it.used) {
+      const text = this.promptText(it, world);
+      if (text !== this.lastPromptText) {
+        this.lastPromptText = text;
+        clear(this.prompt);
+        this.prompt.append(kbd(this.input.glyph('interact')), text);
+      }
+      this.prompt.classList.toggle('cant', it.price > 0 && run.gold < it.price);
+      if (cam.toScreen(it.x, it.y, 2.4, width, height, this.screenPos)) {
+        this.prompt.classList.add('visible');
+        this.prompt.style.transform = `translate(${Math.round(this.screenPos.x)}px, ${Math.round(this.screenPos.y)}px) translate(-50%, -100%)`;
+      } else this.prompt.classList.remove('visible');
+    } else this.prompt.classList.remove('visible');
+
+    // Low-health vignette.
+    const low = p.alive && p.hp / p.maxHp < 0.25;
+    if (low !== this.lowHp) {
+      this.lowHp = low;
+      this.vignette.classList.toggle('low', low);
+    }
+
+    // Toast lifetimes.
+    for (let i = this.toastList.length - 1; i >= 0; i--) {
+      const toast = this.toastList[i];
+      toast.life -= dt;
+      if (toast.life <= 0.4 && !toast.el.classList.contains('out')) toast.el.classList.add('out');
+      if (toast.life <= 0) {
+        toast.el.remove();
+        this.toastList.splice(i, 1);
+      }
+    }
+    this.minimap.update(dt, world, cam, this.time);
+  }
+}

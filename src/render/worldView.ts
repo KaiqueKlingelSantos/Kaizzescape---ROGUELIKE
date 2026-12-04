@@ -1,10 +1,12 @@
 import type { ElementId } from '../data/elements';
 import { ELEMENTS, STATUS_INDEX } from '../data/elements';
 import type { Unsubscribe } from '../core/events';
+import { RAW_WEAVE_COLOR } from '../sim/spells';
 import { TEAM_ENEMY } from '../sim/types';
 import type { World } from '../sim/world';
 import type { DamageNumbers } from '../ui/damageNumbers';
 import { EntityView, hexToCss } from './entities';
+import { ISO } from './isoCamera';
 import { FxView } from './fx';
 import { LevelView } from './level';
 import { ParticleSystem } from './particles';
@@ -30,6 +32,8 @@ export class WorldView {
   readonly particles: ParticleSystem;
   private readonly subs: Unsubscribe[] = [];
   private ambientTimer = 0;
+  /** Extra camera focus offset in sim space (menu backdrop framing). */
+  readonly cameraOffset = { x: 0, y: 0 };
 
   constructor(private readonly r: GameRenderer, readonly world: World, private readonly numbers: DamageNumbers, feel: FeelSettings) {
     this.particles = new ParticleSystem(r.currentSettings.quality === 'low' ? 3000 : 6000);
@@ -112,7 +116,7 @@ export class WorldView {
       if (a && st.status === 'frozen') this.particles.burst(a.x, a.y, 1, 0x8fe8ff, { count: 20, speed: 3, life: 0.5, size: 0.22, gravity: 8, up: 2 }, 2.2);
     }));
     s.push(ev.on('cast', (c) => {
-      const col = c.elements.length ? ELEMENTS[c.elements[c.elements.length - 1]].color : 0xbfe9ff;
+      const col = c.elements.length ? ELEMENTS[c.elements[c.elements.length - 1]].color : RAW_WEAVE_COLOR;
       this.particles.burst(c.x, c.y, 1, col, { count: 6, speed: 2.5, life: 0.2, size: 0.22, drag: 4 }, 2.2);
     }));
     s.push(ev.on('bossPhase', () => this.r.iso.addTrauma(0.7)));
@@ -122,7 +126,7 @@ export class WorldView {
   update(dt: number, aimX: number, aimY: number): void {
     const w = this.world;
     const p = w.player;
-    this.r.iso.update(dt, p.x, p.y, aimX, aimY);
+    this.r.iso.update(dt, p.x + this.cameraOffset.x, p.y + this.cameraOffset.y, aimX, aimY);
     this.r.followLight(this.r.iso.focusX, this.r.iso.focusY);
     this.level.update(dt);
     this.entities.update(dt, w);
@@ -140,7 +144,7 @@ export class WorldView {
       if (!a.alive || a.team !== TEAM_ENEMY) continue;
       if (a.status.time[STATUS_INDEX.burning] > 0 && Math.random() < dt * 8) this.particles.emit(a.x, a.y, 0.8, 0, 0, 1.6, 0xff6a1f, 0.4, 0.22, 0, -2, 2, 2.4);
     }
-    const ppm = this.r.height / (21 / this.r.iso.zoom) * this.r.renderer.getPixelRatio();
+    const ppm = this.r.height / (ISO.viewHeight / this.r.iso.zoom) * this.r.renderer.getPixelRatio();
     this.particles.setScale(ppm);
     this.particles.update(dt);
   }

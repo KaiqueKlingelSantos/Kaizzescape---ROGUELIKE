@@ -60,11 +60,15 @@ export class InputManager {
   private rebind: { action: Action; kind: 'key' | 'pad'; done: (ok: boolean) => void } | null = null;
   private navRepeat = 0;
   private navDir: UiNav | null = null;
+  private suppressClick = false;
 
   constructor(private readonly target: HTMLElement) {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     target.addEventListener('mousedown', this.onMouseDown);
+    // Rebinding must capture mouse buttons anywhere (the settings UI covers the canvas).
+    window.addEventListener('mousedown', this.onRebindMouse, true);
+    window.addEventListener('click', this.onCaptureClick, true);
     window.addEventListener('mouseup', this.onMouseUp);
     window.addEventListener('mousemove', this.onMouseMove);
     target.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -107,16 +111,27 @@ export class InputManager {
     this.down.delete(e.code);
   };
 
+  private onRebindMouse = (e: MouseEvent): void => {
+    if (this.rebind?.kind !== 'key') return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.suppressClick = true;
+    this.assignKey(this.rebind.action, `Mouse${e.button}`);
+    const r = this.rebind;
+    this.rebind = null;
+    r.done(true);
+  };
+
+  private onCaptureClick = (e: MouseEvent): void => {
+    if (!this.suppressClick) return;
+    this.suppressClick = false;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
   private onMouseDown = (e: MouseEvent): void => {
     this.setDevice('kbm');
     const code = `Mouse${e.button}`;
-    if (this.rebind?.kind === 'key') {
-      this.assignKey(this.rebind.action, code);
-      const r = this.rebind;
-      this.rebind = null;
-      r.done(true);
-      return;
-    }
     this.down.add(code);
     for (const a of this.actionsFor(code)) this.pressed.add(a);
   };

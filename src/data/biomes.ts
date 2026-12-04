@@ -35,7 +35,7 @@ export const BIOMES: BiomeDef[] = [
     id: 'biome.forgotten_forest',
     name: 'The Forgotten Forest',
     implemented: true,
-    palette: { floorA: 0x23382c, floorB: 0x2c4434, wall: 0x1a2a22, wallTop: 0x3f6b4a, fog: 0x0e1d1c, ambient: 0x4a6b78, key: 0xffd9a8, accent: 0x9dff5c },
+    palette: { floorA: 0x33503d, floorB: 0x3c5c46, wall: 0x22362b, wallTop: 0x4a7a55, fog: 0x0e1d1c, ambient: 0x6a8f9c, key: 0xffd9a8, accent: 0x9dff5c },
     encounters: [
       { enemyId: 'enemy.thornling', weight: 5, minDepth: 0 },
       { enemyId: 'enemy.sporecaster', weight: 3, minDepth: 1 },
