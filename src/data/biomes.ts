@@ -1,0 +1,79 @@
+/**
+ * Biome definitions. Only biomes with `implemented: true` are reachable in a run;
+ * the others are design targets tracked in ROADMAP.md (not shipped content).
+ */
+export interface EncounterEntry {
+  enemyId: string;
+  weight: number;
+  /** Earliest room depth this enemy may appear at. */
+  minDepth: number;
+}
+
+export interface BiomeDef {
+  id: string;
+  name: string;
+  implemented: boolean;
+  palette: {
+    floorA: number;
+    floorB: number;
+    wall: number;
+    wallTop: number;
+    fog: number;
+    ambient: number;
+    key: number;
+    accent: number;
+  };
+  encounters: EncounterEntry[];
+  bossId: string;
+  hazard: { name: string; dps: number; slow: number };
+  music: { root: number; bpm: number };
+  lore: string;
+}
+
+export const BIOMES: BiomeDef[] = [
+  {
+    id: 'biome.forgotten_forest',
+    name: 'The Forgotten Forest',
+    implemented: true,
+    palette: { floorA: 0x23382c, floorB: 0x2c4434, wall: 0x1a2a22, wallTop: 0x3f6b4a, fog: 0x0e1d1c, ambient: 0x4a6b78, key: 0xffd9a8, accent: 0x9dff5c },
+    encounters: [
+      { enemyId: 'enemy.thornling', weight: 5, minDepth: 0 },
+      { enemyId: 'enemy.sporecaster', weight: 3, minDepth: 1 },
+      { enemyId: 'enemy.bramblebomb', weight: 2, minDepth: 1 },
+      { enemyId: 'enemy.gloomwing', weight: 3, minDepth: 1 },
+      { enemyId: 'enemy.duskstalker', weight: 2, minDepth: 2 },
+      { enemyId: 'enemy.barkhide', weight: 1.5, minDepth: 3 },
+      { enemyId: 'enemy.shaman', weight: 1.2, minDepth: 3 },
+    ],
+    bossId: 'enemy.warden',
+    hazard: { name: 'Thornbramble', dps: 9, slow: 0.35 },
+    music: { root: 50, bpm: 92 },
+    lore: 'A forest that remembers every traveler it swallowed. Its trees grow from the bones of the first prison wardens.',
+  },
+  {
+    id: 'biome.abyssal_catacombs', name: 'The Abyssal Catacombs', implemented: false,
+    palette: { floorA: 0x1c1b24, floorB: 0x24222e, wall: 0x121118, wallTop: 0x3a3550, fog: 0x07060c, ambient: 0x4b4a7a, key: 0x9ab8ff, accent: 0x7c6bff },
+    encounters: [], bossId: 'enemy.warden', hazard: { name: 'Grave Mist', dps: 6, slow: 0.2 }, music: { root: 45, bpm: 84 },
+    lore: 'Ossuaries of the Sundered Choir, where echoes of dead spells still walk.',
+  },
+  {
+    id: 'biome.crimson_citadel', name: 'The Crimson Citadel', implemented: false,
+    palette: { floorA: 0x2a1416, floorB: 0x351a1c, wall: 0x1c0c0e, wallTop: 0x6b2a2e, fog: 0x12060a, ambient: 0x7a3a4a, key: 0xffb08a, accent: 0xff3a55 },
+    encounters: [], bossId: 'enemy.warden', hazard: { name: 'Bloodfont', dps: 12, slow: 0 }, music: { root: 48, bpm: 104 },
+    lore: 'The fortress of the Blood Regents, who bargained their veins for eternal watch.',
+  },
+  {
+    id: 'biome.arcane_ruins', name: 'The Arcane Ruins', implemented: false,
+    palette: { floorA: 0x1b2333, floorB: 0x222c40, wall: 0x111725, wallTop: 0x3c4f7a, fog: 0x080c18, ambient: 0x5a6fae, key: 0xd8c2ff, accent: 0xc77dff },
+    encounters: [], bossId: 'enemy.warden', hazard: { name: 'Unstable Glyph', dps: 10, slow: 0 }, music: { root: 52, bpm: 96 },
+    lore: 'The academies where the first Weavers learned to write reality — and where they were caged.',
+  },
+  {
+    id: 'biome.void_dimension', name: 'The Void Dimension', implemented: false,
+    palette: { floorA: 0x0b0b12, floorB: 0x12121c, wall: 0x050508, wallTop: 0x2a2a48, fog: 0x000000, ambient: 0x3a3a6a, key: 0xffffff, accent: 0x6effff },
+    encounters: [], bossId: 'enemy.warden', hazard: { name: 'Null Rift', dps: 15, slow: 0.1 }, music: { root: 43, bpm: 76 },
+    lore: 'The space between spells, where the Hollow Sovereign waits for the Loom to be rewoven.',
+  },
+];
+
+export const BIOME_BY_ID: ReadonlyMap<string, BiomeDef> = new Map(BIOMES.map((b) => [b.id, b]));

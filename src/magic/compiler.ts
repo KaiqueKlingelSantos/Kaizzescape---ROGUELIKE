@@ -1,0 +1,256 @@
+import type { ElementId } from '../data/elements';
+import type { DeliveryKind, SigilDef } from '../data/sigils';
+import { SYNERGIES, type SynergyDef, type SynergyEffects } from '../data/synergies';
+
+/**
+ * The Loom compiler turns ordered sigil slots into an immutable list of casts.
+ * Rules (documented for players in the Loom UI):
+ *  - Modifiers and elements accumulate until a delivery is drawn.
+ *  - Accumulated modifiers/elements apply to EVERY delivery of the same draw group
+ *    (a multicast group shares them).
+ *  - A multicast sigil adds draws to the current group.
+ *  - Max 2 elements per group: a third replaces the oldest.
+ *  - Leftover modifiers without a delivery are wasted (still cost mana).
+ * Compiles on Loom change, never per cast.
+ */
+export const LOOM_LIMITS = {
+  maxNodesPerCast: 12,
+  maxElements: 2,
+  maxExtraCopies: 8,
+  maxEchoes: 3,
+  maxSplitGeneration: 1,
+} as const;
+
+export interface ModifierStack {
+  extraCopies: number;
+  spreadDeg: number;
+  bounces: number;
+  pierce: number;
+  homing: number;
+  splits: number;
+  detonate: boolean;
+  speedMul: number;
+  areaMul: number;
+  damageMul: number;
+  echoes: number;
+  conversion: boolean;
+  tags: string[];
+}
+
+export function emptyStack(): ModifierStack {
+  return {
+    extraCopies: 0, spreadDeg: 0, bounces: 0, pierce: 0, homing: 0, splits: 0, detonate: false,
+    speedMul: 1, areaMul: 1, damageMul: 1, echoes: 0, conversion: false, tags: [],
+  };
+}
+
+export function addModifier(stack: ModifierStack, sigil: SigilDef): void {
+  const e = sigil.mod;
+  if (!e) return;
+  stack.extraCopies = Math.min(LOOM_LIMITS.maxExtraCopies, stack.extraCopies + (e.extraCopies ?? 0));
+  stack.spreadDeg = Math.max(stack.spreadDeg, e.spreadDeg ?? 0);
+  stack.bounces += e.bounces ?? 0;
+  stack.pierce += e.pierce ?? 0;
+  stack.homing += e.homing ?? 0;
+  stack.splits = Math.max(stack.splits, e.splits ?? 0);
+  stack.detonate ||= !!e.detonate;
+  stack.speedMul *= e.speedMul ?? 1;
+  stack.areaMul *= e.areaMul ?? 1;
+  stack.damageMul *= e.damageMul ?? 1;
+  stack.echoes = Math.min(LOOM_LIMITS.maxEchoes, stack.echoes + (e.echoes ?? 0));
+  stack.conversion ||= !!e.conversion;
+  for (const t of sigil.tags) if (!stack.tags.includes(t)) stack.tags.push(t);
+}
+
+export interface CastNode {
+  delivery: SigilDef;
+  kind: DeliveryKind;
+  slot: number;
+  mods: ModifierStack;
+  elements: ElementId[];
+  synergies: SynergyDef[];
+  effects: Required<SynergyEffects>;
+}
+
+export interface CompiledCast {
+  nodes: CastNode[];
+  mana: number;
+  castDelay: number;
+  /** Slot indices consumed by this cast, in order (for UI bracket display). */
+  slots: number[];
+}
+
+export type DiagnosticCode =
+  | 'emptyLoom'
+  | 'wastedSigil'
+  | 'noEffect'
+  | 'drawOverflow'
+  | 'elementReplaced'
+  | 'conversionWithoutElement'
+  | 'nodeLimit';
+
+export interface Diagnostic {
+  code: DiagnosticCode;
+  slot: number;
+  severity: 'warning' | 'info';
+  message: string;
+}
+
+export interface CompileResult {
+  casts: CompiledCast[];
+  diagnostics: Diagnostic[];
+  /** Mana needed to fire every cast once (one full Loom cycle). */
+  cycleMana: number;
+}
+
+export function neutralEffects(): Required<SynergyEffects> {
+  return {
+    bounceBurst: 0, chillOnHit: 0, extraJumps: 0, pullRadius: 0, areaGrowth: 0, potencyMul: 1,
+    lifesteal: 0, widthMul: 1, rootOnBlast: false, echoDamageMul: 1, damageMul: 1, critBonus: 0,
+  };
+}
+
+function mergeEffects(into: Required<SynergyEffects>, e: SynergyEffects): void {
+  into.bounceBurst = Math.max(into.bounceBurst, e.bounceBurst ?? 0);
+  into.chillOnHit += e.chillOnHit ?? 0;
+  into.extraJumps += e.extraJumps ?? 0;
+  into.pullRadius = Math.max(into.pullRadius, e.pullRadius ?? 0);
+  into.areaGrowth = Math.max(into.areaGrowth, e.areaGrowth ?? 0);
+  into.potencyMul *= e.potencyMul ?? 1;
+  into.lifesteal += e.lifesteal ?? 0;
+  into.widthMul *= e.widthMul ?? 1;
+  into.rootOnBlast ||= !!e.rootOnBlast;
+  into.echoDamageMul *= e.echoDamageMul ?? 1;
+  into.damageMul *= e.damageMul ?? 1;
+  into.critBonus += e.critBonus ?? 0;
+}
+
+export function synergyMatches(syn: SynergyDef, kind: DeliveryKind, elements: readonly ElementId[], tags: readonly string[]): boolean {
+  const r = syn.requires;
+  if (r.deliveries && !r.deliveries.includes(kind)) return false;
+  if (r.elements && !r.elements.every((e) => elements.includes(e))) return false;
+  if (r.modifierTags && !r.modifierTags.every((t) => tags.includes(t))) return false;
+  return true;
+}
+
+function cloneStack(s: ModifierStack): ModifierStack {
+  return { ...s, tags: [...s.tags] };
+}
+
+interface GroupState {
+  mods: ModifierStack;
+  elements: ElementId[];
+  modifierSlots: Array<{ slot: number; sigil: SigilDef }>;
+  pendingSlots: number[];
+}
+
+export function compileLoom(slots: ReadonlyArray<SigilDef | null>): CompileResult {
+  const diagnostics: Diagnostic[] = [];
+  const order: number[] = [];
+  slots.forEach((s, i) => s && order.push(i));
+  const casts: CompiledCast[] = [];
+  if (order.length === 0) {
+    diagnostics.push({ code: 'emptyLoom', slot: -1, severity: 'warning', message: 'The Loom is empty: weave at least one delivery sigil.' });
+    return { casts, diagnostics, cycleMana: 0 };
+  }
+
+  let cursor = 0;
+  while (cursor < order.length) {
+    const cast: CompiledCast = { nodes: [], mana: 0, castDelay: 0, slots: [] };
+    cursor = drawGroup(slots, order, cursor, cast, diagnostics);
+    if (cast.nodes.length > 0) casts.push(cast);
+    else if (casts.length > 0) {
+      // Trailing sigils without a delivery: still part of the last cast's mana bill.
+      const last = casts[casts.length - 1];
+      last.mana += cast.mana;
+      last.castDelay += cast.castDelay;
+      last.slots.push(...cast.slots);
+    }
+  }
+
+  const cycleMana = casts.reduce((sum, c) => sum + c.mana, 0);
+  return { casts, diagnostics, cycleMana };
+}
+
+function drawGroup(
+  slots: ReadonlyArray<SigilDef | null>,
+  order: number[],
+  start: number,
+  cast: CompiledCast,
+  diagnostics: Diagnostic[],
+): number {
+  const g: GroupState = { mods: emptyStack(), elements: [], modifierSlots: [], pendingSlots: [] };
+  let draws = 1;
+  let cursor = start;
+  let multicastPending = false;
+
+  while (draws > 0 && cursor < order.length) {
+    const slot = order[cursor++];
+    const sigil = slots[slot]!;
+    cast.mana += sigil.mana;
+    cast.castDelay += sigil.castDelay;
+    cast.slots.push(slot);
+
+    switch (sigil.kind) {
+      case 'modifier':
+        addModifier(g.mods, sigil);
+        g.modifierSlots.push({ slot, sigil });
+        g.pendingSlots.push(slot);
+        break;
+      case 'element':
+        if (g.elements.includes(sigil.element!)) break;
+        if (g.elements.length >= LOOM_LIMITS.maxElements) {
+          const replaced = g.elements.shift()!;
+          diagnostics.push({ code: 'elementReplaced', slot, severity: 'info', message: `${sigil.name} replaces ${replaced}: a cast holds at most 2 elements.` });
+        }
+        g.elements.push(sigil.element!);
+        g.pendingSlots.push(slot);
+        break;
+      case 'multicast':
+        draws += (sigil.draws ?? 1) - 1;
+        multicastPending = true;
+        break;
+      case 'delivery':
+        if (cast.nodes.length >= LOOM_LIMITS.maxNodesPerCast) {
+          diagnostics.push({ code: 'nodeLimit', slot, severity: 'warning', message: 'Too many deliveries in one cast; this one is ignored.' });
+        } else {
+          cast.nodes.push({
+            delivery: sigil, kind: sigil.delivery!, slot,
+            mods: g.mods, elements: g.elements, synergies: [], effects: neutralEffects(),
+          });
+        }
+        g.pendingSlots.length = 0;
+        draws--;
+        break;
+    }
+  }
+
+  if (draws > 0 && multicastPending && cursor >= order.length && cast.nodes.length > 0) {
+    diagnostics.push({ code: 'drawOverflow', slot: order[order.length - 1], severity: 'info', message: 'A multicast wanted more deliveries than the Loom has left.' });
+  }
+  if (cast.nodes.length === 0) {
+    for (const slot of g.pendingSlots) {
+      diagnostics.push({ code: 'wastedSigil', slot, severity: 'warning', message: 'No delivery follows this sigil: it is wasted (but still costs mana).' });
+    }
+    return cursor;
+  }
+
+  // Finalize: every node in the group shares the accumulated modifiers/elements.
+  const kinds = new Set(cast.nodes.map((n) => n.kind));
+  for (const { slot, sigil } of g.modifierSlots) {
+    if (sigil.affects && !sigil.affects.some((k) => kinds.has(k))) {
+      diagnostics.push({ code: 'noEffect', slot, severity: 'warning', message: `${sigil.name} has no effect on ${[...kinds].join(', ')}.` });
+    }
+    if (sigil.mod?.conversion && g.elements.length === 0) {
+      diagnostics.push({ code: 'conversionWithoutElement', slot, severity: 'warning', message: 'Elemental Conversion needs an element sigil in the same cast.' });
+    }
+  }
+  for (const node of cast.nodes) {
+    node.mods = cloneStack(g.mods);
+    node.elements = [...g.elements];
+    node.effects = neutralEffects();
+    node.synergies = SYNERGIES.filter((s) => synergyMatches(s, node.kind, node.elements, g.mods.tags));
+    for (const s of node.synergies) mergeEffects(node.effects, s.effects);
+  }
+  return cursor;
+}

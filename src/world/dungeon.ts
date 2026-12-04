@@ -1,0 +1,427 @@
+import { Rng, streamFor } from '../core/rng';
+import type { BiomeDef } from '../data/biomes';
+import { getEnemy } from '../data/enemies';
+import { Tile, TileMap } from './tilemap';
+
+/**
+ * Floor generation in four deterministic stages:
+ *  1. Abstract graph (critical path start → boss, then branches with constraints).
+ *  2. Grid embedding (one room per coarse cell ⇒ rooms can never overlap) + corridor carving.
+ *  3. Population (obstacles, hazards, spawn points, encounter waves from budgets, rewards).
+ *  4. Validation (connectivity, secrecy, single boss entrance, spawn counts) with bounded retries.
+ */
+export type RoomType = 'start' | 'combat' | 'elite' | 'treasure' | 'shop' | 'event' | 'secret' | 'boss';
+export type RewardType = 'none' | 'gold' | 'sigil' | 'heal' | 'relic' | 'chest' | 'shop' | 'shrine' | 'victory';
+export type Dir = 'n' | 's' | 'e' | 'w';
+
+export interface DoorDef {
+  tiles: Array<{ x: number; y: number }>;
+  toRoom: number;
+  secret: boolean;
+  dir: Dir;
+}
+
+export interface SpawnSlot {
+  enemyId: string;
+  elite: boolean;
+  x: number;
+  y: number;
+}
+
+export interface Room {
+  index: number;
+  type: RoomType;
+  depth: number;
+  onCriticalPath: boolean;
+  gx: number;
+  gy: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  cx: number;
+  cy: number;
+  doors: DoorDef[];
+  spawnPoints: Array<{ x: number; y: number }>;
+  waves: SpawnSlot[][];
+  reward: RewardType;
+  neighbors: number[];
+}
+
+export interface Floor {
+  seed: number;
+  biomeId: string;
+  width: number;
+  height: number;
+  map: TileMap;
+  rooms: Room[];
+  startRoom: number;
+  bossRoom: number;
+  attempts: number;
+}
+
+export const GEN = {
+  cell: 26,
+  pathMin: 4,
+  pathMax: 6,
+  maxAttempts: 40,
+  minSpawnPoints: 6,
+  doorClearance: 5,
+} as const;
+
+interface GNode {
+  type: RoomType;
+  depth: number;
+  parent: number;
+  gx: number;
+  gy: number;
+  critical: boolean;
+}
+
+const DIRS: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const cellKey = (x: number, y: number) => `${x},${y}`;
+
+// ---------------------------------------------------------------- stage 1: graph + embedding
+function freeNeighbors(occupied: Set<string>, gx: number, gy: number): Array<[number, number]> {
+  return DIRS.map(([dx, dy]) => [gx + dx, gy + dy] as [number, number]).filter(([x, y]) => !occupied.has(cellKey(x, y)));
+}
+
+function buildGraph(rng: Rng): GNode[] | null {
+  const nodes: GNode[] = [{ type: 'start', depth: 0, parent: -1, gx: 0, gy: 0, critical: true }];
+  const occupied = new Set([cellKey(0, 0)]);
+  const pathLength = rng.int(GEN.pathMin, GEN.pathMax + 1);
+
+  for (let i = 1; i <= pathLength + 1; i++) {
+    const prev = nodes[i - 1];
+    const options = rng.shuffle(freeNeighbors(occupied, prev.gx, prev.gy));
+    // Prefer cells that keep room to grow (avoid painting into a corner).
+    const next = options.find(([x, y]) => freeNeighbors(occupied, x, y).length >= 2) ?? options[0];
+    if (!next) return null;
+    occupied.add(cellKey(next[0], next[1]));
+    nodes.push({ type: i === pathLength + 1 ? 'boss' : 'combat', depth: i, parent: i - 1, gx: next[0], gy: next[1], critical: true });
+  }
+
+  const pathEnd = pathLength; // index of last combat room on the path
+  const branches: Array<{ type: RoomType; minIdx: number; required: boolean }> = [
+    { type: 'shop', minIdx: 1, required: true },
+    { type: 'treasure', minIdx: 2, required: true },
+    { type: 'elite', minIdx: 2, required: true },
+    { type: 'event', minIdx: 1, required: false },
+    { type: 'combat', minIdx: 1, required: false },
+  ];
+  if (rng.chance(0.5)) branches.push({ type: 'treasure', minIdx: 3, required: false });
+  if (rng.chance(0.85)) branches.push({ type: 'secret', minIdx: 1, required: false });
+
+  for (const b of branches) {
+    const parents: number[] = [];
+    for (let i = b.minIdx; i <= pathEnd; i++) if (freeNeighbors(occupied, nodes[i].gx, nodes[i].gy).length > 0) parents.push(i);
+    if (parents.length === 0) {
+      if (b.required) return null;
+      continue;
+    }
+    const p = rng.pick(parents);
+    const [gx, gy] = rng.pick(freeNeighbors(occupied, nodes[p].gx, nodes[p].gy));
+    occupied.add(cellKey(gx, gy));
+    nodes.push({ type: b.type, depth: nodes[p].depth + 1, parent: p, gx, gy, critical: false });
+  }
+  return nodes;
+}
+
+// ---------------------------------------------------------------- stage 2: carving
+function roomSize(type: RoomType, rng: Rng): [number, number] {
+  switch (type) {
+    case 'boss': return [22, 22];
+    case 'start': return [11, 11];
+    case 'combat': return [rng.int(13, 20), rng.int(13, 20)];
+    case 'elite': return [rng.int(15, 20), rng.int(15, 20)];
+    case 'secret': return [rng.int(7, 10), rng.int(7, 10)];
+    default: return [rng.int(9, 12), rng.int(9, 12)];
+  }
+}
+
+function carveRooms(nodes: GNode[], rng: Rng): { map: TileMap; rooms: Room[] } {
+  const minGx = Math.min(...nodes.map((n) => n.gx));
+  const minGy = Math.min(...nodes.map((n) => n.gy));
+  const spanX = Math.max(...nodes.map((n) => n.gx)) - minGx + 1;
+  const spanY = Math.max(...nodes.map((n) => n.gy)) - minGy + 1;
+  const map = new TileMap(spanX * GEN.cell + 2, spanY * GEN.cell + 2);
+  const rooms: Room[] = nodes.map((n, index) => {
+    const gx = n.gx - minGx;
+    const gy = n.gy - minGy;
+    const [w, h] = roomSize(n.type, rng);
+    const x = 1 + gx * GEN.cell + 2 + rng.int(0, GEN.cell - 4 - w + 1);
+    const y = 1 + gy * GEN.cell + 2 + rng.int(0, GEN.cell - 4 - h + 1);
+    for (let ty = y; ty < y + h; ty++) {
+      for (let tx = x; tx < x + w; tx++) {
+        map.set(tx, ty, Tile.Floor);
+        map.roomOf[ty * map.width + tx] = index;
+      }
+    }
+    return {
+      index, type: n.type, depth: n.depth, onCriticalPath: n.critical, gx, gy, x, y, w, h,
+      cx: x + Math.floor(w / 2), cy: y + Math.floor(h / 2),
+      doors: [], spawnPoints: [], waves: [], reward: 'none', neighbors: [],
+    };
+  });
+  nodes.forEach((n, i) => {
+    if (n.parent >= 0) carveCorridor(map, rooms[n.parent], rooms[i], n.type === 'secret');
+  });
+  return { map, rooms };
+}
+
+function carveFloor(map: TileMap, x: number, y: number): void {
+  if (map.get(x, y) === Tile.Wall && map.roomOf[y * map.width + x] < 0) map.set(x, y, Tile.Floor);
+}
+
+function carveCorridor(map: TileMap, a: Room, b: Room, secret: boolean): void {
+  const horizontal = a.gx !== b.gx;
+  const [first, second] = (horizontal ? a.gx < b.gx : a.gy < b.gy) ? [a, b] : [b, a];
+  const doorFirst: DoorDef = { tiles: [], toRoom: second.index, secret: false, dir: horizontal ? 'e' : 's' };
+  const doorSecond: DoorDef = { tiles: [], toRoom: first.index, secret: false, dir: horizontal ? 'w' : 'n' };
+
+  if (horizontal) {
+    const bx = 1 + second.gx * GEN.cell;
+    for (let x = first.x + first.w; x <= bx; x++) for (let d = -1; d <= 1; d++) carveFloor(map, x, first.cy + d);
+    for (let y = Math.min(first.cy, second.cy) - 1; y <= Math.max(first.cy, second.cy) + 1; y++) for (let d = -1; d <= 1; d++) carveFloor(map, bx + d, y);
+    for (let x = bx; x <= second.x - 1; x++) for (let d = -1; d <= 1; d++) carveFloor(map, x, second.cy + d);
+    for (let d = -1; d <= 1; d++) {
+      doorFirst.tiles.push({ x: first.x + first.w, y: first.cy + d });
+      doorSecond.tiles.push({ x: second.x - 1, y: second.cy + d });
+    }
+  } else {
+    const by = 1 + second.gy * GEN.cell;
+    for (let y = first.y + first.h; y <= by; y++) for (let d = -1; d <= 1; d++) carveFloor(map, first.cx + d, y);
+    for (let x = Math.min(first.cx, second.cx) - 1; x <= Math.max(first.cx, second.cx) + 1; x++) for (let d = -1; d <= 1; d++) carveFloor(map, x, by + d);
+    for (let y = by; y <= second.y - 1; y++) for (let d = -1; d <= 1; d++) carveFloor(map, second.cx + d, y);
+    for (let d = -1; d <= 1; d++) {
+      doorFirst.tiles.push({ x: first.cx + d, y: first.y + first.h });
+      doorSecond.tiles.push({ x: second.cx + d, y: second.y - 1 });
+    }
+  }
+
+  // The secret room hides behind a breakable wall on its parent's side.
+  const parentDoor = secret ? (first === a ? doorFirst : doorSecond) : null;
+  for (const door of [doorFirst, doorSecond]) {
+    const hidden = door === parentDoor;
+    door.secret = secret;
+    for (const t of door.tiles) map.set(t.x, t.y, hidden ? Tile.SecretWall : Tile.DoorOpen);
+  }
+  first.doors.push(doorFirst);
+  second.doors.push(doorSecond);
+  first.neighbors.push(second.index);
+  second.neighbors.push(first.index);
+}
+
+// ---------------------------------------------------------------- stage 3: population
+function roomFloodCount(map: TileMap, room: Room, startX: number, startY: number): number {
+  const seen = new Set<number>();
+  const stack = [startY * map.width + startX];
+  while (stack.length) {
+    const idx = stack.pop()!;
+    if (seen.has(idx)) continue;
+    const x = idx % map.width;
+    const y = (idx / map.width) | 0;
+    if (x < room.x || y < room.y || x >= room.x + room.w || y >= room.y + room.h) continue;
+    if (!map.isWalkableTile(map.tiles[idx])) continue;
+    seen.add(idx);
+    stack.push(idx + 1, idx - 1, idx + map.width, idx - map.width);
+  }
+  return seen.size;
+}
+
+function countWalkable(map: TileMap, room: Room): number {
+  let n = 0;
+  for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) if (map.walkableAt(x, y)) n++;
+  return n;
+}
+
+function nearDoor(room: Room, x: number, y: number, clearance: number): boolean {
+  for (const door of room.doors) for (const t of door.tiles) if (Math.hypot(t.x - x, t.y - y) < clearance) return true;
+  return false;
+}
+
+function placeObstacles(map: TileMap, room: Room, rng: Rng, hazardChance: number): void {
+  if (room.type !== 'combat' && room.type !== 'elite' && room.type !== 'boss') return;
+  const clusters = room.type === 'boss' ? 4 : rng.int(2, 6);
+  const shapes: Array<Array<[number, number]>> = [
+    [[0, 0]],
+    [[0, 0], [1, 0], [0, 1], [1, 1]],
+    [[0, 0], [1, 0], [2, 0]],
+    [[0, 0], [0, 1], [0, 2]],
+  ];
+  for (let c = 0; c < clusters; c++) {
+    const shape = room.type === 'boss' ? shapes[1] : rng.pick(shapes);
+    const ox = room.type === 'boss' ? (c % 2 === 0 ? room.x + 4 : room.x + room.w - 6) : rng.int(room.x + 2, room.x + room.w - 4);
+    const oy = room.type === 'boss' ? (c < 2 ? room.y + 4 : room.y + room.h - 6) : rng.int(room.y + 2, room.y + room.h - 4);
+    const cells = shape.map(([dx, dy]) => [ox + dx, oy + dy] as [number, number]);
+    const blocked = cells.some(([x, y]) => map.get(x, y) !== Tile.Floor || nearDoor(room, x, y, 3.5) || Math.hypot(x - room.cx, y - room.cy) < 2.5);
+    if (blocked) continue;
+    for (const [x, y] of cells) map.set(x, y, Tile.Obstacle);
+    const door = room.doors[0].tiles[1];
+    const entry = stepInside(room, door.x, door.y);
+    if (roomFloodCount(map, room, entry.x, entry.y) !== countWalkable(map, room)) {
+      for (const [x, y] of cells) map.set(x, y, Tile.Floor); // would split the room: revert
+    }
+  }
+  if (room.type !== 'boss' && rng.chance(hazardChance)) {
+    const hw = rng.int(3, 5);
+    const hh = rng.int(3, 5);
+    const hx = rng.int(room.x + 2, room.x + room.w - hw - 1);
+    const hy = rng.int(room.y + 2, room.y + room.h - hh - 1);
+    for (let y = hy; y < hy + hh; y++) {
+      for (let x = hx; x < hx + hw; x++) {
+        const corner = (x === hx || x === hx + hw - 1) && (y === hy || y === hy + hh - 1);
+        if (!corner && map.get(x, y) === Tile.Floor && !nearDoor(room, x, y, 3)) map.set(x, y, Tile.Hazard);
+      }
+    }
+  }
+}
+
+function stepInside(room: Room, x: number, y: number): { x: number; y: number } {
+  return { x: Math.min(Math.max(x, room.x), room.x + room.w - 1), y: Math.min(Math.max(y, room.y), room.y + room.h - 1) };
+}
+
+function findSpawnPoints(map: TileMap, room: Room, rng: Rng): void {
+  const candidates: Array<{ x: number; y: number }> = [];
+  for (let y = room.y + 1; y < room.y + room.h - 1; y++) {
+    for (let x = room.x + 1; x < room.x + room.w - 1; x++) {
+      if (map.get(x, y) !== Tile.Floor) continue;
+      if (!map.circleFree(x + 0.5, y + 0.5, 0.9, (t) => map.isWalkableTile(t))) continue;
+      if (nearDoor(room, x, y, GEN.doorClearance)) continue;
+      candidates.push({ x: x + 0.5, y: y + 0.5 });
+    }
+  }
+  rng.shuffle(candidates);
+  for (const c of candidates) {
+    if (room.spawnPoints.every((p) => Math.hypot(p.x - c.x, p.y - c.y) >= 2.5)) room.spawnPoints.push(c);
+    if (room.spawnPoints.length >= 16) break;
+  }
+}
+
+/** Encounter budget grows with depth; elites spend part of it on one empowered enemy. */
+export function encounterBudget(depth: number, type: RoomType): number {
+  const base = 6 + depth * 2.4;
+  return type === 'elite' ? base * 0.8 : base;
+}
+
+function rollWave(biome: BiomeDef, depth: number, budget: number, rng: Rng): string[] {
+  const pool = biome.encounters.filter((e) => e.minDepth <= depth);
+  const picked: string[] = [];
+  let remaining = budget;
+  let ranged = 0;
+  for (let guard = 0; guard < 40 && remaining >= 2; guard++) {
+    const affordable = pool.filter((e) => getEnemy(e.enemyId).cost <= remaining);
+    if (affordable.length === 0) break;
+    const maxRanged = Math.ceil((picked.length + 1) * 0.4);
+    const weights = affordable.map((e) => {
+      const def = getEnemy(e.enemyId);
+      const isRanged = def.archetype === 'ranged' || def.archetype === 'summoner';
+      if (isRanged && ranged >= maxRanged) return 0;
+      if (picked.length === 0 && def.archetype !== 'melee' && def.archetype !== 'tank') return e.weight * 0.3; // lead with pressure
+      return e.weight;
+    });
+    const choice = affordable[rng.weightedIndex(weights)];
+    const def = getEnemy(choice.enemyId);
+    if (def.archetype === 'ranged' || def.archetype === 'summoner') ranged++;
+    picked.push(choice.enemyId);
+    remaining -= def.cost;
+  }
+  if (picked.length === 0) picked.push('enemy.thornling');
+  return picked;
+}
+
+function assignSpawns(room: Room, enemyIds: string[], eliteFirst: boolean, rng: Rng): SpawnSlot[] {
+  const points = rng.shuffle([...room.spawnPoints]);
+  return enemyIds.map((enemyId, i) => {
+    const p = points[i % points.length];
+    const jitter = i >= points.length ? 0.6 : 0;
+    return { enemyId, elite: eliteFirst && i === 0, x: p.x + jitter, y: p.y + jitter };
+  });
+}
+
+function populate(map: TileMap, rooms: Room[], biome: BiomeDef, seed: number): void {
+  const layoutRng = streamFor(seed, 'layout');
+  const encounterRng = streamFor(seed, 'encounters');
+  const rewardRng = streamFor(seed, 'rewards');
+  for (const room of rooms) {
+    placeObstacles(map, room, layoutRng, 0.45);
+    findSpawnPoints(map, room, layoutRng);
+    const budget = encounterBudget(room.depth, room.type);
+    if (room.type === 'combat') {
+      room.waves = [
+        assignSpawns(room, rollWave(biome, room.depth, budget * 0.55, encounterRng), false, encounterRng),
+        assignSpawns(room, rollWave(biome, room.depth, budget * 0.45, encounterRng), false, encounterRng),
+      ];
+      room.reward = (['sigil', 'sigil', 'gold', 'gold', 'heal'] as RewardType[])[rewardRng.int(0, 5)];
+    } else if (room.type === 'elite') {
+      const elites = biome.encounters.filter((e) => getEnemy(e.enemyId).cost >= 3 && e.minDepth <= room.depth + 1);
+      const eliteId = elites.length ? encounterRng.pick(elites).enemyId : 'enemy.thornling';
+      room.waves = [assignSpawns(room, [eliteId, ...rollWave(biome, room.depth, budget * 0.7, encounterRng)], true, encounterRng)];
+      room.reward = 'relic';
+    } else if (room.type === 'boss') {
+      room.waves = [[{ enemyId: biome.bossId, elite: false, x: room.cx + 0.5, y: room.y + 6.5 }]];
+      room.reward = 'victory';
+    } else {
+      room.reward = ({ start: 'none', treasure: 'chest', shop: 'shop', event: 'shrine', secret: 'chest' } as Record<string, RewardType>)[room.type] ?? 'none';
+    }
+  }
+}
+
+// ---------------------------------------------------------------- stage 4: validation
+function reachableRooms(map: TileMap, start: Room, rooms: Room[], secretPassable: boolean): Set<number> {
+  const seen = new Uint8Array(map.width * map.height);
+  const stack = [start.cy * map.width + start.cx];
+  const found = new Set<number>();
+  while (stack.length) {
+    const idx = stack.pop()!;
+    if (seen[idx]) continue;
+    const t = map.tiles[idx];
+    const passable = map.isWalkableTile(t) || (secretPassable && t === Tile.SecretWall);
+    if (!passable) continue;
+    seen[idx] = 1;
+    const r = map.roomOf[idx];
+    if (r >= 0) found.add(r);
+    stack.push(idx + 1, idx - 1, idx + map.width, idx - map.width);
+  }
+  void rooms;
+  return found;
+}
+
+export function validateFloor(floor: Floor): string[] {
+  const errors: string[] = [];
+  const { map, rooms } = floor;
+  const start = rooms[floor.startRoom];
+  const all = reachableRooms(map, start, rooms, true);
+  const visible = reachableRooms(map, start, rooms, false);
+  for (const room of rooms) {
+    if (!all.has(room.index)) errors.push(`room ${room.index} (${room.type}) unreachable`);
+    if (room.type === 'secret' && visible.has(room.index)) errors.push(`secret room ${room.index} reachable without breaking a wall`);
+    if (room.type !== 'secret' && !visible.has(room.index)) errors.push(`room ${room.index} (${room.type}) only reachable through a secret wall`);
+    if ((room.type === 'combat' || room.type === 'elite') && room.spawnPoints.length < GEN.minSpawnPoints) errors.push(`room ${room.index} has ${room.spawnPoints.length} spawn points`);
+    for (const wave of room.waves) for (const s of wave) if (!map.walkableAt(s.x, s.y)) errors.push(`spawn off-floor in room ${room.index}`);
+    if (map.get(room.cx, room.cy) !== Tile.Floor) errors.push(`room ${room.index} center blocked`);
+  }
+  const boss = rooms[floor.bossRoom];
+  if (boss.doors.length !== 1) errors.push(`boss room has ${boss.doors.length} entrances`);
+  const counts = (t: RoomType) => rooms.filter((r) => r.type === t).length;
+  if (counts('start') !== 1 || counts('boss') !== 1 || counts('shop') !== 1) errors.push('room type counts invalid');
+  if (counts('treasure') < 1 || counts('elite') < 1) errors.push('missing treasure or elite room');
+  return errors;
+}
+
+export function generateFloor(seed: number, biome: BiomeDef): Floor {
+  const graphRng = streamFor(seed, 'graph');
+  for (let attempt = 1; attempt <= GEN.maxAttempts; attempt++) {
+    const nodes = buildGraph(graphRng);
+    if (!nodes) continue;
+    const { map, rooms } = carveRooms(nodes, graphRng);
+    const attemptSeed = (seed + attempt * 7919) >>> 0;
+    populate(map, rooms, biome, attemptSeed);
+    const floor: Floor = {
+      seed, biomeId: biome.id, width: map.width, height: map.height, map, rooms,
+      startRoom: 0, bossRoom: rooms.findIndex((r) => r.type === 'boss'), attempts: attempt,
+    };
+    if (validateFloor(floor).length === 0) return floor;
+  }
+  throw new Error(`Floor generation failed for seed ${seed} after ${GEN.maxAttempts} attempts`);
+}
