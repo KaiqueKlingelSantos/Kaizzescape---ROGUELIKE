@@ -4,3 +4,5 @@ e2e/artifacts/
 *.log
 .DS_Store
 .vite/
+dist-single/
+release/

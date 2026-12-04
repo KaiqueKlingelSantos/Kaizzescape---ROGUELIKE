@@ -30,6 +30,14 @@ npm run build
 
 This runs `tsc --noEmit`, then `vite build`, and writes `dist/` (about 1.7 MB) with relative asset paths (`base: './'`), so the folder can be served from any static host or loaded by a desktop wrapper. Third-party license texts are copied to `dist/licenses/`.
 
+Single self-contained HTML file (JS, CSS and woff2 fonts inlined; about 1.3 MB):
+
+```bash
+npm run build:single
+```
+
+This writes `dist-single/index.html`, for hosts that accept one document or sandbox the page with an opaque origin. It was verified in a `sandbox="allow-scripts"` iframe under a CSP that allows only inline scripts and styles and `data:` fonts. There `localStorage` is blocked: the game keeps the profile in memory for the session and shows a "save failed" notice.
+
 Preview the production bundle locally:
 
 ```bash
