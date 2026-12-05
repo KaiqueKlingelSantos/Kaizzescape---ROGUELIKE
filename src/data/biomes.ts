@@ -35,7 +35,8 @@ export const BIOMES: BiomeDef[] = [
     id: 'biome.forgotten_forest',
     name: 'The Forgotten Forest',
     implemented: true,
-    palette: { floorA: 0x33503d, floorB: 0x3c5c46, wall: 0x22362b, wallTop: 0x4a7a55, fog: 0x0e1d1c, ambient: 0x6a8f9c, key: 0xffd9a8, accent: 0x9dff5c },
+    // Values follow docs/ART_BIBLE.md §3: the lit floor is the stage; wall tops sit one band darker.
+    palette: { floorA: 0x3a5446, floorB: 0x435f4c, wall: 0x1a2622, wallTop: 0x2c4236, fog: 0x0a1618, ambient: 0x6a8f9c, key: 0xffd9a8, accent: 0x9dff5c },
     encounters: [
       { enemyId: 'enemy.thornling', weight: 5, minDepth: 0 },
       { enemyId: 'enemy.sporecaster', weight: 3, minDepth: 1 },

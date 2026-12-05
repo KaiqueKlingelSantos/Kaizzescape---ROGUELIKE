@@ -1,0 +1,331 @@
+/**
+ * Art direction tokens: the data side of docs/ART_BIBLE.md.
+ * Render, VFX and UI code read their look from here (lighting, grading, value bands, pulses,
+ * VFX budgets, material parameters, UI motion), so the look can be tuned without code changes
+ * and the readability / photosensitivity rules can be checked by tests (tests/art-direction.test.ts).
+ * Pure data + pure helpers: no three.js, no DOM.
+ */
+
+export type Hex = number;
+export type Vec3 = readonly [number, number, number];
+
+// ------------------------------------------------------------------ photosensitivity
+/**
+ * Flash limits (WCAG 2.3.1 / Harding-style): no luminance oscillation above 3 Hz anywhere, and
+ * large or saturated-red areas stay slow and shallow. "Reduce flashing" turns every pulse steady.
+ */
+export const FLASH_LIMITS = {
+  maxHz: 3,
+  largeAreaMaxHz: 1.5,
+  largeAreaMaxAmplitude: 0.25,
+  /** Minimum time between two global full-screen effects (hit-stop flash, phase flash). */
+  globalFlashCooldown: 0.4,
+} as const;
+
+export interface PulseToken {
+  /** Oscillations per second. */
+  hz: number;
+  /** Peak deviation as a fraction of the base value (0..1). */
+  amplitude: number;
+  /** True when the pulsing surface can cover a large part of the screen or is saturated red. */
+  largeArea: boolean;
+}
+
+/** Every luminance pulse in the game. Add a token here instead of writing Math.sin(time * k). */
+export const PULSES = {
+  doorRune: { hz: 0.45, amplitude: 0.2, largeArea: false },
+  arenaWarning: { hz: 1.2, amplitude: 0.22, largeArea: true },
+  decorGlow: { hz: 0.2, amplitude: 0.18, largeArea: false },
+  pickupGlow: { hz: 0.5, amplitude: 0.2, largeArea: false },
+  statusFlicker: { hz: 2, amplitude: 0.15, largeArea: false },
+  playerIframes: { hz: 2.5, amplitude: 0.5, largeArea: false },
+  bossCoreExposed: { hz: 2.5, amplitude: 0.1, largeArea: false },
+  lowHpVignette: { hz: 1, amplitude: 0.2, largeArea: true },
+} as const satisfies Record<string, PulseToken>;
+
+export type PulseId = keyof typeof PULSES;
+
+/** Signed pulse in [-amplitude, amplitude]; steady (0) when flashing is reduced. */
+export function pulse(time: number, id: PulseId, reduceFlashing: boolean, phase = 0): number {
+  if (reduceFlashing) return 0;
+  const p = PULSES[id];
+  return Math.sin((time * p.hz + phase) * Math.PI * 2) * p.amplitude;
+}
+
+// ------------------------------------------------------------------ color science helpers
+/** sRGB channel (0..1) to linear. */
+export function srgbToLinear(c: number): number {
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+/** WCAG relative luminance of a 0xRRGGBB color. */
+export function relativeLuminance(hex: Hex): number {
+  const r = srgbToLinear(((hex >> 16) & 255) / 255);
+  const g = srgbToLinear(((hex >> 8) & 255) / 255);
+  const b = srgbToLinear((hex & 255) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG contrast ratio between two opaque colors (1..21). */
+export function contrastRatio(a: Hex, b: Hex): number {
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/** HSL hue in degrees (0..360) and saturation (0..1) of a 0xRRGGBB color. */
+export function hueSat(hex: Hex): { h: number; s: number } {
+  const r = ((hex >> 16) & 255) / 255;
+  const g = ((hex >> 8) & 255) / 255;
+  const b = (hex & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  if (d === 0) return { h: 0, s: 0 };
+  const l = (max + min) / 2;
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h: number;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return { h: (h * 60 + 360) % 360, s };
+}
+
+// ------------------------------------------------------------------ value structure
+/**
+ * Readability hierarchy: player > enemy threats > player spells > enemies > environment.
+ * Albedo bands are WCAG relative luminance of the base color (before lighting). Emissive values
+ * are HDR multipliers: only magic, threats and pickups may reach the bloom threshold.
+ */
+export const VALUE_BANDS = {
+  environment: {
+    voidMax: 0.012,
+    wallSide: [0.006, 0.03] as Vec2,
+    wallTop: [0.02, 0.07] as Vec2,
+    floor: [0.035, 0.11] as Vec2,
+    props: [0.02, 0.1] as Vec2,
+  },
+  /** Decor / door glow must stay below spells and threats. */
+  emissiveMax: { decor: 0.6, door: 0.9, hazardEdge: 1.1 },
+  /** Lowest HDR level a spell or threat core may use (above the bloom threshold). */
+  magicMinHdr: 1.2,
+  /** Rim light keeps actors separated from any floor value. */
+  actorRimMin: 0.35,
+} as const;
+type Vec2 = readonly [number, number];
+
+// ------------------------------------------------------------------ reserved roles
+/**
+ * Colors with a gameplay meaning. Hostile threats are carried by structure (dark core + magenta
+ * rim, filled ground decals), not by hue alone, so player spells of any element never read as hostile.
+ */
+export const ROLE_COLORS = {
+  hostileRim: [2.6, 0.25, 0.75] as Vec3,
+  hostileCore: 0x12030a,
+  telegraph: [1.5, 0.28, 0.12] as Vec3,
+  telegraphColorblind: [1.6, 1.5, 0.9] as Vec3,
+  arenaWarning: [1.25, 0.22, 0.1] as Vec3,
+  spawnPortal: 0x8a7dff,
+  spawnPortalElite: 0xffc94a,
+  eliteAura: [2.2, 1.6, 0.4] as Vec3,
+  pickupGold: 0xffc94a,
+  pickupHeal: [0.6, 2.4, 0.9] as Vec3,
+} as const;
+
+// ------------------------------------------------------------------ biome look
+export type RoomMood = 'explore' | 'combat' | 'cleared' | 'boss' | 'bossPhase3';
+
+export interface MoodShift {
+  /** Multiplies the grade saturation. */
+  saturation: number;
+  /** Multiplies the exposure. */
+  exposure: number;
+  /** Color pushed into the grade gain. */
+  tint: Hex;
+  tintAmount: number;
+  /** Multiplies the vignette strength. */
+  vignette: number;
+}
+
+export interface BiomeLook {
+  /** One dominant, one supporting and one accent color (art bible §2). */
+  scheme: { dominant: Hex; support: Hex; accent: Hex };
+  light: {
+    exposure: number;
+    sky: Hex;
+    ground: Hex;
+    hemiIntensity: number;
+    key: Hex;
+    keyIntensity: number;
+    /** Offset of the key light from its target (world units, y up). */
+    keyOffset: Vec3;
+    /** Cool back light that rims silhouettes from behind the camera's view direction. */
+    rim: Hex;
+    rimIntensity: number;
+    rimOffset: Vec3;
+  };
+  fog: {
+    color: Hex;
+    near: number;
+    far: number;
+    /** Ground-hugging fog in the void around rooms (world-space height falloff). */
+    height: Hex;
+    heightDensity: number;
+    heightFalloff: number;
+  };
+  grade: {
+    contrast: number;
+    saturation: number;
+    lift: Vec3;
+    gamma: Vec3;
+    gain: Vec3;
+    vignette: number;
+    vignetteSoftness: number;
+  };
+  bloom: { strength: number; strengthReduced: number; radius: number; threshold: number };
+  ambient: {
+    /** Seconds between ambient mote spawns near the camera. */
+    interval: number;
+    color: Hex;
+    hdr: number;
+    size: number;
+  };
+  materials: {
+    canopy: { hue: Vec2; sat: number; light: Vec2 };
+    trunk: Hex;
+    rock: Hex;
+    stump: Hex;
+    grass: Hex;
+    moss: Hex;
+    dirt: Hex;
+    decorGlow: Hex;
+    decorGlowIntensity: number;
+    doorBody: Hex;
+    doorGlow: Hex;
+    doorGlowIntensity: number;
+    hazardTile: Hex;
+    hazardEdge: Hex;
+    hazardSpike: Hex;
+  };
+  moods: Record<RoomMood, MoodShift>;
+}
+
+const NEUTRAL_MOOD: MoodShift = { saturation: 1, exposure: 1, tint: 0xffffff, tintAmount: 0, vignette: 1 };
+
+export const BIOME_LOOK: Record<string, BiomeLook> = {
+  'biome.forgotten_forest': {
+    scheme: { dominant: 0x2f4f45, support: 0x5a4330, accent: 0x9dff5c },
+    light: {
+      exposure: 1.0,
+      sky: 0x9ab8c8,
+      ground: 0x233128,
+      hemiIntensity: 1.35,
+      key: 0xffd6a0,
+      keyIntensity: 2.9,
+      keyOffset: [-14, 30, 8],
+      rim: 0x7fb4ff,
+      rimIntensity: 1.6,
+      rimOffset: [16, 14, -18],
+    },
+    fog: { color: 0x0a1618, near: 50, far: 96, height: 0x10272a, heightDensity: 0.55, heightFalloff: 0.9 },
+    grade: {
+      contrast: 1.08,
+      saturation: 0.92,
+      lift: [0.012, 0.016, 0.026],
+      gamma: [1.0, 1.0, 1.02],
+      gain: [1.03, 1.0, 0.96],
+      vignette: 0.32,
+      vignetteSoftness: 0.55,
+    },
+    bloom: { strength: 0.7, strengthReduced: 0.45, radius: 0.5, threshold: 1.0 },
+    ambient: { interval: 0.12, color: 0xc8ff8a, hdr: 1.6, size: 0.07 },
+    materials: {
+      canopy: { hue: [0.37, 0.45], sat: 0.32, light: [0.13, 0.2] },
+      trunk: 0x3a2a1e,
+      rock: 0x4f5753,
+      stump: 0x5a4330,
+      grass: 0x557d44,
+      moss: 0x3a5f41,
+      dirt: 0x4c3d2e,
+      decorGlow: 0x7dffc4,
+      decorGlowIntensity: 0.45,
+      doorBody: 0x0c1714,
+      doorGlow: 0x9dff5c,
+      doorGlowIntensity: 0.72,
+      hazardTile: 0x3a1a24,
+      hazardEdge: 0xff6a5c,
+      hazardSpike: 0x6b2a3a,
+    },
+    moods: {
+      explore: NEUTRAL_MOOD,
+      combat: { saturation: 1.05, exposure: 0.97, tint: 0xffe2c8, tintAmount: 0.04, vignette: 1.2 },
+      cleared: { saturation: 1.08, exposure: 1.04, tint: 0xfff0c8, tintAmount: 0.06, vignette: 0.8 },
+      boss: { saturation: 1.0, exposure: 0.95, tint: 0xd8e6ff, tintAmount: 0.05, vignette: 1.35 },
+      bossPhase3: { saturation: 1.1, exposure: 0.93, tint: 0xffb0a0, tintAmount: 0.08, vignette: 1.5 },
+    },
+  },
+};
+
+/** Look for a biome; unimplemented biomes fall back to the Forgotten Forest until they are art-directed. */
+export function biomeLook(biomeId: string): BiomeLook {
+  return BIOME_LOOK[biomeId] ?? BIOME_LOOK['biome.forgotten_forest'];
+}
+
+// ------------------------------------------------------------------ actors
+export const ACTOR_LOOK = {
+  /** Fresnel rim on every actor (player uses its accent, enemies a cool neutral). */
+  rim: { enemyColor: 0xa9c4ff, power: 2.2, enemyStrength: 0.55, playerStrength: 0.9, eliteColor: 0xffd27a },
+  hitFlash: { duration: 0.1, intensity: 1.6 },
+  /** Status shows as a rim tint plus pattern; the base albedo stays visible. */
+  status: { rimStrength: 1.1, bodyTint: 0.18, patternScale: 6 },
+  dissolve: { spawnTime: 0.8, deathTime: 0.45, edgeWidth: 0.08, edgeHdr: 2.4, noiseScale: 3.2 },
+  /** Contact shadow under every actor (blob), scaled by radius. */
+  contactShadow: { opacity: 0.42, scale: 1.2 },
+  /** Hero proportions: the player reads one notch bigger than a same-radius enemy. */
+  playerScale: 1.08,
+} as const;
+
+// ------------------------------------------------------------------ VFX budgets
+/**
+ * Particle budgets per event tier and HDR caps. Near-white colors bloom far more than saturated
+ * ones, so their HDR multiplier is capped lower (see `cappedHdr`).
+ */
+export const VFX = {
+  hdr: { nearWhiteMax: 1.4, saturatedMax: 2.6, nearWhiteSaturation: 0.35 },
+  impact: { count: 10, size: 0.2, life: 0.28, speed: 4, hdr: 1.8 },
+  reaction: { count: 26, size: 0.22, life: 0.55, speed: 6, hdr: 1.9, ringHdr: 1.5, labelMergeWindow: 0.4, labelMergeRadius: 3 },
+  kill: { count: 22, size: 0.24, life: 0.55, speed: 5, hdr: 2 },
+  spawnPortal: { count: 20, size: 0.24, hdr: 1.8 },
+  /** Hard cap of live particles per quality preset. */
+  particleCap: { low: 2500, medium: 4500, high: 6000, ultra: 8000 },
+  /** Multiplies every event's particle count per preset. */
+  density: { low: 0.5, medium: 0.8, high: 1, ultra: 1.2 },
+} as const;
+
+/** HDR multiplier for a VFX color, capped by how close to white the color is. */
+export function cappedHdr(hex: Hex, wanted: number): number {
+  const { s } = hueSat(hex);
+  const lum = relativeLuminance(hex);
+  const nearWhite = s < VFX.hdr.nearWhiteSaturation || lum > 0.75;
+  return Math.min(wanted, nearWhite ? VFX.hdr.nearWhiteMax : VFX.hdr.saturatedMax);
+}
+
+// ------------------------------------------------------------------ UI
+/** Mirrors the CSS custom properties in src/ui/styles.css (a test keeps them in sync). */
+export const UI_TOKENS = {
+  color: {
+    bg: 0x07080f,
+    surface: 0x0e1120,
+    surface3: 0x1d2240,
+    text: 0xecf0fa,
+    muted: 0xa3acc6,
+    faint: 0x858ea9,
+    accent: 0x7cf3ff,
+    gold: 0xffd36b,
+    danger: 0xff4d6d,
+  },
+  motionMs: { fast: 120, normal: 220, slow: 400 },
+  ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+  /** Minimum WCAG contrast: body text 4.5:1, large text (≥ 24 px or ≥ 18.7 px bold) 3:1. */
+  contrast: { body: 4.5, large: 3 },
+} as const;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pulse } from '../data/artDirection';
 import { ELEMENTS, STATUS_INDEX, type StatusId } from '../data/elements';
 import { getRelic } from '../data/relics';
 import { getSigil, RARITIES, type Rarity } from '../data/sigils';
@@ -57,6 +58,8 @@ export class EntityView {
   private readonly playerLight: THREE.PointLight;
   private time = 0;
   playerId = 0;
+  /** "Reduce flashing": pulses become steady (art bible §11). */
+  reduceFlashing = false;
 
   constructor(private readonly particles: ParticleSystem, private readonly camera: THREE.Camera, playerColor: number, playerAccent: number) {
     this.shadowGeo.rotateX(-Math.PI / 2);
@@ -211,7 +214,8 @@ export class EntityView {
     // Materials: hit flash > status tint > anticipation glow.
     const flash = Math.max(0, a.flash) / 0.1;
     const tint = this.statusTint(a);
-    const invulnBlink = isPlayer && a.invuln > 0 && world.ps.dashTime <= 0 && Math.sin(this.time * 40) > 0;
+    // I-frames: a smooth 2.5 Hz glow instead of the old 6.4 Hz white blink (photosensitivity, art bible §11).
+    const invulnGlow = isPlayer && a.invuln > 0 && world.ps.dashTime <= 0;
     for (const m of rig.materials) {
       const baseE = m.userData.baseEmissive as THREE.Color;
       const baseI = m.userData.baseIntensity as number;
@@ -220,10 +224,10 @@ export class EntityView {
         m.emissiveIntensity = 1.8 * flash;
       } else if (tint !== null && !rig.glow.includes(m)) {
         m.emissive.setHex(tint);
-        m.emissiveIntensity = 0.55 + (tint === 0xff6a1f || tint === 0xfff35c ? Math.sin(this.time * 25) * 0.2 : 0);
-      } else if (invulnBlink) {
+        m.emissiveIntensity = 0.55 * (1 + (tint === 0xff6a1f || tint === 0xfff35c ? pulse(this.time, 'statusFlicker', this.reduceFlashing) : 0));
+      } else if (invulnGlow) {
         m.emissive.copy(white);
-        m.emissiveIntensity = 0.5;
+        m.emissiveIntensity = 0.3 * (1 + pulse(this.time, 'playerIframes', this.reduceFlashing));
       } else {
         m.emissive.copy(baseE);
         m.emissiveIntensity = baseI * (1 + anticipation * 1.5);
@@ -232,7 +236,7 @@ export class EntityView {
     // Boss phase/core.
     if (rig.parts.core) {
       const exposed = a.coreExposed > 0;
-      const s = exposed ? 1.35 + Math.sin(this.time * 18) * 0.12 : 1;
+      const s = exposed ? 1.35 * (1 + pulse(this.time, 'bossCoreExposed', this.reduceFlashing)) : 1;
       rig.parts.core.scale.setScalar(s);
       const coreMat = (rig.parts.core as THREE.Mesh).material as THREE.MeshStandardMaterial;
       if (flash <= 0) coreMat.emissiveIntensity = exposed ? 7 : 2.5 + a.phase;

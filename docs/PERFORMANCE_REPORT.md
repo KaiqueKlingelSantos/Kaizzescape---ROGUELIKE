@@ -75,4 +75,5 @@ Every phase of the visual pass (`docs/prompts/VISUAL_MASTERING_PROMPT.md`) re-ru
 | Phase | Stress avg / p99 | GCs in 30 s stress | 1,500 projectiles avg / p99 | Render-side change | Notes |
 |---|---|---|---|---|---|
 | 0: audit and capture | 0.19 / 0.40 ms | 5 (2.4 ms total) | 0.35 / 0.95 ms | none | Capture stage is debug-only; in normal builds it adds one null check per fixed step |
+| 1: art bible and tokens | 0.17 / 0.44 ms | 5 (2.1 ms total) | 0.28 / 1.08 ms | none (token lookups replace constants; `pulse()` is one `Math.sin` per pulse per frame, as before) | Simulation untouched; run-to-run variance in this container is about ±20% |
 

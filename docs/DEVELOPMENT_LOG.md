@@ -2,6 +2,53 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-05 — Visual mastering, Phase 1: art bible and data-driven art tokens
+
+**Built**
+- `docs/ART_BIBLE.md` (13 sections): readability hierarchy, color script and room moods, value bands per plane, emissive caps, lighting and post rules, reserved role colors, materials, element shape language, VFX layers and budgets, procedural animation timings, UI type scale and spacing grid, photosensitivity pulse table, trade-offs, and a token map with migration status per phase.
+- `src/data/artDirection.ts`: the art bible as data. It holds:
+  - flash limits and named pulses through `pulse()`;
+  - WCAG luminance and contrast helpers, value bands, role colors;
+  - the per-biome look: lights, fog, grade, bloom, ambient particles, materials, moods;
+  - actor look tokens, VFX budgets with preset caps and HDR caps, and UI tokens.
+- `tests/art-direction.test.ts` (13 tests). They check:
+  - pulse frequency and amplitude caps, and that "Reduce flashing" makes every pulse steady;
+  - palettes inside their value bands, and wall tops darker than the floor;
+  - decor and door glow under the magic HDR floor, and bloom threshold ≥ 1;
+  - decor hue kept apart from the player and pickup hues;
+  - HDR caps, preset caps, and the reaction budget below the old blob;
+  - CSS ↔ token parity, and AA contrast for every text color on every panel surface.
+
+**Changed**
+- Forest palette re-banded (audit C1): wall tops went from the brightest plane, luminance 0.160, to 0.047, below the floor (0.099). Trees now take an HSL range from the canopy tokens instead of near-black.
+- Level materials read tokens: door, warning, decor glow, trunk, canopy, rock, stump, grass, hazard. Door glow dropped from 1.3–1.65 to 0.72.
+- Every luminance oscillation in `src/render` now goes through `pulse()` (audit R10):
+
+  | Pulse | Before | After |
+  |---|---|---|
+  | Arena warning | 2.2 Hz, opacity ×2.3 | 1.2 Hz, ±22% |
+  | Status flicker | 4 Hz | 2 Hz, ±15% |
+  | Player i-frames | 6.4 Hz white blink | 2.5 Hz glow, ±50% on a small area |
+  | Boss core | – | 2.5 Hz, ±10% |
+
+- "Reduce flashing" now reaches the level and entity views, so all of those pulses become steady. CSS pulses follow a root `reduce-flashing` class:
+  - the low-HP vignette is steady;
+  - the hurt flash is softer;
+  - the legendary glow is off;
+  - the held-sigil pulse keeps its motion but loses its brightness.
+- The low-HP vignette pulse was narrowed to ±17%.
+- `--faint` UI color changed from `#6b7392` (4.29:1 on surface-3) to `#858ea9`, which passes AA on every surface.
+
+**Verified**
+- `npm run typecheck` is clean. `npm test` gives 83 passed and 1 skipped, the 13 new tests included. `npm run bench` is within budget (§7 of PERFORMANCE_REPORT). `npm run build && npm run e2e` passes 29/29.
+- Evidence capture in `docs/visual/phase1/` (4 scenes, color, grayscale and CVD), next to `docs/visual/baseline/`:
+  - wall tops are no longer the brightest strips;
+  - tree crowns read as foliage instead of holes.
+
+**Not done in this phase (honest status)**
+- Sealed doors are dimmer, but still a solid lime box. The "glow only on the rune edge" look needs a material change (Phase 3), so R3 is partial.
+- Lights, fog, grade and bloom still use the old renderer constants. The `BIOME_LOOK` light, fog, grade and bloom tokens are defined but not yet read; that is Phase 2.
+
 ## 2026-12-05 — Visual mastering, Phase 0: audit and capture baseline
 
 **Built**

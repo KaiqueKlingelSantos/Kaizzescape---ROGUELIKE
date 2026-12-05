@@ -55,6 +55,8 @@ export class WorldView {
     this.numbers.enabled = feel.damageNumbers;
     this.telegraphs.colorblind = feel.colorblindTelegraphs;
     this.fx.lightScale = feel.reduceFlashing ? 0.4 : 1;
+    this.level.reduceFlashing = feel.reduceFlashing;
+    this.entities.reduceFlashing = feel.reduceFlashing;
   }
 
   private elementColor(e: ElementId | null, fallback = 0xffffff): number {

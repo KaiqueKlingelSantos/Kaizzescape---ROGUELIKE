@@ -38,7 +38,7 @@ OFL 1.1 allows bundling and redistributing the fonts with software, including co
 
 Color-vision deficiency simulation in `e2e/capture.mjs` (dev tool, not shipped) uses the published coefficient matrices from Machado, Oliveira & Fernandes, "A Physiologically-based Model for Simulation of Color Vision Deficiency", IEEE TVCG 15(6), 2009. These are numeric results from a paper, cited here; no code or asset was copied.
 
-**Visual mastering pass (2026-12):** no external asset (model, texture, font, sound, shader, LUT, HDRI) has been added. Every new visual is procedural code in `src/`. This line is updated in each phase.
+**Visual mastering pass (2026-12):** no external asset (model, texture, font, sound, shader, LUT, HDRI) has been added. Every new visual is procedural code in `src/`. This line is updated in each phase. Checked after Phase 1: still none.
 
 ## 4. Before adding any external asset
 

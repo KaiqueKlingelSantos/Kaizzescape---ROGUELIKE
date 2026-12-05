@@ -1,7 +1,11 @@
 import * as THREE from 'three';
+import { biomeLook, pulse, ROLE_COLORS, type BiomeLook } from '../data/artDirection';
 import type { BiomeDef } from '../data/biomes';
 import type { Floor } from '../world/dungeon';
 import { Tile, type TileMap } from '../world/tilemap';
+
+/** Arena-warning overlay base opacity; it pulses slowly around this value (PULSES.arenaWarning). */
+const WARN_OPACITY = 0.42;
 
 /**
  * Builds the floor's static geometry from the tile map with instanced meshes (a handful of draw calls
@@ -47,6 +51,9 @@ export class LevelView {
   private floorMesh!: THREE.InstancedMesh;
   private readonly floorBase: Float32Array;
   private doorMesh: THREE.InstancedMesh | null = null;
+  private readonly look: BiomeLook;
+  /** "Reduce flashing": every pulse becomes steady (art bible §11). */
+  reduceFlashing = false;
   private secretMesh: THREE.InstancedMesh | null = null;
   private spikeMesh: THREE.InstancedMesh | null = null;
   private warnMesh: THREE.InstancedMesh | null = null;
@@ -62,11 +69,15 @@ export class LevelView {
     this.map = floor.map;
     this.floorIndex = new Int32Array(this.map.width * this.map.height).fill(-1);
     this.floorBase = new Float32Array(this.map.width * this.map.height * 3);
+    this.look = biomeLook(biome.id);
+    const mats = this.look.materials;
     const accent = new THREE.Color(biome.palette.accent);
-    this.doorMat = new THREE.MeshStandardMaterial({ color: 0x0b1416, emissive: accent, emissiveIntensity: 1.6, transparent: true, opacity: 0.78, roughness: 0.4 });
-    this.warnMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.25, 0.12), transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false });
+    // Door barriers sit below the player in value (art bible §3): dark translucent body, dim rune glow.
+    this.doorMat = new THREE.MeshStandardMaterial({ color: mats.doorBody, emissive: new THREE.Color(mats.doorGlow), emissiveIntensity: mats.doorGlowIntensity, transparent: true, opacity: 0.82, roughness: 0.4 });
+    const warn = ROLE_COLORS.arenaWarning;
+    this.warnMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(warn[0], warn[1], warn[2]), transparent: true, opacity: WARN_OPACITY, depthWrite: false, toneMapped: false });
     this.secretMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: accent, emissiveIntensity: 0.12, roughness: 0.95 });
-    this.mushroomMat = new THREE.MeshStandardMaterial({ color: 0x1b3b37, emissive: new THREE.Color(0x5cf2c8), emissiveIntensity: 1.0, roughness: 0.6 });
+    this.mushroomMat = new THREE.MeshStandardMaterial({ color: 0x1b3b37, emissive: new THREE.Color(mats.decorGlow), emissiveIntensity: mats.decorGlowIntensity, roughness: 0.6 });
     this.buildFloor();
     this.buildWalls();
     this.buildObstacles();
@@ -165,8 +176,8 @@ export class LevelView {
     trunkGeo.translate(0, 0.6, 0);
     const canopyGeo = new THREE.ConeGeometry(0.85, 1.9, 7);
     canopyGeo.translate(0, 2.0, 0);
-    const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x2e2219, roughness: 1 }), Math.max(1, cells.length));
-    const canopies = new THREE.InstancedMesh(canopyGeo, new THREE.MeshStandardMaterial({ color: 0x1f3a2a, roughness: 0.9, flatShading: true }), Math.max(1, cells.length));
+    const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: this.look.materials.trunk, roughness: 1 }), Math.max(1, cells.length));
+    const canopies = new THREE.InstancedMesh(canopyGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), Math.max(1, cells.length));
     trunks.count = canopies.count = cells.length;
     cells.forEach(([x, y], i) => {
       const s = 0.7 + hash2(x, y, 6) * 0.6;
@@ -176,7 +187,9 @@ export class LevelView {
       this.dummy.updateMatrix();
       trunks.setMatrixAt(i, this.dummy.matrix);
       canopies.setMatrixAt(i, this.dummy.matrix);
-      canopies.setColorAt(i, this.tmpColor.setHSL(0.36 + hash2(x, y, 11) * 0.08, 0.35, 0.16 + hash2(x, y, 12) * 0.08));
+      // Canopy albedo comes straight from the biome tokens (the material base color is white).
+      const c = this.look.materials.canopy;
+      canopies.setColorAt(i, this.tmpColor.setHSL(c.hue[0] + hash2(x, y, 11) * (c.hue[1] - c.hue[0]), c.sat, c.light[0] + hash2(x, y, 12) * (c.light[1] - c.light[0])));
     });
     this.group.add(trunks, canopies);
   }
@@ -209,8 +222,8 @@ export class LevelView {
       });
       this.group.add(mesh);
     };
-    place(rocks, rockGeo, new THREE.MeshStandardMaterial({ color: 0x55605a, roughness: 0.95, flatShading: true }));
-    place(stumps, stumpGeo, new THREE.MeshStandardMaterial({ color: 0x4a3526, roughness: 1, flatShading: true }));
+    place(rocks, rockGeo, new THREE.MeshStandardMaterial({ color: this.look.materials.rock, roughness: 0.95, flatShading: true }));
+    place(stumps, stumpGeo, new THREE.MeshStandardMaterial({ color: this.look.materials.stump, roughness: 1, flatShading: true }));
   }
 
   private buildDecor(): void {
@@ -228,7 +241,7 @@ export class LevelView {
     }
     const grassGeo = new THREE.ConeGeometry(0.07, 0.34, 4);
     grassGeo.translate(0, 0.17, 0);
-    const grassMesh = new THREE.InstancedMesh(grassGeo, new THREE.MeshStandardMaterial({ color: 0x4f7a3f, roughness: 1 }), Math.max(1, grass.length * 3));
+    const grassMesh = new THREE.InstancedMesh(grassGeo, new THREE.MeshStandardMaterial({ color: this.look.materials.grass, roughness: 1 }), Math.max(1, grass.length * 3));
     let n = 0;
     for (const [x, y] of grass) {
       for (let k = 0; k < 3; k++) {
@@ -271,7 +284,7 @@ export class LevelView {
     const side = this.paletteColor(this.biome.palette.wall).multiplyScalar(1.2);
     this.secretMesh = this.replace(this.secretMesh, secrets, colorBoxGeometry(1, WALL_HIGH, 1, top, side, 0.7), this.secretMat, WALL_HIGH / 2);
     // Hazard floor tint + thorn spikes.
-    const hazardTint = new THREE.Color(0x3a1f2c);
+    const hazardTint = new THREE.Color(this.look.materials.hazardTile);
     for (let i = 0; i < map.tiles.length; i++) {
       const fi = this.floorIndex[i];
       if (fi < 0) continue;
@@ -282,7 +295,7 @@ export class LevelView {
     if (this.spikeMesh) { this.group.remove(this.spikeMesh); this.spikeMesh.dispose(); }
     const spikeGeo = new THREE.ConeGeometry(0.09, 0.55, 4);
     spikeGeo.translate(0, 0.27, 0);
-    const spikeMat = new THREE.MeshStandardMaterial({ color: 0x5b2a3a, emissive: new THREE.Color(0xff3d5a), emissiveIntensity: 0.35, roughness: 0.7, flatShading: true });
+    const spikeMat = new THREE.MeshStandardMaterial({ color: this.look.materials.hazardSpike, emissive: new THREE.Color(this.look.materials.hazardEdge), emissiveIntensity: 0.35, roughness: 0.7, flatShading: true });
     this.spikeMesh = new THREE.InstancedMesh(spikeGeo, spikeMat, Math.max(1, hazards.length * 3));
     let n = 0;
     for (const idx of hazards) {
@@ -342,9 +355,11 @@ export class LevelView {
 
   update(dt: number): void {
     this.time += dt;
-    this.doorMat.emissiveIntensity = 1.3 + Math.sin(this.time * 4) * 0.35;
-    this.warnMat.opacity = 0.3 + (Math.sin(this.time * 14) * 0.5 + 0.5) * 0.4;
-    this.mushroomMat.emissiveIntensity = 0.85 + Math.sin(this.time * 1.3) * 0.2;
+    const m = this.look.materials;
+    const rf = this.reduceFlashing;
+    this.doorMat.emissiveIntensity = m.doorGlowIntensity * (1 + pulse(this.time, 'doorRune', rf));
+    this.warnMat.opacity = WARN_OPACITY * (1 + pulse(this.time, 'arenaWarning', rf));
+    this.mushroomMat.emissiveIntensity = m.decorGlowIntensity * (1 + pulse(this.time, 'decorGlow', rf));
   }
 
   dispose(): void {

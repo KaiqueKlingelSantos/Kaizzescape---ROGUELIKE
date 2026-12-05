@@ -157,6 +157,8 @@ class App implements UiContext {
     setLanguage(s.language);
     this.renderer.applySettings({ quality: s.quality, resolutionScale: s.resolutionScale, bloom: s.bloom, reduceFlashing: s.reduceFlashing });
     this.audio.applyVolumes(s);
+    // CSS pulses (low-HP vignette, hurt flash, rarity glow) read this class: see ART_BIBLE §11.
+    document.documentElement.classList.toggle('reduce-flashing', s.reduceFlashing);
     if (!this.input.rebinding) this.input.bindings = cloneBindings(s.bindings);
     if (this.session) {
       this.session.view.applyFeel(this.feel());
