@@ -77,6 +77,7 @@ Every phase of the visual pass (`docs/prompts/VISUAL_MASTERING_PROMPT.md`) re-ru
 | 0: audit and capture | 0.19 / 0.40 ms | 5 (2.4 ms total) | 0.35 / 0.95 ms | none | Capture stage is debug-only; in normal builds it adds one null check per fixed step |
 | 1: art bible and tokens | 0.17 / 0.44 ms | 5 (2.1 ms total) | 0.28 / 1.08 ms | none (token lookups replace constants; `pulse()` is one `Math.sin` per pulse per frame, as before) | Simulation untouched; run-to-run variance in this container is about ±20% |
 | 2: lighting, fog, post | 0.18 / 0.47 ms | 5 (2.1 ms total) | 0.25 / 0.84 ms | +1 directional light (rim) in the lit pass; +2 draw calls (terrain plane, cliff skirts); final pass replaces OutputPass (same pass count) and adds a few ALU ops per pixel; on Medium the particle cap fell from 6,000 to 4,500 | Simulation untouched |
+| 3: materials and shaders | 0.17 / 0.41 ms | 5 (2.3 ms total) | 0.27 / 0.63 ms | Actor pixels run a ramp, rim, status band and dissolve test (a few ALU ops; one shared program). Environment adds 1 instanced decal draw and per-vertex wind on grass and canopies. Doors gained a frame mesh (+1 call per room with doors) and hazards an edge mesh (+1 call). The prewarm now builds the right variants: programs stay constant during play (KZS-031) | Simulation untouched. Floor change frees materials and the decal atlas (KZS-032) |
 
 ### 7.1 Render workload per preset (Phase 2, `node e2e/renderstats.mjs`)
 
@@ -96,6 +97,28 @@ These are counts of submitted GPU work for one frame, over every pass (shadow, s
 
 Findings that feed Phase 8:
 - **Actors and projectiles are not instanced.** The 10-enemy scene adds about 150 draw calls. Instancing projectiles and enemy parts is the largest available win.
+  - *Correction (Phase 3):* projectiles are already instanced (`InstancedPool`, one call per visual pool). The growth comes from the enemy models: 5–15 meshes each, most with an outline shell, so 10–30 calls per enemy (KZS-027).
 - **The particle buffer is always drawn whole.** The vertex count equals the preset cap even when few particles are alive. A draw range over the live particles would cut vertex work.
 - **Shadows (High) roughly double the shader programs** because of the depth materials. Draw calls grow by about 45%.
 
+### 7.2 Render workload per preset (Phase 3, `node e2e/renderstats.mjs`)
+
+Same scenes and conditions as §7.1.
+
+| Preset | Scene | Draw calls | Triangles | Particle vertices | Shader programs | Pixel ratio |
+|---|---|---|---|---|---|---|
+| Low | empty combat room | 29 | 152,729 | 2,500 | 33 | 1.125 |
+| Low | 10 enemies + twin multishot | 173 | 158,793 | 2,500 | 33 | 1.125 |
+| Low | boss phase 3 | 71 | 165,957 | 2,500 | 33 | 1.125 |
+| Medium | empty combat room | 42 | 152,742 | 4,500 | 33 | 1.5 |
+| Medium | 10 enemies + twin multishot | 186 | 158,806 | 4,500 | 33 | 1.5 |
+| Medium | boss phase 3 | 84 | 165,970 | 4,500 | 33 | 1.5 |
+| High | empty combat room | 59 | 168,884 | 6,000 | 57 | 2 |
+| High | 10 enemies + twin multishot | 274 | 176,842 | 6,000 | 57 | 2 |
+| High | boss phase 3 | 115 | 182,492 | 6,000 | 57 | 2 |
+
+Reading:
+- **Programs are now constant during play.** In Phase 2 the count grew by 2 when the fight started and by 3 at the boss, which meant a compile on first use in combat. Now every program is built during the floor transition. More programs exist up front (33 against 23–26), because enemy and FX variants are compiled before they appear. They are not extra per-frame work.
+- **Draw calls rose by 1 in the empty room** (the decal batch), against Phase 2. The busy scenes moved by −9 and +3. That is inside this script's noise: transient FX meshes (rings, flashes, beams) cost one call each, and their lifetime runs on wall-clock render time, so their count at the sample frame varies between runs. The actor shader itself adds no calls.
+- **Triangles rose by about 1,200** (decals, door frames, hazard edges).
+- **Frame time is not measured** (SwiftShader; see §5).

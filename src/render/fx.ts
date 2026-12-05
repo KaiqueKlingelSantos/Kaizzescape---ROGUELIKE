@@ -13,6 +13,17 @@ const HOSTILE_RIM = new THREE.Color(2.6, 0.25, 0.75);
 const tmpColor = new THREE.Color();
 const tmpObj = new THREE.Object3D();
 
+/**
+ * Every lazily pooled transient (beam, arc, ring, flash, zone) is built from these factories, so the
+ * shader prewarm can compile the exact same program variants before combat (`shaderSamples`).
+ */
+function additiveMaterial(side: THREE.Side = THREE.FrontSide): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side });
+}
+function arcMaterial(): THREE.LineBasicMaterial {
+  return new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+}
+
 function hdr(hex: number, k: number): THREE.Color {
   return tmpColor.setHex(hex).multiplyScalar(k);
 }
@@ -100,6 +111,17 @@ export class FxView {
     }
   }
 
+  /**
+   * Shader prewarm samples: one object per lazily created transient material variant (front-sided and
+   * double-sided additive meshes, additive lines). The caller compiles them with the floor and keeps them
+   * alive while the floor is played (three.js releases a program when its last material is disposed).
+   */
+  shaderSamples(): THREE.Object3D[] {
+    const g = new THREE.PlaneGeometry(0.01, 0.01);
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0.01, 0, 0)]);
+    return [new THREE.Mesh(g, additiveMaterial()), new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide)), new THREE.Line(lineGeo, arcMaterial())];
+  }
+
   // ------------------------------------------------------------------ transients
   private take<T extends THREE.Object3D>(pool: T[], make: () => T): T {
     const o = pool.find((p) => !p.visible) ?? (() => { const m = make(); pool.push(m); this.group.add(m); return m; })();
@@ -115,7 +137,7 @@ export class FxView {
         const m = this.take(this.beamPool, () => {
           const g = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
           g.rotateZ(Math.PI / 2);
-          return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+          return new THREE.Mesh(g, additiveMaterial());
         });
         const w = layer === 0 ? width : width * 0.35;
         m.position.set((s.x0 + s.x1) / 2, 0.9, (s.y0 + s.y1) / 2);
@@ -133,7 +155,7 @@ export class FxView {
     const line = this.take(this.arcPool, () => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(64 * 3), 3).setUsage(THREE.DynamicDrawUsage));
-      const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const l = new THREE.Line(g, arcMaterial());
       l.frustumCulled = false;
       return l;
     });
@@ -169,7 +191,7 @@ export class FxView {
     const ring = this.take(this.ringPool, () => {
       const g = new THREE.RingGeometry(0.82, 1, 48);
       g.rotateX(-Math.PI / 2);
-      return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      return new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide));
     });
     ring.position.set(x, 0.06, y);
     (ring.material as THREE.MeshBasicMaterial).color.copy(hostile ? HOSTILE_RIM : hdr(color, 1.5));
@@ -178,7 +200,7 @@ export class FxView {
       const flash = this.take(this.flashPool, () => {
         const g = new THREE.CircleGeometry(1, 32);
         g.rotateX(-Math.PI / 2);
-        return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        return new THREE.Mesh(g, additiveMaterial());
       });
       flash.position.set(x, 0.04, y);
       flash.scale.setScalar(radius);
@@ -260,7 +282,7 @@ export class FxView {
     if (pool[i]) return pool[i];
     const g = trap ? new THREE.RingGeometry(0.55, 1, 6, 1) : new THREE.CircleGeometry(1, 40);
     g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide));
     pool[i] = m;
     this.group.add(m);
     return m;

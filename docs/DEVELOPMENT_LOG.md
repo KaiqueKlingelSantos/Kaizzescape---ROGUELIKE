@@ -2,6 +2,48 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-05 — Visual mastering, Phase 3: materials and shaders
+
+**Built**
+- **Actor master shader** (`render/actorShader.ts`, tokens `ACTOR_LOOK` and `STATUS_OVERLAY`): one `onBeforeCompile` extension of `MeshStandardMaterial`, shared by every actor (one program). It adds:
+  - a soft light ramp on the direct diffuse term only (55% blend, dark side lifted to 0.32);
+  - an ortho-aware fresnel rim: player accent, cool rim for enemies, gold for elites;
+  - data-driven status overlays (rim tint, a 6% body tint and a moving band pattern; priority, color and band speed per status), so the albedo stays readable;
+  - a noise dissolve with an HDR edge. Spawns use the simulation's portal time and the portal color; deaths use the killing color plus a sink, replacing the frame-rate-dependent shrink.
+- **Hit flash** comes from tokens. Bosses flash at 12%: a held cast hits continuously and kept the boss white.
+- **Environment** (`render/envShaders.ts`, token `ENVIRONMENT`):
+  - wind sway on grass and canopies in the vertex shader, phased by world position;
+  - a procedural decal atlas (moss, dirt, leaf litter, cracks) generated in code, instanced over the floor with more moss near walls; tints kept away from the hazard reds (no gore read);
+  - doors are a dark translucent body inside a pulsing rune frame (audit R3);
+  - hazards get an emissive edge line (audit R6).
+- **Shader prewarm, corrected:** the floor transition compiles the scene and a sample of every enemy, prop, health bar, FX transient variant and telegraph. It compiles against the composer's linear HDR target, the target the scene is really drawn into.
+- **Photosensitivity:** the Bramblebomb fuse flickered at 6.4 Hz outside the pulse tokens (KZS-028). It now uses `fuseIdle` (1 Hz) and `fuseWindup` (3 Hz).
+- **Debug tooling** (`?debug=1` only):
+  - `__kzs.probe(x, y, r)` lists the visible objects, instances and particles near a world point;
+  - `renderStats().programKeys` with `__kzs.programOwners(hash)` traces which object brings a shader program.
+
+**Bugs found and fixed in this phase**
+- **KZS-030:** the ramp first replaced the shared `irradiance`, which three.js also feeds to the GGX specular. Silhouette pixels facing away from the light got an unbounded specular, and bloom turned them into a white blob beside the Bramblebomb at 2× pixel density.
+- **KZS-031:** the prewarm built sRGB + ACES variants that the game never uses, and it skipped hidden or on-demand objects. Shader programs still compiled on first use in combat.
+- **KZS-032:** floor changes leaked level materials and the decal atlas; arena changes leaked the spike geometry and material.
+- **KZS-027 corrected:** projectiles were already instanced. The draw-call growth comes from multi-mesh enemy models with outline shells.
+
+**Verified**
+- `npm run typecheck` is clean. `npm test` gives 101 passed and 1 skipped; 11 tests are in `tests/actor-shader.test.ts`. The KZS-028 test was red against the old fuse code. `npm run bench` is within budget (§7 of PERFORMANCE_REPORT). `npm run build && npm run e2e` passes 29/29.
+- `node e2e/renderstats.mjs`: shader programs stay constant from the empty room to the 10-enemy fight and boss phase 3 on every preset (Low/Medium 33, High 57). Before, they grew by +2 and +3.
+- Evidence in `docs/visual/phase3/` (10 scenes, color, grayscale and CVD sheets). Compared with Phase 2:
+  - the Barkhide keeps its albedo;
+  - the boss shows its form and status bands instead of a white mass;
+  - doors read as a rune frame;
+  - hazards have a crisp edge;
+  - the floor has moss, dirt and leaf-litter variation.
+
+**Not done in this phase (honest status)**
+- Duskstalker, shaman and gloomwing are still the darkest enemies against the floor (R2, partial). The rim lifts their edges, but their silhouettes and values are Phase 4 work.
+- The reaction blob and the duplicated reaction labels over the boss remain (R1, R8). They are Phase 5.
+- High-preset shadow depth programs are compiled by the shadow pass on the first frame of a floor, not by the prewarm. The program count shows no growth during play, but this is not a measured hitch.
+- Real-GPU cost of the actor shader is not measured (SwiftShader).
+
 ## 2026-12-05 — Visual mastering, Phase 2: lighting, atmosphere and post-processing
 
 **Built**

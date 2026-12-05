@@ -19,6 +19,13 @@ export interface RenderSettings {
   reduceFlashing: boolean;
 }
 
+/** Short stable hash of a program cache key (debug output only). */
+function hashKey(k: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36);
+}
+
 export const DEFAULT_RENDER_SETTINGS: RenderSettings = { quality: 'medium', resolutionScale: 1, bloom: true, reduceFlashing: false };
 
 /** Mood values currently on screen; they ease toward the target mood (POST.moodBlendTime). */
@@ -203,14 +210,97 @@ export class GameRenderer {
     this.composer.render();
   }
 
+  /**
+   * Compiles every shader the floor can need before play starts (art bible §6, performance skill:
+   * no first-use hitch). Compiles the live scene, plus off-scene samples (every enemy model, props)
+   * against this scene's lights and fog. The samples must stay alive while the floor is played:
+   * disposing their materials would release the programs they hold.
+   *
+   * The scene is drawn into the composer's linear HDR target (no tonemapping, linear output; the final
+   * pass tonemaps). three.js picks the program variant from the bound render target, so compiling with
+   * the canvas bound would build sRGB + ACES variants that are never used (found in Phase 3: every
+   * prewarmed program was the wrong variant).
+   */
+  precompile(samples: THREE.Object3D[]): void {
+    const holder = new THREE.Scene();
+    for (const o of samples) holder.add(o);
+    const previous = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.composer.readBuffer);
+    this.renderer.compile(this.scene, this.iso.camera);
+    this.renderer.compile(holder, this.iso.camera, this.scene);
+    this.renderer.setRenderTarget(previous);
+    for (const o of samples) holder.remove(o);
+  }
+
   /** Per-frame GPU workload counters (debug capture and performance report). */
-  frameStats(): { calls: number; triangles: number; points: number; programs: number; geometries: number; textures: number; pixelRatio: number } {
+  frameStats(): { calls: number; triangles: number; points: number; programs: number; geometries: number; textures: number; pixelRatio: number; programKeys: string[] } {
     const i = this.renderer.info;
     return {
       calls: i.render.calls, triangles: i.render.triangles, points: i.render.points,
       programs: i.programs?.length ?? 0, geometries: i.memory.geometries, textures: i.memory.textures,
       pixelRatio: this.renderer.getPixelRatio(),
+      // Debug: one short key per live program, to diff which programs a scene adds after the prewarm.
+      programKeys: (i.programs ?? []).map((p) => `${p.cacheKey.length > 400 ? p.cacheKey.slice(0, 48) : p.cacheKey}#${hashKey(p.cacheKey)}`),
     };
+  }
+
+  /**
+   * Debug capture helper: every visible object whose world position lies within `r` (XZ) of (x, y),
+   * with its type, material and emissive read. Used to trace unexpected glows in captures.
+   */
+  probe(x: number, y: number, r: number): Array<Record<string, unknown>> {
+    const out: Array<Record<string, unknown>> = [];
+    const p = new THREE.Vector3();
+    const mat = new THREE.Matrix4();
+    this.scene.traverseVisible((o) => {
+      const inst = o as THREE.InstancedMesh;
+      if (inst.isInstancedMesh) {
+        let near = 0;
+        for (let i = 0; i < inst.count; i++) {
+          inst.getMatrixAt(i, mat);
+          p.setFromMatrixPosition(mat);
+          if (Math.hypot(p.x - x, p.z - y) <= r) near++;
+        }
+        if (near > 0) out.push({ type: 'InstancedMesh', near, count: inst.count, material: (inst.material as THREE.Material).type, color: (inst.material as THREE.MeshBasicMaterial).color?.getHexString() });
+        return;
+      }
+      const pts = o as THREE.Points;
+      if (pts.isPoints) {
+        const pos = pts.geometry.getAttribute('position');
+        const col = pts.geometry.getAttribute('aColor');
+        const size = pts.geometry.getAttribute('aSize');
+        const alpha = pts.geometry.getAttribute('aAlpha');
+        for (let i = 0; i < pos.count; i++) {
+          if (Math.hypot(pos.getX(i) - x, pos.getZ(i) - y) > r || pos.getY(i) < -50) continue;
+          out.push({ type: 'Point', y: +pos.getY(i).toFixed(2), size: size ? +size.getX(i).toFixed(2) : undefined, alpha: alpha ? +alpha.getX(i).toFixed(2) : undefined,
+            color: col ? [col.getX(i), col.getY(i), col.getZ(i)].map((c) => +c.toFixed(2)) : undefined });
+        }
+        return;
+      }
+      o.getWorldPosition(p);
+      if (Math.hypot(p.x - x, p.z - y) > r) return;
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      const light = o as THREE.PointLight;
+      out.push({
+        type: o.type, name: o.name, y: +p.y.toFixed(2), scale: +o.scale.x.toFixed(2),
+        material: m?.type, color: m?.color?.getHexString(), emissive: m?.emissive?.getHexString(), emissiveIntensity: m?.emissiveIntensity,
+        blending: m?.blending, intensity: light.isLight ? light.intensity : undefined,
+      });
+    });
+    return out;
+  }
+
+  /** Debug: the scene objects whose material uses the program with this `frameStats().programKeys` hash. */
+  programOwners(hash: string): string[] {
+    const out: string[] = [];
+    this.scene.traverse((o) => {
+      const mats = (o as THREE.Mesh).material;
+      for (const m of Array.isArray(mats) ? mats : mats ? [mats] : []) {
+        const prog = (this.renderer.properties.get(m) as { currentProgram?: { cacheKey: string } }).currentProgram;
+        if (prog && hashKey(prog.cacheKey) === hash) out.push(`${o.type} ${m.type} parent=${o.parent?.type ?? '-'} visible=${o.visible} color=${(m as THREE.MeshBasicMaterial).color?.getHexString()}`);
+      }
+    });
+    return out;
   }
 
   dispose(): void {

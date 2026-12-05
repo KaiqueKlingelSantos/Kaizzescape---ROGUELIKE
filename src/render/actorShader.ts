@@ -1,0 +1,132 @@
+import * as THREE from 'three';
+import { ACTOR_LOOK } from '../data/artDirection';
+
+/**
+ * Actor master shader (art bible §6): extends MeshStandardMaterial through `onBeforeCompile` with
+ * - a stylized light ramp mixed into the direct diffuse term only (graphic low-poly forms, lifted dark
+ *   side); the specular keeps the physical irradiance;
+ * - a fresnel rim added as emission (separates every actor from the floor in value, audit R2);
+ * - a status overlay: rim tint + a small body tint + a moving band pattern, so the albedo and the
+ *   silhouette stay visible (audit C4) and the status reads by motion as well as hue;
+ * - a noise dissolve with an HDR edge, used for spawns and deaths.
+ * Every actor material uses the same program (one compile, shared cache key); each rig owns one
+ * `ActorUniforms` object shared by all of its materials, so one write updates the whole model.
+ */
+export interface ActorUniforms {
+  uKzsRimColor: { value: THREE.Color };
+  uKzsRimStrength: { value: number };
+  uKzsStatusColor: { value: THREE.Color };
+  uKzsStatusAmount: { value: number };
+  uKzsStatusSpeed: { value: number };
+  uKzsDissolve: { value: number };
+  uKzsDissolveColor: { value: THREE.Color };
+}
+
+/** Presentation time shared by every actor material (one plain object, never cloned). */
+const timeUniform = { value: 0 };
+export function setActorShaderTime(t: number): void {
+  timeUniform.value = t;
+}
+
+export function createActorUniforms(rimColor: number, rimStrength: number): ActorUniforms {
+  return {
+    uKzsRimColor: { value: new THREE.Color(rimColor) },
+    uKzsRimStrength: { value: rimStrength },
+    uKzsStatusColor: { value: new THREE.Color(0, 0, 0) },
+    uKzsStatusAmount: { value: 0 },
+    uKzsStatusSpeed: { value: 0 },
+    uKzsDissolve: { value: 0 },
+    uKzsDissolveColor: { value: new THREE.Color(1, 1, 1) },
+  };
+}
+
+const f = (n: number): string => n.toFixed(4);
+const R = ACTOR_LOOK.ramp;
+const S = ACTOR_LOOK.status;
+const D = ACTOR_LOOK.dissolve;
+
+/**
+ * The exact three.js lines the ramp hooks; tests/actor-shader.test.ts fails if three.js changes them.
+ * The ramp feeds the direct DIFFUSE term only. three.js multiplies the GGX specular by the same
+ * `irradiance`; a lifted irradiance at dotNL = 0 un-zeroes the specular on silhouette edges facing away
+ * from the light, where the GGX visibility term tends to infinity: the bloom spread those pixels into
+ * white blobs (KZS-030).
+ */
+export const RAMP_TARGET = 'vec3 irradiance = dotNL * directLight.color;';
+export const DIFFUSE_TARGET = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );';
+
+const FRAG_PARS = /* glsl */ `
+uniform vec3 uKzsRimColor;
+uniform float uKzsRimStrength;
+uniform vec3 uKzsStatusColor;
+uniform float uKzsStatusAmount;
+uniform float uKzsStatusSpeed;
+uniform float uKzsDissolve;
+uniform vec3 uKzsDissolveColor;
+uniform float uKzsTime;
+varying vec3 vKzsWorld;
+varying vec3 vKzsLocal;
+float kzsHash( vec3 p ) {
+  p = fract( p * 0.3183099 + 0.1 );
+  p *= 17.0;
+  return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) );
+}
+float kzsNoise( vec3 x ) {
+  vec3 i = floor( x );
+  vec3 w = fract( x );
+  w = w * w * ( 3.0 - 2.0 * w );
+  return mix(
+    mix( mix( kzsHash( i ), kzsHash( i + vec3( 1, 0, 0 ) ), w.x ), mix( kzsHash( i + vec3( 0, 1, 0 ) ), kzsHash( i + vec3( 1, 1, 0 ) ), w.x ), w.y ),
+    mix( mix( kzsHash( i + vec3( 0, 0, 1 ) ), kzsHash( i + vec3( 1, 0, 1 ) ), w.x ), mix( kzsHash( i + vec3( 0, 1, 1 ) ), kzsHash( i + vec3( 1, 1, 1 ) ), w.x ), w.y ),
+    w.z );
+}
+float kzsRamp( float x ) {
+  float stepped = ${f(R.shadowLevel)} + ${f(1 - R.shadowLevel)} * smoothstep( ${f(R.threshold - R.softness)}, ${f(R.threshold + R.softness)}, x );
+  return mix( x, stepped, ${f(R.mix)} );
+}`;
+
+const DISSOLVE_CLIP = /* glsl */ `
+float kzsN = kzsNoise( vKzsLocal * ${f(D.noiseScale)} );
+if ( uKzsDissolve > 0.0 && kzsN < uKzsDissolve ) discard;`;
+
+const EMISSIVE_ADD = /* glsl */ `
+{
+  vec3 kzsView = isOrthographic ? vec3( 0.0, 0.0, 1.0 ) : normalize( vViewPosition );
+  float kzsFres = smoothstep( ${f(ACTOR_LOOK.rim.start)}, 1.0, 1.0 - saturate( dot( normal, kzsView ) ) );
+  totalEmissiveRadiance += uKzsRimColor * ( uKzsRimStrength * kzsFres );
+  if ( uKzsStatusAmount > 0.0 ) {
+    float kzsBand = step( 0.62, fract( vKzsWorld.y * ${f(S.patternScale * 0.5)} + ( vKzsWorld.x + vKzsWorld.z ) * 0.35 - uKzsTime * uKzsStatusSpeed ) );
+    totalEmissiveRadiance += uKzsStatusColor * uKzsStatusAmount * ( ${f(S.rimStrength)} * kzsFres + ${f(S.bodyTint)} + ${f(S.bandStrength)} * kzsBand );
+  }
+  if ( uKzsDissolve > 0.0 ) {
+    float kzsEdge = 1.0 - smoothstep( uKzsDissolve, uKzsDissolve + ${f(D.edgeWidth)}, kzsN );
+    totalEmissiveRadiance += uKzsDissolveColor * ( ${f(D.edgeHdr)} * kzsEdge );
+  }
+}`;
+
+/** Turns a MeshStandardMaterial into an actor material bound to `u`. */
+export function applyActorShader(m: THREE.MeshStandardMaterial, u: ActorUniforms): void {
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u, { uKzsTime: timeUniform });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vKzsWorld;\nvarying vec3 vKzsLocal;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+{
+  vec4 kzsW = vec4( transformed, 1.0 );
+  #ifdef USE_INSTANCING
+    kzsW = instanceMatrix * kzsW;
+  #endif
+  kzsW = modelMatrix * kzsW;
+  vKzsWorld = kzsW.xyz;
+  vKzsLocal = kzsW.xyz - modelMatrix[ 3 ].xyz;
+}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${DISSOLVE_CLIP}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${EMISSIVE_ADD}`)
+      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment
+        .replace(RAMP_TARGET, `${RAMP_TARGET}\n\tvec3 kzsRampIrradiance = kzsRamp( dotNL ) * directLight.color;`)
+        .replace(DIFFUSE_TARGET, 'reflectedLight.directDiffuse += kzsRampIrradiance * diffuseBRDF * ( 1.0 - F );'));
+  };
+  m.customProgramCacheKey = () => 'kzs-actor-1';
+}

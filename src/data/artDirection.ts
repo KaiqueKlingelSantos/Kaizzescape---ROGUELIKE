@@ -6,6 +6,8 @@
  * Pure data + pure helpers: no three.js, no DOM.
  */
 
+import type { StatusId } from './elements';
+
 export type Hex = number;
 export type Vec3 = readonly [number, number, number];
 
@@ -40,6 +42,9 @@ export const PULSES = {
   statusFlicker: { hz: 2, amplitude: 0.15, largeArea: false },
   playerIframes: { hz: 2.5, amplitude: 0.5, largeArea: false },
   bossCoreExposed: { hz: 2.5, amplitude: 0.1, largeArea: false },
+  /** Bramblebomb fuse: slow idle smolder, faster (still ≤ 3 Hz) while the explosion winds up. */
+  fuseIdle: { hz: 1, amplitude: 0.1, largeArea: false },
+  fuseWindup: { hz: 3, amplitude: 0.35, largeArea: false },
   lowHpVignette: { hz: 1, amplitude: 0.2, largeArea: true },
 } as const satisfies Record<string, PulseToken>;
 
@@ -214,6 +219,8 @@ export interface BiomeLook {
     grass: Hex;
     moss: Hex;
     dirt: Hex;
+    /** Decal tints stay in olive / khaki hues, away from the hazard and blood reds (fantasy violence, no gore read). */
+    leafLitter: Hex;
     decorGlow: Hex;
     decorGlowIntensity: number;
     doorBody: Hex;
@@ -263,7 +270,8 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       stump: 0x5a4330,
       grass: 0x557d44,
       moss: 0x3a5f41,
-      dirt: 0x4c3d2e,
+      dirt: 0x4a4636,
+      leafLitter: 0x56552f,
       decorGlow: 0x7dffc4,
       decorGlowIntensity: 0.45,
       doorBody: 0x0c1714,
@@ -290,16 +298,67 @@ export function biomeLook(biomeId: string): BiomeLook {
 
 // ------------------------------------------------------------------ actors
 export const ACTOR_LOOK = {
-  /** Fresnel rim on every actor (player uses its accent, enemies a cool neutral). */
-  rim: { enemyColor: 0xa9c4ff, power: 2.2, enemyStrength: 0.55, playerStrength: 0.9, eliteColor: 0xffd27a },
-  hitFlash: { duration: 0.1, intensity: 1.6 },
-  /** Status shows as a rim tint plus pattern; the base albedo stays visible. */
-  status: { rimStrength: 1.1, bodyTint: 0.18, patternScale: 6 },
-  dissolve: { spawnTime: 0.8, deathTime: 0.45, edgeWidth: 0.08, edgeHdr: 2.4, noiseScale: 3.2 },
+  /** Fresnel rim on every actor (player uses its accent, enemies a cool neutral), added as emission. */
+  /** `start`: rim begins where the surface turns this far from the view (1 − N·V); only grazing faces glow. */
+  rim: { enemyColor: 0xa9c4ff, start: 0.5, enemyStrength: 0.55, playerStrength: 0.9, eliteColor: 0xffd27a },
+  /**
+   * Stylized light ramp mixed into the direct diffuse term: a soft two-band step keeps flat-shaded
+   * low-poly forms graphic, and the shadow band floor lifts the dark side so silhouettes never sink.
+   */
+  ramp: { mix: 0.55, shadowLevel: 0.32, threshold: 0.28, softness: 0.1 },
+  /** bossScale: bosses take continuous hits from held casts; a full white flash would wash the boss out and blink at the cast rate. */
+  hitFlash: { duration: 0.1, intensity: 1.6, bossScale: 0.12 },
+  /** Status shows as a rim tint plus a moving band pattern; the base albedo stays visible. */
+  status: { rimStrength: 0.9, bodyTint: 0.06, patternScale: 6, bandStrength: 0.22 },
+  dissolve: { spawnTime: 0.8, deathTime: 0.45, edgeWidth: 0.08, edgeHdr: 2.4, noiseScale: 3.2, deathSink: 0.35 },
   /** Contact shadow under every actor (blob), scaled by radius. */
   contactShadow: { opacity: 0.42, scale: 1.2 },
   /** Hero proportions: the player reads one notch bigger than a same-radius enemy. */
   playerScale: 1.08,
+} as const;
+
+/**
+ * Status overlays (art bible §6): color, band motion (world units per second, negative falls) and a
+ * priority (highest shown when several are active). Identity is the color plus the motion, so two
+ * statuses that share a hue (stunned / shocked) still differ.
+ */
+export interface StatusOverlay { color: Hex; bandSpeed: number; priority: number }
+export const STATUS_OVERLAY: Record<StatusId, StatusOverlay> = {
+  frozen: { color: 0x8fe8ff, bandSpeed: 0, priority: 13 },
+  stunned: { color: 0xfff35c, bandSpeed: 0, priority: 12 },
+  burning: { color: 0xff6a1f, bandSpeed: 1.6, priority: 11 },
+  shocked: { color: 0xfff35c, bandSpeed: 3, priority: 10 },
+  poisoned: { color: 0x8cff3a, bandSpeed: 0.5, priority: 9 },
+  bleeding: { color: 0xe0123f, bandSpeed: -0.8, priority: 8 },
+  cursed: { color: 0x7b4dff, bandSpeed: -0.4, priority: 7 },
+  vulnerable: { color: 0xff8a3d, bandSpeed: 0.3, priority: 6 },
+  marked: { color: 0xc77dff, bandSpeed: 0.2, priority: 5 },
+  exposed: { color: 0xfff1c1, bandSpeed: 0.2, priority: 4 },
+  rooted: { color: 0x3ddc84, bandSpeed: -0.3, priority: 3 },
+  heavy: { color: 0x4b6bff, bandSpeed: -1, priority: 2 },
+  chilled: { color: 0x6fd8ff, bandSpeed: 0.15, priority: 1 },
+};
+
+// ------------------------------------------------------------------ environment shaders
+/**
+ * Wind on foliage (vertex sway, amplitude grows with height above the plant base) and procedural
+ * floor decals (atlas generated in code at load, no texture files).
+ */
+export const ENVIRONMENT = {
+  wind: { speed: 1.1, canopyAmplitude: 0.12, grassAmplitude: 0.05, wavelength: 7 },
+  decals: {
+    /** Chance per floor tile (away from walls the moss chance halves). */
+    density: 0.14,
+    atlasSize: 256,
+    /** Moss, dirt, leaf litter, cracked stone: tinted by the biome materials. */
+    opacity: 0.55,
+    sizeMin: 0.7,
+    sizeMax: 1.6,
+  },
+  /** Hazard border line (audit R6): a value step plus an edge strip so hazards read without hue. */
+  hazardEdge: { width: 0.07, height: 0.03, intensity: 0.6 },
+  /** Sealed-door rune frame (audit R3): dark body, glow only on thin edges. */
+  door: { bodyOpacity: 0.78, bodyEmissive: 0.08, frameWidth: 0.07, height: 1.7 },
 } as const;
 
 // ------------------------------------------------------------------ VFX budgets

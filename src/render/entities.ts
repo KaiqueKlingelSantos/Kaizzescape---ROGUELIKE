@@ -1,23 +1,25 @@
 import * as THREE from 'three';
-import { pulse } from '../data/artDirection';
-import { ELEMENTS, STATUS_INDEX, type StatusId } from '../data/elements';
+import { ACTOR_LOOK, pulse, ROLE_COLORS, STATUS_OVERLAY, type StatusOverlay } from '../data/artDirection';
+import { COMBAT } from '../data/balance';
+import { ELEMENTS, STATUS_IDS, STATUS_INDEX } from '../data/elements';
+import { ENEMIES } from '../data/enemies';
 import { getRelic } from '../data/relics';
 import { getSigil, RARITIES, type Rarity } from '../data/sigils';
 import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
 import type { World } from '../sim/world';
+import { applyActorShader, createActorUniforms, setActorShaderTime, type ActorUniforms } from './actorShader';
 import { buildEnemy, buildProp, buildWeaver, type ModelRig } from './models';
 import type { ParticleSystem } from './particles';
 
 /**
  * Binds simulation actors and interactables to procedural models. Reads sim state (never writes):
- * locomotion bob and lean, facing, attack anticipation glow, hit flash, status tints, spawn grow-in,
- * death sink with element burst, elite aura, boss weak-point glow, floating health bars.
+ * locomotion bob and lean, facing, attack anticipation glow, hit flash, status overlays (actor shader),
+ * spawn and death dissolves, elite aura, boss weak-point glow, floating health bars.
  */
-const STATUS_TINT: Array<[StatusId, number]> = [
-  ['frozen', 0x8fe8ff], ['stunned', 0xfff35c], ['burning', 0xff6a1f], ['shocked', 0xfff35c], ['poisoned', 0x8cff3a],
-  ['bleeding', 0xe0123f], ['cursed', 0x7b4dff], ['vulnerable', 0xff8a3d], ['marked', 0xc77dff], ['exposed', 0xfff1c1],
-  ['rooted', 0x3ddc84], ['heavy', 0x4b6bff], ['chilled', 0x6fd8ff],
-];
+/** Statuses ordered by overlay priority (highest first), built once from the data table. */
+const STATUS_BY_PRIORITY = [...STATUS_IDS].sort((a, b) => STATUS_OVERLAY[b].priority - STATUS_OVERLAY[a].priority);
+/** Seconds for a status overlay to fade in or out. */
+const STATUS_FADE = 0.12;
 
 export const RARITY_HEX: Record<Rarity, number> = { common: 0xc9d1d9, uncommon: 0x5cff8a, rare: 0x4aa8ff, epic: 0xc77dff, legendary: 0xffb347 };
 
@@ -29,6 +31,10 @@ interface ActorView {
   barFill: THREE.Mesh | null;
   aura: THREE.Mesh | null;
   dying: number;
+  /** Edge color of the death dissolve (the killing element or the enemy accent). */
+  deathColor: number;
+  uniforms: ActorUniforms;
+  statusAmount: number;
   phase: number;
   lastX: number;
   lastY: number;
@@ -49,7 +55,7 @@ export class EntityView {
   private readonly actors = new Map<number, ActorView>();
   private readonly props = new Map<number, PropView>();
   private readonly shadowGeo = new THREE.CircleGeometry(1, 20);
-  private readonly shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
+  private readonly shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: ACTOR_LOOK.contactShadow.opacity, depthWrite: false });
   private readonly barBg = new THREE.MeshBasicMaterial({ color: 0x120a0a, transparent: true, opacity: 0.8, depthWrite: false });
   private readonly barFg = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.25, 0.25), depthWrite: false });
   private readonly barGeo = new THREE.PlaneGeometry(1, 1);
@@ -84,8 +90,14 @@ export class EntityView {
     const rig = isPlayer ? buildWeaver(this.playerColor, this.playerAccent) : buildEnemy(a.def!.shape, a.def!.color, a.def!.accent);
     const scale = isPlayer ? 1 : a.radius / a.def!.radius;
     rig.root.scale.setScalar(scale);
+    const rim = ACTOR_LOOK.rim;
+    const uniforms = isPlayer
+      ? createActorUniforms(this.playerAccent, rim.playerStrength)
+      : createActorUniforms(a.elite ? rim.eliteColor : rim.enemyColor, rim.enemyStrength);
+    uniforms.uKzsDissolveColor.value.setHex(a.elite ? ROLE_COLORS.spawnPortalElite : ROLE_COLORS.spawnPortal);
+    for (const m of rig.materials) applyActorShader(m, uniforms);
     const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
-    shadow.scale.setScalar(a.radius * 1.15);
+    shadow.scale.setScalar(a.radius * ACTOR_LOOK.contactShadow.scale);
     this.group.add(rig.root, shadow);
     let bar: THREE.Group | null = null;
     let barFill: THREE.Mesh | null = null;
@@ -107,7 +119,7 @@ export class EntityView {
       aura = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.6, 0.4), transparent: true, opacity: 0.8, depthWrite: false }));
       this.group.add(aura);
     }
-    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, dying: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0 };
+    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, dying: 0, deathColor: a.def?.accent ?? 0xffffff, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0 };
     this.actors.set(a.id, v);
     return v;
   }
@@ -121,33 +133,67 @@ export class EntityView {
     this.actors.delete(v.actor.id);
   }
 
+  /**
+   * One sample of every actor and prop model with its real materials (actor shader included), for
+   * the shader prewarm. The caller keeps them alive for the floor and passes them to `disposeSamples`.
+   */
+  shaderSamples(): ModelRig[] {
+    const rim = ACTOR_LOOK.rim;
+    const rigs: ModelRig[] = [buildWeaver(this.playerColor, this.playerAccent)];
+    for (const e of ENEMIES) rigs.push(buildEnemy(e.shape, e.color, e.accent));
+    for (const r of rigs) {
+      const u = createActorUniforms(rim.enemyColor, rim.enemyStrength);
+      for (const m of r.materials) applyActorShader(m, u);
+    }
+    for (const kind of ['chest', 'shrine', 'exitPortal', 'sigilChoice']) rigs.push(buildProp(kind, 0xffffff));
+    // Enemy health bars: created hidden, so the visible-only compile would miss their program. The sample
+    // owns its geometry and borrows the shared bar materials (empty `materials`: disposal leaves them alone).
+    const bars = new THREE.Group();
+    bars.add(new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), this.barBg), new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), this.barFg));
+    rigs.push({ root: bars, body: bars, materials: [], glow: [], parts: {}, outlines: [], top: 0 });
+    return rigs;
+  }
+
+  static disposeSamples(rigs: ModelRig[]): void {
+    for (const r of rigs) {
+      r.root.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
+      for (const m of r.materials) m.dispose();
+    }
+  }
+
   /** Called on kill events: the view plays its death instead of vanishing. */
   onKill(actorId: number, color: number): void {
     const v = this.actors.get(actorId);
     if (!v) return;
-    v.dying = 0.45;
+    v.dying = ACTOR_LOOK.dissolve.deathTime;
+    v.deathColor = color;
     this.particles.burst(v.actor.x, v.actor.y, 0.8, color, { count: 26, speed: 5, life: 0.6, size: 0.26, gravity: 6, up: 2.5, drag: 2 }, 2.2);
   }
 
-  private statusTint(a: Actor): number | null {
-    for (const [id, hex] of STATUS_TINT) if (a.status.time[STATUS_INDEX[id]] > 0) return hex;
+  /** Highest-priority active status overlay, or null. */
+  private statusOverlay(a: Actor): StatusOverlay | null {
+    for (const id of STATUS_BY_PRIORITY) if (a.status.time[STATUS_INDEX[id]] > 0) return STATUS_OVERLAY[id];
     return null;
   }
 
   update(dt: number, world: World): void {
     this.time += dt;
+    setActorShaderTime(this.time);
     for (const a of world.actors) {
       if (!this.actors.has(a.id) && a.alive) this.create(a, world);
     }
     for (const v of this.actors.values()) {
       const a = v.actor;
-      if (!a.alive && v.dying <= 0 && a.id !== world.player.id) v.dying = 0.45;
+      const D = ACTOR_LOOK.dissolve;
+      if (!a.alive && v.dying <= 0 && a.id !== world.player.id) v.dying = D.deathTime;
       this.animate(v, dt, world);
       if (v.dying > 0) {
+        // Death: noise dissolve with an edge in the killing color, plus a short sink (no shrink pop).
         v.dying -= dt;
-        const k = Math.max(0, v.dying / 0.45);
-        v.rig.root.scale.multiplyScalar(0.92);
-        v.rig.root.position.y = -(1 - k) * 0.6;
+        const k = Math.max(0, v.dying / D.deathTime);
+        v.rig.root.position.y = -(1 - k) * D.deathSink;
+        v.uniforms.uKzsDissolve.value = 1 - k;
+        v.uniforms.uKzsDissolveColor.value.setHex(v.deathColor);
         if (v.dying <= 0) this.remove(v);
       }
     }
@@ -188,10 +234,15 @@ export class EntityView {
     const ai = a.ai;
     let anticipation = 0;
     if (ai && ai.state === 'windup' && ai.attack) anticipation = 1 - Math.max(0, ai.timer) / Math.max(0.01, ai.attack.telegraph);
-    // Spawn grow-in.
-    const spawnK = ai && ai.state === 'spawning' ? 1 - Math.max(0, ai.timer) / 0.8 : 1;
+    // Spawn: dissolve in from the portal color while growing (timed by the sim's portal time).
+    const spawnK = ai && ai.state === 'spawning' ? 1 - Math.max(0, ai.timer) / COMBAT.spawnPortalTime : 1;
     const base = isPlayer ? 1 : a.radius / a.def!.radius;
-    if (v.dying <= 0) rig.root.scale.setScalar(base * (0.2 + 0.8 * spawnK) * (1 + anticipation * 0.08));
+    if (v.dying <= 0) {
+      rig.root.scale.setScalar(base * (0.6 + 0.4 * spawnK) * (1 + anticipation * 0.08));
+      v.uniforms.uKzsDissolve.value = spawnK < 1 ? 1 - spawnK : 0;
+    }
+    const dissolving = v.uniforms.uKzsDissolve.value > 0.02;
+    for (const o of rig.outlines) o.visible = !dissolving;
     if (rig.parts.halo) rig.parts.halo.rotation.z = this.time * 1.6;
     if (rig.parts.wingL) {
       const flap = Math.sin(t * 16) * 0.7;
@@ -203,7 +254,9 @@ export class EntityView {
       rig.parts.armL.rotation.x = swing;
       rig.parts.armR.rotation.x = ai.state === 'windup' ? 0.6 * anticipation : -swing * 0.5;
     }
-    if (rig.parts.fuse) rig.parts.fuse.scale.setScalar(1 + (anticipation > 0 ? Math.sin(this.time * 40) * 0.4 : Math.sin(this.time * 6) * 0.1));
+    // Fuse: ≤ 3 Hz pulse tokens (was an untokenized 6.4 Hz flicker; photosensitivity, art bible §11). The
+    // windup still reads by growth (anticipation) when flashing is reduced.
+    if (rig.parts.fuse) rig.parts.fuse.scale.setScalar(1 + anticipation * 0.35 + (anticipation > 0 ? pulse(this.time, 'fuseWindup', this.reduceFlashing) : pulse(this.time, 'fuseIdle', this.reduceFlashing, a.id * 0.13)));
     if (rig.parts.staff && ai?.state === 'windup') rig.parts.staff.rotation.z = -0.4 * anticipation;
     if (rig.parts.cape) rig.parts.cape.rotation.x = 0.18 + moving * 0.5 + Math.sin(this.time * 8) * 0.05 * moving;
     if (rig.parts.handL) {
@@ -211,9 +264,17 @@ export class EntityView {
       rig.parts.handR.position.y = 1.0 + Math.cos(this.time * 3) * 0.05;
     }
 
-    // Materials: hit flash > status tint > anticipation glow.
-    const flash = Math.max(0, a.flash) / 0.1;
-    const tint = this.statusTint(a);
+    // Status overlay (actor shader): rim + band pattern over the original albedo, fading in and out.
+    const overlay = this.statusOverlay(a);
+    const u = v.uniforms;
+    v.statusAmount = Math.min(1, Math.max(0, v.statusAmount + (overlay ? dt : -dt) / STATUS_FADE));
+    if (overlay) {
+      u.uKzsStatusColor.value.setHex(overlay.color);
+      u.uKzsStatusSpeed.value = overlay.bandSpeed;
+    }
+    u.uKzsStatusAmount.value = v.statusAmount * (1 + (overlay && overlay.bandSpeed > 1 ? pulse(this.time, 'statusFlicker', this.reduceFlashing) : 0));
+    // Materials: hit flash > i-frame glow > anticipation glow.
+    const flash = Math.max(0, a.flash) / ACTOR_LOOK.hitFlash.duration;
     // I-frames: a smooth 2.5 Hz glow instead of the old 6.4 Hz white blink (photosensitivity, art bible §11).
     const invulnGlow = isPlayer && a.invuln > 0 && world.ps.dashTime <= 0;
     for (const m of rig.materials) {
@@ -221,10 +282,7 @@ export class EntityView {
       const baseI = m.userData.baseIntensity as number;
       if (flash > 0) {
         m.emissive.copy(white);
-        m.emissiveIntensity = 1.8 * flash;
-      } else if (tint !== null && !rig.glow.includes(m)) {
-        m.emissive.setHex(tint);
-        m.emissiveIntensity = 0.55 * (1 + (tint === 0xff6a1f || tint === 0xfff35c ? pulse(this.time, 'statusFlicker', this.reduceFlashing) : 0));
+        m.emissiveIntensity = ACTOR_LOOK.hitFlash.intensity * flash * (a.def?.archetype === 'boss' ? ACTOR_LOOK.hitFlash.bossScale : 1);
       } else if (invulnGlow) {
         m.emissive.copy(white);
         m.emissiveIntensity = 0.3 * (1 + pulse(this.time, 'playerIframes', this.reduceFlashing));
@@ -307,7 +365,7 @@ export class EntityView {
       const c = this.propColor(p.it);
       this.particles.emit(p.it.x + (Math.random() - 0.5) * 0.6, p.it.y + (Math.random() - 0.5) * 0.6, 0.6, 0, 0, 1.2, c, 0.9, 0.16, 0, -0.5, 1, 1.8);
     }
-    for (const m of rig.glow) m.emissiveIntensity = used && p.it.kind !== 'exitPortal' ? 0.2 : 2.2 + Math.sin(this.time * 3) * 0.5;
+    for (const m of rig.glow) m.emissiveIntensity = used && p.it.kind !== 'exitPortal' ? 0.2 : 2.2 * (1 + pulse(this.time, 'pickupGlow', this.reduceFlashing, p.it.id));
   }
 
   clear(): void {

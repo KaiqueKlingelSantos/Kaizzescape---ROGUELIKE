@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { biomeLook, POST, VFX, type BiomeLook, type RoomMood } from '../data/artDirection';
 import type { ElementId } from '../data/elements';
 import { ELEMENTS, STATUS_INDEX } from '../data/elements';
@@ -7,6 +8,7 @@ import { TEAM_ENEMY } from '../sim/types';
 import type { World } from '../sim/world';
 import type { DamageNumbers } from '../ui/damageNumbers';
 import { EntityView, hexToCss } from './entities';
+import type { ModelRig } from './models';
 import { ISO } from './isoCamera';
 import { FxView } from './fx';
 import { LevelView } from './level';
@@ -54,7 +56,16 @@ export class WorldView {
     this.applyFeel(feel);
     r.iso.snap(world.player.x, world.player.y);
     this.bind();
+    // Shader prewarm during the floor transition: no program compiles mid-combat.
+    this.shaderSamples = this.entities.shaderSamples();
+    this.fxSamples = this.fx.shaderSamples();
+    this.telegraphs.beginPrewarm();
+    r.precompile([...this.shaderSamples.map((s) => s.root), ...this.fxSamples]);
+    this.telegraphs.endPrewarm();
   }
+
+  private readonly shaderSamples: ModelRig[];
+  private readonly fxSamples: THREE.Object3D[];
 
   applyFeel(feel: FeelSettings): void {
 
@@ -188,6 +199,12 @@ export class WorldView {
   dispose(): void {
     for (const u of this.subs) u();
     this.subs.length = 0;
+    EntityView.disposeSamples(this.shaderSamples);
+    for (const o of this.fxSamples) {
+      const m = o as THREE.Mesh;
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
     this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.particles.points);
     this.level.dispose();
     this.entities.clear();

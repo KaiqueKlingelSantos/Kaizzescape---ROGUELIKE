@@ -104,19 +104,60 @@ Hostile threats are carried by **structure**, not hue alone, so any element the 
 | Elite | gold ground aura | `eliteAura` |
 | Pickups | gold coins, green heal orbs | `pickupGold / pickupHeal` |
 
-## 6. Materials
+## 6. Materials (implemented in Phase 3)
 
-- **Actor master look** (`ACTOR_LOOK`):
-  - fresnel rim on every actor (player: its accent at 0.9; enemies: cool `#a9c4ff` at 0.55; elites: gold);
-  - hit flash: white, 0.1 s;
-  - **dissolve** with a glowing edge on spawn (0.8 s) and death (0.45 s);
-  - **status overlays** tint the rim and add a pattern; the body keeps its albedo (at most 18% tint), so an enemy stays recognizable while burning or frozen (audit C4).
-- **Environment:**
-  - floor color variation from seeded noise (moss and dirt patches), no external textures;
-  - wind sway on foliage (grass, canopies);
-  - procedural decals (cracks, moss, runes);
-  - decor glow pulses slowly (0.2 Hz).
-- **Shader precompile:** every material variant is compiled during the room transition or the loading screen (`renderer.compile`), never on first use in combat.
+### 6.1 Actor master shader (`render/actorShader.ts`, tokens `ACTOR_LOOK`, `STATUS_OVERLAY`)
+
+One `onBeforeCompile` extension of `MeshStandardMaterial`, shared by every actor material (one program, cache key `kzs-actor-1`). Each rig owns one uniform set shared by all its materials, so one write updates the whole model.
+
+- **Light ramp:** the direct diffuse term goes through a soft two-band ramp blended 55% with the physical term (`ramp.mix`). The shadow band is lifted to 0.32, so dark-albedo enemies keep readable form.
+- **Rim:** a smoothstep fresnel from `rim.start = 0.5`, added as emission.
+  - The view direction is ortho-aware: the camera is orthographic, so a per-pixel view vector would light flat box sides.
+  - Colors: player accent at 0.9, enemies cool `#a9c4ff` at 0.55, elites gold `#ffd27a`.
+- **Hit flash:** white, 0.1 s, intensity 1.6.
+  - Bosses use 12% (`hitFlash.bossScale`). A held cast hits the boss continuously; at full strength the boss stayed white and blinked at the cast rate, and at 30% its dark bark still read as pale cream (captures `63-boss-phase3`, wip → phase3).
+- **Dissolve:** a noise discard with an HDR edge (2.4).
+  - Spawn: timed by the simulation's portal time (`COMBAT.spawnPortalTime`), edge in the portal color (violet, gold for elites). The outline shells hide while dissolving.
+  - Death: 0.45 s, edge in the killing hit's color, with a 0.35 sink. This replaces the old frame-rate-dependent shrink.
+- **Status overlays:** `STATUS_OVERLAY` gives every status a color, a band speed and a priority. The highest-priority active status drives the overlay, which fades in and out in 0.12 s. The overlay adds three terms:
+  - a rim tint (0.9);
+  - a 6% body tint;
+  - a moving diagonal band pattern (0.22).
+  
+  The albedo stays visible, so an enemy is still recognizable while burning or frozen (audit C4).
+  - Statuses that share a hue differ in band motion: stunned is static, shocked fast; frozen is static, chilled slow.
+  - Fast-band statuses (burning, shocked) add the `statusFlicker` pulse at 2 Hz, which "Reduce flashing" turns off.
+
+### 6.2 Environment (`render/envShaders.ts`, `render/level.ts`, token `ENVIRONMENT`)
+
+- **Floor color variation:** vertex-color noise on the forest floor plane (Phase 2), plus procedural decals.
+- **Decals:** a 2×2 atlas generated in code at load (moss, dirt, leaf litter, cracks; 256², deterministic).
+  - Instanced at `decals.density = 0.14` per walkable cell, with more moss near walls.
+  - Tints are kept at least 35° of hue away from the hazard reds (tested), so no decal reads as blood or as a hazard.
+- **Wind:** canopies (amplitude 0.12) and grass (0.05) sway in the vertex shader.
+  - Displacement grows with height², phased by the instance's world position, so the forest moves as a wave.
+  - One shared time uniform; no per-instance CPU work.
+- **Doors:** a dark translucent body (emissive 0.08) inside a rune frame (posts, ring, mid band; one merged mesh).
+  - The frame carries the door glow and pulses with `doorRune` (0.45 Hz).
+  - Before, the whole door glowed, which flooded the bloom (audit R3).
+- **Hazard edges:** a thin emissive line (0.6) around every hazard tile cluster. Hazards read by outline as well as fill (audit R6).
+- **Decor glow** pulses slowly (`decorGlow`, 0.2 Hz).
+
+### 6.3 Shader precompile
+
+When a floor's view is built, `GameRenderer.precompile()` compiles the live scene, then a sample set against the floor's lights and fog. The samples are:
+- every enemy model and the player;
+- chest, shrine, portal and sigil choice;
+- an enemy health bar;
+- one FX transient per material variant (front- and double-sided additive meshes, additive lines);
+- one telegraph (every telegraph shape shares one program, selected by a uniform).
+
+Rules:
+- **Compile against the target the scene is drawn into.** That is the composer's linear HDR buffer, not the canvas. three.js picks the program variant (output color space, tonemapping) from the bound target (KZS-031).
+- **Objects created hidden or on demand need a sample,** because three.js compiles only visible objects.
+- **Samples stay alive while the floor is played,** because three.js reference-counts programs.
+- **FX point lights come from a fixed pool of 4,** so their count never changes the light hash and never triggers a recompile.
+- **Verify with `node e2e/renderstats.mjs`:** the program count must be the same in the empty room, the 10-enemy fight and boss phase 3. Use `__kzs.renderStats().programKeys` with `__kzs.programOwners(hash)` to find which object brings a new program.
 
 ## 7. Shape language per element (identifiable in grayscale)
 
@@ -206,6 +247,8 @@ Hostile threats are carried by **structure**, not hue alone, so any element the 
 | statusFlicker | 2 | 0.15 | no (was 4 Hz) |
 | playerIframes | 2.5 | 0.50 | no (was 6.4 Hz) |
 | bossCoreExposed | 2.5 | 0.10 | no |
+| fuseIdle | 1 | 0.10 | no (Phase 3; was an untokenized 1 Hz wobble) |
+| fuseWindup | 3 | 0.35 | no (Phase 3; was an untokenized 6.4 Hz flicker, KZS-028) |
 | lowHpVignette | 1 | 0.20 | yes |
 
 ## 12. Trade-offs recorded
@@ -218,6 +261,9 @@ Hostile threats are carried by **structure**, not hue alone, so any element the 
 | Reactions as shape, not a bright blob | The prettier blob hid the boss (P0); readability wins. |
 - **Medium has no real-time shadows (Phase 2).** Medium is the default preset, and its GPU cost can't be measured in this environment. Shadows stay on High; Medium relies on blob shadows, floor occlusion near walls and wall-base darkening. Revisit once frame times are measured on a GTX 1060-class GPU and on a Steam Deck.
 - **The height fog patches three.js shader chunks (Phase 2).** It is cheap and global (no extra pass, no depth texture), but it relies on three.js keeping plain objects shared when it clones ShaderLib uniforms. `tests/lighting.test.ts` fails loudly if a three.js upgrade changes that.
+- **Actors share one shader program (Phase 3).** The ramp, rim, status and dissolve terms are always compiled in and gated by uniforms, not by defines. This costs a few ALU ops per actor pixel on enemies with no status, but there is one program instead of up to 16 variants, and no compile when a status first appears in combat.
+- **Ramp mixed, not full toon (Phase 3).** The ramp is blended at 55% so the low-poly facets keep their physical shading while the dark side is lifted. A full two-tone ramp was not tried in captures; it would flatten the facets that carry the enemy shapes.
+- **Decal tints moved off the red-brown range (Phase 3).** The first dirt tint read as dried blood next to the hazard tiles: a gore risk and hazard confusion. The decals are now khaki and olive, and a test keeps them at least 35° of hue from the hazard colors.
 - **Rooms became plateaus (Phase 2).** Trees now grow from a lower forest floor, so the forest frames each room and the void has depth. This adds one draw call for the cliffs and one for the ground plane.
 
 ## 13. Token map and migration status
@@ -229,6 +275,7 @@ Hostile threats are carried by **structure**, not hue alone, so any element the 
 | Lighting, fog, height fog, terrain, grade, bloom, moods | `BIOME_LOOK`, `POST` | `render/renderer.ts`, `render/heightFog.ts`, `render/finalPass.ts`, `render/worldView.ts`, `render/level.ts` | Phase 2 (done) |
 | Quality presets | `RENDER_PRESETS` (`data/quality.ts`), `VFX.particleCap` / `density` | `render/renderer.ts`, `render/worldView.ts` | Phase 2 (low/medium/high); Ultra in Phase 8 |
 | Materials, decor, doors, hazards | `BIOME_LOOK.materials` | `render/level.ts` | Phases 2–3 |
-| Actor rim, hit flash, dissolve, status | `ACTOR_LOOK` | `render/entities.ts`, `render/models.ts` | Phase 3 |
+| Actor ramp, rim, hit flash, dissolve, status | `ACTOR_LOOK`, `STATUS_OVERLAY` | `render/actorShader.ts`, `render/entities.ts` | Phase 3 (done) |
+| Wind, decals, door frame, hazard edges | `ENVIRONMENT`, `BIOME_LOOK.materials` (`dirt`, `leafLitter`) | `render/envShaders.ts`, `render/level.ts` | Phase 3 (done) |
 | VFX budgets, HDR caps | `VFX`, `cappedHdr()` | `render/worldView.ts`, `render/particles.ts`, `render/fx.ts` | Phase 5 |
 | UI colors and motion | `UI_TOKENS` ↔ CSS custom properties | `ui/styles.css` (parity test) | Phase 1 |

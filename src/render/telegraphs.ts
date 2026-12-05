@@ -81,6 +81,15 @@ export class TelegraphView {
     return mesh;
   }
 
+  /** Makes one pooled decal visible so a scene compile covers the telegraph shader (shader prewarm). */
+  beginPrewarm(): void {
+    this.take();
+  }
+
+  endPrewarm(): void {
+    for (const m of this.pool) if (!this.live.some((l) => l.mesh === m)) m.visible = false;
+  }
+
   add(shape: TelegraphShape): void {
     const mesh = this.take();
     const u = mesh.material.uniforms;

@@ -12,6 +12,8 @@ export interface ModelRig {
   materials: THREE.MeshStandardMaterial[];
   glow: THREE.MeshStandardMaterial[];
   parts: Record<string, THREE.Object3D>;
+  /** Inverted-hull outline shells (hidden while the model dissolves in or out). */
+  outlines: THREE.Mesh[];
   /** Height of the model's top (health bar anchor). */
   top: number;
 }
@@ -38,7 +40,7 @@ function rig(top: number): ModelRig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  return { root, body, materials: [], glow: [], parts: {}, top };
+  return { root, body, materials: [], glow: [], parts: {}, outlines: [], top };
 }
 
 function track(r: ModelRig, ...mats: THREE.MeshStandardMaterial[]): void {
@@ -107,6 +109,7 @@ function addOutline(r: ModelRig, mat: THREE.Material, thickness = 0.07): ModelRi
     shell.scale.setScalar(1 + thickness / radius);
     shell.castShadow = false;
     m.add(shell);
+    r.outlines.push(shell);
   }
   return r;
 }

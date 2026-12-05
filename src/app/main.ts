@@ -548,6 +548,16 @@ class App implements UiContext {
 
   /** Read-only state for automated smoke tests (debug builds or ?debug only). */
   /** Debug only: GPU workload of the last rendered frame. */
+  /** Debug (?debug=1): visible scene objects within `r` of a world point, with their material read. */
+  probe(x: number, y: number, r: number): Array<Record<string, unknown>> {
+    return this.renderer.probe(x, y, r);
+  }
+
+  /** Debug (?debug=1): scene objects using a given program (hash from renderStats().programKeys). */
+  programOwners(hash: string): string[] {
+    return this.renderer.programOwners(hash);
+  }
+
   renderStats(): ReturnType<GameRenderer['frameStats']> {
     return this.renderer.frameStats();
   }
@@ -581,7 +591,7 @@ function boot(): void {
     return;
   }
   if (DEBUG) {
-    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats() };
+    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), probe: (x: number, y: number, r: number) => app.probe(x, y, r), programOwners: (h: string) => app.programOwners(h) };
   }
   if (loading) {
     loading.classList.add('hide');

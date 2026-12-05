@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { biomeLook, pulse, ROLE_COLORS, type BiomeLook } from '../data/artDirection';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { biomeLook, ENVIRONMENT, pulse, ROLE_COLORS, type BiomeLook } from '../data/artDirection';
 import type { BiomeDef } from '../data/biomes';
 import type { Floor } from '../world/dungeon';
 import { Tile, type TileMap } from '../world/tilemap';
+import { applyWind, buildDecalAtlas, decalMaterial, setWindTime } from './envShaders';
 
 /** Arena-warning overlay base opacity; it pulses slowly around this value (PULSES.arenaWarning). */
 const WARN_OPACITY = 0.42;
@@ -44,6 +46,31 @@ function colorBoxGeometry(w: number, h: number, d: number, top: THREE.Color, sid
   return g;
 }
 
+/**
+ * Rune frame for a sealed door tile: four corner posts, a top ring and a mid band, merged into one
+ * geometry (one instanced draw call for all doors). Origin at floor level.
+ */
+function doorFrameGeometry(height: number, w: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const e = 0.5 - w / 2;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const post = new THREE.BoxGeometry(w, height, w);
+    post.translate(sx * e, height / 2, sz * e);
+    parts.push(post);
+  }
+  for (const y of [height - w / 2, height * 0.55]) {
+    for (const [sx, sz, rot] of [[0, -1, 0], [0, 1, 0], [-1, 0, 1], [1, 0, 1]] as const) {
+      const bar = new THREE.BoxGeometry(1, w * (y < height - w ? 0.6 : 1), w);
+      if (rot) bar.rotateY(Math.PI / 2);
+      bar.translate(sx * e, y, sz * e);
+      parts.push(bar);
+    }
+  }
+  const merged = mergeGeometries(parts);
+  for (const p of parts) p.dispose();
+  return merged;
+}
+
 export class LevelView {
   readonly group = new THREE.Group();
   private readonly map: TileMap;
@@ -51,11 +78,18 @@ export class LevelView {
   private floorMesh!: THREE.InstancedMesh;
   private readonly floorBase: Float32Array;
   private doorMesh: THREE.InstancedMesh | null = null;
+  private doorFrameMesh: THREE.InstancedMesh | null = null;
+  private hazardEdgeMesh: THREE.InstancedMesh | null = null;
+  private readonly doorFrameMat: THREE.MeshStandardMaterial;
+  private readonly hazardEdgeMat: THREE.MeshStandardMaterial;
   private readonly look: BiomeLook;
   /** "Reduce flashing": every pulse becomes steady (art bible §11). */
   reduceFlashing = false;
   private secretMesh: THREE.InstancedMesh | null = null;
   private spikeMesh: THREE.InstancedMesh | null = null;
+  /** Built once per floor and reused by every arena change (was re-created and leaked per change). */
+  private readonly spikeGeo: THREE.ConeGeometry;
+  private readonly spikeMat: THREE.MeshStandardMaterial;
   private warnMesh: THREE.InstancedMesh | null = null;
   private readonly doorMat: THREE.MeshStandardMaterial;
   private readonly warnMat: THREE.MeshBasicMaterial;
@@ -72,8 +106,15 @@ export class LevelView {
     this.look = biomeLook(biome.id);
     const mats = this.look.materials;
     const accent = new THREE.Color(biome.palette.accent);
-    // Door barriers sit below the player in value (art bible §3): dark translucent body, dim rune glow.
-    this.doorMat = new THREE.MeshStandardMaterial({ color: mats.doorBody, emissive: new THREE.Color(mats.doorGlow), emissiveIntensity: mats.doorGlowIntensity, transparent: true, opacity: 0.82, roughness: 0.4 });
+    // Door barriers sit below the player in value (art bible §3, audit R3): a dark translucent body
+    // with a faint inner glow, and the rune glow only on a thin frame.
+    const door = ENVIRONMENT.door;
+    this.doorMat = new THREE.MeshStandardMaterial({ color: mats.doorBody, emissive: new THREE.Color(mats.doorGlow), emissiveIntensity: door.bodyEmissive, transparent: true, opacity: door.bodyOpacity, roughness: 0.4 });
+    this.doorFrameMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(mats.doorGlow), emissiveIntensity: mats.doorGlowIntensity, roughness: 0.5 });
+    this.hazardEdgeMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: ENVIRONMENT.hazardEdge.intensity, roughness: 0.6 });
+    this.spikeGeo = new THREE.ConeGeometry(0.09, 0.55, 4);
+    this.spikeGeo.translate(0, 0.27, 0);
+    this.spikeMat = new THREE.MeshStandardMaterial({ color: mats.hazardSpike, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.35, roughness: 0.7, flatShading: true });
     const warn = ROLE_COLORS.arenaWarning;
     this.warnMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(warn[0], warn[1], warn[2]), transparent: true, opacity: WARN_OPACITY, depthWrite: false, toneMapped: false });
     this.secretMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: accent, emissiveIntensity: 0.12, roughness: 0.95 });
@@ -83,6 +124,7 @@ export class LevelView {
     this.buildWalls();
     this.buildObstacles();
     this.buildDecor();
+    this.buildDecals();
     this.refreshDynamic();
   }
 
@@ -226,7 +268,9 @@ export class LevelView {
     const canopyGeo = new THREE.ConeGeometry(0.85, 1.9, 7);
     canopyGeo.translate(0, 2.0, 0);
     const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: this.look.materials.trunk, roughness: 1 }), Math.max(1, cells.length));
-    const canopies = new THREE.InstancedMesh(canopyGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), Math.max(1, cells.length));
+    const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+    applyWind(canopyMat, ENVIRONMENT.wind.canopyAmplitude, 2.95);
+    const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, Math.max(1, cells.length));
     trunks.count = canopies.count = cells.length;
     const terrain = this.look.terrain;
     cells.forEach(([x, y], i) => {
@@ -292,7 +336,9 @@ export class LevelView {
     }
     const grassGeo = new THREE.ConeGeometry(0.07, 0.34, 4);
     grassGeo.translate(0, 0.17, 0);
-    const grassMesh = new THREE.InstancedMesh(grassGeo, new THREE.MeshStandardMaterial({ color: this.look.materials.grass, roughness: 1 }), Math.max(1, grass.length * 3));
+    const grassMat = new THREE.MeshStandardMaterial({ color: this.look.materials.grass, roughness: 1 });
+    applyWind(grassMat, ENVIRONMENT.wind.grassAmplitude, 0.34);
+    const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, Math.max(1, grass.length * 3));
     let n = 0;
     for (const [x, y] of grass) {
       for (let k = 0; k < 3; k++) {
@@ -318,6 +364,49 @@ export class LevelView {
     this.group.add(grassMesh, shroomMesh);
   }
 
+  /**
+   * Procedural floor decals (moss, dirt, leaf litter, cracks) from a code-generated atlas: one
+   * instanced draw call, seeded by tile position so a floor always looks the same.
+   */
+  private buildDecals(): void {
+    const { map } = this;
+    const D = ENVIRONMENT.decals;
+    const m = this.look.materials;
+    const tints = [m.moss, m.dirt, m.leafLitter, m.dirt];
+    const cells: Array<[number, number, number]> = [];
+    for (let i = 0; i < map.tiles.length; i++) {
+      if (map.tiles[i] !== Tile.Floor) continue;
+      const x = i % map.width;
+      const y = (i / map.width) | 0;
+      const nearWall = this.wallNeighborCount(x, y) > 0;
+      const r = hash2(x, y, 140);
+      if (r > D.density * (nearWall ? 1.6 : 1)) continue;
+      // Moss gathers along walls; cracks and leaves elsewhere.
+      const pick = hash2(x, y, 141);
+      const kind = nearWall ? (pick < 0.6 ? 0 : pick < 0.85 ? 2 : 1) : (pick < 0.35 ? 1 : pick < 0.6 ? 2 : pick < 0.8 ? 3 : 0);
+      cells.push([x, y, kind]);
+    }
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.rotateX(-Math.PI / 2);
+    const atlasAttr = new Float32Array(Math.max(1, cells.length) * 2);
+    const mesh = new THREE.InstancedMesh(geo, decalMaterial(buildDecalAtlas(D.atlasSize), D.opacity), Math.max(1, cells.length));
+    mesh.count = cells.length;
+    mesh.receiveShadow = true;
+    cells.forEach(([x, y, kind], i) => {
+      const size = D.sizeMin + hash2(x, y, 142) * (D.sizeMax - D.sizeMin);
+      this.dummy.position.set(x + 0.5 + (hash2(x, y, 143) - 0.5) * 0.4, 0.004, y + 0.5 + (hash2(x, y, 144) - 0.5) * 0.4);
+      this.dummy.rotation.set(0, hash2(x, y, 145) * Math.PI * 2, 0);
+      this.dummy.scale.set(size, 1, size);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(i, this.dummy.matrix);
+      mesh.setColorAt(i, this.tmpColor.setHex(tints[kind]));
+      atlasAttr[i * 2] = (kind % 2) * 0.5;
+      atlasAttr[i * 2 + 1] = kind >= 2 ? 0.5 : 0;
+    });
+    geo.setAttribute('aKzsAtlas', new THREE.InstancedBufferAttribute(atlasAttr, 2));
+    this.group.add(mesh);
+  }
+
   /** Rebuilds doors, secret walls and hazards from the current tile state. */
   refreshDynamic(): void {
     const { map } = this;
@@ -330,7 +419,9 @@ export class LevelView {
       else if (t === Tile.SecretWall) secrets.push(i);
       else if (t === Tile.Hazard) hazards.push(i);
     }
-    this.doorMesh = this.replace(this.doorMesh, doors, new THREE.BoxGeometry(1, 1.7, 1), this.doorMat, 0.85);
+    const D = ENVIRONMENT.door;
+    this.doorMesh = this.replace(this.doorMesh, doors, new THREE.BoxGeometry(1, D.height, 1), this.doorMat, D.height / 2);
+    this.doorFrameMesh = this.replace(this.doorFrameMesh, doors, doorFrameGeometry(D.height, D.frameWidth), this.doorFrameMat, 0);
     const top = this.paletteColor(this.biome.palette.wallTop).multiplyScalar(1.15);
     const side = this.paletteColor(this.biome.palette.wall).multiplyScalar(1.2);
     this.secretMesh = this.replace(this.secretMesh, secrets, colorBoxGeometry(1, WALL_HIGH, 1, top, side, 0.7), this.secretMat, WALL_HIGH / 2);
@@ -344,10 +435,7 @@ export class LevelView {
     }
     if (this.floorMesh.instanceColor) this.floorMesh.instanceColor.needsUpdate = true;
     if (this.spikeMesh) { this.group.remove(this.spikeMesh); this.spikeMesh.dispose(); }
-    const spikeGeo = new THREE.ConeGeometry(0.09, 0.55, 4);
-    spikeGeo.translate(0, 0.27, 0);
-    const spikeMat = new THREE.MeshStandardMaterial({ color: this.look.materials.hazardSpike, emissive: new THREE.Color(this.look.materials.hazardEdge), emissiveIntensity: 0.35, roughness: 0.7, flatShading: true });
-    this.spikeMesh = new THREE.InstancedMesh(spikeGeo, spikeMat, Math.max(1, hazards.length * 3));
+    this.spikeMesh = new THREE.InstancedMesh(this.spikeGeo, this.spikeMat, Math.max(1, hazards.length * 3));
     let n = 0;
     for (const idx of hazards) {
       const x = idx % map.width;
@@ -362,6 +450,37 @@ export class LevelView {
     }
     this.spikeMesh.count = n;
     this.group.add(this.spikeMesh);
+    this.buildHazardEdges(hazards);
+  }
+
+  /** Thin emissive strips where hazards meet safe floor (audit R6: a value step, not only a hue). */
+  private buildHazardEdges(hazards: number[]): void {
+    const { map } = this;
+    if (this.hazardEdgeMesh) { this.group.remove(this.hazardEdgeMesh); this.hazardEdgeMesh.geometry.dispose(); this.hazardEdgeMesh.dispose(); }
+    const E = ENVIRONMENT.hazardEdge;
+    const edges: Array<[number, number, number]> = [];
+    const dirs: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (const idx of hazards) {
+      const x = idx % map.width;
+      const y = (idx / map.width) | 0;
+      for (let d = 0; d < 4; d++) {
+        const t = map.get(x + dirs[d][0], y + dirs[d][1]);
+        if (t !== Tile.Hazard && isWalkable(t)) edges.push([x, y, d]);
+      }
+    }
+    const geo = new THREE.BoxGeometry(1, E.height, E.width);
+    this.hazardEdgeMesh = new THREE.InstancedMesh(geo, this.hazardEdgeMat, Math.max(1, edges.length));
+    this.hazardEdgeMesh.count = edges.length;
+    edges.forEach(([x, y, d], i) => {
+      const [dx, dy] = dirs[d];
+      // Strip sits just inside the hazard tile, along the shared edge.
+      this.dummy.position.set(x + 0.5 + dx * (0.5 - E.width / 2), E.height / 2, y + 0.5 + dy * (0.5 - E.width / 2));
+      this.dummy.rotation.set(0, dx !== 0 ? Math.PI / 2 : 0, 0);
+      this.dummy.scale.set(1, 1, 1);
+      this.dummy.updateMatrix();
+      this.hazardEdgeMesh!.setMatrixAt(i, this.dummy.matrix);
+    });
+    this.group.add(this.hazardEdgeMesh);
   }
 
   private replace(old: THREE.InstancedMesh | null, cells: number[], geo: THREE.BufferGeometry, mat: THREE.Material, y: number): THREE.InstancedMesh {
@@ -408,15 +527,26 @@ export class LevelView {
     this.time += dt;
     const m = this.look.materials;
     const rf = this.reduceFlashing;
-    this.doorMat.emissiveIntensity = m.doorGlowIntensity * (1 + pulse(this.time, 'doorRune', rf));
+    this.doorFrameMat.emissiveIntensity = m.doorGlowIntensity * (1 + pulse(this.time, 'doorRune', rf));
+    setWindTime(this.time);
     this.warnMat.opacity = WARN_OPACITY * (1 + pulse(this.time, 'arenaWarning', rf));
     this.mushroomMat.emissiveIntensity = m.decorGlowIntensity * (1 + pulse(this.time, 'decorGlow', rf));
   }
 
+  /** Frees every geometry, material and texture of the floor (materials and the decal atlas leaked before). */
   dispose(): void {
+    const mats = new Set<THREE.Material>();
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
+      const mm = m.material;
+      if (mm) for (const x of Array.isArray(mm) ? mm : [mm]) mats.add(x);
     });
+    for (const m of mats) {
+      (m as THREE.MeshStandardMaterial).map?.dispose();
+      m.dispose();
+    }
+    this.spikeGeo.dispose();
+    this.spikeMat.dispose();
   }
 }
