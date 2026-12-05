@@ -104,6 +104,7 @@ class App implements UiContext {
     setHudVisible: (v) => this.hud.setVisible(v),
     startRun: (id) => this.startRun(id),
     openScreen: (name) => { if (name === 'loom') this.openLoom(); else if (name === 'map') this.openMap(); else this.openPause(); },
+    setQuality: (q) => { this.profile.settings.quality = q; this.applySettings(); },
   }) : null;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
@@ -546,6 +547,11 @@ class App implements UiContext {
   }
 
   /** Read-only state for automated smoke tests (debug builds or ?debug only). */
+  /** Debug only: GPU workload of the last rendered frame. */
+  renderStats(): ReturnType<GameRenderer['frameStats']> {
+    return this.renderer.frameStats();
+  }
+
   debugState(): Record<string, unknown> {
     const w = this.session?.world;
     return {
@@ -574,7 +580,9 @@ function boot(): void {
     loading?.remove();
     return;
   }
-  if (DEBUG) (window as unknown as { __kzs: { state: () => Record<string, unknown>; stage: Stage | null } }).__kzs = { state: () => app.debugState(), stage: app.stage };
+  if (DEBUG) {
+    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats() };
+  }
   if (loading) {
     loading.classList.add('hide');
     window.setTimeout(() => loading.remove(), 500);

@@ -13,6 +13,8 @@
 | KZS-019 | S4 | Performance | The presentation layer (three.js scene updates, DOM HUD, damage numbers) has not been allocation- or GPU-profiled. | Needs real hardware + Chrome DevTools |
 | KZS-020 | S3 | Input | Gamepad is verified only with a virtual standard-mapping pad (E2E). No physical controller or Steam Deck pass yet. | Test Xbox, DualSense (browser mapping) and Deck |
 | KZS-021 | S4 | QA coverage | The autopilot never triggers elemental reactions with the starting Looms (soak and E2E report 0 reactions). Reactions are covered by unit tests (`combat.test.ts`) and, since Phase 0 of the visual pass, by the browser capture (`e2e/capture.mjs` fires Steam Burst, Toxic Blaze and Arcane Detonation and checks the counter). | Give the bot a scripted reaction Loom in one soak seed |
+| KZS-026 | S3 | Performance (render) | The particle `Points` draw always submits the whole buffer (2,500 / 4,500 / 6,000 vertices by preset), even when only a few particles are alive. Found with `e2e/renderstats.mjs` in Phase 2. | Draw range over the live particles (Phase 8) |
+| KZS-027 | S3 | Performance (render) | Actors and projectiles are separate meshes, so draw calls scale with entity count: about 150 extra calls with 10 enemies plus multishot. Found with `e2e/renderstats.mjs` in Phase 2. | Instance projectiles and repeated enemy parts (Phase 8) |
 
 ## Fixed (this milestone)
 

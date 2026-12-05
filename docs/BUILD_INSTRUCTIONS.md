@@ -84,6 +84,12 @@ npm run build && npm run capture -- --label baseline
 
 This drives the production bundle through the debug stage API (`window.__kzs.stage`, see `src/dev/stage.ts`) to produce 31 fixed scenes: menus, combat, enemies, all 10 elements, reactions, the 3 boss phases and the result screens. PNGs go to `e2e/artifacts/capture/<label>/` (ignored by git). Contact sheets go to `docs/visual/<label>/` as JPEG: color, grayscale (value structure) and a color-vision deficiency simulation (Machado et al. 2009). It takes about 5 minutes with SwiftShader. Add `--only name1,name2` to recapture single scenes.
 
+Render workload per preset (draw calls, triangles, programs; GPU-independent counters, not frame times):
+
+```bash
+npm run build && node e2e/renderstats.mjs
+```
+
 ## Debug URL parameters (dev builds, or any build with `?debug=1`)
 
 | Parameter | Effect |

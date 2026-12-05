@@ -1,0 +1,63 @@
+// KAIZZESCAPE render workload: draw calls, triangles, particles (points), shader programs and memory
+// objects per frame, for each quality preset, in fixed scenes driven by the debug capture stage.
+// Usage: npm run build && node e2e/renderstats.mjs [--out path.json]
+// These counters are GPU-independent (they describe what is submitted, not how fast it runs), so they
+// are meaningful under SwiftShader. Frame time on real hardware is not measured here.
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const outArg = process.argv.indexOf('--out');
+const OUT = outArg >= 0 ? process.argv[outArg + 1] : path.join(root, 'e2e', 'artifacts', 'renderstats.json');
+const PORT = 4182;
+const BASE = `http://localhost:${PORT}/`;
+const PRESETS = ['low', 'medium', 'high'];
+
+const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore' });
+process.on('exit', () => { try { server.kill(); } catch { /* gone */ } });
+for (let i = 0; i < 80; i++) { try { if ((await fetch(BASE)).ok) break; } catch { /* retry */ } await new Promise((r) => setTimeout(r, 250)); }
+
+const stage = (page, fn, ...args) => page.evaluate(([f, a]) => window.__kzs.stage[f](...a), [fn, args]);
+const frame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+const stats = (page) => page.evaluate(() => window.__kzs.renderStats());
+
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const results = [];
+for (const q of PRESETS) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
+  await page.goto(`${BASE}?debug=1&seed=8919`, { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__kzs?.stage);
+  await stage(page, 'quality', q);
+  await stage(page, 'start');
+  await stage(page, 'freeze', true);
+  await stage(page, 'setGod', true);
+  await stage(page, 'teleport', 'combat', { quiet: true });
+  await frame(page);
+  results.push({ preset: q, scene: 'empty combat room', ...(await stats(page)) });
+  await stage(page, 'loom', ['sigil.twin_cast', 'sigil.multishot', 'sigil.element.fire', 'sigil.spark_bolt', 'sigil.element.lightning', 'sigil.orbit_shards']);
+  const chaos = ['enemy.thornling', 'enemy.thornling', 'enemy.sporecaster', 'enemy.shaman', 'enemy.gloomwing', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.bramblebomb', 'enemy.thornling', 'enemy.sporecaster'];
+  for (let i = 0; i < chaos.length; i++) await stage(page, 'spawn', chaos[i], Math.cos(i * 0.628) * 7, Math.sin(i * 0.628) * 6, false);
+  await stage(page, 'seconds', 1.4);
+  await stage(page, 'script', { castHeld: true, aimDx: 6, aimDy: 0 });
+  await stage(page, 'seconds', 2);
+  await frame(page);
+  results.push({ preset: q, scene: '10 enemies + twin multishot', ...(await stats(page)) });
+  await stage(page, 'script', null);
+  await stage(page, 'boss', 3);
+  await stage(page, 'seconds', 1.5);
+  await frame(page);
+  results.push({ preset: q, scene: 'boss phase 3', ...(await stats(page)) });
+  await page.close();
+}
+await browser.close();
+mkdirSync(path.dirname(OUT), { recursive: true });
+writeFileSync(OUT, JSON.stringify(results, null, 2));
+console.log('| Preset | Scene | Draw calls | Triangles | Particles | Programs | Pixel ratio |');
+console.log('|---|---|---|---|---|---|---|');
+for (const r of results) console.log(`| ${r.preset} | ${r.scene} | ${r.calls} | ${r.triangles} | ${r.points} | ${r.programs} | ${r.pixelRatio} |`);
+process.exit(0);

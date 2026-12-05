@@ -1,3 +1,4 @@
+import { biomeLook, POST, VFX, type BiomeLook, type RoomMood } from '../data/artDirection';
 import type { ElementId } from '../data/elements';
 import { ELEMENTS, STATUS_INDEX } from '../data/elements';
 import type { Unsubscribe } from '../core/events';
@@ -9,6 +10,7 @@ import { EntityView, hexToCss } from './entities';
 import { ISO } from './isoCamera';
 import { FxView } from './fx';
 import { LevelView } from './level';
+import { roomMood } from './mood';
 import { ParticleSystem } from './particles';
 import type { GameRenderer } from './renderer';
 import { TelegraphView } from './telegraphs';
@@ -32,17 +34,22 @@ export class WorldView {
   readonly particles: ParticleSystem;
   private readonly subs: Unsubscribe[] = [];
   private ambientTimer = 0;
+  private readonly look: BiomeLook;
+  /** Seconds left of the "cleared" relief mood after a room is won. */
+  private clearedTimer = 0;
   /** Extra camera focus offset in sim space (menu backdrop framing). */
   readonly cameraOffset = { x: 0, y: 0 };
 
   constructor(private readonly r: GameRenderer, readonly world: World, private readonly numbers: DamageNumbers, feel: FeelSettings) {
-    this.particles = new ParticleSystem(r.currentSettings.quality === 'low' ? 3000 : 6000);
-    this.particles.density = r.currentSettings.quality === 'low' ? 0.5 : 1;
+    const q = r.currentSettings.quality;
+    this.particles = new ParticleSystem(VFX.particleCap[q]);
+    this.particles.density = VFX.density[q];
+    this.look = biomeLook(world.biome.id);
     this.level = new LevelView(world.floor, world.biome);
     this.fx = new FxView(this.particles);
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.color, ch.accent);
-    r.setBiomeLighting(world.biome.palette);
+    r.setBiomeLook(this.look);
     r.scene.add(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.particles.points);
     this.applyFeel(feel);
     r.iso.snap(world.player.x, world.player.y);
@@ -81,12 +88,17 @@ export class WorldView {
       this.fx.shockwave(e.x, e.y, Math.max(1.5, e.radius), e.color, false, true);
       this.particles.burst(e.x, e.y, 1, e.color, { count: 50, speed: 7, life: 0.7, size: 0.32, drag: 2.5, up: 2, gravity: 3 }, 2.8);
       this.numbers.spawn(e.x, e.y, 0, { text: e.name, color: hexToCss(e.color), big: true });
+      this.r.kickAberration(POST.aberration.reaction);
     }));
     s.push(ev.on('beam', (e) => this.fx.beam(e.segments, e.color, e.width)));
     s.push(ev.on('chainArc', (e) => this.fx.arc(e.points, e.color)));
     s.push(ev.on('telegraph', (t) => this.telegraphs.add(t)));
     s.push(ev.on('telegraphCancel', (t) => this.telegraphs.cancel(t.id)));
-    s.push(ev.on('kill', (k) => this.entities.onKill(k.actorId, k.color)));
+    s.push(ev.on('kill', (k) => {
+      this.entities.onKill(k.actorId, k.color);
+      if (k.elite || k.boss) this.r.kickAberration(POST.aberration.eliteKill);
+    }));
+    s.push(ev.on('roomCleared', () => { this.clearedTimer = POST.clearedMoodTime; }));
     s.push(ev.on('spawnPortal', (p) => {
       this.particles.burst(p.x, p.y, 0.1, p.elite ? 0xffc94a : 0xb36bff, { count: p.elite ? 40 : 24, speed: 2.2, life: p.duration, size: 0.28, flat: 1, drag: 1, gravity: -2.5 }, 2.2);
       this.fx.shockwave(p.x, p.y, 1.1, p.elite ? 0xffc94a : 0xb36bff, false, false);
@@ -98,6 +110,7 @@ export class WorldView {
         this.particles.emit(st.x + Math.cos(a) * 1.6, st.y + Math.sin(a) * 1.6, 0.9, Math.cos(a) * 3, Math.sin(a) * 3, 0, w.run.character.accent, 0.2, 0.3, 0.05, 0, 3, 2.2);
       }
     }));
+    s.push(ev.on('playerHurt', () => this.r.kickAberration(POST.aberration.playerHurt)));
     s.push(ev.on('playerHurt', () => this.particles.burst(w.player.x, w.player.y, 1, 0xff3d5a, { count: 12, speed: 4, life: 0.35, size: 0.22, drag: 3 }, 2)));
     s.push(ev.on('heal', (h) => {
       this.particles.burst(h.x, h.y, 0.5, 0x5cff8a, { count: 14, speed: 1.2, life: 0.9, size: 0.22, gravity: -3, drag: 1.5, spread: 0.8 }, 2);
@@ -121,7 +134,10 @@ export class WorldView {
       const col = c.elements.length ? ELEMENTS[c.elements[c.elements.length - 1]].color : RAW_WEAVE_COLOR;
       this.particles.burst(c.x, c.y, 1, col, { count: 6, speed: 2.5, life: 0.2, size: 0.22, drag: 4 }, 2.2);
     }));
-    s.push(ev.on('bossPhase', () => this.r.iso.addTrauma(0.7)));
+    s.push(ev.on('bossPhase', () => {
+      this.r.iso.addTrauma(0.7);
+      this.r.kickAberration(POST.aberration.bossPhase);
+    }));
   }
 
   /** Per render frame (variable rate); the simulation advances separately at a fixed 60 Hz. */
@@ -134,13 +150,18 @@ export class WorldView {
     this.entities.update(dt, w);
     this.fx.update(dt, w);
     this.telegraphs.update(dt, w);
-    // Ambient fireflies near the camera focus (biome identity, cheap).
+    this.clearedTimer = Math.max(0, this.clearedTimer - dt);
+    this.r.setMood(this.currentMood());
+    this.r.update(dt);
+    // Ambient motes near the camera focus (biome identity, cheap): over the floor and over the misty void.
+    const amb = this.look.ambient;
     this.ambientTimer -= dt;
     if (this.ambientTimer <= 0) {
-      this.ambientTimer = 0.08;
+      this.ambientTimer = amb.interval;
       const fx = this.r.iso.focusX + (Math.random() - 0.5) * 30;
       const fy = this.r.iso.focusY + (Math.random() - 0.5) * 30;
-      if (w.map.walkableAt(fx, fy)) this.particles.emit(fx, fy, 0.5 + Math.random() * 1.5, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, 0.1, w.biome.palette.accent, 3.5, 0.09, 0.02, -0.05, 0.3, 1.6);
+      const z = w.map.walkableAt(fx, fy) ? 0.5 + Math.random() * 1.5 : this.look.terrain.groundY + 0.4 + Math.random() * 1.2;
+      this.particles.emit(fx, fy, z, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, 0.1, amb.color, 3.5, amb.size, 0.02, -0.05, 0.3, amb.hdr);
     }
     for (const a of w.actors) {
       if (!a.alive || a.team !== TEAM_ENEMY) continue;
@@ -149,6 +170,19 @@ export class WorldView {
     const ppm = this.r.height / (ISO.viewHeight / this.r.iso.zoom) * this.r.renderer.getPixelRatio();
     this.particles.setScale(ppm);
     this.particles.update(dt);
+  }
+
+  private currentMood(): RoomMood {
+    const w = this.world;
+    const idx = w.rooms.current;
+    let bossPhase = 0;
+    for (const a of w.actors) if (a.alive && a.def?.archetype === 'boss') bossPhase = a.phase;
+    return roomMood({
+      roomType: idx >= 0 ? w.floor.rooms[idx].type : null,
+      roomPhase: idx >= 0 ? w.rooms.state[idx].phase : null,
+      bossPhase,
+      clearedTimer: this.clearedTimer,
+    });
   }
 
   dispose(): void {

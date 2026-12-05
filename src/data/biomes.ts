@@ -18,6 +18,10 @@ export interface BiomeDef {
     floorB: number;
     wall: number;
     wallTop: number;
+    /**
+     * Mood hints for biomes that are not art-directed yet. Implemented biomes take their lights,
+     * fog, grade and bloom from `BIOME_LOOK` (artDirection.ts); a test enforces that they have one.
+     */
     fog: number;
     ambient: number;
     key: number;

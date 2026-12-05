@@ -62,14 +62,34 @@ Audit R3: doors were 1.65. Audit R4: decor read as pickups.
 
 ## 4. Lighting, atmosphere and post-processing
 
-- **Key:** warm (`#ffd6a0`) from the upper left of the screen, which gives readable top faces and soft shadows toward the lower right. Shadows depend on the quality preset (§11).
-- **Rim / back light:** cool (`#7fb4ff`) from behind the scene, so silhouettes separate from the floor.
-- **Hemisphere:** cool sky, dark green ground bounce.
-- **Fog:** distance fog in the fog color, plus a **height fog** that pools in the void around rooms. Rooms read as islands of light in a misty forest.
-- **Tonemapping:** ACES, project-wide. Exposure comes from the biome look and the mood.
-- **Bloom:** threshold ≥ 1.0, so only HDR emissive blooms; environment albedo never does. Strength 0.7 (0.45 with "Reduce flashing").
-- **Grade:** per biome (contrast, saturation, lift / gamma / gain), mood-shifted, plus a subtle vignette (0.32). Computed in a shader pass from tokens; no external LUT files.
-- **Reactive post** (short chromatic aberration on big impacts): only with "Reduce flashing" off, rate-limited by `FLASH_LIMITS.globalFlashCooldown`.
+Implemented in Phase 2 (`render/renderer.ts`, `render/heightFog.ts`, `render/finalPass.ts`, `render/level.ts`). All values come from `BIOME_LOOK`, `POST` and `RENDER_PRESETS`.
+
+- **Key:** warm (`#ffd6a0`, 2.9) from the upper left of the screen. It gives readable top faces and soft shadows toward the lower right. Real-time shadows depend on the quality preset (`RENDER_PRESETS`: High only, 2048 map). Lower presets keep blob shadows under actors plus the occlusion described below.
+- **Rim / back light:** cool (`#8fb0d8`, 1.0) from the side opposite the key, so silhouettes separate from the floor and tree crowns get a warm/cool split. It is weaker than the key, which a test enforces.
+- **Hemisphere (fill):** cool sky `#9ab8c8`, dark green ground bounce `#233128`.
+- **Terrain:** rooms are plateaus. A dark forest floor (`terrain.ground`, void value band) lies 1.6 units below the play floor. Cliff skirts run under every edge wall (`cliffShade`), and trees grow from the forest floor, scaled so their crowns still frame the walls.
+- **Fog:**
+  - Distance fog in the fog color.
+  - **Height fog:** below `heightTop` (y = 0, the play floor, so gameplay is never fogged), fragments blend toward the mist color `#1b3a3a` by `density × (1 − e^(−depth × falloff))`. Rooms read as islands of light over a misty forest.
+  - The height fog is a three.js shader-chunk patch with shared uniforms, so there is no per-material work or recompile on change. Custom VFX shaders never use fog, so magic is never fogged.
+- **Contact occlusion (cheap):**
+  - floor tiles darken by `wallOcclusion` per neighboring wall;
+  - wall sides darken toward their base;
+  - cliffs darken toward the mist;
+  - actors keep their blob shadow (`ACTOR_LOOK.contactShadow`, Phase 3).
+- **Tonemapping:** ACES, project-wide, in the final pass. Exposure comes from the biome look × the mood.
+- **Bloom:** threshold 1.0, so only HDR emissive blooms; environment albedo never does. Strength 0.7, or 0.45 with "Reduce flashing". Runs at half resolution and is off on Low.
+- **Grade:** per biome, applied in display space after tonemapping:
+  - lift (0.012 / 0.016 / 0.026, cool shadows) / gamma / gain (warm highlights);
+  - contrast 1.08, saturation 0.92;
+  - the mood shifts saturation, exposure, a gain tint and the vignette strength;
+  - analytic curves in the final pass, equivalent to a LUT generated in code, with no external LUT file.
+- **Vignette:** 0.32 at the corners with soft falloff. Mood multiplies it, capped at 0.5 by test.
+- **Room moods:** explore, combat, cleared (5 s relief beat after a clear), boss, boss phase 3. They ease in over `POST.moodBlendTime` (1.2 s).
+- **Reactive chromatic aberration:**
+  - **Trigger:** reactions, boss phase changes, player hurt, elite or boss kills.
+  - **Shape:** radial, zero at the screen center (max 0.0045 UV at the corners); it decays in under a second.
+  - **Limits:** rate-limited by `FLASH_LIMITS.globalFlashCooldown`, and fully disabled with "Reduce flashing".
 
 ## 5. Reserved roles (threat language)
 
@@ -196,14 +216,18 @@ Hostile threats are carried by **structure**, not hue alone, so any element the 
 | Hostile identity by structure, not hue | Vessa's accent and the Blood element are red; hue alone can't be reserved for threats. |
 | Status as a rim tint, not a body fill | Keeps enemy identity readable; the status is still visible through the HUD row and the overlay pattern. |
 | Reactions as shape, not a bright blob | The prettier blob hid the boss (P0); readability wins. |
+- **Medium has no real-time shadows (Phase 2).** Medium is the default preset, and its GPU cost can't be measured in this environment. Shadows stay on High; Medium relies on blob shadows, floor occlusion near walls and wall-base darkening. Revisit once frame times are measured on a GTX 1060-class GPU and on a Steam Deck.
+- **The height fog patches three.js shader chunks (Phase 2).** It is cheap and global (no extra pass, no depth texture), but it relies on three.js keeping plain objects shared when it clones ShaderLib uniforms. `tests/lighting.test.ts` fails loudly if a three.js upgrade changes that.
+- **Rooms became plateaus (Phase 2).** Trees now grow from a lower forest floor, so the forest frames each room and the void has depth. This adds one draw call for the cliffs and one for the ground plane.
 
 ## 13. Token map and migration status
 
 | Area | Token | Read by | Since |
 |---|---|---|---|
 | Base palette | `biomes.ts` `palette` | `render/level.ts` | Phase 1 (values re-banded) |
-| Flash limits, pulses | `FLASH_LIMITS`, `PULSES`, `pulse()` | every pulsing material | Phase 1 (tokens), Phase 2 (wired) |
-| Lighting, fog, grade, bloom, moods | `BIOME_LOOK` | `render/renderer.ts`, `render/worldView.ts` | Phase 2 |
+| Flash limits, pulses | `FLASH_LIMITS`, `PULSES`, `pulse()` | every pulsing material and CSS pulse | Phase 1 (done) |
+| Lighting, fog, height fog, terrain, grade, bloom, moods | `BIOME_LOOK`, `POST` | `render/renderer.ts`, `render/heightFog.ts`, `render/finalPass.ts`, `render/worldView.ts`, `render/level.ts` | Phase 2 (done) |
+| Quality presets | `RENDER_PRESETS` (`data/quality.ts`), `VFX.particleCap` / `density` | `render/renderer.ts`, `render/worldView.ts` | Phase 2 (low/medium/high); Ultra in Phase 8 |
 | Materials, decor, doors, hazards | `BIOME_LOOK.materials` | `render/level.ts` | Phases 2–3 |
 | Actor rim, hit flash, dissolve, status | `ACTOR_LOOK` | `render/entities.ts`, `render/models.ts` | Phase 3 |
 | VFX budgets, HDR caps | `VFX`, `cappedHdr()` | `render/worldView.ts`, `render/particles.ts`, `render/fx.ts` | Phase 5 |

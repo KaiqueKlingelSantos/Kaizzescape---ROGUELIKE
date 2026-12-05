@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { biomeLook, FLASH_LIMITS, POST, type BiomeLook, type MoodShift, type RoomMood } from '../data/artDirection';
+import { RENDER_PRESETS } from '../data/quality';
+import { FinalPass } from './finalPass';
+import { installHeightFog, setHeightFog } from './heightFog';
 import { IsoCamera } from './isoCamera';
 
-export type QualityPreset = 'low' | 'medium' | 'high';
+export type { QualityPreset } from '../data/quality';
+import type { QualityPreset } from '../data/quality';
 
 export interface RenderSettings {
   quality: QualityPreset;
@@ -17,8 +21,14 @@ export interface RenderSettings {
 
 export const DEFAULT_RENDER_SETTINGS: RenderSettings = { quality: 'medium', resolutionScale: 1, bloom: true, reduceFlashing: false };
 
+/** Mood values currently on screen; they ease toward the target mood (POST.moodBlendTime). */
+interface MoodState { saturation: number; exposure: number; tint: THREE.Color; tintAmount: number; vignette: number }
+
 /**
- * Owns the WebGL renderer, scene, lights and post-processing (HDR bloom → ACES tonemapping → sRGB).
+ * Owns the WebGL renderer, scene, lights and post-processing:
+ * scene (HDR, height + depth fog) → bloom (only above the HDR threshold) → final pass (ACES, sRGB,
+ * biome grade, mood, vignette, reactive aberration). Every number comes from the biome look
+ * (`BIOME_LOOK`), the quality preset (`RENDER_PRESETS`) or `POST`, as the art bible requires.
  * Magic materials emit HDR values above the bloom threshold; the environment stays below it,
  * so only spells, threats and pickups glow (readability hierarchy).
  */
@@ -26,45 +36,65 @@ export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly iso = new IsoCamera();
+  /** Sky/ground fill. */
   readonly hemi: THREE.HemisphereLight;
+  /** Warm key light (casts shadows on presets that allow them). */
   readonly key: THREE.DirectionalLight;
+  /** Cool back light from the far side: rims silhouettes against the floor. */
+  readonly rim: THREE.DirectionalLight;
   private readonly composer: EffectComposer;
   private readonly bloomPass: UnrealBloomPass;
+  private readonly finalPass: FinalPass;
   private settings: RenderSettings = { ...DEFAULT_RENDER_SETTINGS };
+  private look: BiomeLook = biomeLook('');
+  private readonly mood: MoodState = { saturation: 1, exposure: 1, tint: new THREE.Color(1, 1, 1), tintAmount: 0, vignette: 1 };
+  private moodTarget: MoodShift = this.look.moods.explore;
+  private readonly moodTint = new THREE.Color();
+  private aberration = 0;
+  /** Seconds until another aberration kick is accepted (FLASH_LIMITS.globalFlashCooldown). */
+  private aberrationCooldown = 0;
   width = 1;
   height = 1;
 
   constructor(readonly canvas: HTMLCanvasElement) {
+    installHeightFog();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.info.autoReset = false;
 
-    this.hemi = new THREE.HemisphereLight(0x8fb3c7, 0x2a3a2e, 1.75);
-    this.key = new THREE.DirectionalLight(0xffe0b5, 2.7);
-    this.key.position.set(-14, 30, 8);
-    this.key.shadow.mapSize.set(2048, 2048);
+    this.hemi = new THREE.HemisphereLight();
+    this.key = new THREE.DirectionalLight();
+    this.rim = new THREE.DirectionalLight();
     const sc = this.key.shadow.camera;
     sc.left = -26; sc.right = 26; sc.top = 26; sc.bottom = -26; sc.near = 1; sc.far = 90;
     this.key.shadow.bias = -0.0006;
-    this.scene.add(this.hemi, this.key, this.key.target);
+    this.scene.add(this.hemi, this.key, this.key.target, this.rim, this.rim.target);
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.iso.camera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.85, 0.55, 0.9);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(256, 256), 1, 0.5, 1);
     this.composer.addPass(this.bloomPass);
-    this.composer.addPass(new OutputPass());
+    this.finalPass = new FinalPass();
+    this.composer.addPass(this.finalPass);
+    this.setBiomeLook(this.look);
     this.applySettings(this.settings);
   }
 
   applySettings(s: RenderSettings): void {
     this.settings = { ...s };
-    const shadows = s.quality === 'high';
-    this.renderer.shadowMap.enabled = shadows;
-    this.key.castShadow = shadows;
-    this.bloomPass.enabled = s.bloom && s.quality !== 'low';
-    this.bloomPass.strength = s.reduceFlashing ? 0.55 : 0.85;
+    const preset = RENDER_PRESETS[s.quality];
+    this.renderer.shadowMap.enabled = preset.shadows;
+    this.key.castShadow = preset.shadows;
+    if (preset.shadows && this.key.shadow.mapSize.x !== preset.shadowMapSize) {
+      this.key.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
+      this.key.shadow.map?.dispose();
+      this.key.shadow.map = null;
+    }
+    this.bloomPass.enabled = s.bloom && preset.bloom;
+    if (s.reduceFlashing) this.aberration = 0;
+    this.applyBloom();
     this.resize(this.width, this.height);
   }
 
@@ -72,35 +102,115 @@ export class GameRenderer {
     return this.settings;
   }
 
-  setBiomeLighting(palette: { fog: number; ambient: number; key: number }): void {
-    this.scene.background = new THREE.Color(palette.fog);
-    this.scene.fog = new THREE.Fog(palette.fog, ISO_FOG_NEAR, ISO_FOG_FAR);
-    this.hemi.color.setHex(palette.ambient);
-    this.key.color.setHex(palette.key);
+  /** Lighting, fog, height fog, grade and bloom for a biome (art bible §4). */
+  setBiomeLook(look: BiomeLook): void {
+    this.look = look;
+    const L = look.light;
+    this.hemi.color.setHex(L.sky);
+    this.hemi.groundColor.setHex(L.ground);
+    this.hemi.intensity = L.hemiIntensity;
+    this.key.color.setHex(L.key);
+    this.key.intensity = L.keyIntensity;
+    this.rim.color.setHex(L.rim);
+    this.rim.intensity = L.rimIntensity;
+    const F = look.fog;
+    this.scene.background = new THREE.Color(F.color);
+    this.scene.fog = new THREE.Fog(F.color, F.near, F.far);
+    setHeightFog(F.height, F.heightDensity, F.heightFalloff, F.heightTop);
+    this.moodTarget = look.moods.explore;
+    this.snapMood();
+    this.applyBloom();
+    this.followLight(this.iso.focusX, this.iso.focusY);
+  }
+
+  /** Eases the grade toward a room mood (explore, combat, cleared, boss, boss phase 3). */
+  setMood(mood: RoomMood): void {
+    this.moodTarget = this.look.moods[mood];
+  }
+
+  /** Reactive chromatic aberration kick (0–1). Ignored with "Reduce flashing". */
+  kickAberration(amount: number): void {
+    if (this.settings.reduceFlashing || this.aberrationCooldown > 0) return;
+    this.aberration = Math.min(1, Math.max(this.aberration, amount));
+    this.aberrationCooldown = FLASH_LIMITS.globalFlashCooldown;
+  }
+
+  /** Per render frame: mood blending and aberration decay (unscaled presentation time). */
+  update(dt: number): void {
+    const k = dt > 0 ? 1 - Math.exp(-dt * (3 / POST.moodBlendTime)) : 0;
+    const m = this.mood;
+    const t = this.moodTarget;
+    m.saturation += (t.saturation - m.saturation) * k;
+    m.exposure += (t.exposure - m.exposure) * k;
+    m.tintAmount += (t.tintAmount - m.tintAmount) * k;
+    m.vignette += (t.vignette - m.vignette) * k;
+    m.tint.lerp(this.moodTint.setHex(t.tint), k);
+    this.aberration = Math.max(0, this.aberration - POST.aberration.decayPerSecond * dt);
+    this.aberrationCooldown = Math.max(0, this.aberrationCooldown - dt);
+    this.applyGrade();
+  }
+
+  private snapMood(): void {
+    const m = this.mood;
+    const t = this.moodTarget;
+    m.saturation = t.saturation; m.exposure = t.exposure; m.tintAmount = t.tintAmount; m.vignette = t.vignette;
+    m.tint.setHex(t.tint);
+    this.applyGrade();
+  }
+
+  private applyGrade(): void {
+    this.renderer.toneMappingExposure = this.look.light.exposure * this.mood.exposure;
+    this.finalPass.setGrade(this.look.grade, this.mood.saturation, this.mood.vignette, this.mood.tint, this.mood.tintAmount);
+    const a = this.aberration;
+    this.finalPass.uniforms.uAberration.value = a * a * POST.aberration.maxOffset;
+  }
+
+  private applyBloom(): void {
+    const b = this.look.bloom;
+    this.bloomPass.strength = this.settings.reduceFlashing ? b.strengthReduced : b.strength;
+    this.bloomPass.radius = b.radius;
+    this.bloomPass.threshold = b.threshold;
   }
 
   resize(width: number, height: number): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    const base = Math.min(window.devicePixelRatio || 1, this.settings.quality === 'high' ? 2 : 1.5);
-    const ratio = base * this.settings.resolutionScale * (this.settings.quality === 'low' ? 0.75 : 1);
+    const preset = RENDER_PRESETS[this.settings.quality];
+    const base = Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap);
+    const ratio = base * this.settings.resolutionScale * preset.resolutionMul;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(this.width, this.height, false);
     this.composer.setPixelRatio(ratio);
     this.composer.setSize(this.width, this.height);
-    // Bloom at half resolution: plenty for soft glows, a quarter of the fill cost.
-    this.bloomPass.resolution.set(Math.round(this.width * ratio * 0.5), Math.round(this.height * ratio * 0.5));
+    const br = preset.bloomResolution;
+    this.bloomPass.resolution.set(Math.round(this.width * ratio * br), Math.round(this.height * ratio * br));
     this.iso.resize(this.width, this.height);
   }
 
-  /** Keeps the shadow frustum centered on the action. */
+  /** Keeps the shadow frustum and both directional lights centered on the action. */
   followLight(x: number, y: number): void {
-    this.key.position.set(x - 14, 30, y + 8);
+    const ko = this.look.light.keyOffset;
+    const ro = this.look.light.rimOffset;
+    this.key.position.set(x + ko[0], ko[1], y + ko[2]);
     this.key.target.position.set(x, 0, y);
+    this.rim.position.set(x + ro[0], ro[1], y + ro[2]);
+    this.rim.target.position.set(x, 0, y);
   }
 
   render(): void {
+    // Stats cover the whole frame (scene, shadow, bloom and final passes), not only the last pass.
+    this.renderer.info.reset();
     this.composer.render();
+  }
+
+  /** Per-frame GPU workload counters (debug capture and performance report). */
+  frameStats(): { calls: number; triangles: number; points: number; programs: number; geometries: number; textures: number; pixelRatio: number } {
+    const i = this.renderer.info;
+    return {
+      calls: i.render.calls, triangles: i.render.triangles, points: i.render.points,
+      programs: i.programs?.length ?? 0, geometries: i.memory.geometries, textures: i.memory.textures,
+      pixelRatio: this.renderer.getPixelRatio(),
+    };
   }
 
   dispose(): void {
@@ -108,7 +218,3 @@ export class GameRenderer {
     this.renderer.dispose();
   }
 }
-
-/** Fog distances along the camera view axis (camera sits ISO.distance away from its focus). */
-const ISO_FOG_NEAR = 52;
-const ISO_FOG_FAR = 92;

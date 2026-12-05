@@ -79,6 +79,7 @@ export class LevelView {
     this.secretMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: accent, emissiveIntensity: 0.12, roughness: 0.95 });
     this.mushroomMat = new THREE.MeshStandardMaterial({ color: 0x1b3b37, emissive: new THREE.Color(mats.decorGlow), emissiveIntensity: mats.decorGlowIntensity, roughness: 0.6 });
     this.buildFloor();
+    this.buildTerrain();
     this.buildWalls();
     this.buildObstacles();
     this.buildDecor();
@@ -116,7 +117,7 @@ export class LevelView {
       this.dummy.updateMatrix();
       mesh.setMatrixAt(i, this.dummy.matrix);
       const n = hash2(x >> 1, y >> 1, 1) * 0.6 + hash2(x, y, 2) * 0.4;
-      this.tmpColor.copy(a).lerp(b, n).multiplyScalar(1 - this.wallNeighborCount(x, y) * 0.045);
+      this.tmpColor.copy(a).lerp(b, n).multiplyScalar(1 - this.wallNeighborCount(x, y) * this.look.terrain.wallOcclusion);
       this.floorBase.set([this.tmpColor.r, this.tmpColor.g, this.tmpColor.b], idx * 3);
       mesh.setColorAt(i, this.tmpColor);
     });
@@ -168,7 +169,55 @@ export class LevelView {
     };
     mk(high, WALL_HIGH);
     mk(low, WALL_LOW);
+    this.buildCliffs([...high, ...low]);
     this.buildTrees(trees);
+  }
+
+  /**
+   * The misty forest floor below the rooms (art bible §4): one subdivided plane at `terrain.groundY`
+   * with seeded brightness noise in its vertex colors. Height fog blends it into the mist.
+   */
+  private buildTerrain(): void {
+    const t = this.look.terrain;
+    const margin = 24;
+    const w = this.map.width + margin * 2;
+    const h = this.map.height + margin * 2;
+    const seg = 2; // one vertex every 2 tiles: enough for soft patches
+    const geo = new THREE.PlaneGeometry(w, h, Math.ceil(w / seg), Math.ceil(h / seg));
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(this.map.width / 2, t.groundY, this.map.height / 2);
+    const pos = geo.getAttribute('position');
+    const colors = new Float32Array(pos.count * 3);
+    const base = new THREE.Color(t.ground);
+    for (let i = 0; i < pos.count; i++) {
+      const x = Math.floor(pos.getX(i));
+      const z = Math.floor(pos.getZ(i));
+      const n = hash2(x >> 2, z >> 2, 90) * 0.65 + hash2(x, z, 91) * 0.35;
+      this.tmpColor.copy(base).multiplyScalar(1 + (n - 0.5) * 2 * t.groundVariation);
+      colors.set([this.tmpColor.r, this.tmpColor.g, this.tmpColor.b], i * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
+  }
+
+  /** Cliff skirts from the ground plane up to the floor under every edge wall: rooms read as plateaus. */
+  private buildCliffs(cells: Array<[number, number]>): void {
+    const t = this.look.terrain;
+    const depth = -t.groundY;
+    const side = this.paletteColor(this.biome.palette.wall);
+    const geo = colorBoxGeometry(1, depth, 1, side, side, t.cliffShade);
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), Math.max(1, cells.length));
+    mesh.count = cells.length;
+    cells.forEach(([x, y], i) => {
+      this.dummy.position.set(x + 0.5, -depth / 2, y + 0.5);
+      this.dummy.rotation.set(0, 0, 0);
+      this.dummy.scale.set(1, 1, 1);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(i, this.dummy.matrix);
+    });
+    this.group.add(mesh);
   }
 
   private buildTrees(cells: Array<[number, number]>): void {
@@ -179,9 +228,11 @@ export class LevelView {
     const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: this.look.materials.trunk, roughness: 1 }), Math.max(1, cells.length));
     const canopies = new THREE.InstancedMesh(canopyGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), Math.max(1, cells.length));
     trunks.count = canopies.count = cells.length;
+    const terrain = this.look.terrain;
     cells.forEach(([x, y], i) => {
-      const s = 0.7 + hash2(x, y, 6) * 0.6;
-      this.dummy.position.set(x + 0.2 + hash2(x, y, 7) * 0.6, 0, y + 0.2 + hash2(x, y, 8) * 0.6);
+      const s = (0.7 + hash2(x, y, 6) * 0.6) * terrain.treeScale;
+      // Trees grow from the forest floor below the plateau, so their trunks sink into the mist.
+      this.dummy.position.set(x + 0.2 + hash2(x, y, 7) * 0.6, terrain.groundY, y + 0.2 + hash2(x, y, 8) * 0.6);
       this.dummy.rotation.set(0, hash2(x, y, 10) * Math.PI * 2, 0);
       this.dummy.scale.setScalar(s);
       this.dummy.updateMatrix();

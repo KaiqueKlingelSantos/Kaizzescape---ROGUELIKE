@@ -76,4 +76,26 @@ Every phase of the visual pass (`docs/prompts/VISUAL_MASTERING_PROMPT.md`) re-ru
 |---|---|---|---|---|---|
 | 0: audit and capture | 0.19 / 0.40 ms | 5 (2.4 ms total) | 0.35 / 0.95 ms | none | Capture stage is debug-only; in normal builds it adds one null check per fixed step |
 | 1: art bible and tokens | 0.17 / 0.44 ms | 5 (2.1 ms total) | 0.28 / 1.08 ms | none (token lookups replace constants; `pulse()` is one `Math.sin` per pulse per frame, as before) | Simulation untouched; run-to-run variance in this container is about ±20% |
+| 2: lighting, fog, post | 0.18 / 0.47 ms | 5 (2.1 ms total) | 0.25 / 0.84 ms | +1 directional light (rim) in the lit pass; +2 draw calls (terrain plane, cliff skirts); final pass replaces OutputPass (same pass count) and adds a few ALU ops per pixel; on Medium the particle cap fell from 6,000 to 4,500 | Simulation untouched |
+
+### 7.1 Render workload per preset (Phase 2, `node e2e/renderstats.mjs`)
+
+These are counts of submitted GPU work for one frame, over every pass (shadow, scene, bloom, final), at 1280×720 CSS pixels and DPR 2. They do not depend on the GPU, so they are valid under SwiftShader. They are not frame times. Real-hardware FPS remains **not measured** (§5).
+
+| Preset | Scene | Draw calls | Triangles | Particle vertices | Shader programs | Pixel ratio |
+|---|---|---|---|---|---|---|
+| Low | empty combat room | 28 | 151,547 | 2,500 | 23 | 1.125 |
+| Low | 10 enemies + twin multishot | 182 | 157,719 | 2,500 | 25 | 1.125 |
+| Low | boss phase 3 | 68 | 163,131 | 2,500 | 26 | 1.125 |
+| Medium | empty combat room | 41 | 151,560 | 4,500 | 23 | 1.5 |
+| Medium | 10 enemies + twin multishot | 195 | 157,732 | 4,500 | 25 | 1.5 |
+| Medium | boss phase 3 | 81 | 163,144 | 4,500 | 26 | 1.5 |
+| High | empty combat room | 58 | 167,702 | 6,000 | 42 | 2 |
+| High | 10 enemies + twin multishot | 283 | 175,768 | 6,000 | 44 | 2 |
+| High | boss phase 3 | 112 | 179,666 | 6,000 | 45 | 2 |
+
+Findings that feed Phase 8:
+- **Actors and projectiles are not instanced.** The 10-enemy scene adds about 150 draw calls. Instancing projectiles and enemy parts is the largest available win.
+- **The particle buffer is always drawn whole.** The vertex count equals the preset cap even when few particles are alive. A draw range over the live particles would cut vertex work.
+- **Shadows (High) roughly double the shader programs** because of the depth materials. Draw calls grow by about 45%.
 

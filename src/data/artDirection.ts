@@ -172,6 +172,22 @@ export interface BiomeLook {
     height: Hex;
     heightDensity: number;
     heightFalloff: number;
+    /** World height where the height fog starts (the play floor is y = 0, so it stays clear). */
+    heightTop: number;
+  };
+  /** The forest floor below the raised rooms: rooms read as plateaus over a misty void. */
+  terrain: {
+    /** Ground plane height (world units, below the play floor). */
+    groundY: number;
+    /** Ground albedo (void value band) and the ± brightness noise across it. */
+    ground: Hex;
+    groundVariation: number;
+    /** Trees stand on the ground plane, so they are scaled up to keep their crowns above the walls. */
+    treeScale: number;
+    /** Cliff faces under the room edge: shade at the ground relative to the wall side color. */
+    cliffShade: number;
+    /** Floor darkening per neighboring wall tile (cheap contact occlusion at wall bases). */
+    wallOcclusion: number;
   };
   grade: {
     contrast: number;
@@ -223,11 +239,12 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       key: 0xffd6a0,
       keyIntensity: 2.9,
       keyOffset: [-14, 30, 8],
-      rim: 0x7fb4ff,
-      rimIntensity: 1.6,
+      rim: 0x8fb0d8,
+      rimIntensity: 1.0,
       rimOffset: [16, 14, -18],
     },
-    fog: { color: 0x0a1618, near: 50, far: 96, height: 0x10272a, heightDensity: 0.55, heightFalloff: 0.9 },
+    fog: { color: 0x0a1618, near: 50, far: 96, height: 0x1b3a3a, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -1.6, ground: 0x111d18, groundVariation: 0.25, treeScale: 1.35, cliffShade: 0.35, wallOcclusion: 0.045 },
     grade: {
       contrast: 1.08,
       saturation: 0.92,
@@ -309,6 +326,20 @@ export function cappedHdr(hex: Hex, wanted: number): number {
   const nearWhite = s < VFX.hdr.nearWhiteSaturation || lum > 0.75;
   return Math.min(wanted, nearWhite ? VFX.hdr.nearWhiteMax : VFX.hdr.saturatedMax);
 }
+
+// ------------------------------------------------------------------ post-processing
+/**
+ * Final pass (tonemap → grade → vignette → reactive chromatic aberration) and mood blending.
+ * Aberration is an edge-only radial offset in UV units at the screen corner; the screen center
+ * never shifts, so aim and telegraphs stay crisp. "Reduce flashing" turns it off entirely.
+ */
+export const POST = {
+  aberration: { maxOffset: 0.0045, decayPerSecond: 3.5, reaction: 0.45, bossPhase: 1, playerHurt: 0.3, eliteKill: 0.35 },
+  /** Seconds for the grade to blend into a new room mood. */
+  moodBlendTime: 1.2,
+  /** How long the "cleared" relief mood holds after a room is won, before returning to explore. */
+  clearedMoodTime: 5,
+} as const;
 
 // ------------------------------------------------------------------ UI
 /** Mirrors the CSS custom properties in src/ui/styles.css (a test keeps them in sync). */

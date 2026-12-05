@@ -2,6 +2,53 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-05 — Visual mastering, Phase 2: lighting, atmosphere and post-processing
+
+**Built**
+- **Lighting rig from data** (`render/renderer.ts` reads `BIOME_LOOK`):
+  - warm key light, a new cool rim/back light from the opposite side, and a hemisphere fill;
+  - exposure from biome × mood;
+  - shadows per preset from `data/quality.ts` (`RENDER_PRESETS`: High only, 2048 map). Pixel-ratio caps, resolution multipliers and bloom resolution also moved out of code into that table.
+- **Height fog** (`render/heightFog.ts`): a patch of the three.js fog shader chunks with shared uniforms.
+  - Fragments below y = 0 blend toward a mist color by depth; the play floor is never fogged, and custom VFX shaders are never fogged.
+  - One update reaches every material without a recompile. A test guards the three.js uniform-cloning behavior this relies on.
+- **Terrain** (`render/level.ts`):
+  - a dark forest floor 1.6 units below the rooms, with seeded brightness noise;
+  - cliff skirts under every edge wall;
+  - trees now grow from the forest floor.
+
+  Rooms read as plateaus over a misty forest instead of floating in a flat void. Floor contact occlusion per neighboring wall became a token.
+- **Final pass** (`render/finalPass.ts`) replaces three's OutputPass. It does:
+  - ACES tonemapping and sRGB encoding;
+  - the biome grade in display space (lift / gamma / gain, contrast, saturation), as analytic curves equivalent to a LUT generated in code;
+  - a mood tint and a subtle vignette (0.32, capped at 0.5 in every mood);
+  - reactive chromatic aberration: radial, zero at the screen center, decays in under a second, rate-limited by the global flash cooldown, and off with "Reduce flashing".
+
+  Aberration triggers: reactions, boss phase changes, player hurt, elite or boss kills.
+- **Bloom from tokens:** threshold raised from 0.9 to 1.0 and strength lowered from 0.85 to 0.7 (0.45 with "Reduce flashing"). Environment albedo can no longer bloom.
+- **Room moods** (`render/mood.ts`): explore, combat, a 5 s "cleared" relief beat, boss, and boss phase 3. Each eases in over 1.2 s.
+- **Ambient motes** use the biome tokens and now also drift over the misty void.
+- **Particle caps and density per preset** now come from `VFX` (Medium: 4,500 particles, density 0.8).
+- **Debug tooling:**
+  - `window.__kzs.renderStats()` reports per-frame draw calls, triangles, points and programs over all passes (`info.autoReset` is off and reset per frame);
+  - `stage.quality(q)`;
+  - `e2e/renderstats.mjs` prints these counters per preset in fixed scenes.
+
+**Verified**
+- `npm run typecheck` is clean. `npm test` gives 90 passed and 1 skipped (7 new in `tests/lighting.test.ts`). `npm run bench` is within budget. `npm run build && npm run e2e` passes 29/29.
+- Evidence in `docs/visual/phase2/`:
+  - the door bloom flood seen in the baseline 62 is gone;
+  - trees show a warm/cool split;
+  - the void reads as a misty forest floor with cliffs;
+  - the menu backdrop has depth.
+- Render workload per preset recorded in PERFORMANCE_REPORT §7. These are counts of what is submitted, not GPU timings.
+
+**Not done in this phase (honest status)**
+- Enemies are still dark against the floor (R2). The actor rim shader is Phase 3.
+- The reaction blob still hides the boss (R1). The VFX rework is Phase 5.
+- Sealed doors are still a solid lime box, though they no longer bloom (R3 partial, Phase 3).
+- Medium (the default) still has no real-time shadows. Enabling them without a GPU measurement would be a guess; this is recorded as a trade-off in ART_BIBLE §12.
+
 ## 2026-12-05 — Visual mastering, Phase 1: art bible and data-driven art tokens
 
 **Built**

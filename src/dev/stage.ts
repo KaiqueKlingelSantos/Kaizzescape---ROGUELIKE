@@ -1,4 +1,5 @@
 import { ROOMS } from '../data/balance';
+import type { QualityPreset } from '../data/quality';
 import { getSigil } from '../data/sigils';
 import { EMPTY_INPUT, type SimInput, type World } from '../sim/world';
 import type { Actor } from '../sim/types';
@@ -19,6 +20,8 @@ export interface StageHost {
   setHudVisible(visible: boolean): void;
   startRun(characterId: string): void;
   openScreen(name: 'loom' | 'map' | 'pause'): void;
+  /** Applies a render quality preset as if chosen in Settings (not saved to the profile). */
+  setQuality(q: QualityPreset): void;
 }
 
 /** Input held by the stage each step; aim is relative to the player. */
@@ -250,6 +253,11 @@ export class Stage {
   open(name: 'loom' | 'map' | 'pause'): void {
     this.world();
     this.host.openScreen(name);
+  }
+
+  /** Render quality preset for captures and render-cost measurements. */
+  quality(q: QualityPreset): void {
+    this.host.setQuality(q);
   }
 
   private findBoss(w: World): Actor | null {
