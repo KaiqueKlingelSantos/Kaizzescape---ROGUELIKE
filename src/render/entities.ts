@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ACTOR_LOOK, pulse, ROLE_COLORS, STATUS_OVERLAY, type StatusOverlay } from '../data/artDirection';
+import { ACTOR_LOOK, ANIMATION, pulse, ROLE_COLORS, STATUS_OVERLAY, type StatusOverlay } from '../data/artDirection';
 import { COMBAT } from '../data/balance';
 import { ELEMENTS, STATUS_IDS, STATUS_INDEX } from '../data/elements';
 import { ENEMIES } from '../data/enemies';
@@ -10,6 +10,7 @@ import type { World } from '../sim/world';
 import { applyActorShader, createActorUniforms, setActorShaderTime, type ActorUniforms } from './actorShader';
 import { buildEnemy, buildProp, buildWeaver, type ModelRig } from './models';
 import type { ParticleSystem } from './particles';
+import { attackSquash, breath, castPose, impactSquash, leanAngle, leanAxes, volumeScale, type LeanAxes, type SquashScale } from './procAnim';
 
 /**
  * Binds simulation actors and interactables to procedural models. Reads sim state (never writes):
@@ -20,6 +21,9 @@ import type { ParticleSystem } from './particles';
 const STATUS_BY_PRIORITY = [...STATUS_IDS].sort((a, b) => STATUS_OVERLAY[b].priority - STATUS_OVERLAY[a].priority);
 /** Seconds for a status overlay to fade in or out. */
 const STATUS_FADE = 0.12;
+/** Reused out-parameter for the body squash (no per-frame allocation). */
+const tmpSquash: SquashScale = { y: 1, xz: 1 };
+const tmpLean: LeanAxes = { x: 0, z: 0 };
 
 export const RARITY_HEX: Record<Rarity, number> = { common: 0xc9d1d9, uncommon: 0x5cff8a, rare: 0x4aa8ff, epic: 0xc77dff, legendary: 0xffb347 };
 
@@ -39,6 +43,21 @@ interface ActorView {
   lastX: number;
   lastY: number;
   speed: number;
+  /** Smoothed forward acceleration (m/s²) and the eased lean angle (procedural animation, §9). */
+  accel: number;
+  lean: number;
+  /** Smoothed world velocity (sim units/s): the lean tilts toward it, not toward the facing. */
+  velX: number;
+  velY: number;
+  /** Seconds since the last hit (impact squash) and since the last cast (player cast pose). */
+  hitT: number;
+  castT: number;
+  /** Last sim hit-flash value: a rise means a new hit. */
+  prevFlash: number;
+  /** Breathing phase, so a crowd never breathes in sync. */
+  breathPhase: number;
+  /** Authored body height (flyers hover: the bob is added on top, never replacing it). */
+  bodyY: number;
 }
 
 interface PropView {
@@ -119,7 +138,8 @@ export class EntityView {
       aura = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.6, 0.4), transparent: true, opacity: 0.8, depthWrite: false }));
       this.group.add(aura);
     }
-    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, dying: 0, deathColor: a.def?.accent ?? 0xffffff, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0 };
+    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, dying: 0, deathColor: a.def?.accent ?? 0xffffff, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
+      accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y };
     this.actors.set(a.id, v);
     return v;
   }
@@ -161,6 +181,12 @@ export class EntityView {
     }
   }
 
+  /** Called on the player's cast event: starts the cast pose (cosmetic; the cast already happened). */
+  onCast(): void {
+    this.castPending = true;
+  }
+  private castPending = false;
+
   /** Called on kill events: the view plays its death instead of vanishing. */
   onKill(actorId: number, color: number): void {
     const v = this.actors.get(actorId);
@@ -181,6 +207,11 @@ export class EntityView {
     setActorShaderTime(this.time);
     for (const a of world.actors) {
       if (!this.actors.has(a.id) && a.alive) this.create(a, world);
+    }
+    if (this.castPending) {
+      const pv = this.actors.get(world.player.id);
+      if (pv) pv.castT = 0;
+      this.castPending = false;
     }
     for (const v of this.actors.values()) {
       const a = v.actor;
@@ -215,8 +246,14 @@ export class EntityView {
     const a = v.actor;
     const rig = v.rig;
     const isPlayer = a.id === world.player.id;
-    const moved = Math.hypot(a.x - v.lastX, a.y - v.lastY) / Math.max(dt, 1e-4);
-    v.speed += (moved - v.speed) * Math.min(1, dt * 12);
+    const inv = 1 / Math.max(dt, 1e-4);
+    const moved = Math.hypot(a.x - v.lastX, a.y - v.lastY) * inv;
+    const prevSpeed = v.speed;
+    const follow = Math.min(1, dt * 12);
+    v.speed += (moved - v.speed) * follow;
+    v.velX += ((a.x - v.lastX) * inv - v.velX) * follow;
+    v.velY += ((a.y - v.lastY) * inv - v.velY) * follow;
+    if (dt > 0) v.accel += ((v.speed - prevSpeed) / dt - v.accel) * Math.min(1, dt * 8);
     v.lastX = a.x;
     v.lastY = a.y;
     rig.root.position.set(a.x, rig.root.position.y, a.y);
@@ -229,14 +266,36 @@ export class EntityView {
     const frozen = a.status.time[STATUS_INDEX.frozen] > 0;
     const t = frozen ? 0 : this.time;
     const moving = Math.min(1, v.speed / 4);
-    rig.body.position.y = (rig.parts.wingL ? 0 : Math.abs(Math.sin(t * 10)) * 0.08 * moving) + (rig.parts.wingL ? Math.sin(t * 3) * 0.12 : 0);
-    rig.body.rotation.x = moving * 0.12;
+    // Body bob on top of the authored height (flyers hover at their model height; KZS-033).
+    rig.body.position.y = v.bodyY + (rig.parts.wingL ? Math.sin(t * 3) * 0.12 : Math.abs(Math.sin(t * 10)) * 0.08 * moving);
     const ai = a.ai;
     let anticipation = 0;
     if (ai && ai.state === 'windup' && ai.attack) anticipation = 1 - Math.max(0, ai.timer) / Math.max(0.01, ai.attack.telegraph);
+    // Procedural animation (art bible §9): lean from speed and acceleration, cast recoil, and one
+    // volume-preserving body scale from impact squash + attack crouch/stretch/follow-through + breathing.
+    v.castT += dt;
+    v.hitT += dt;
+    if (a.flash > v.prevFlash + 1e-4) v.hitT = 0;
+    v.prevFlash = a.flash;
+    const cast = isPlayer ? castPose(v.castT) : 0;
+    const leanTarget = frozen ? 0 : leanAngle(v.speed, v.accel);
+    v.lean += (leanTarget - v.lean) * Math.min(1, dt * ANIMATION.lean.response);
+    leanAxes(v.lean, v.velX, v.velY, rig.root.rotation.y, tmpLean);
+    rig.body.rotation.x = tmpLean.x - cast * ANIMATION.cast.recoil;
+    rig.body.rotation.z = tmpLean.z;
+    let squash = 0;
+    if (!frozen && v.dying <= 0) {
+      squash = impactSquash(v.hitT, a.def?.archetype === 'boss' ? ANIMATION.squash.bossScale : 1) - breath(this.time, v.breathPhase);
+      if (ai?.state === 'windup') squash += attackSquash('windup', anticipation);
+      else if (ai?.state === 'active') squash += attackSquash('active', 0);
+      else if (ai?.state === 'recover' && ai.attack) squash += attackSquash('recover', 1 - Math.max(0, ai.timer) / Math.max(0.01, ai.attack.recovery));
+    }
+    volumeScale(squash, tmpSquash);
+    rig.body.scale.set(tmpSquash.xz, tmpSquash.y, tmpSquash.xz);
     // Spawn: dissolve in from the portal color while growing (timed by the sim's portal time).
     const spawnK = ai && ai.state === 'spawning' ? 1 - Math.max(0, ai.timer) / COMBAT.spawnPortalTime : 1;
-    const base = isPlayer ? 1 : a.radius / a.def!.radius;
+    // Hero proportions: the player renders a little larger than a same-radius enemy (hitbox unchanged).
+    const base = isPlayer ? ACTOR_LOOK.playerScale : a.radius / a.def!.radius;
     if (v.dying <= 0) {
       rig.root.scale.setScalar(base * (0.6 + 0.4 * spawnK) * (1 + anticipation * 0.08));
       v.uniforms.uKzsDissolve.value = spawnK < 1 ? 1 - spawnK : 0;
@@ -260,8 +319,11 @@ export class EntityView {
     if (rig.parts.staff && ai?.state === 'windup') rig.parts.staff.rotation.z = -0.4 * anticipation;
     if (rig.parts.cape) rig.parts.cape.rotation.x = 0.18 + moving * 0.5 + Math.sin(this.time * 8) * 0.05 * moving;
     if (rig.parts.handL) {
-      rig.parts.handL.position.y = 1.0 + Math.sin(this.time * 3) * 0.05;
-      rig.parts.handR.position.y = 1.0 + Math.cos(this.time * 3) * 0.05;
+      // Cast pose: the casting hand rises and reaches toward the aim; the other follows a little.
+      const C = ANIMATION.cast;
+      rig.parts.handL.position.y = 1.0 + Math.sin(this.time * 3) * 0.05 + cast * C.handLift * 0.35;
+      rig.parts.handR.position.y = 1.0 + Math.cos(this.time * 3) * 0.05 + cast * C.handLift;
+      rig.parts.handR.position.z = 0.12 + cast * C.handReach;
     }
 
     // Status overlay (actor shader): rim + band pattern over the original albedo, fading in and out.

@@ -4,6 +4,7 @@ import { biomeLook, ENVIRONMENT, pulse, ROLE_COLORS, type BiomeLook } from '../d
 import type { BiomeDef } from '../data/biomes';
 import type { Floor } from '../world/dungeon';
 import { Tile, type TileMap } from '../world/tilemap';
+import { planComposition, type CompositionPlan } from './composition';
 import { applyWind, buildDecalAtlas, decalMaterial, setWindTime } from './envShaders';
 
 /** Arena-warning overlay base opacity; it pulses slowly around this value (PULSES.arenaWarning). */
@@ -98,9 +99,12 @@ export class LevelView {
   private readonly dummy = new THREE.Object3D();
   private readonly tmpColor = new THREE.Color();
   private time = 0;
+  /** Paths, plazas, wall-base pebbles and decor rules for this floor (art bible §6.4). */
+  private readonly plan: CompositionPlan;
 
   constructor(readonly floor: Floor, readonly biome: BiomeDef) {
     this.map = floor.map;
+    this.plan = planComposition(floor);
     this.floorIndex = new Int32Array(this.map.width * this.map.height).fill(-1);
     this.floorBase = new Float32Array(this.map.width * this.map.height * 3);
     this.look = biomeLook(biome.id);
@@ -124,8 +128,46 @@ export class LevelView {
     this.buildWalls();
     this.buildObstacles();
     this.buildDecor();
+    this.buildComposition();
     this.buildDecals();
     this.refreshDynamic();
+  }
+
+  /**
+   * Flagstones (paths + focal plaza) and wall-base pebbles from the composition plan: two instanced
+   * draws. Stones stay flush with the floor (top at y = 0.012), under every gameplay overlay
+   * (blob shadows 0.02, player ring 0.03, telegraphs 0.045).
+   */
+  private buildComposition(): void {
+    const { stones, pebbles } = this.plan;
+    const stoneGeo = new THREE.BoxGeometry(1, 0.03, 1);
+    stoneGeo.translate(0, -0.003, 0);
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+    const stoneMesh = new THREE.InstancedMesh(stoneGeo, stoneMat, Math.max(1, stones.length));
+    stoneMesh.count = stones.length;
+    stoneMesh.receiveShadow = true;
+    const base = new THREE.Color(this.look.materials.paving);
+    stones.forEach((st, i) => {
+      this.dummy.position.set(st.x, 0, st.y);
+      this.dummy.rotation.set(0, st.rot, 0);
+      this.dummy.scale.set(st.size, 1, st.size * (0.85 + hash2(i, 7, 200) * 0.3));
+      this.dummy.updateMatrix();
+      stoneMesh.setMatrixAt(i, this.dummy.matrix);
+      stoneMesh.setColorAt(i, this.tmpColor.copy(base).multiplyScalar(0.9 + hash2(i, 3, 201) * 0.14));
+    });
+    const pebbleGeo = new THREE.DodecahedronGeometry(1, 0);
+    pebbleGeo.scale(1, 0.6, 1);
+    const pebbleMat = new THREE.MeshStandardMaterial({ color: this.look.materials.rock, roughness: 0.95, flatShading: true });
+    const pebbleMesh = new THREE.InstancedMesh(pebbleGeo, pebbleMat, Math.max(1, pebbles.length));
+    pebbleMesh.count = pebbles.length;
+    pebbles.forEach((p, i) => {
+      this.dummy.position.set(p.x, p.size * 0.35, p.y);
+      this.dummy.rotation.set(0, hash2(i, 5, 202) * Math.PI * 2, 0);
+      this.dummy.scale.setScalar(p.size);
+      this.dummy.updateMatrix();
+      pebbleMesh.setMatrixAt(i, this.dummy.matrix);
+    });
+    this.group.add(stoneMesh, pebbleMesh);
   }
 
   private paletteColor(hex: number): THREE.Color {
@@ -329,10 +371,12 @@ export class LevelView {
       if (map.tiles[i] !== Tile.Floor) continue;
       const x = i % map.width;
       const y = (i / map.width) | 0;
+      // Composition rules: no decor in door approaches; grass thins toward the fight area.
+      if (this.plan.decorKeepout[i]) continue;
       const r = hash2(x, y, 16);
       const walls = this.wallNeighborCount(x, y);
       if (walls > 0 && r < 0.12) shrooms.push([x, y]);
-      else if (r < 0.16) grass.push([x, y]);
+      else if (r < 0.16 * this.plan.grassScale[i]) grass.push([x, y]);
     }
     const grassGeo = new THREE.ConeGeometry(0.07, 0.34, 4);
     grassGeo.translate(0, 0.17, 0);

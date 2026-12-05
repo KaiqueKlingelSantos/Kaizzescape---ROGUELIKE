@@ -82,7 +82,7 @@ export const ENEMIES: EnemyDef[] = [
   {
     id: 'enemy.duskstalker', name: 'Duskstalker', archetype: 'assassin', shape: 'duskstalker',
     hp: 24, speed: 5.2, radius: 0.4, height: 0.9, poise: 12, armor: 0, resist: { shadow: 0.5, light: -0.4 },
-    cost: 3, gold: 4, color: 0x24183d, accent: 0x9b6bff, flying: false, preferredRange: [3, 6], knockbackResist: 0,
+    cost: 3, gold: 4, color: 0x3a2a5c, accent: 0x9b6bff, flying: false, preferredRange: [3, 6], knockbackResist: 0,
     attacks: [{ id: 'atk.shadow_lunge', kind: 'lunge', minRange: 2.2, maxRange: 7, telegraph: 0.5, active: 0.32, recovery: 0.9, cooldown: 2.2, damage: 14, radius: 6.5, arcDeg: 0, token: 'melee', weight: 1 }],
   },
   {
@@ -94,7 +94,7 @@ export const ENEMIES: EnemyDef[] = [
   {
     id: 'enemy.shaman', name: 'Hollow Shaman', archetype: 'summoner', shape: 'shaman',
     hp: 44, speed: 2.4, radius: 0.5, height: 1.4, poise: 18, armor: 0, resist: { arcane: 0.5, light: -0.3 },
-    cost: 5, gold: 7, color: 0x2f3b4a, accent: 0x7cf3ff, flying: false, preferredRange: [7, 11], knockbackResist: 0,
+    cost: 5, gold: 7, color: 0x3e536b, accent: 0x7cf3ff, flying: false, preferredRange: [7, 11], knockbackResist: 0,
     attacks: [
       { id: 'atk.call_thornlings', kind: 'summon', minRange: 0, maxRange: 16, telegraph: 1.0, active: 0.1, recovery: 0.8, cooldown: 7, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2, summonId: 'enemy.thornling', summonCount: 2 },
       { id: 'atk.hollow_bolt', kind: 'volley', minRange: 2, maxRange: 12, telegraph: 0.55, active: 0.1, recovery: 0.5, cooldown: 2.6, damage: 7, radius: 0, arcDeg: 0, token: 'ranged', weight: 1,
@@ -104,7 +104,7 @@ export const ENEMIES: EnemyDef[] = [
   {
     id: 'enemy.gloomwing', name: 'Gloomwing', archetype: 'flyer', shape: 'gloomwing',
     hp: 20, speed: 4.4, radius: 0.45, height: 2.2, poise: 10, armor: 0, resist: { gravity: -0.5, lightning: -0.2 },
-    cost: 2, gold: 3, color: 0x1d2a3a, accent: 0x5cf2c8, flying: true, preferredRange: [3, 5], knockbackResist: 0,
+    cost: 2, gold: 3, color: 0x2e4258, accent: 0x5cf2c8, flying: true, preferredRange: [3, 5], knockbackResist: 0,
     attacks: [{ id: 'atk.gloom_dive', kind: 'dive', minRange: 1.5, maxRange: 6, telegraph: 0.5, active: 0.35, recovery: 0.7, cooldown: 2, damage: 9, radius: 5.5, arcDeg: 0, token: 'melee', weight: 1 }],
   },
   {

@@ -2,6 +2,51 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-05 — Visual mastering, Phase 4: silhouettes, procedural animation, level composition
+
+**Built**
+- **Procedural animation** (`render/procAnim.ts`, token `ANIMATION`, art bible §9). These are pure curves of elapsed time, so they don't depend on the frame rate and allocate nothing. `render/entities.ts` applies them:
+  - idle breathing, phase-shifted per actor;
+  - a lean from speed and acceleration toward the movement direction (`leanAxes`, so the player leans sideways when strafing while aiming);
+  - an impact squash that preserves volume (half amplitude on bosses);
+  - an attack crouch during the windup, timed by the attack's telegraph data;
+  - a stretch on the strike and a damped follow-through over the recovery time from data;
+  - the player's cast pose: the hand rises within 0.05 s and the body recoils. The projectile still spawns on the press frame.
+  - The player renders 8% larger than a same-radius enemy; the hitbox does not change.
+- **Silhouettes** (audit R2, art bible §9.1). The three darkest enemies got a light secondary form:
+  - Duskstalker: a bone mask, glowing blade edges and a scarf;
+  - Hollow Shaman: an antler headdress, a collar mantle and a rune ring on the staff;
+  - Gloomwing: a lighter membrane with a glowing leading edge, and a tail.
+  - Their body colors moved up inside the actor value band.
+- **Level composition** (`render/composition.ts`, token `COMPOSITION`, art bible §6.4). A pure, seeded planner adds:
+  - worn flagstone paths from each room's center to its visible doors;
+  - a square focal plaza in combat, elite, treasure, shop, event and start rooms;
+  - pebble clusters framing the wall bases;
+  - no decor in door approaches, and grass that thins toward the fight area.
+  - The boss arena and secret rooms stay unpaved, and no path points at a secret door.
+  - Stones and pebbles are 2 instanced draws per floor.
+- **Capture tooling:** `e2e/capture.mjs` gained the pose scenes 22–26 (rest, cast, lean, thornling windup and strike) and a pose sheet that crops them around the player at 2.5×, in color and grayscale.
+
+**Bugs found in this phase**
+- **KZS-033 (fixed):** the Gloomwing lost its hover height because the new body bob overwrote it.
+- **KZS-034 (open, Phase 6):** the player's white hit flash goes through bloom and becomes a blob that briefly hides an attacker at melee range.
+- **Found in the pose sheet:** the first lean tilted the body around its facing axis, so a player aiming one way and running another leaned the wrong way. Fixed before commit with `leanAxes` and its test.
+
+**Verified**
+- `npm run typecheck` is clean. `npm test` gives 127 passed and 1 skipped, including two new suites: `tests/proc-anim.test.ts` (8 tests) and `tests/composition.test.ts` (18 tests). The composition suite checks determinism, floor-only placement, no paving in boss or secret rooms, path coverage, the door keepout, grass thinning, and paving luminance inside the floor band.
+- `npm run bench` is within budget; the simulation is unchanged by this phase. `npm run build && npm run e2e` passes 29/29.
+- `node e2e/renderstats.mjs` (PERFORMANCE_REPORT §7.3) gives +2 draw calls for the composition layer and +1 shader program (an actor-shader variant compiled in the prewarm). The program count is still constant across scenes. `planComposition` costs about 1 ms per floor load.
+- Evidence is in `docs/visual/phase4/`: the 10 Phase 3 scenes plus pose scenes 22–26, with color, grayscale, CVD and pose sheets.
+  - In grayscale, the Gloomwing and Hollow Shaman now separate clearly from the floor and from each other.
+  - The Duskstalker is still the darkest body, but its mask and blade edges give it a readable shape.
+  - The pose sheet shows the cast pose, the strafe lean, and the thornling's windup crouch under its telegraph.
+
+**Not done in this phase (honest status)**
+- R2 is improved but not closed for the Duskstalker: its body is dark by design (assassin), and it reads by its light secondary forms, not by body value.
+- Limbs don't bend: the rigs have no skeletons (trade-off in art bible §12). Attacks read through body crouch, stretch and arm swing only.
+- KZS-034 (the player's hit flash hides an adjacent attacker) is open for Phase 6.
+- The extra draw calls from the silhouette parts are not optimized yet (KZS-027, Phase 8). Real-GPU frame time is not measured.
+
 ## 2026-12-05 — Visual mastering, Phase 3: materials and shaders
 
 **Built**

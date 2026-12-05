@@ -167,6 +167,44 @@ async function scenes(browser) {
   await shot(page, '21-elites', 'Elite variants (front row) vs regular (back row)', 'enemies');
   await page.close();
 
+  // ---------------------------------------------------------------- procedural animation poses (art bible §9)
+  // The camera follows the player, so the player sits near the screen center; the enemy is spawned close
+  // by so the pose sheet's center crop holds both.
+  page = await openGame(browser);
+  await stage(page, 'start');
+  await stage(page, 'freeze', true);
+  await stage(page, 'setGod', true);
+  await stage(page, 'teleport', 'combat', { quiet: true });
+  await stage(page, 'hud', false);
+  await stage(page, 'script', { castHeld: false });
+  await stage(page, 'seconds', 1);
+  await shot(page, '22-pose-rest', 'Pose: player at rest (breathing only)', 'poses');
+  await stage(page, 'script', { castHeld: true, aimDx: 0, aimDy: 6 });
+  await stage(page, 'step', 3);
+  await shot(page, '23-pose-cast', 'Pose: cast, 3 steps after the press (hands raised, recoil)', 'poses');
+  await stage(page, 'script', { castHeld: false });
+  await stage(page, 'seconds', 0.5);
+  await stage(page, 'script', { moveX: 1, moveY: 0 });
+  await stage(page, 'step', 14);
+  await shot(page, '24-pose-lean', 'Pose: running lean, 14 steps after starting to move', 'poses');
+  await stage(page, 'script', { castHeld: false });
+  await stage(page, 'seconds', 0.6);
+  await stage(page, 'spawn', 'enemy.thornling', 2.2, 1.6, false);
+  const reached = (state) => page.evaluate((want) => {
+    const s = window.__kzs.stage;
+    for (let i = 0; i < 300; i++) {
+      if (s.enemies().some((e) => e.state === want)) return true;
+      s.step(1);
+    }
+    return false;
+  }, state);
+  if (await reached('windup')) {
+    await stage(page, 'step', 8);
+    await shot(page, '25-pose-windup', 'Pose: thornling attack windup (anticipation crouch)', 'poses');
+  }
+  if (await reached('active')) await shot(page, '26-pose-strike', 'Pose: thornling strike (stretch)', 'poses');
+  await page.close();
+
   // ---------------------------------------------------------------- one cast per element
   page = await openGame(browser);
   await stage(page, 'start');
@@ -341,6 +379,28 @@ async function sheets(browser) {
     for (const k of Object.keys(CVD)) cells.push({ file: c.file, caption: `${c.name} — ${k}`, filter: `url(#${k})` });
   }
   await renderSheet(browser, 'sheet-cvd', `KAIZZESCAPE — ${LABEL} — color-vision deficiency simulation (Machado 2009)`, cells, 4);
+  // Pose sheet: crops around the player (the follow camera's look-ahead puts it slightly right of and
+  // above the center) at 2.5× so small procedural poses are visible.
+  const POSE_FOCUS = { dx: 22, dy: -22 };
+  const poses = captures.filter((c) => c.group === 'poses');
+  if (poses.length) {
+    const html = path.join(outDir, 'sheet-poses.html');
+    const crop = (c) => `<figure><div style="width:400px;height:400px;background:url('${pathToFileURL(c.file).href}') no-repeat;background-size:${VIEW.width * 2.5}px ${VIEW.height * 2.5}px;background-position:${200 - (VIEW.width / 2 + POSE_FOCUS.dx) * 2.5}px ${200 - (VIEW.height / 2 + POSE_FOCUS.dy) * 2.5}px"></div><figcaption>${c.name} — ${c.title}</figcaption></figure>`;
+    const gray = (c) => crop(c).replace('no-repeat;', 'no-repeat;filter:grayscale(1);');
+    writeFileSync(html, `<!doctype html><html><head><meta charset="utf-8"><style>
+      body{margin:0;padding:24px;background:#101216;color:#e8e6e1;font:14px/1.35 system-ui,sans-serif;width:max-content}
+      h1{font-size:20px;margin:0 0 16px;font-weight:600}.row{display:flex;gap:14px;margin-bottom:14px}
+      figure{margin:0;background:#1a1d23;border-radius:6px;overflow:hidden;width:400px}
+      figcaption{padding:6px 10px;font-size:12px;color:#c9c6bf}
+    </style></head><body><h1>KAIZZESCAPE — ${LABEL} — procedural animation poses (center crop 2.5×, color and grayscale)</h1>
+      <div class="row">${poses.map(crop).join('')}</div><div class="row">${poses.map(gray).join('')}</div></body></html>`);
+    const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 });
+    await page.goto(pathToFileURL(html).href, { waitUntil: 'load' });
+    const out = path.join(sheetDir, 'sheet-poses.jpg');
+    await page.screenshot({ path: out, fullPage: true, type: 'jpeg', quality: 85 });
+    await page.close();
+    console.log(`sheet ${path.relative(root, out)}`);
+  }
   writeFileSync(path.join(outDir, 'captures.json'), JSON.stringify(captures.map(({ name, title, group }) => ({ name, title, group })), null, 2));
 }
 

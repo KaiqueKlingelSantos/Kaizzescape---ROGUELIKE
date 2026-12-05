@@ -221,6 +221,8 @@ export interface BiomeLook {
     dirt: Hex;
     /** Decal tints stay in olive / khaki hues, away from the hazard and blood reds (fantasy violence, no gore read). */
     leafLitter: Hex;
+    /** Flagstone paths and plazas (Phase 4): lighter and less saturated than the floor, inside the floor value band. */
+    paving: Hex;
     decorGlow: Hex;
     decorGlowIntensity: number;
     doorBody: Hex;
@@ -272,6 +274,7 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       moss: 0x3a5f41,
       dirt: 0x4a4636,
       leafLitter: 0x56552f,
+      paving: 0x4f6155,
       decorGlow: 0x7dffc4,
       decorGlowIntensity: 0.45,
       doorBody: 0x0c1714,
@@ -315,6 +318,29 @@ export const ACTOR_LOOK = {
   contactShadow: { opacity: 0.42, scale: 1.2 },
   /** Hero proportions: the player reads one notch bigger than a same-radius enemy. */
   playerScale: 1.08,
+} as const;
+
+/** Procedural animation (art bible §9). Curves: `render/procAnim.ts`. Seconds, radians, scale fractions. */
+export const ANIMATION = {
+  breath: { hz: 0.3, amplitude: 0.02 },
+  lean: { perSpeed: 0.03, perAccel: 0.004, max: 0.22, response: 10 },
+  squash: { amount: 0.12, attack: 0.08, recover: 0.12, bossScale: 0.5 },
+  attack: { crouch: 0.1, stretch: 0.08 },
+  cast: { raise: 0.05, hold: 0.06, release: 0.14, handLift: 0.32, handReach: 0.2, recoil: 0.08 },
+} as const;
+
+/** Level composition (art bible §6.4). Planner: `render/composition.ts`. Distances in tiles. */
+export const COMPOSITION = {
+  /** Worn flagstone strips from each room's center to its doors. */
+  paths: { worn: 0.72, stonesPerCell: 2, size: [0.3, 0.44] as Vec2, jitter: 0.14 },
+  /** Square flagstone plaza at the center of these room types (never a ring: rings read as telegraphs). */
+  plaza: { halfSize: 2, fill: 0.62, roomTypes: ['combat', 'elite', 'treasure', 'shop', 'event', 'start'] as readonly string[] },
+  /** No paving or decor this close to a door tile. */
+  doorKeepout: 1.5,
+  /** Pebble clusters at wall bases frame the arena. */
+  edge: { chance: 0.3, pebbles: [2, 4] as Vec2, size: [0.07, 0.16] as Vec2 },
+  /** Grass thins toward the room center so the fight area stays clean (multiplier at the center). */
+  centerClear: { radius: 3.5, grassAtCenter: 0.3 },
 } as const;
 
 /**

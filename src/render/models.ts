@@ -105,6 +105,10 @@ function addOutline(r: ModelRig, mat: THREE.Material, thickness = 0.07): ModelRi
     if (!geo.boundingSphere) geo.computeBoundingSphere();
     const radius = geo.boundingSphere!.radius;
     if (radius < 0.07) continue;
+    // Thin pieces (glow edges, trims, rune rings): a uniformly scaled shell would hide them and overshoot their ends.
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const size = geo.boundingBox!.getSize(new THREE.Vector3());
+    if (Math.min(size.x, size.y, size.z) < 0.05) continue;
     const shell = new THREE.Mesh(geo, mat);
     shell.scale.setScalar(1 + thickness / radius);
     shell.castShadow = false;
@@ -179,19 +183,35 @@ function duskstalker(color: number, accent: number): ModelRig {
   const r = rig(1.2);
   const skin = std(color, { roughness: 0.5 });
   const blade = std(0x16101f, { metalness: 0.6, roughness: 0.3 });
+  const bone = std(0xcfc6e0, { roughness: 0.6 });
+  const scarfMat = std(0x5a3f8a, { side: THREE.DoubleSide, roughness: 0.8 });
   const glow = glowMat(accent, 3);
-  track(r, skin, blade, glow);
+  track(r, skin, blade, bone, scarfMat, glow);
   r.glow.push(glow);
   const torso = mesh(new THREE.ConeGeometry(0.3, 1.0, 5), skin, 0, 0.6, 0);
   torso.rotation.x = 0.35;
   r.body.add(torso);
   r.body.add(mesh(new THREE.OctahedronGeometry(0.2, 0), skin, 0, 1.1, 0.18));
-  eyes(r, glow, 1.12, 0.34, 0.07, 0.04);
+  // Secondary form (Phase 4, audit R2): a pale bone mask gives the dark assassin a light shape that
+  // reads against the floor in grayscale.
+  const mask = mesh(new THREE.ConeGeometry(0.13, 0.3, 4), bone, 0, 1.12, 0.33);
+  mask.rotation.x = Math.PI / 2;
+  r.body.add(mask);
+  eyes(r, glow, 1.14, 0.42, 0.06, 0.035);
   for (const s of [-1, 1]) {
     const b = mesh(new THREE.BoxGeometry(0.05, 0.08, 0.7), blade, 0.32 * s, 0.7, 0.3);
     b.rotation.y = -0.3 * s;
     r.body.add(b);
+    // Glowing cutting edge along each blade.
+    const edge = mesh(new THREE.BoxGeometry(0.018, 0.02, 0.66), glow, 0.32 * s + 0.03 * s, 0.66, 0.31);
+    edge.rotation.y = -0.3 * s;
+    r.body.add(edge);
   }
+  // Trailing scarf: motion read when the assassin lunges.
+  const scarf = mesh(new THREE.PlaneGeometry(0.2, 0.7), scarfMat, 0, 0.95, -0.28);
+  scarf.rotation.x = 0.9;
+  r.body.add(scarf);
+  r.parts.cape = scarf;
   return r;
 }
 
@@ -217,20 +237,41 @@ function barkhide(color: number, accent: number): ModelRig {
 }
 
 function shaman(color: number, accent: number): ModelRig {
-  const r = rig(1.9);
+  const r = rig(2.1);
   const robe = std(color);
   const mask = std(0xd8d2c0);
   const wood = std(0x4a3526);
+  const bone = std(0xb8ab90, { roughness: 0.7 });
   const glow = glowMat(accent, 2.6);
-  track(r, robe, mask, wood, glow);
+  track(r, robe, mask, wood, bone, glow);
   r.glow.push(glow);
   r.body.add(mesh(new THREE.ConeGeometry(0.42, 1.4, 7), robe, 0, 0.7, 0));
+  // Collar mantle with a glowing trim: breaks the plain cone (secondary form, Phase 4).
+  r.body.add(mesh(new THREE.ConeGeometry(0.4, 0.32, 7), robe, 0, 1.2, 0));
+  const trim = mesh(new THREE.TorusGeometry(0.33, 0.018, 4, 21), glow, 0, 1.08, 0);
+  trim.rotation.x = Math.PI / 2;
+  r.body.add(trim);
   r.body.add(mesh(new THREE.BoxGeometry(0.34, 0.42, 0.12), mask, 0, 1.45, 0.16));
   eyes(r, glow, 1.5, 0.23, 0.07, 0.04);
+  // Antler headdress: a light, branching top that no other enemy has.
+  for (const s of [-1, 1]) {
+    const antler = new THREE.Group();
+    antler.position.set(0.12 * s, 1.62, 0.08);
+    antler.rotation.z = -0.55 * s;
+    antler.add(mesh(new THREE.CylinderGeometry(0.022, 0.03, 0.46, 5), bone, 0, 0.23, 0));
+    const tine = mesh(new THREE.CylinderGeometry(0.016, 0.022, 0.22, 5), bone, 0.06 * s, 0.3, 0);
+    tine.rotation.z = 0.8 * s;
+    antler.add(tine);
+    r.body.add(antler);
+  }
   const staff = new THREE.Group();
   staff.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.7, 5), wood, 0, 0.85, 0));
   const orb = mesh(new THREE.SphereGeometry(0.12, 8, 6), glow, 0, 1.75, 0);
   staff.add(orb);
+  // Rune ring orbiting the orb (summoner read).
+  const rune = mesh(new THREE.TorusGeometry(0.22, 0.014, 4, 24), glow, 0, 1.75, 0);
+  rune.rotation.x = 1.2;
+  staff.add(rune);
   staff.position.set(0.45, 0, 0.15);
   r.body.add(staff);
   r.parts.staff = staff;
@@ -240,7 +281,7 @@ function shaman(color: number, accent: number): ModelRig {
 function gloomwing(color: number, accent: number): ModelRig {
   const r = rig(2.3);
   const skin = std(color);
-  const wing = std(0x2f4660, { side: THREE.DoubleSide, transparent: true, opacity: 0.92, emissive: new THREE.Color(accent), emissiveIntensity: 0.12 });
+  const wing = std(0x46698c, { side: THREE.DoubleSide, transparent: true, opacity: 0.92, emissive: new THREE.Color(accent), emissiveIntensity: 0.12 });
   const glow = glowMat(accent, 2.8);
   track(r, skin, wing, glow);
   r.glow.push(glow);
@@ -248,6 +289,10 @@ function gloomwing(color: number, accent: number): ModelRig {
   r.body.add(mesh(new THREE.SphereGeometry(0.26, 8, 6), skin, 0, 0, 0));
   r.body.add(mesh(new THREE.ConeGeometry(0.12, 0.4, 5), skin, 0, -0.05, -0.3).rotateX(-Math.PI / 2));
   eyes(r, glow, 0.05, 0.22, 0.08, 0.045);
+  // Tail: a thin trailing spike lengthens the flyer's silhouette.
+  const tail = mesh(new THREE.ConeGeometry(0.05, 0.5, 4), skin, 0, -0.02, -0.55);
+  tail.rotation.x = -Math.PI / 2;
+  r.body.add(tail);
   for (const s of [-1, 1]) {
     const pivot = new THREE.Group();
     pivot.position.set(0.18 * s, 0.05, 0);
@@ -264,6 +309,17 @@ function gloomwing(color: number, accent: number): ModelRig {
     w.rotation.x = -Math.PI / 2;
     if (s < 0) w.scale.x = -1;
     pivot.add(w);
+    // Glowing leading edge (Phase 4): the wing span reads even over a dark floor. Shape point (x, y)
+    // maps to (x, 0, -y) after the -90° turn.
+    const edgePts: Array<[number, number]> = [[0, 0.08], [0.62, 0.3], [0.95, 0.12]];
+    for (let e = 0; e < edgePts.length - 1; e++) {
+      const [x0, y0] = edgePts[e];
+      const [x1, y1] = edgePts[e + 1];
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      const seg = mesh(new THREE.BoxGeometry(len, 0.02, 0.025), glow, (0.02 + (x0 + x1) / 2) * s, 0.005, -(y0 + y1) / 2);
+      seg.rotation.y = Math.atan2(y1 - y0, (x1 - x0) * s);
+      pivot.add(seg);
+    }
     r.body.add(pivot);
     r.parts[s < 0 ? 'wingL' : 'wingR'] = pivot;
   }

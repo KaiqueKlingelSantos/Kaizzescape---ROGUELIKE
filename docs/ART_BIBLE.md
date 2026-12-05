@@ -159,6 +159,14 @@ Rules:
 - **FX point lights come from a fixed pool of 4,** so their count never changes the light hash and never triggers a recompile.
 - **Verify with `node e2e/renderstats.mjs`:** the program count must be the same in the empty room, the 10-enemy fight and boss phase 3. Use `__kzs.renderStats().programKeys` with `__kzs.programOwners(hash)` to find which object brings a new program.
 
+### 6.4 Level composition (Phase 4, `render/composition.ts`, token `COMPOSITION`)
+
+A pure, seeded planner places the composition layer of every room:
+- **Readable paths:** worn flagstone strips run from each room's center to its doors. Stones are a little lighter than the floor (inside the floor value band), so the way through a room reads at a glance.
+- **Focal point:** a square flagstone plaza at the center of start, combat, elite, treasure, shop and event rooms. It is square on purpose: a ring on the floor would read as a telegraph outline.
+- **Framing edges:** pebble clusters at wall bases, plus the Phase 2 cliffs and forest, frame the arena.
+- **Rules:** no decor (grass, mushrooms, pebbles) in door approaches; grass thins toward the room center so the fight area stays clean; no paving in the boss room, whose hazards change at runtime and must never be covered; no path toward a secret door (it would give the secret away).
+
 ## 7. Shape language per element (identifiable in grayscale)
 
 | Element | Silhouette and motion | Impact | Residue | Status overlay |
@@ -201,13 +209,39 @@ Rules:
 
 - No real-time light per projectile. At most 8 short-lived pooled lights for explosions.
 
-## 9. Animation (procedural)
+## 9. Animation (procedural, Phase 4)
 
-- **Idle:** breathing scale ±2% at 0.3 Hz. Locomotion: bob and forward lean proportional to speed.
-- **Attacks:** anticipation follows the attack's own telegraph timing (data), then a strike pose and follow-through over the recovery time.
-- **Impacts:** squash and stretch (squash 12% for 0.08 s, recover over 0.12 s). Bosses squash at half amplitude.
-- **Cast pose:** the hand or staff rises on cast, and the cast flash sits at the spawn point.
-- **Hero proportions:** the player renders 8% larger than a same-radius enemy (`ACTOR_LOOK.playerScale`). This doesn't change the hitbox.
+Curves live in `render/procAnim.ts` as pure functions of elapsed time (frame-rate independent, allocation-free, unit-tested); the numbers live in `ANIMATION`. All motion is cosmetic: it never delays input, hitboxes or projectile spawns.
+
+| Motion | Rule | Token |
+|---|---|---|
+| Idle breathing | Vertical scale ±2% at 0.3 Hz, phase per actor (a crowd never breathes in sync). Off while frozen. | `breath` |
+| Lean | Tilt from ground speed plus acceleration, clamped to 0.22 rad, eased, toward the **movement** direction: the angle is split onto the body's local axes (`leanAxes`), so a player strafing while aiming leans sideways, not forward. Starting and stopping read as weight shifts. | `lean` |
+| Impact squash | Squash 12% within 0.08 s of a hit, recover over 0.12 s (ease-out). Bosses squash at half amplitude. Volume is preserved (y · xz² = 1). | `squash` |
+| Attack anticipation | During the windup the body crouches (up to 10%, ease-in over the telegraph time from data) while it grows 8%. | `attack.crouch` |
+| Strike and follow-through | Stretch 8% on the active frames, then a damped overshoot back to rest over the recovery time from data. | `attack.stretch` |
+| Cast pose (player) | The casting hand rises and reaches forward within 0.05 s, holds 0.06 s, releases over 0.14 s; the body leans back slightly. The projectile still spawns on the press frame. | `cast` |
+| Hero proportions | The player renders 8% larger than a same-radius enemy (`ACTOR_LOOK.playerScale`). The hitbox does not change. | `playerScale` |
+
+**Acceptance criteria:**
+- Every curve is tested: volume preservation, peak timing, same peak sampled at 30, 60 and 144 Hz, clamps, return to rest.
+- No motion oscillates faster than 3 Hz in luminance. Breathing and locomotion move shapes, not brightness.
+- The lean follows the movement direction for any facing, with its full magnitude (test).
+- Captures show anticipation (crouch + growth) on a winding-up enemy and the cast pose on the player: `docs/visual/phase4/sheet-poses.jpg` (scenes 22–26 of `e2e/capture.mjs`, cropped around the player at 2.5×).
+
+### 9.1 Silhouettes (Phase 4)
+
+Each archetype reads by outline alone at the gameplay camera distance; the darkest enemies gained a light secondary form, so they never rely on their albedo against the floor (audit R2).
+
+| Enemy | Primary shape | Secondary form (Phase 4) |
+|---|---|---|
+| Thornling (rusher) | small spiked cone | — |
+| Sporecaster (caster) | mushroom cap | — |
+| Duskstalker (assassin) | forward-leaning wedge | pale bone mask, glowing blade edges, trailing scarf |
+| Barkhide (tank) | wide block | — |
+| Hollow Shaman (summoner) | tall cone with staff | antler headdress, collar mantle, rune ring around the staff orb |
+| Gloomwing (flyer) | wide wings | lighter membrane with a glowing leading edge, tail |
+| Bramblebomb (exploder) | spiked ball with fuse | — |
 
 ## 10. UI
 
@@ -264,6 +298,10 @@ Rules:
 - **Actors share one shader program (Phase 3).** The ramp, rim, status and dissolve terms are always compiled in and gated by uniforms, not by defines. This costs a few ALU ops per actor pixel on enemies with no status, but there is one program instead of up to 16 variants, and no compile when a status first appears in combat.
 - **Ramp mixed, not full toon (Phase 3).** The ramp is blended at 55% so the low-poly facets keep their physical shading while the dark side is lifted. A full two-tone ramp was not tried in captures; it would flatten the facets that carry the enemy shapes.
 - **Decal tints moved off the red-brown range (Phase 3).** The first dirt tint read as dried blood next to the hazard tiles: a gore risk and hazard confusion. The decals are now khaki and olive, and a test keeps them at least 35° of hue from the hazard colors.
+- **Square plaza, not a ring (Phase 4).** A circular paving pattern around the room center was the more classic focal point, but rings on the floor are the telegraph language (§5). The plaza is grid-aligned squares, so it can never be mistaken for an attack area.
+- **Paving stays inside the floor value band (Phase 4).** The stones are lighter than both floor tones (the path must read) but at most the band maximum, so they never compete with telegraphs, pickups or actors in grayscale. `tests/composition.test.ts` checks both bounds.
+- **No paving or pebbles in the boss arena (Phase 4).** Its thorn hazards change at runtime; the composition layer must never cover or imitate them.
+- **Procedural animation on whole-body transforms, not skeletons (Phase 4).** The low-poly rigs have no bones. Lean, squash, anticipation and the cast pose act on the body group and the hands, which is cheap (a few transforms per actor) and keeps one shader program. Limbs cannot bend, so attacks read through body crouch, stretch and arm swings only.
 - **Rooms became plateaus (Phase 2).** Trees now grow from a lower forest floor, so the forest frames each room and the void has depth. This adds one draw call for the cliffs and one for the ground plane.
 
 ## 13. Token map and migration status
@@ -277,5 +315,8 @@ Rules:
 | Materials, decor, doors, hazards | `BIOME_LOOK.materials` | `render/level.ts` | Phases 2–3 |
 | Actor ramp, rim, hit flash, dissolve, status | `ACTOR_LOOK`, `STATUS_OVERLAY` | `render/actorShader.ts`, `render/entities.ts` | Phase 3 (done) |
 | Wind, decals, door frame, hazard edges | `ENVIRONMENT`, `BIOME_LOOK.materials` (`dirt`, `leafLitter`) | `render/envShaders.ts`, `render/level.ts` | Phase 3 (done) |
+| Procedural animation | `ANIMATION` (`breath`, `lean`, `squash`, `attack`, `cast`) | `render/procAnim.ts`, `render/entities.ts` | Phase 4 (done) |
+| Level composition | `COMPOSITION` (paths, plaza, door keepout, edge pebbles, center clearing), `BIOME_LOOK.materials.paving` | `render/composition.ts`, `render/level.ts` | Phase 4 (done) |
+| Silhouette secondary forms, enemy body colors | `ENEMIES` colors (`data/enemies.ts`), rig parts in `render/models.ts` | `render/models.ts` | Phase 4 (models are code; colors are data) |
 | VFX budgets, HDR caps | `VFX`, `cappedHdr()` | `render/worldView.ts`, `render/particles.ts`, `render/fx.ts` | Phase 5 |
 | UI colors and motion | `UI_TOKENS` ↔ CSS custom properties | `ui/styles.css` (parity test) | Phase 1 |

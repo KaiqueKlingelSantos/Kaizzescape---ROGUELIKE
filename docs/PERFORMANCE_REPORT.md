@@ -122,3 +122,29 @@ Reading:
 - **Draw calls rose by 1 in the empty room** (the decal batch), against Phase 2. The busy scenes moved by −9 and +3. That is inside this script's noise: transient FX meshes (rings, flashes, beams) cost one call each, and their lifetime runs on wall-clock render time, so their count at the sample frame varies between runs. The actor shader itself adds no calls.
 - **Triangles rose by about 1,200** (decals, door frames, hazard edges).
 - **Frame time is not measured** (SwiftShader; see §5).
+- *Correction (Phase 4):* re-measuring the Phase 3 commit (74b3538) with the same script gives **48** programs on High, not 57. Draw calls and triangles match this table exactly, and Low and Medium still give 33. The 57 above came from a run that this commit does not reproduce. Use 48 as the Phase 3 baseline for High.
+- **Verify with `node e2e/renderstats.mjs`:** the program count must be the same in the empty room, the 10-enemy fight and boss phase 3. Use `__kzs.renderStats().programKeys` with `__kzs.programOwners(hash)` to find which object brings a new program.
+
+### 7.3 Render workload per preset (Phase 4, `node e2e/renderstats.mjs`)
+
+Same scenes and conditions as §7.1.
+
+| Preset | Scene | Draw calls | Triangles | Particle vertices | Shader programs | Pixel ratio |
+|---|---|---|---|---|---|---|
+| Low | empty combat room | 31 | 178,545 | 2,500 | 34 | 1.125 |
+| Low | 10 enemies + twin multishot | 183 | 185,093 | 2,500 | 34 | 1.125 |
+| Low | boss phase 3 | 73 | 191,773 | 2,500 | 34 | 1.125 |
+| Medium | empty combat room | 44 | 178,558 | 4,500 | 34 | 1.5 |
+| Medium | 10 enemies + twin multishot | 196 | 185,106 | 4,500 | 34 | 1.5 |
+| Medium | boss phase 3 | 86 | 191,786 | 4,500 | 34 | 1.5 |
+| High | empty combat room | 61 | 194,700 | 6,000 | 49 | 2 |
+| High | 10 enemies + twin multishot | 291 | 203,596 | 6,000 | 49 | 2 |
+| High | boss phase 3 | 117 | 208,308 | 6,000 | 49 | 2 |
+
+Reading (against the Phase 3 commit re-measured in the same session: Low 29/173/71 and High 59/274/115 draw calls; 33 and 48 programs):
+- **The composition layer costs +2 draw calls** on every preset: one instanced batch for the flagstones and one for the pebbles. A floor averages about 415 stones and 563 pebbles over 40 seeds. The boss room has neither.
+- **Triangles rose by about 26,000.** The pebbles are dodecahedra and the stones are boxes, all instanced. On Low the empty room went from 152,729 to 178,545.
+- **Busy scenes: +10 draw calls on Low and Medium, +17 on High.** The new silhouette parts (mask, blade edges, scarf, antlers, collar, wing edges, tail) add meshes, and some carry outline shells; parts thinner than 0.05 m skip the shell. This is KZS-027 (per-enemy draw calls), planned for Phase 8.
+- **+1 shader program on every preset**, constant across all scenes. A key diff against the Phase 3 commit shows it is one more variant of the actor shader (`kzs-actor-1`), brought by the new silhouette materials. The floor prewarm compiles it; it is not compiled on first use.
+- **Load-time cost:** `planComposition` runs once per floor load: avg 1.04 ms, max 1.84 ms over 40 seeds (Node 22, this container). Per frame, the procedural animation writes into module-level scratch objects and allocates nothing per actor.
+- **Frame time is not measured** (SwiftShader; see §5).

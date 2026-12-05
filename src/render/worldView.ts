@@ -142,6 +142,7 @@ export class WorldView {
       if (a && st.status === 'frozen') this.particles.burst(a.x, a.y, 1, 0x8fe8ff, { count: 20, speed: 3, life: 0.5, size: 0.22, gravity: 8, up: 2 }, 2.2);
     }));
     s.push(ev.on('cast', (c) => {
+      this.entities.onCast();
       const col = c.elements.length ? ELEMENTS[c.elements[c.elements.length - 1]].color : RAW_WEAVE_COLOR;
       this.particles.burst(c.x, c.y, 1, col, { count: 6, speed: 2.5, life: 0.2, size: 0.22, drag: 4 }, 2.2);
     }));

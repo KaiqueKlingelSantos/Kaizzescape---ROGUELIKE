@@ -1,0 +1,90 @@
+import { ANIMATION } from '../data/artDirection';
+
+/**
+ * Procedural animation curves (art bible §9). Pure functions of elapsed time and state, so they are
+ * frame-rate independent, allocation-free and unit-tested. `render/entities.ts` applies them to rigs.
+ */
+
+/** Out parameter for volume-preserving scale: `y` along the up axis, `xz` on the ground plane. */
+export interface SquashScale { y: number; xz: number }
+
+/** Writes a volume-preserving scale for a vertical squash `s` (> 0 squashes, < 0 stretches). */
+export function volumeScale(s: number, out: SquashScale): SquashScale {
+  const y = Math.max(0.5, 1 - s);
+  out.y = y;
+  out.xz = 1 / Math.sqrt(y);
+  return out;
+}
+
+/** Idle breathing: a slow vertical scale offset (signed), phase-shifted per actor. */
+export function breath(time: number, phase: number, amplitudeScale = 1): number {
+  const b = ANIMATION.breath;
+  return Math.sin((time * b.hz + phase) * Math.PI * 2) * b.amplitude * amplitudeScale;
+}
+
+/**
+ * Impact squash: rises linearly to `amount` over `attack` seconds, then eases back to 0 over
+ * `recover` seconds. `t` is the time since the hit; negative or large values give 0.
+ */
+export function impactSquash(t: number, scale = 1): number {
+  const s = ANIMATION.squash;
+  if (t < 0) return 0;
+  if (t < s.attack) return (t / s.attack) * s.amount * scale;
+  const k = (t - s.attack) / s.recover;
+  if (k >= 1) return 0;
+  const ease = 1 - k;
+  return ease * ease * s.amount * scale;
+}
+
+/** Forward lean (radians) from ground speed and forward acceleration, clamped. */
+export function leanAngle(speed: number, accel: number): number {
+  const l = ANIMATION.lean;
+  const v = speed * l.perSpeed + accel * l.perAccel;
+  return Math.max(-l.max, Math.min(l.max, v));
+}
+
+/** Out parameter for a lean split onto the body's local axes (radians about local x and z). */
+export interface LeanAxes { x: number; z: number }
+
+/**
+ * Splits a lean angle into the rig's local axes so the body tilts toward its world movement direction,
+ * not toward where it faces (the player strafes while aiming). `dirX/dirY` is the world movement
+ * direction (sim x/y = three x/z, need not be normalized), `yaw` the root's three.js rotation.y (models
+ * face local +z). Positive local x tilts the top toward +z (forward); negative local z tilts it toward +x.
+ */
+export function leanAxes(lean: number, dirX: number, dirY: number, yaw: number, out: LeanAxes): LeanAxes {
+  const len = Math.hypot(dirX, dirY);
+  if (len < 1e-6) { out.x = 0; out.z = 0; return out; }
+  const mx = dirX / len;
+  const mz = dirY / len;
+  const s = Math.sin(yaw);
+  const c = Math.cos(yaw);
+  out.x = lean * (mx * s + mz * c);
+  out.z = -lean * (mx * c - mz * s);
+  return out;
+}
+
+/**
+ * Attack body pose, as a vertical squash (> 0 crouch, < 0 stretch):
+ * - windup (`k` = telegraph progress 0..1): crouch builds with an ease-in, so the strike reads;
+ * - active: a stretch toward the strike;
+ * - recover (`k` = recover progress 0..1): follow-through, a damped overshoot back to rest.
+ */
+export function attackSquash(state: 'windup' | 'active' | 'recover' | 'other', k: number): number {
+  const a = ANIMATION.attack;
+  const c = Math.max(0, Math.min(1, k));
+  if (state === 'windup') return a.crouch * c * c;
+  if (state === 'active') return -a.stretch;
+  if (state === 'recover') return -a.stretch * Math.cos(c * Math.PI * 1.5) * (1 - c) * (1 - c);
+  return 0;
+}
+
+/** Cast pose envelope 0..1: a fast raise, a short hold, then release (time since the cast). */
+export function castPose(t: number): number {
+  const c = ANIMATION.cast;
+  if (t < 0 || t >= c.raise + c.hold + c.release) return 0;
+  if (t < c.raise) return t / c.raise;
+  if (t < c.raise + c.hold) return 1;
+  const k = (t - c.raise - c.hold) / c.release;
+  return 1 - k * k * (3 - 2 * k);
+}
