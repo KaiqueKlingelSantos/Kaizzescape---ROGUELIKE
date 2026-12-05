@@ -9,6 +9,7 @@ import { ROOMS } from '../data/balance';
 import { BIOME_BY_ID } from '../data/biomes';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { Autopilot } from '../dev/autopilot';
+import { Stage } from '../dev/stage';
 import { cloneBindings, InputManager } from '../input/input';
 import { applyRun, metaModifiers, metaUnlockedSigils } from '../meta/progression';
 import { NullPlatform, type PlatformServices } from '../platform/platform';
@@ -95,6 +96,15 @@ class App implements UiContext {
   private frames = 0;
   private fpsTime = 0;
   fps = 0;
+  /** Debug-only capture stage (see src/dev/stage.ts); null in normal builds. */
+  readonly stage: Stage | null = DEBUG ? new Stage({
+    currentWorld: () => (this.session && !this.session.demo ? this.session.world : null),
+    stepOnce: (input) => this.stepOnce(input),
+    snapCamera: () => { const w = this.session?.world; if (w) this.renderer.iso.snap(w.player.x, w.player.y); },
+    setHudVisible: (v) => this.hud.setVisible(v),
+    startRun: (id) => this.startRun(id),
+    openScreen: (name) => { if (name === 'loom') this.openLoom(); else if (name === 'map') this.openMap(); else this.openPause(); },
+  }) : null;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
     this.renderer = new GameRenderer(canvas);
@@ -108,7 +118,11 @@ class App implements UiContext {
     this.hud = new Hud(this.input);
     uiRoot.append(this.hud.root);
     this.input.onUiNav = (n) => {
-      if (this.stack.size > 0 && !this.input.rebinding) this.stack.nav(n);
+      if (this.stack.size > 0 && !this.input.rebinding) {
+        this.stack.nav(n);
+        // Escape is both UI "back" and the pause key: a press that closed a screen must not also pause.
+        if (n === 'back') this.input.consume('pause');
+      }
     };
     this.input.onDeviceChange = () => this.hud.refreshHints();
     const unlock = () => {
@@ -259,6 +273,7 @@ class App implements UiContext {
     this.aim.x = world.player.x;
     this.aim.y = world.player.y + 4;
     this.session = session;
+    this.stage?.onSession(demo ? null : world);
   }
 
   private endSession(): void {
@@ -270,6 +285,7 @@ class App implements UiContext {
     s.view.dispose();
     s.world.events.clear();
     this.session = null;
+    this.stage?.onSession(null);
   }
 
   private onInteract(it: Interactable): void {
@@ -346,7 +362,8 @@ class App implements UiContext {
     const outcome = applyRun(this.profile, s.tracker!.facts(victory));
     // Debug autopilot / god-mode runs still update the local profile (QA relies on it) but are never
     // reported to the platform layer, so a cheated run can never unlock a store achievement.
-    const reportToPlatform = !s.pilot;
+    // Runs touched by the debug capture stage are treated the same way.
+    const reportToPlatform = !s.pilot && !this.stage?.tainted;
     for (const a of outcome.newAchievements) {
       if (reportToPlatform) this.platform.unlockAchievement(a.id);
       this.hud.toast(t('achievement.unlocked', { name: a.name }), 'gold');
@@ -460,14 +477,14 @@ class App implements UiContext {
     const s = this.session;
     if (s) {
       const w = s.world;
-      const simulate = !s.demo && this.state === 'run' && this.stack.size === 0;
+      const frozen = !s.demo && !!this.stage?.frozen;
+      const simulate = !s.demo && this.state === 'run' && this.stack.size === 0 && !frozen;
       if (simulate) {
         this.acc += rawDt * this.timeScale;
         let steps = 0;
         const maxSteps = Math.ceil(5 * this.timeScale);
         while (this.acc >= DT && steps < maxSteps) {
-          const input = s.pilot ? s.pilot.next(DT) : this.buildInput(w);
-          if (s.pilot) { this.aim.x = input.aimX; this.aim.y = input.aimY; }
+          const input = this.nextInput(s);
           w.update(DT, input);
           s.tracker?.update();
           this.acc -= DT;
@@ -486,17 +503,45 @@ class App implements UiContext {
         // Slow drift around the hero for the menu backdrop.
         this.aim.x = w.player.x + Math.cos(this.time * 0.15) * 10;
         this.aim.y = w.player.y + Math.sin(this.time * 0.15) * 10;
-      } else if (!s.pilot && this.input.lastDevice === 'kbm' && simulate) {
+      } else if (!s.pilot && !this.stage?.scripted && this.input.lastDevice === 'kbm' && simulate) {
         this.renderer.iso.groundFromNdc(this.input.mouseNdc.x, this.input.mouseNdc.y, this.aim, 0.6);
       }
-      s.view.update(rawDt, this.aim.x, this.aim.y);
+      // A frozen capture stage keeps rendering the exact same frame.
+      const viewDt = frozen ? 0 : rawDt;
+      s.view.update(viewDt, this.aim.x, this.aim.y);
       s.binder?.update();
-      if (!s.demo && this.state === 'run') this.hud.update(rawDt, this.renderer.iso, window.innerWidth, window.innerHeight);
+      if (!s.demo && this.state === 'run') this.hud.update(viewDt, this.renderer.iso, window.innerWidth, window.innerHeight);
     }
-    this.numbers.update(rawDt, this.renderer.iso, window.innerWidth, window.innerHeight);
+    this.numbers.update(s && !s.demo && this.stage?.frozen ? 0 : rawDt, this.renderer.iso, window.innerWidth, window.innerHeight);
     this.stack.update(rawDt);
     this.renderer.render();
   };
+
+  /** Input for one fixed step: capture stage script, then autopilot, then the player's devices. */
+  private nextInput(s: Session): SimInput {
+    const w = s.world;
+    const stage = this.stage;
+    if (stage) stage.beforeStep(w);
+    const input = stage?.scripted ? stage.buildInput(w) : s.pilot ? s.pilot.next(DT) : this.buildInput(w);
+    if (stage?.scripted || s.pilot) { this.aim.x = input.aimX; this.aim.y = input.aimY; }
+    return input;
+  }
+
+  /** Debug stage: one synchronous fixed step of simulation and presentation (captures). */
+  private stepOnce(input: SimInput): void {
+    const s = this.session;
+    if (!s || s.demo) return;
+    const w = s.world;
+    this.aim.x = input.aimX;
+    this.aim.y = input.aimY;
+    w.update(DT, input);
+    s.tracker?.update();
+    if (w.gameOver && s.endTimer < 0) s.endTimer = 1.8;
+    s.view.update(DT, this.aim.x, this.aim.y);
+    s.binder?.update();
+    this.hud.update(DT, this.renderer.iso, window.innerWidth, window.innerHeight);
+    this.numbers.update(DT, this.renderer.iso, window.innerWidth, window.innerHeight);
+  }
 
   /** Read-only state for automated smoke tests (debug builds or ?debug only). */
   debugState(): Record<string, unknown> {
@@ -527,7 +572,7 @@ function boot(): void {
     loading?.remove();
     return;
   }
-  if (DEBUG) (window as unknown as { __kzs: { state: () => Record<string, unknown> } }).__kzs = { state: () => app.debugState() };
+  if (DEBUG) (window as unknown as { __kzs: { state: () => Record<string, unknown>; stage: Stage | null } }).__kzs = { state: () => app.debugState(), stage: app.stage };
   if (loading) {
     loading.classList.add('hide');
     window.setTimeout(() => loading.remove(), 500);

@@ -2,6 +2,24 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-05 — Visual mastering, Phase 0: audit and capture baseline
+
+**Built**
+- Debug-only capture stage `src/dev/stage.ts` (`window.__kzs.stage`): freeze, fixed-step stepping, room teleport (optionally quiet), enemy spawn, Loom override, scripted input, boss phases through the real transition, run finish through the real kill and portal path. Staged sessions are tainted and never report to the platform layer.
+- `e2e/capture.mjs` (`npm run capture`): 31 fixed scenes from the production bundle, plus contact sheets in `docs/visual/baseline/`: color, grayscale, and CVD simulation (Machado 2009).
+- `docs/VISUAL_AUDIT.md`: 10 readability, 4 coherence, 5 beauty and 2 detail issues, prioritized with evidence and the code cause of each. P0 items: a reaction blob hides the boss, enemies have no value separation from the floor, sealed doors are the brightest thing on screen. A safety item lists every fast luminance pulse.
+
+**Fixed (found by the capture work)**
+- KZS-022: crash on the boss intro or the first cleared room when audio was never unlocked (gamepad-only players). Regression test `tests/audio.test.ts`.
+- KZS-023: Esc closed the map and opened pause in the same press, and play stayed disabled. New E2E check.
+
+**Verified**
+- `npm run typecheck`: clean.
+- `npm test`: 70 passed, 1 opt-in probe skipped.
+- `npm run bench`: stress avg 0.19 ms, p99 0.40 ms, 5 GCs in 30 s; 1,500 projectiles avg 0.35 ms.
+- `npm run build && npm run e2e`: 29/29.
+- Capture: 31/31 scenes in 310 s; all three staged reactions fired.
+
 ## 2026-12-04 — UI, E2E, performance pass, production docs
 
 **Built**

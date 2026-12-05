@@ -192,8 +192,11 @@ export class MapScreen implements Screen {
   readonly root: HTMLElement;
   private readonly canvas: HTMLCanvasElement;
   private time = 0;
+  /** Back (Esc / pad B) closes through the same path as the Close button, so play resumes cleanly. */
+  readonly onBack: () => void;
 
   constructor(private readonly world: World, private readonly axes: MapAxes, close: () => void) {
+    this.onBack = close;
     this.canvas = h('canvas', { class: 'map-canvas' });
     const legend = h('div', { class: 'legend' },
       h('span', null, h('i', { style: { background: '#7cf3ff', borderRadius: '50%' } }), t('map.legend.current')),

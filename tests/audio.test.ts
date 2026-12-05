@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { AudioEngine } from '../src/audio/audio';
+
+// Regression (KZS-022): event-driven sounds that skip voice limiting called tone()/hiss() on a null
+// AudioContext. A player who never clicked or pressed a key (gamepad only) crashed on the first
+// cleared room or on the boss intro. Before unlock() every sound must be a silent no-op.
+describe('AudioEngine before unlock', () => {
+  it('every event sound is a no-op while no AudioContext exists', () => {
+    const a = new AudioEngine();
+    expect(a.ready).toBe(false);
+    expect(() => {
+      a.roomCleared();
+      a.bossIntro();
+      a.bossPhase();
+      a.secret();
+      a.loot(3);
+      a.doors(true);
+      a.telegraph(true);
+      a.pickup('gold');
+      a.noMana();
+      a.ui('confirm');
+      a.stinger(true);
+      a.setMusic('boss', 50, 92);
+    }).not.toThrow();
+  });
+});

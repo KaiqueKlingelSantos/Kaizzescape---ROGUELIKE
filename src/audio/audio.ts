@@ -105,8 +105,11 @@ export class AudioEngine {
     return true;
   }
 
+  // Every synth voice goes through tone() or hiss(): before unlock() (no user gesture yet, e.g. a
+  // gamepad-only player) there is no AudioContext and sounds are silent no-ops instead of crashing.
   private tone(bus: GainNode, freq: number, dur: number, opts: { wave?: OscillatorType; gain?: number; endFreq?: number; attack?: number; filter?: number; delay?: number; detune?: number } = {}): void {
-    const ctx = this.ctx!;
+    const ctx = this.ctx;
+    if (!ctx) return;
     const t = ctx.currentTime + (opts.delay ?? 0);
     const osc = ctx.createOscillator();
     osc.type = opts.wave ?? 'sine';
@@ -133,7 +136,8 @@ export class AudioEngine {
   }
 
   private hiss(bus: GainNode, dur: number, opts: { gain?: number; type?: BiquadFilterType; freq?: number; endFreq?: number; q?: number; delay?: number; attack?: number } = {}): void {
-    const ctx = this.ctx!;
+    const ctx = this.ctx;
+    if (!ctx) return;
     const t = ctx.currentTime + (opts.delay ?? 0);
     const src = ctx.createBufferSource();
     src.buffer = this.noise;

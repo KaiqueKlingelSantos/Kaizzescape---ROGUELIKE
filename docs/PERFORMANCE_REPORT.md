@@ -67,3 +67,12 @@ Fixes applied, each verified by the profiler:
 ## 6. Bundle
 
 `vite build`: JS 857 kB (235 kB gzip), CSS plus fonts (woff/woff2 subsets), total `dist/` about 1.7 MB. No external model, texture or audio files.
+
+## 7. Visual mastering pass: measurements per phase
+
+Every phase of the visual pass (`docs/prompts/VISUAL_MASTERING_PROMPT.md`) re-runs `npm run bench` on the same container. The simulation budget must hold: average under 4 ms per tick, and GC pauses no worse than before. Render-side cost can only be judged on real hardware (§5); SwiftShader numbers are not reported as FPS.
+
+| Phase | Stress avg / p99 | GCs in 30 s stress | 1,500 projectiles avg / p99 | Render-side change | Notes |
+|---|---|---|---|---|---|
+| 0: audit and capture | 0.19 / 0.40 ms | 5 (2.4 ms total) | 0.35 / 0.95 ms | none | Capture stage is debug-only; in normal builds it adds one null check per fixed step |
+

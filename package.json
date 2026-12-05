@@ -14,6 +14,7 @@
     "bench": "vitest run tests/perf.bench.test.ts",
     "probe:alloc": "KZS_ALLOC_PROBE=1 vitest run tests/alloc.probe.test.ts",
     "e2e": "node e2e/smoke.mjs",
+    "capture": "node e2e/capture.mjs",
     "build:single": "npm run build && node scripts/build-single.mjs"
   },
   "dependencies": {

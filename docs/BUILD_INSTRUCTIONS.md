@@ -76,6 +76,14 @@ npm run build && npm run e2e
 
 This is the E2E smoke test on the production bundle in headless Chromium. It covers the keyboard/mouse flow, a virtual gamepad flow and a full autopilot run. It takes about 2 minutes; add `--fast` to skip the full run (`node e2e/smoke.mjs --fast`). Screenshots go to `e2e/artifacts/`. By default the E2E uses SwiftShader (software GL); set `E2E_GPU=1` to use the machine's GPU.
 
+## Visual capture (art audit and before/after sheets)
+
+```bash
+npm run build && npm run capture -- --label baseline
+```
+
+This drives the production bundle through the debug stage API (`window.__kzs.stage`, see `src/dev/stage.ts`) to produce 31 fixed scenes: menus, combat, enemies, all 10 elements, reactions, the 3 boss phases and the result screens. PNGs go to `e2e/artifacts/capture/<label>/` (ignored by git). Contact sheets go to `docs/visual/<label>/` as JPEG: color, grayscale (value structure) and a color-vision deficiency simulation (Machado et al. 2009). It takes about 5 minutes with SwiftShader. Add `--only name1,name2` to recapture single scenes.
+
 ## Debug URL parameters (dev builds, or any build with `?debug=1`)
 
 | Parameter | Effect |
@@ -86,7 +94,7 @@ This is the E2E smoke test on the production bundle in headless Chromium. It cov
 | `god=1` | Autopilot only: player is invulnerable |
 | `speed=N` | Simulation time scale (for example 4) |
 
-Runs driven by the autopilot update the local profile (useful for QA) but never report achievements to the platform layer.
+Runs driven by the autopilot or touched by the debug stage update the local profile (useful for QA) but never report achievements to the platform layer.
 
 ## Headless tools
 

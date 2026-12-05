@@ -129,6 +129,16 @@ async function keyboardMouseFlow(browser) {
   await page.keyboard.press('KeyM');
   await page.waitForTimeout(300);
   check('map opens and closes', (await state()).screens === 0);
+  // Regression KZS-023: Escape is both UI "back" and the pause key; closing the map with it must not
+  // open the pause menu in the same press, and play must resume.
+  await page.keyboard.press('KeyM');
+  await page.waitForSelector('.map-canvas');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  const afterEsc = await state();
+  await page.waitForTimeout(400);
+  check('Esc closes the map without opening pause, and play resumes', afterEsc.screens === 0 && (await state()).time > afterEsc.time, `screens=${afterEsc.screens} top=${afterEsc.top}`);
 
   await page.keyboard.press('Escape');
   await page.waitForSelector('.pause-panel');

@@ -41,7 +41,7 @@ src/
   ui/        dom toolkit + ScreenStack, i18n (EN/PT-BR), icons, widgets, hud, loom, map, menus, sanctum, damageNumbers, styles.css
   platform/  PlatformServices + NullPlatform
   app/       main.ts (composition root, state flow, frame loop), audioBinder, runTracker
-  dev/       autopilot (bot that plays through real SimInput), gallery (model viewer, dev only)
+  dev/       autopilot (bot that plays through real SimInput), stage (debug capture stage), gallery (model viewer, dev only)
 ```
 
 **Dependency direction:** `core ← data ← magic/world ← combat/sim ← meta/save ← render/audio/ui/input ← app`. The simulation (`sim`, `combat`, `magic`, `world`) never imports `render`, `audio`, `ui`, `input` or the DOM; this is how 60+ tests run headless in Node. `app/main.ts` is the only place where everything is wired together.
@@ -76,6 +76,7 @@ src/
 
 - `?debug=1` (or any dev build) exposes `window.__kzs.state()`: screen stack, FPS, HP, position, mana, room, Loom, casts, victory and game-over flags, Echoes, enemies, projectiles.
 - `?autopilot=1&god=1&speed=4&seed=N`: the bot plays the real build (used by E2E).
+- `window.__kzs.stage` (same condition): deterministic capture stage that freezes, steps, teleports, spawns, sets the Loom, scripts input and advances boss phases through the real fixed step (`src/dev/stage.ts`). Used by `e2e/capture.mjs`. A staged session is tainted and never reports to the platform layer.
 - `/gallery.html` (dev server only): every model under in-game lighting.
 - `scripts/soak.ts` (headless throughput over many seeds), `scripts/print-floor.ts` (ASCII floor dump).
 
@@ -84,7 +85,8 @@ src/
 | Gate | Command | Current result |
 |---|---|---|
 | Type check | `npm run typecheck` | clean |
-| Unit + simulation tests | `npm test` | 69 passed, 1 opt-in probe skipped |
+| Unit + simulation tests | `npm test` | 70 passed, 1 opt-in probe skipped |
 | Sim benchmark | `npm run bench` | within budgets (see PERFORMANCE_REPORT) |
-| E2E on production bundle | `npm run build && npm run e2e` | 28/28 checks (keyboard/mouse, virtual gamepad, full autopilot run) |
+| E2E on production bundle | `npm run build && npm run e2e` | 29/29 checks (keyboard/mouse, virtual gamepad, full autopilot run) |
+| Visual capture | `npm run build && npm run capture` | 31 fixed scenes + color / grayscale / CVD sheets (`docs/visual/`) |
 | Allocation profile | `npm run probe:alloc` | opt-in diagnostic |

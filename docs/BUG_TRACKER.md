@@ -12,12 +12,14 @@
 | KZS-018 | S4 | Performance | The sim still allocates in combat: about 1 minor GC every 5 s in the 106-enemy stress (each < 1–2 ms). Gate "zero GC in combat" is not fully met. | Remaining hot spots: `locomotion`, `updateEnemy` (likely HeapNumber boxing on generalized fields) and event payload objects. See PERFORMANCE_REPORT §3. |
 | KZS-019 | S4 | Performance | The presentation layer (three.js scene updates, DOM HUD, damage numbers) has not been allocation- or GPU-profiled. | Needs real hardware + Chrome DevTools |
 | KZS-020 | S3 | Input | Gamepad is verified only with a virtual standard-mapping pad (E2E). No physical controller or Steam Deck pass yet. | Test Xbox, DualSense (browser mapping) and Deck |
-| KZS-021 | S4 | QA coverage | The autopilot never triggers elemental reactions with the starting Looms (soak and E2E report 0 reactions). Reactions are covered only by unit tests (`combat.test.ts`). | Give the bot a scripted reaction Loom in one soak seed |
+| KZS-021 | S4 | QA coverage | The autopilot never triggers elemental reactions with the starting Looms (soak and E2E report 0 reactions). Reactions are covered by unit tests (`combat.test.ts`) and, since Phase 0 of the visual pass, by the browser capture (`e2e/capture.mjs` fires Steam Burst, Toxic Blaze and Arcane Detonation and checks the counter). | Give the bot a scripted reaction Loom in one soak seed |
 
 ## Fixed (this milestone)
 
 | ID | Sev | Area | Description | Fix | Evidence |
 |---|---|---|---|---|---|
+| KZS-022 | S1 | Audio | Crash (uncaught TypeError) on the boss intro, and on the first cleared room, when audio had never been unlocked, e.g. a gamepad-only player who never clicked or pressed a key. Found by the Phase 0 capture script. | `tone()` / `hiss()` return early while no `AudioContext` exists (event sounds that skip voice limiting called them directly) | `tests/audio.test.ts` (red before the fix) |
+| KZS-023 | S2 | UI | Pressing Esc to close the map also opened the pause menu, and gameplay input stayed disabled behind it. Found by the Phase 0 capture script. | `MapScreen.onBack` closes through `closeModal`; a UI "back" press also consumes the pause action (Esc is bound to both) | E2E "Esc closes the map without opening pause, and play resumes" (red before the fix) |
 | KZS-001 | S2 | UI | A screen fading out stayed clickable for 220 ms. After a language switch, a fast click hit the old Settings screen's Controls tab, which was then removed. | Covered and leaving screens are `inert` (`ScreenStack`) | E2E "rebinding a key updates the binding" |
 | KZS-002 | S3 | UI | Language switch rebuilt Settings on the Audio tab and lost focus | `SettingsScreen(tab, focusId)`; `rebuildForLanguage` keeps both | E2E "language switch to Português applies immediately" |
 | KZS-003 | S3 | Tooling | E2E left an orphan `vite preview` (killing `npx` doesn't kill its child), which blocked later previews through Vite 8's lock | Spawn `node vite.js` directly | No orphan process after runs (`ps` check) |
