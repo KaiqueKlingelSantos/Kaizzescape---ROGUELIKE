@@ -1,4 +1,5 @@
 import type { Language } from '../save/save';
+import { CONTENT_PT } from '../data/contentText';
 
 /**
  * UI string table (English + Brazilian Portuguese). Keys are typed: a missing translation is a compile
@@ -52,6 +53,9 @@ const EN = {
   'toast.roomSealed': 'The room seals — defeat every foe',
   'toast.roomCleared': 'Room cleared',
   'toast.secret': 'A hidden seam tears open',
+  'toast.floor': 'Floor {n} of {total} — {name}',
+  'presence.bossDefeated': '{name} defeated',
+  'result.floorReached': 'Floor {n} of {total} · {name}',
   'toast.noMana': 'Not enough mana',
   'toast.noGold': 'Not enough gold',
   'toast.newSigil': 'New sigil: {name} — open the Loom to weave it',
@@ -178,7 +182,7 @@ const EN = {
   'action.pause': 'Pause',
   'result.victory': 'Escaped',
   'result.defeat': 'Unwoven',
-  'result.victorySub': 'Thornveil falls. The forest exhales — and the Weave opens a path.',
+  'result.victorySub': '{boss} falls. The Weave opens a path out of the prison.',
   'result.defeatSub': 'Your thread snaps. The Sanctum remembers what you learned.',
   'result.time': 'Time',
   'result.rooms': 'Rooms cleared',
@@ -284,6 +288,9 @@ const PT: Record<StringKey, string> = {
   'toast.roomSealed': 'A sala se fecha — derrote todos os inimigos',
   'toast.roomCleared': 'Sala limpa',
   'toast.secret': 'Uma costura oculta se rasga',
+  'toast.floor': 'Andar {n} de {total} — {name}',
+  'presence.bossDefeated': '{name} derrotado',
+  'result.floorReached': 'Andar {n} de {total} · {name}',
   'toast.noMana': 'Mana insuficiente',
   'toast.noGold': 'Ouro insuficiente',
   'toast.newSigil': 'Novo sigilo: {name} — abra o Tear para tecê-lo',
@@ -410,7 +417,7 @@ const PT: Record<StringKey, string> = {
   'action.pause': 'Pausa',
   'result.victory': 'Fuga concluída',
   'result.defeat': 'Desfeito',
-  'result.victorySub': 'Thornveil cai. A floresta respira — e a Trama abre um caminho.',
+  'result.victorySub': '{boss} cai. A Trama abre um caminho para fora da prisão.',
   'result.defeatSub': 'Seu fio se rompe. O Santuário lembra o que você aprendeu.',
   'result.time': 'Tempo',
   'result.rooms': 'Salas limpas',
@@ -501,6 +508,21 @@ export function formatTime(seconds: number): string {
 export function formatNumber(n: number): string {
   if (n >= 10000) return `${(n / 1000).toFixed(1)}K`;
   return Math.round(n).toLocaleString(current === 'pt' ? 'pt-BR' : 'en-US');
+}
+
+/** Localized name of a content id (hero, enemy, biome, ...); `fallback` is the English name from data. */
+export function contentName(id: string, fallback: string): string {
+  return current === 'pt' ? CONTENT_PT[id]?.name ?? fallback : fallback;
+}
+
+/** Localized title (heroes) of a content id. */
+export function contentTitle(id: string, fallback: string): string {
+  return current === 'pt' ? CONTENT_PT[id]?.title ?? fallback : fallback;
+}
+
+/** Localized description or lore of a content id. */
+export function contentDescription(id: string, fallback: string): string {
+  return current === 'pt' ? CONTENT_PT[id]?.description ?? fallback : fallback;
 }
 
 /** Exposed for tests. */

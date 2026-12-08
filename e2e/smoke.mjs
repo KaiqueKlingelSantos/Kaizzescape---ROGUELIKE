@@ -222,7 +222,8 @@ async function gamepadFlow(browser) {
 }
 
 async function autopilotRun(browser) {
-  const { page, errors, state } = await newPage(browser, '?debug=1&autopilot=1&god=1&speed=4&seed=8919');
+  // Two floors: the first exit portal must continue the run, the second must win it.
+  const { page, errors, state } = await newPage(browser, '?debug=1&autopilot=1&god=1&speed=4&seed=8919&floors=2');
   await page.waitForTimeout(1000);
   await page.click('#btn-new-run');
   await page.click('#btn-start-run');
@@ -230,9 +231,16 @@ async function autopilotRun(browser) {
   let shots = 0;
   let s = await state();
   let maxEnemies = 0;
+  let floorBanner = false;
+  let maxFloor = 0;
   while (Date.now() - t0 < 9 * 60 * 1000) {
     s = await state();
     maxEnemies = Math.max(maxEnemies, s.enemies);
+    if ((s.floor ?? 0) > maxFloor) {
+      maxFloor = s.floor;
+      floorBanner = await page.locator('.toast', { hasText: /(of|de) 2/ }).count() > 0;
+      await page.screenshot({ path: path.join(artifacts, '10b-floor-2.png') });
+    }
     if (s.state === 'results') break;
     if (s.enemies > 0 && shots < 3 && (Date.now() - t0) > shots * 20000) {
       await page.screenshot({ path: path.join(artifacts, `09-combat-${shots}.png`) });
@@ -244,7 +252,9 @@ async function autopilotRun(browser) {
     }
     await new Promise((r) => setTimeout(r, 1000));
   }
-  check('autopilot completes a full run in the real build (boss + exit portal)', s.state === 'results' && s.victory === true, `rooms ${s.rooms}, kills ${s.kills}, game time ${s.time?.toFixed(0)} s, wall ${(Date.now() - t0) / 1000 | 0} s`);
+  check('first exit portal continues the run on floor 2 (with a floor banner)', maxFloor === 1 && floorBanner, `floor index ${maxFloor}, banner ${floorBanner}`);
+  check('autopilot completes a full two-floor run in the real build (2 bosses + exit portals)', s.state === 'results' && s.victory === true && s.floor === 1, `floor ${s.floor}, rooms ${s.rooms}, kills ${s.kills}, game time ${s.time?.toFixed(0)} s, wall ${(Date.now() - t0) / 1000 | 0} s`);
+  check('results show the floor reached', (await page.locator('[data-floor="2"]').count()) === 1);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(artifacts, '11-victory.png') });
   check('victory screen shows Echoes earned', (await page.locator('.result-title.victory').count()) === 1 && (await state()).echoes > 0, `echoes ${(await state()).echoes}`);

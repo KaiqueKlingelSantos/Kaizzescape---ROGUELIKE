@@ -7,8 +7,10 @@ import type { RunState } from '../sim/run';
 import type { Interactable } from '../sim/types';
 import type { Language, Settings } from '../save/save';
 import { CHARACTER_BY_ID } from '../data/characters';
+import { BIOME_BY_ID } from '../data/biomes';
+import { ENEMY_BY_ID } from '../data/enemies';
 import { clear, confirmDialog, focusFirst, h, navButton, type Screen } from './dom';
-import { formatNumber, formatTime, t, type StringKey } from './i18n';
+import { contentDescription, contentName, contentTitle, formatNumber, formatTime, t, type StringKey } from './i18n';
 import { icon, sigilIcon } from './icons';
 import type { UiContext } from './context';
 import { kbd, rarityClass, sigilChip, sigilTint } from './widgets';
@@ -73,8 +75,8 @@ export class CharacterSelect implements Screen {
       const unlocked = characterUnlocked(this.ctx.profile, c.id);
       const card = h('button', { class: `char-card${c === this.selected ? ' selected' : ''}${unlocked ? '' : ' locked'}`, type: 'button', 'data-nav': true, 'data-char': c.id, 'data-autofocus': c === this.selected ? true : undefined },
         h('div', { class: 'char-swatch', style: { background: `linear-gradient(90deg, #${c.color.toString(16).padStart(6, '0')}, #${c.accent.toString(16).padStart(6, '0')})` } }),
-        h('span', { class: 'char-name', text: c.name }),
-        h('span', { class: 'small muted', text: c.title }),
+        h('span', { class: 'char-name', text: contentName(c.id, c.name) }),
+        h('span', { class: 'small muted', text: contentTitle(c.id, c.title) }),
         unlocked ? null : h('span', { class: 'small', style: { display: 'flex', gap: '0.3rem', alignItems: 'center', color: 'var(--warn)' } }, icon('lock'), t('common.locked')),
       );
       card.addEventListener('focus', () => { if (this.selected !== c) { this.selected = c; this.renderDetail(); this.markSelected(); this.onPreview(c.id); } });
@@ -126,9 +128,9 @@ export class CharacterSelect implements Screen {
       action = btn;
     } else action = h('p', { class: 'muted', style: { display: 'flex', gap: '0.4rem', alignItems: 'center' } }, icon('lock'), t('char.unlockAchievement', { text: c.unlock.kind === 'achievement' ? c.unlock.text : '' }));
     this.detail.append(
-      h('h2', { class: 'title-l', text: c.name }),
-      h('div', { class: 'muted', text: c.title }),
-      h('p', { class: 'lore', text: c.lore }),
+      h('h2', { class: 'title-l', text: contentName(c.id, c.name) }),
+      h('div', { class: 'muted', text: contentTitle(c.id, c.title) }),
+      h('p', { class: 'lore', text: contentDescription(c.id, c.lore) }),
       stats,
       h('div', { class: 'section-title', text: t('char.startingLoom') }), loom,
       h('div', { class: 'section-title', text: t('char.startingBag') }), bag,
@@ -335,12 +337,13 @@ export class ResultScreen implements Screen {
       : null;
     const unlocks = outcome.newCharacters.length
       ? h('div', { class: 'col', style: { alignItems: 'center' } }, h('div', { class: 'section-title', text: t('result.unlocks') }),
-        ...outcome.newCharacters.map((id) => h('b', { class: 'title-m', text: CHARACTER_BY_ID.get(id)?.name ?? id })))
+        ...outcome.newCharacters.map((id) => h('b', { class: 'title-m', text: contentName(id, CHARACTER_BY_ID.get(id)?.name ?? id) })))
       : null;
     this.root = h('div', { class: 'result-screen dim' },
       h('div', { class: 'panel result-panel' },
         h('h1', { class: `result-title ${victory ? 'victory' : 'defeat'}`, text: victory ? t('result.victory') : t('result.defeat') }),
-        h('p', { class: 'muted', text: victory ? t('result.victorySub') : t('result.defeatSub') }),
+        h('p', { class: 'muted', text: victory ? t('result.victorySub', { boss: lastBossName(run) }) : t('result.defeatSub') }),
+        h('p', { class: 'small muted', 'data-floor': run.floorIndex + 1, text: t('result.floorReached', { n: run.floorIndex + 1, total: run.plan.length, name: biomeName(run) }) }),
         h('div', { class: 'result-stats' },
           stat('result.time', formatTime(run.time), 0), stat('result.rooms', String(run.roomsCleared), 1), stat('result.kills', String(run.kills), 2),
           stat('result.elites', String(run.elitesKilled), 3), stat('result.damage', formatNumber(run.damageDealt), 4), stat('result.reactions', String(run.reactions), 5),
@@ -438,3 +441,13 @@ export function glyphLabel(ctx: UiContext, action: Action, text: string): HTMLEl
   return h('span', { class: 'row', style: { gap: '0.4rem' } }, kbd(ctx.input.glyph(action)), text);
 }
 
+function lastBossName(run: RunState): string {
+  const id = run.bossesDefeated[run.bossesDefeated.length - 1];
+  const def = id ? ENEMY_BY_ID.get(id) : undefined;
+  return def ? contentName(def.id, def.name) : '';
+}
+
+function biomeName(run: RunState): string {
+  const b = BIOME_BY_ID.get(run.floorPlan.biomeId);
+  return b ? contentName(b.id, b.name) : run.floorPlan.biomeId;
+}

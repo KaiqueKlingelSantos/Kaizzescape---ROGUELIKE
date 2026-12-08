@@ -2,7 +2,7 @@ import { EventBus } from '../core/events';
 import { QueryBuffer, SpatialHash } from '../core/spatialHash';
 import { streamFor, type Rng } from '../core/rng';
 import { BIOME_BY_ID, type BiomeDef } from '../data/biomes';
-import { COMBAT, FEEL } from '../data/balance';
+import { COMBAT, FEEL, FLOORS } from '../data/balance';
 import { ELITE_AFFIX, getEnemy } from '../data/enemies';
 import type { PlayerStats } from '../data/relics';
 import { tickStatuses, type QueuedReaction } from '../combat/damage';
@@ -81,6 +81,8 @@ export class World {
   private nextIdValue = 1;
   pendingPhase: Actor | null = null;
   victory = false;
+  /** Set when the exit portal of a non-final floor is taken; the run continues on a new World. */
+  floorComplete = false;
   gameOver = false;
 
   constructor(readonly floor: Floor, readonly run: RunState) {
@@ -95,6 +97,11 @@ export class World {
     this.player = this.createActor(TEAM_PLAYER, start.cx + 0.5, start.cy + 0.5, FEEL.playerRadius);
     const stats = run.getStats();
     this.player.maxHp = this.player.hp = stats.maxHp;
+    if (run.carryHp !== null) {
+      // Arriving on a new floor restores part of the missing health (FLOORS.healOnArrive).
+      const carried = Math.min(stats.maxHp, Math.max(1, run.carryHp));
+      this.player.hp = Math.min(stats.maxHp, carried + (stats.maxHp - carried) * FLOORS.healOnArrive);
+    }
     this.player.height = 1.6;
     this.ps = createPlayerState(stats);
     this.flow = new FlowField(this.map);
@@ -137,10 +144,11 @@ export class World {
     a.def = def;
     a.elite = elite;
     a.height = def.height * (elite ? ELITE_AFFIX.sizeMul : 1);
-    a.maxHp = a.hp = def.hp * (elite ? ELITE_AFFIX.hpMul : 1) * this.depthHpScale(opts.room ?? -1);
+    const boss = def.archetype === 'boss';
+    a.maxHp = a.hp = def.hp * (elite ? ELITE_AFFIX.hpMul : 1) * this.depthHpScale(opts.room ?? -1) * (boss ? 1 : this.run.floorHpMul());
     a.maxPoise = a.poise = def.poise * (elite ? ELITE_AFFIX.poiseMul : 1);
     a.armor = def.armor;
-    a.damageMul = elite ? ELITE_AFFIX.damageMul : 1;
+    a.damageMul = (elite ? ELITE_AFFIX.damageMul : 1) * (boss ? 1 : this.run.floorDamageMul());
     a.roomIndex = opts.room ?? this.map.roomAt(x, y);
     a.summonerId = opts.summonerId ?? 0;
     a.ai = createAI(this.rngAi.next());
@@ -307,7 +315,7 @@ export class World {
       if (summoner) summoner.summonCount = Math.max(0, summoner.summonCount - 1);
     }
     this.events.emit('kill', { x: a.x, y: a.y, enemyId: def.id, elite: a.elite, boss, actorId: a.id, color: def.accent });
-    this.dropGold(a.x, a.y, def.gold * (a.elite ? ELITE_AFFIX.goldMul : 1) * this.stats.goldMul);
+    this.dropGold(a.x, a.y, def.gold * (a.elite ? ELITE_AFFIX.goldMul : 1) * this.stats.goldMul * this.run.floorGoldMul());
     if (this.rngCombat.next() < (a.elite ? 0.6 : 0.06)) this.dropPickup('heal', a.x, a.y, 12);
     if (boss) this.rooms.onBossKilled(a);
   }

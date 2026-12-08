@@ -6,7 +6,6 @@ import '@fontsource/inter/800.css';
 import '../ui/styles.css';
 import { AudioEngine } from '../audio/audio';
 import { ROOMS } from '../data/balance';
-import { BIOME_BY_ID } from '../data/biomes';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { Autopilot } from '../dev/autopilot';
 import { Stage } from '../dev/stage';
@@ -16,19 +15,20 @@ import { NullPlatform, type PlatformServices } from '../platform/platform';
 import { GameRenderer } from '../render/renderer';
 import { WorldView, type FeelSettings } from '../render/worldView';
 import { defaultProfile, SaveStore, type KeyValueStore, type Profile } from '../save/save';
+import { activeRunPlan, type FloorPlan } from '../data/runPlan';
+import { nextFloorWorld, worldForRun } from '../sim/floorFlow';
 import { RunState } from '../sim/run';
 import type { Interactable } from '../sim/types';
 import { EMPTY_INPUT, World, type SimInput } from '../sim/world';
 import { DamageNumbers } from '../ui/damageNumbers';
 import { h, ScreenStack, type Screen } from '../ui/dom';
 import { Hud } from '../ui/hud';
-import { detectLanguage, setLanguage, t } from '../ui/i18n';
+import { contentName, detectLanguage, setLanguage, t } from '../ui/i18n';
 import { LoomScreen } from '../ui/loom';
 import { MapScreen } from '../ui/map';
 import { CharacterSelect, ChoiceScreen, loomPadHint, MainMenu, PauseScreen, ResultScreen, SettingsScreen, ShrineScreen } from '../ui/menus';
 import { SanctumScreen, type SanctumTab } from '../ui/sanctum';
 import type { UiContext } from '../ui/context';
-import { generateFloor } from '../world/dungeon';
 import { AudioBinder } from './audioBinder';
 import { RunTracker } from './runTracker';
 
@@ -38,7 +38,6 @@ import { RunTracker } from './runTracker';
  */
 const VERSION = '0.1.0';
 const DT = 1 / 60;
-const BIOME_ID = 'biome.forgotten_forest';
 
 type AppState = 'menu' | 'run' | 'results';
 
@@ -50,6 +49,8 @@ interface Session {
   binder: AudioBinder | null;
   pilot: Autopilot | null;
   endTimer: number;
+  /** Counts down after the exit portal of a non-final floor; at zero the next floor starts. */
+  floorTimer: number;
   ended: boolean;
   unsubs: Array<() => void>;
 }
@@ -199,7 +200,7 @@ class App implements UiContext {
 
   startRun(characterId: string): void {
     const seed = DEBUG && params.has('seed') ? Number(params.get('seed')) >>> 0 : (Math.floor(Math.random() * 0x7fffffff) ^ Date.now()) >>> 0;
-    const run = new RunState(seed, characterId, metaModifiers(this.profile), metaUnlockedSigils(this.profile));
+    const run = new RunState(seed, characterId, metaModifiers(this.profile), metaUnlockedSigils(this.profile), 0, debugRunPlan());
     this.menuCharacter = characterId;
     this.stack.clear();
     this.beginSession(run, false);
@@ -208,7 +209,29 @@ class App implements UiContext {
     this.hud.setVisible(true);
     this.input.gameplayEnabled = true;
     this.input.flush();
-    this.platform.setPresence(`${CHARACTER_BY_ID.get(characterId)?.name ?? ''} — ${t('room.combat')}`);
+    this.announceFloor(this.session!.world);
+  }
+
+  /** Builds the next floor from the same RunState and presents it, keeping the run tracker. */
+  private continueToNextFloor(): void {
+    const s = this.session;
+    if (!s || s.demo || s.ended) return;
+    const tracker = s.tracker;
+    s.tracker = null; // endSession must not dispose the tracker that continues on the next floor
+    const world = nextFloorWorld(s.world);
+    if (!world) { s.tracker = tracker; return; }
+    this.beginSession(world.run, false, { world, tracker });
+    this.hud.bind(world);
+    this.hud.setVisible(true);
+    this.input.flush();
+    this.announceFloor(world);
+  }
+
+  private announceFloor(world: World): void {
+    const run = world.run;
+    const name = contentName(world.biome.id, world.biome.name);
+    this.hud.toast(t('toast.floor', { n: run.floorIndex + 1, total: run.plan.length, name }), 'good big');
+    this.platform.setPresence(`${CHARACTER_BY_ID.get(run.character.id)?.name ?? ''} — ${name}`);
   }
 
   goToMenu(): void {
@@ -250,27 +273,32 @@ class App implements UiContext {
     this.beginSession(run, true);
   }
 
-  private beginSession(run: RunState, demo: boolean): void {
+  /**
+   * Starts presenting a World. `next` continues a run on its next floor: the World is already built and the
+   * run tracker carries over, so achievement facts cover every floor.
+   */
+  private beginSession(run: RunState, demo: boolean, next?: { world: World; tracker: RunTracker | null }): void {
     this.endSession();
-    const biome = BIOME_BY_ID.get(BIOME_ID)!;
-    const floor = generateFloor(run.seed, biome);
-    const world = new World(floor, run);
+    const world = next?.world ?? worldForRun(run);
     world.hitStopEnabled = this.profile.settings.hitStop;
     const view = new WorldView(this.renderer, world, this.numbers, this.feel());
-    const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, ended: false, unsubs: [] };
+    const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, floorTimer: -1, ended: false, unsubs: [] };
     if (demo) {
       // Frame the hero on the right-hand side of the screen, away from the menu column.
       view.cameraOffset.x = -this.renderer.iso.right.x * 6;
       view.cameraOffset.y = -this.renderer.iso.right.y * 6;
     } else {
-      session.tracker = new RunTracker(world);
+      if (next?.tracker) { next.tracker.attach(world); session.tracker = next.tracker; } else session.tracker = new RunTracker(world);
       session.binder = new AudioBinder(this.audio, world);
       if (this.audio.ready) session.binder.apply();
       if (DEBUG && params.has('autopilot')) session.pilot = new Autopilot(world, { godMode: params.has('god') });
       session.unsubs.push(
         world.events.on('interact', (e) => this.onInteract(e.interactable)),
         world.events.on('victory', () => { session.endTimer = 1.4; }),
-        world.events.on('kill', (e) => { if (e.boss) this.platform.setPresence('Thornveil defeated'); }),
+        world.events.on('floorComplete', () => { session.floorTimer = 1.0; }),
+        world.events.on('kill', (e) => {
+          if (e.boss) this.platform.setPresence(t('presence.bossDefeated', { name: contentName(world.biome.bossId, world.biome.name) }));
+        }),
       );
     }
     this.aim.x = world.player.x;
@@ -499,6 +527,10 @@ class App implements UiContext {
           s.endTimer -= rawDt;
           if (s.endTimer <= 0) this.finishRun(w.victory);
         }
+        if (s.floorTimer > 0) {
+          s.floorTimer -= rawDt;
+          if (s.floorTimer <= 0) this.continueToNextFloor();
+        }
       } else {
         this.acc = 0;
       }
@@ -568,11 +600,21 @@ class App implements UiContext {
       state: this.state, demo: this.session?.demo ?? null, screens: this.stack.size, top: this.stack.top?.constructor.name ?? null,
       fps: Math.round(this.fps), hp: w?.player.hp, maxHp: w?.player.maxHp, px: w?.player.x, py: w?.player.y, mana: w?.ps.mana, kills: w?.run.kills, rooms: w?.run.roomsCleared,
       room: w?.rooms.current, gold: w?.run.gold, loom: w?.run.loom, bag: w?.run.bag, casts: w?.run.compiled.casts.length,
-      victory: w?.victory, gameOver: w?.gameOver, echoes: this.profile.echoes, runs: this.profile.runs, time: w?.run.time,
+      victory: w?.victory, gameOver: w?.gameOver, floor: w?.run.floorIndex, floors: w?.run.plan.length, echoes: this.profile.echoes, runs: this.profile.runs, time: w?.run.time,
       achievements: this.profile.achievements.length, platformAchievements: this.platform instanceof NullPlatform ? this.platform.unlocked.length : null,
       enemies: w ? w.actors.filter((a) => a.alive && a.team !== w.player.team).length : 0, projectiles: w ? w.projectiles.filter((p) => p.active).length : 0,
     };
   }
+}
+
+/**
+ * Debug (?debug=1&floors=N): a run of N floors cycling through the implemented biomes, so the floor
+ * transition can be tested in the real build before every biome exists. Otherwise the normal plan.
+ */
+function debugRunPlan(): FloorPlan[] {
+  const active = activeRunPlan();
+  const n = DEBUG && params.has('floors') ? Math.max(1, Math.min(12, Number(params.get('floors')) | 0)) : 0;
+  return n ? Array.from({ length: n }, (_, i) => active[i % active.length]) : active;
 }
 
 function boot(): void {

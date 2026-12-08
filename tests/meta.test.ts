@@ -89,7 +89,7 @@ describe('Constellation', () => {
     expect(buyCharacter(p, 'char.vessa')).toBe(true);
     expect(buyCharacter(p, 'char.orin')).toBe(false); // achievement unlock only
     const run = new RunState(5, 'char.kaizz', [], []);
-    run.bossDefeated = true;
+    run.noteBossDefeated('enemy.warden');
     run.roomsCleared = 6;
     run.time = 900;
     const out = applyRun(p, { run, victory: true, secretsFound: 0, flawlessRooms: 0, shrinesAccepted: 0, maxGold: 0, loomFilled: false });

@@ -84,3 +84,22 @@ export const ROOMS = {
   chestGold: 25,
   healRewardFraction: 0.25,
 } as const;
+
+/**
+ * Multi-floor run tuning (docs/specs/CONTENT_EXPANSION.md §3.2). Floor index is 0-based. Regular enemies
+ * scale with the floor; bosses carry their own per-floor stats in data and are not scaled again.
+ */
+export const FLOORS = {
+  /** Enemy max HP: × (1 + hpPerFloor × floorIndex). */
+  hpPerFloor: 0.45,
+  /** Enemy damage: × (1 + damagePerFloor × floorIndex). */
+  damagePerFloor: 0.12,
+  /** Gold dropped by enemies: × (1 + goldPerFloor × floorIndex). */
+  goldPerFloor: 0.25,
+  /** Loot rarity rolls treat a room as this much deeper per floor. */
+  lootDepthPerFloor: 2,
+  /** Fraction of missing HP restored when the player steps onto the next floor. */
+  healOnArrive: 0.4,
+  /** Echoes for every floor completed (on top of rooms, elites and bosses). */
+  echoesPerFloor: 12,
+} as const;

@@ -107,7 +107,7 @@ export class RoomDirector {
     this.setDoors(room, Tile.DoorClosed);
     w.events.emit('roomLocked', { room: room.index });
     if (room.type === 'boss') {
-      w.events.emit('bossIntro', { name: getEnemy(w.biome.bossId).name });
+      w.events.emit('bossIntro', { name: getEnemy(w.biome.bossId).name, id: w.biome.bossId });
       st.waveDelay = ROOMS.bossIntroDelay;
     } else {
       st.wave = 1;
@@ -291,10 +291,15 @@ export class RoomDirector {
         break;
       case 'exitPortal':
         it.used = true;
-        w.run.bossDefeated = true;
-        w.victory = true;
         w.events.emit('interact', { interactable: it });
-        w.events.emit('victory', {});
+        if (w.run.isLastFloor) {
+          w.victory = true;
+          w.events.emit('victory', {});
+        } else {
+          // The app (or a test harness) builds the next floor's World from the same RunState.
+          w.floorComplete = true;
+          w.events.emit('floorComplete', { floor: w.run.floorIndex });
+        }
         break;
     }
   }
@@ -508,7 +513,7 @@ export class RoomDirector {
     this.clearEnemyThreats();
     this.state[room.index].phase = 'cleared';
     this.setDoors(room, Tile.DoorOpen);
-    w.run.bossDefeated = true;
+    w.run.noteBossDefeated(boss.def?.id ?? w.biome.bossId);
     w.run.roomsCleared++;
     w.events.emit('shake', { trauma: 0.8 });
     w.events.emit('roomCleared', { room: room.index, reward: 'victory' });

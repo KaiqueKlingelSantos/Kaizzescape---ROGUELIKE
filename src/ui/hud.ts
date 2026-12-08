@@ -9,7 +9,7 @@ import type { CompileResult } from '../magic/compiler';
 import type { Actor, Interactable } from '../sim/types';
 import type { World } from '../sim/world';
 import { clear, h } from './dom';
-import { formatNumber, t, type StringKey } from './i18n';
+import { contentName, formatNumber, t, type StringKey } from './i18n';
 import { icon } from './icons';
 import { Minimap } from './map';
 import { kbd, relicChip, sigilChip } from './widgets';
@@ -188,7 +188,7 @@ export class Hud {
       }),
       ev.on('playerDeath', (e) => { if (e.revived) this.toast(t('toast.revived'), 'good big'); }),
       ev.on('bossIntro', (e) => {
-        this.bossName.textContent = e.name;
+        this.bossName.textContent = contentName(e.id, e.name);
         this.boss.classList.add('visible');
         this.bossId = -1;
       }),

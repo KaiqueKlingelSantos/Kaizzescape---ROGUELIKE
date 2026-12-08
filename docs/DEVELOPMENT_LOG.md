@@ -2,6 +2,46 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-08 — Content expansion C1: multi-floor runs and PT-BR content names
+
+Spec: `docs/specs/CONTENT_EXPANSION.md` (written before code). Owner decisions taken there: 6 heroes (Lume & Cinza cut), 5 floors plus the Prison Heart.
+
+**Built**
+- **Run plan** (`data/runPlan.ts`): Forest → Catacombs → Citadel → Ruins → Void → Prison Heart (boss-only, `kind: 'heart'`). A run visits only implemented biomes, so today it is still one floor. Biomes 2–5 and the Heart arrive with C4–C7. Floor 0 keeps the run seed; later floors hash it with the index.
+- **Floor flow:**
+  - On a non-final floor, the exit portal sets `world.floorComplete` and emits `floorComplete`. Only the last floor's portal wins the run.
+  - `sim/floorFlow.ts` builds the next floor's World from the same `RunState`, so bag, Loom, relics, gold and time carry over.
+  - Player HP carries over, and `FLOORS.healOnArrive` (40% of missing HP) is restored on arrival.
+- **Floor scaling** (`FLOORS` in `data/balance.ts`): enemy HP +45% per floor, damage +12%, gold +25%, loot rarity +2 depth. Bosses are tuned per floor in data and are not scaled again.
+- **Meta:**
+  - `RunState.bossesDefeated` and `firstBossTime` replace the old boolean.
+  - Echoes pay for every boss and every floor.
+  - Rootbreaker and Swift Escape now check Thornveil specifically.
+  - Run records store the floor reached. The field is optional, so old saves load unchanged and no save version bump was needed.
+- **App:**
+  - The run tracker re-attaches to each floor, so achievement facts cover the whole run.
+  - A floor banner ("Floor 2 of 6 — ...") appears.
+  - The results show the floor reached, and the victory line names the last boss.
+  - Debug `?floors=N` repeats the implemented biomes to test transitions.
+- **PT-BR content names** (`data/contentText.ts`, `contentName/contentTitle/contentDescription` in `ui/i18n.ts`): biomes, heroes (name, title, lore) and enemies. They are used on character select, the boss bar, results and the floor banner. Sigils, relics and achievements follow in C2.
+
+**Verified**
+- `npm run typecheck` is clean. `npm test` gives 144 passed and 1 skipped.
+- New suite `tests/floor-flow.test.ts` (8 tests):
+  - plan order, implemented-only filter and floor seeds;
+  - a two-floor autopilot run where the first portal continues and the last one wins;
+  - HP carried with the arrival heal;
+  - enemy scaling without boss scaling;
+  - Echoes per boss and floor;
+  - the tracker keeps its counters across floors;
+  - PT-BR names for every biome, hero and enemy.
+- `npm run bench` is within budget.
+- `npm run build && npm run e2e` passes 31/31. The autopilot run now plays two floors in the real build (`?floors=2`): the floor banner shows, there are 2 bosses, the victory comes on floor 2, and the results show "Floor 2 of 2" (170 s wall at 4× speed).
+
+**Not done in this step (honest status)**
+- In a normal run there is still one floor, because only the Forest is implemented. Multi-floor play is visible only with `?floors=N` until C4.
+- The Prison Heart floor generator (boss arena only) arrives with the Hollow Sovereign in C7.
+
 ## 2026-12-08 — Visual mastering, Phase 5: spell VFX
 
 **Built**

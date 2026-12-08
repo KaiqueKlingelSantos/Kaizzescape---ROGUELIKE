@@ -16,8 +16,22 @@ export class RunTracker {
   private trackingRoom = -1;
   private hurtInRoom = false;
   private readonly subs: Unsubscribe[] = [];
+  private world: World;
 
-  constructor(private readonly world: World) {
+  constructor(world: World) {
+    this.world = world;
+    this.attach(world);
+  }
+
+  /**
+   * Listens to `world`. A run keeps one tracker across all its floors: the app re-attaches it to each
+   * new floor's World, so the counters cover the whole run.
+   */
+  attach(world: World): void {
+    this.detach();
+    this.world = world;
+    this.trackingRoom = -1;
+    this.hurtInRoom = false;
     const ev = world.events;
     this.subs.push(
       ev.on('roomLocked', (e) => { this.trackingRoom = e.room; this.hurtInRoom = false; }),
@@ -49,8 +63,13 @@ export class RunTracker {
     };
   }
 
-  dispose(): void {
+  /** Stops listening to the current World (counters are kept). */
+  detach(): void {
     for (const u of this.subs) u();
     this.subs.length = 0;
+  }
+
+  dispose(): void {
+    this.detach();
   }
 }

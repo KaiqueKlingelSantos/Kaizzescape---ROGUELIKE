@@ -1,4 +1,4 @@
-import { ECONOMY } from '../data/balance';
+import { ECONOMY, FLOORS } from '../data/balance';
 import { CHARACTERS } from '../data/characters';
 import type { StatModifier } from '../data/relics';
 import type { RunState } from '../sim/run';
@@ -102,22 +102,23 @@ export interface AchievementDef {
 
 export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'ach.first_thread', name: 'First Thread', description: 'Clear a room.', echoes: 5, test: (f) => f.run.roomsCleared >= 1 },
-  { id: 'ach.warden_slain', name: 'Rootbreaker', description: 'Defeat Thornveil, the Rootbound Warden.', echoes: 25, test: (f) => f.run.bossDefeated },
+  { id: 'ach.warden_slain', name: 'Rootbreaker', description: 'Defeat Thornveil, the Rootbound Warden.', echoes: 25, test: (f) => f.run.bossesDefeated.includes('enemy.warden') },
   { id: 'ach.reactionary', name: 'Chain Reaction', description: 'Trigger 25 elemental reactions in one run.', echoes: 10, test: (f) => f.run.reactions >= 25 },
   { id: 'ach.untouched', name: 'Untouched', description: 'Clear a combat room without taking damage.', echoes: 10, test: (f) => f.flawlessRooms >= 1 },
   { id: 'ach.full_loom', name: 'Full Loom', description: 'Weave a sigil into every Loom slot.', echoes: 5, test: (f) => f.loomFilled },
   { id: 'ach.hoarder', name: 'Hoarder', description: 'Hold 300 gold at once.', echoes: 10, test: (f) => f.maxGold >= 300 },
   { id: 'ach.secret', name: 'Hidden Seam', description: 'Break into a secret room.', echoes: 10, test: (f) => f.secretsFound >= 1 },
   { id: 'ach.elite_hunter', name: 'Elite Hunter', description: 'Slay 3 elites in one run.', echoes: 10, test: (f) => f.run.elitesKilled >= 3 },
-  { id: 'ach.swift_escape', name: 'Swift Escape', description: 'Defeat the Warden in under 12 minutes.', echoes: 20, test: (f) => f.run.bossDefeated && f.run.time < 720 },
+  { id: 'ach.swift_escape', name: 'Swift Escape', description: 'Defeat the Warden in under 12 minutes.', echoes: 20, test: (f) => f.run.bossesDefeated[0] === 'enemy.warden' && f.run.firstBossTime >= 0 && f.run.firstBossTime < 720 },
   { id: 'ach.blood_price', name: 'Blood Price', description: 'Accept a shrine offering.', echoes: 5, test: (f) => f.shrinesAccepted >= 1 },
   { id: 'ach.centurion', name: 'Centurion', description: 'Defeat 300 enemies across all runs.', echoes: 15, test: (_f, p) => p.totalKills >= 300 },
   { id: 'ach.collector', name: 'Collector', description: 'Discover 20 different sigils.', echoes: 15, test: (_f, p) => p.discoveredSigils.length >= 20 },
 ];
 
-/** Echoes from a run: rooms, elites and the boss (defeat still pays, so every run is meaningful). */
+/** Echoes from a run: rooms, elites, every boss and every floor (defeat still pays, so every run is meaningful). */
 export function runEchoes(run: RunState): number {
-  return run.roomsCleared * ECONOMY.echoesPerRoom + run.elitesKilled * ECONOMY.echoesPerElite + (run.bossDefeated ? ECONOMY.echoesForBoss : 0) + Math.floor(run.kills / 10);
+  return run.roomsCleared * ECONOMY.echoesPerRoom + run.elitesKilled * ECONOMY.echoesPerElite
+    + run.bossesDefeated.length * ECONOMY.echoesForBoss + run.floorsCleared * FLOORS.echoesPerFloor + Math.floor(run.kills / 10);
 }
 
 export interface RunOutcome {
@@ -151,7 +152,7 @@ export function applyRun(profile: Profile, facts: RunFacts): RunOutcome {
       newCharacters.push(ch.id);
     }
   }
-  const record: RunRecord = { character: run.character.id, victory: facts.victory, time: run.time, kills: run.kills, rooms: run.roomsCleared, echoes: echoes + achievementEchoes, seed: run.seed };
+  const record: RunRecord = { character: run.character.id, victory: facts.victory, time: run.time, kills: run.kills, rooms: run.roomsCleared, echoes: echoes + achievementEchoes, seed: run.seed, floor: run.floorIndex + 1 };
   profile.history = [...profile.history, record].slice(-20);
   return { echoes, achievementEchoes, newAchievements, newCharacters };
 }

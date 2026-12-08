@@ -40,6 +40,8 @@ export interface RunRecord {
   rooms: number;
   echoes: number;
   seed: number;
+  /** Floor reached (1-based). Absent in records saved before multi-floor runs, which were all floor 1. */
+  floor?: number;
 }
 
 export interface Profile {

@@ -299,13 +299,15 @@ export interface SimEvents {
   noMana: { needed: number };
   loomRecharge: { duration: number };
   secretRevealed: { x: number; y: number; room: number };
-  bossIntro: { name: string };
+  bossIntro: { name: string; id: string };
   bossPhase: { phase: number };
   bossCore: { exposed: boolean };
   arenaChanged: { room: number };
   hitStop: { duration: number };
   shake: { trauma: number };
   victory: Record<string, never>;
+  /** The exit portal of floor `floor` (0-based) was taken and another floor follows. */
+  floorComplete: { floor: number };
   loot: { kind: 'sigil' | 'relic' | 'gold' | 'heal'; id: string | null; amount: number; x: number; y: number };
   purchaseFailed: { id: number; reason: 'gold' | 'full' };
   /** Tiles (map indices) about to turn into hazards: rendered as a pulsing warning. */

@@ -79,6 +79,12 @@ export const BIOMES: BiomeDef[] = [
     encounters: [], bossId: 'enemy.warden', hazard: { name: 'Null Rift', dps: 15, slow: 0.1 }, music: { root: 43, bpm: 76 },
     lore: 'The space between spells, where the Hollow Sovereign waits for the Loom to be rewoven.',
   },
+  {
+    id: 'biome.prison_heart', name: 'The Prison Heart', implemented: false,
+    palette: { floorA: 0x14121c, floorB: 0x1a1726, wall: 0x0a0910, wallTop: 0x4a3a6a, fog: 0x05040a, ambient: 0x5a4a8a, key: 0xffe2b0, accent: 0xffd27a },
+    encounters: [], bossId: 'enemy.warden', hazard: { name: 'Fraying Threads', dps: 12, slow: 0.15 }, music: { root: 41, bpm: 88 },
+    lore: 'The knot at the center of the Unwoven, where every stolen thread is wound around an empty throne.',
+  },
 ];
 
 export const BIOME_BY_ID: ReadonlyMap<string, BiomeDef> = new Map(BIOMES.map((b) => [b.id, b]));
