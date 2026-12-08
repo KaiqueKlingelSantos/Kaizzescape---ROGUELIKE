@@ -148,3 +148,13 @@ Reading (against the Phase 3 commit re-measured in the same session: Low 29/173/
 - **+1 shader program on every preset**, constant across all scenes. A key diff against the Phase 3 commit shows it is one more variant of the actor shader (`kzs-actor-1`), brought by the new silhouette materials. The floor prewarm compiles it; it is not compiled on first use.
 - **Load-time cost:** `planComposition` runs once per floor load: avg 1.04 ms, max 1.84 ms over 40 seeds (Node 22, this container). Per frame, the procedural animation writes into module-level scratch objects and allocates nothing per actor.
 - **Frame time is not measured** (SwiftShader; see §5).
+
+### 7.4 Render workload per preset (Phase 5, `node e2e/renderstats.mjs`)
+
+Same scenes and conditions as §7.1. The numbers are identical to §7.3 on every preset and scene: draw calls, triangles, particle vertices and shader programs.
+
+Reading:
+- **Spell VFX cost nothing in draw calls or programs.** Cast flares, trails, impacts, residue and the ten reaction shapes all write into the existing particle ring buffers (one draw per buffer). The per-element motion modes run in the CPU particle update, not in new shaders.
+- **Particle budgets are capped by data** (token `VFX`, art bible §8.1): cast ≤ 8, impact ≤ 24, crit star ≤ 12 extra, residue ≤ 4, reaction ≤ 60 per event at density 1. Residue is rate-limited by a token bucket, so a bullet storm can't evict reaction particles from the ring. `tests/spell-vfx.test.ts` checks all of these.
+- **Simulation:** the `hit` event carries three more fields (second element, resist multiplier, source position). `npm run bench` is within budget (stress p99 0.28–0.90 ms, 1,500 projectiles p99 0.59–0.68 ms).
+- **Frame time is not measured** (SwiftShader; see §5).

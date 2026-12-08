@@ -190,12 +190,15 @@ A pure, seeded planner places the composition layer of every room:
 - **Telegraphs are never covered:** they render after player VFX and keep their opacity; player VFX near a telegraph are drawn with lower opacity.
 - **HDR caps** (`cappedHdr`): near-white colors max ×1.4, saturated colors max ×2.6. Near-white blooms the most and caused the reaction blob.
 
-| Event tier | Particles | Size | Life | HDR |
-|---|---|---|---|---|
-| Impact | 10 | 0.20 | 0.28 s | 1.8 |
-| Reaction | 26 + ring + label | 0.22 | 0.55 s | 1.9 (ring 1.5) |
-| Kill | 22 | 0.24 | 0.55 s | 2.0 |
-| Spawn portal | 20 | 0.24 | portal time | 1.8 |
+| Event tier | Max particles (density 1) | Max life | Notes |
+|---|---|---|---|
+| Cast flare | 8 | 0.3 s | per element (§8.1) |
+| Impact | 24 (crit included) | 0.6 s | per element; fused hits split the budget |
+| Crit star | 12 extra | 0.3 s | evenly spaced flat star |
+| Residue | 4 | 1.8 s | token bucket, `VFX.residuePerSecond` |
+| Reaction | 60 + up to 2 rings + label | 1.2 s | one shape program per reaction, no flash disc |
+| Kill | 22 | 0.55 s | Phase 6 (strong death) |
+| Spawn portal | 20 | portal time | |
 
 - **Reaction labels** merge when they are identical and within 0.4 s and 3 m (audit R8).
 - **Per-preset caps:**
@@ -208,6 +211,61 @@ A pure, seeded planner places the composition layer of every room:
 | Ultra | 8,000 | ×1.2 |
 
 - No real-time light per projectile. At most 8 short-lived pooled lights for explosions.
+
+### 8.1 Spell VFX layers (Phase 5, `render/spellVfx.ts`, data `data/spellVfx.ts`)
+
+Spell visuals are composed from data, never authored per combination (advanced-magic-system: layered resolver). Every element has four layers: **cast** (a flare at the caster), **trail** (a motion mode per projectile), **impact** (a burst at the contact point) and **residue** (a short lingering mark on the ground). Each layer has its own spec.
+
+| Element | Trail mode (in flight) | Impact | Residue |
+|---|---|---|---|
+| Fire | `rise`: embers drift up and shrink | upward lick + embers | embers rising slowly |
+| Ice | `streak`: crisp static points in a straight line | radial shards that fall | static frost ring on the ground |
+| Lightning | `crackle`: points jump sideways, very short life | forked spark star | brief afterimage |
+| Poison | `drip`: droplets fall from the path | slow wobbling splat | bubbles rising from a puddle |
+| Arcane | `orbit`: motes on a helix around the path | flat rune ring + hexagonal glyph | fading glyph points |
+| Shadow | `sink`: large soft wisps sink below the path | inward collapse | smoke sinking |
+| Light | `ribbon`: long-lived soft points, no motion | radial rays | one growing halo |
+| Gravity | `spiralIn`: motes spawn off the path and fall into it | implosion then pop | slow inward swirl |
+| Blood | `arc`: droplets thrown up that fall on arcs | droplet spray falling | drips |
+| Nature | `flutter`: leaves drift side to side and fall | leaf burst | spores drifting up |
+
+**Combinations:**
+- A projectile carrying two elements alternates the two trail modes frame by frame.
+- Its impact plays both element impacts at 60% count each, so a fused spell looks like neither of its parts.
+
+**Hit reads** (from the damage event, not guessed by the view):
+- **Critical:** an evenly spaced flat star of streaks plus a small capped core. It is bigger and sharper than a normal hit.
+- **Resisted** (the target resists at least 15% of the element): a dull, desaturated puff at low HDR, and no star.
+- **Immune** (spawning, phase transition, i-frames): a hexagonal shield ripple, cool and low HDR, and no particles on the body.
+- **Contact point:** impacts sit on the silhouette edge facing the source (0.9 × target radius from the center), never on the body center (audit R7).
+
+**Reactions** have one shape program each. The target's center is kept clear, there is no filled flash disc, and HDR is capped (audit R1):
+
+| Reaction | Shape |
+|---|---|
+| Steam Burst | rising steam columns on a ring around the target |
+| Thermal Shock | flat crack star |
+| Shatter | shard spray thrown out and falling |
+| Superconduct | two concentric rings with sparks on the rim |
+| Toxic Blaze | bubbles rising from an annulus |
+| Wildfire | flame tongues along the full radius |
+| Eclipse | halo of rays drifting outward |
+| Hemorrhage | droplet fountain falling on arcs |
+| Storm Core | inward spiral to the center |
+| Arcane Detonation | large spinning hexagonal glyph plus a flat rune ring |
+
+**Rules and budgets** (token `VFX`, checked by `tests/spell-vfx.test.ts`):
+- Every HDR value goes through `cappedHdr`, including projectile cores, beams and arcs.
+- Particles per event at density 1: cast ≤ 8, impact ≤ 24, crit star ≤ 12 extra, residue ≤ 4, reaction ≤ 60.
+- Lifetimes: impact ≤ 0.6 s, reaction ≤ 1.2 s, residue ≤ 1.8 s.
+- Residue is rate-limited (token bucket, `VFX.residuePerSecond`), so a bullet storm can't evict reaction particles from the ring buffer.
+- Telegraphs draw after every player effect (render order above particles and transients).
+- Shape and motion: no two elements share a trail mode, and no two reactions share a shape program.
+
+**Acceptance criteria:**
+- The 10 element captures (`3x-*`) and the three reaction captures are distinguishable in grayscale; checked on the sheets in `docs/visual/phase5/`.
+- The boss stays visible through a Steam Burst (`62-boss-phase2`), and the thornling stays visible through its impact (`10-combat-hud`).
+- Spec tests pass (budgets, caps, uniqueness), and every element and reaction has a spec.
 
 ## 9. Animation (procedural, Phase 4)
 
@@ -318,5 +376,6 @@ Each archetype reads by outline alone at the gameplay camera distance; the darke
 | Procedural animation | `ANIMATION` (`breath`, `lean`, `squash`, `attack`, `cast`) | `render/procAnim.ts`, `render/entities.ts` | Phase 4 (done) |
 | Level composition | `COMPOSITION` (paths, plaza, door keepout, edge pebbles, center clearing), `BIOME_LOOK.materials.paving` | `render/composition.ts`, `render/level.ts` | Phase 4 (done) |
 | Silhouette secondary forms, enemy body colors | `ENEMIES` colors (`data/enemies.ts`), rig parts in `render/models.ts` | `render/models.ts` | Phase 4 (models are code; colors are data) |
-| VFX budgets, HDR caps | `VFX`, `cappedHdr()` | `render/worldView.ts`, `render/particles.ts`, `render/fx.ts` | Phase 5 |
+| VFX budgets, HDR caps | `VFX` (`budget`, `residuePerSecond`, `hdr`), `cappedHdr()`, `hdrFor()` | `render/spellVfx.ts`, `render/fx.ts`, `render/worldView.ts` | Phase 5 (done) |
+| Spell VFX layers, reaction shapes, hit reads | `ELEMENT_VFX`, `RAW_VFX`, `REACTION_VFX`, `HIT_READS` (`data/spellVfx.ts`) | `render/spellVfx.ts` | Phase 5 (done) |
 | UI colors and motion | `UI_TOKENS` ↔ CSS custom properties | `ui/styles.css` (parity test) | Phase 1 |

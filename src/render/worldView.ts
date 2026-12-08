@@ -1,6 +1,5 @@
 import type * as THREE from 'three';
 import { biomeLook, POST, VFX, type BiomeLook, type RoomMood } from '../data/artDirection';
-import type { ElementId } from '../data/elements';
 import { ELEMENTS, STATUS_INDEX } from '../data/elements';
 import type { Unsubscribe } from '../core/events';
 import { RAW_WEAVE_COLOR } from '../sim/spells';
@@ -14,6 +13,7 @@ import { FxView } from './fx';
 import { LevelView } from './level';
 import { roomMood } from './mood';
 import { ParticleSystem } from './particles';
+import { SpellVfx } from './spellVfx';
 import type { GameRenderer } from './renderer';
 import { TelegraphView } from './telegraphs';
 
@@ -34,6 +34,7 @@ export class WorldView {
   readonly fx: FxView;
   readonly telegraphs = new TelegraphView();
   readonly particles: ParticleSystem;
+  readonly vfx: SpellVfx;
   private readonly subs: Unsubscribe[] = [];
   private ambientTimer = 0;
   private readonly look: BiomeLook;
@@ -49,6 +50,7 @@ export class WorldView {
     this.look = biomeLook(world.biome.id);
     this.level = new LevelView(world.floor, world.biome);
     this.fx = new FxView(this.particles);
+    this.vfx = new SpellVfx(this.particles, this.fx);
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.color, ch.accent);
     r.setBiomeLook(this.look);
@@ -77,8 +79,9 @@ export class WorldView {
     this.entities.reduceFlashing = feel.reduceFlashing;
   }
 
-  private elementColor(e: ElementId | null, fallback = 0xffffff): number {
-    return e ? ELEMENTS[e].color : fallback;
+  /** Body radius of an actor for impact placement (fallback for actors already removed). */
+  private radiusOf(id: number): number {
+    return this.world.actorById(id)?.radius ?? 0.5;
   }
 
   private bind(): void {
@@ -88,16 +91,15 @@ export class WorldView {
     s.push(ev.on('hit', (h) => {
       const color = h.toPlayer ? '#ff5c6c' : h.element ? hexToCss(ELEMENTS[h.element].color) : undefined;
       this.numbers.spawn(h.x, h.y, h.amount, { crit: h.crit, color, targetId: h.targetId, toPlayer: h.toPlayer, dot: h.dot });
-      if (!h.dot) this.particles.elementBurst(h.element, this.elementColor(h.element, h.toPlayer ? 0xff3d5a : 0xdff6ff), h.x, h.y, 0.9, h.crit ? 1.6 : 0.7);
+      if (!h.dot) this.vfx.impact(h, this.radiusOf(h.targetId));
     }));
-    s.push(ev.on('immune', (e) => this.particles.burst(e.x, e.y, 1, 0xbfe9ff, { count: 6, speed: 2.5, life: 0.25, size: 0.25, flat: 1, drag: 4 }, 1.4)));
+    s.push(ev.on('immune', (e) => this.vfx.immune(e.x, e.y, this.radiusOf(e.targetId))));
     s.push(ev.on('explosion', (e) => {
       this.fx.shockwave(e.x, e.y, e.radius, e.color, e.enemy, e.radius >= 1.6);
-      if (e.radius >= 0.8) this.particles.elementBurst(e.element, e.color, e.x, e.y, 0.6, Math.min(3, 0.6 + e.radius * 0.6));
+      if (!e.enemy) this.vfx.explosion(e.x, e.y, e.radius, e.color, e.element);
     }));
     s.push(ev.on('reaction', (e) => {
-      this.fx.shockwave(e.x, e.y, Math.max(1.5, e.radius), e.color, false, true);
-      this.particles.burst(e.x, e.y, 1, e.color, { count: 50, speed: 7, life: 0.7, size: 0.32, drag: 2.5, up: 2, gravity: 3 }, 2.8);
+      this.vfx.reaction(e.id, e.x, e.y, e.radius, e.color);
       this.numbers.spawn(e.x, e.y, 0, { text: e.name, color: hexToCss(e.color), big: true });
       this.r.kickAberration(POST.aberration.reaction);
     }));
@@ -143,8 +145,7 @@ export class WorldView {
     }));
     s.push(ev.on('cast', (c) => {
       this.entities.onCast();
-      const col = c.elements.length ? ELEMENTS[c.elements[c.elements.length - 1]].color : RAW_WEAVE_COLOR;
-      this.particles.burst(c.x, c.y, 1, col, { count: 6, speed: 2.5, life: 0.2, size: 0.22, drag: 4 }, 2.2);
+      this.vfx.cast(c.x, c.y, c.dirX, c.dirY, c.elements, RAW_WEAVE_COLOR);
     }));
     s.push(ev.on('bossPhase', () => {
       this.r.iso.addTrauma(0.7);
@@ -161,6 +162,7 @@ export class WorldView {
     this.level.update(dt);
     this.entities.update(dt, w);
     this.fx.update(dt, w);
+    this.vfx.update(dt, w);
     this.telegraphs.update(dt, w);
     this.clearedTimer = Math.max(0, this.clearedTimer - dt);
     this.r.setMood(this.currentMood());

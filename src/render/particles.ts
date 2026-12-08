@@ -1,11 +1,21 @@
 import * as THREE from 'three';
-import type { ElementId } from '../data/elements';
 
 /**
  * Single-draw-call particle system: a fixed ring buffer of soft additive points with HDR colors
  * (they feed the bloom pass). CPU-simulated without allocations; capacity is the hard VFX budget.
- * Element "shape language" lives in `elementBurst` so every element reads differently in motion.
+ * Element layers (cast, trail, impact, residue) and reaction shapes are composed by `render/spellVfx.ts`.
  */
+export interface RingOptions {
+  out: number;
+  up: number;
+  life: number;
+  size: number;
+  endSize?: number;
+  gravity?: number;
+  drag?: number;
+  tangent?: number;
+}
+
 export interface BurstOptions {
   count: number;
   speed: number;
@@ -159,21 +169,30 @@ export class ParticleSystem {
     }
   }
 
-  /** Impact burst whose motion identifies the element even in grayscale. */
-  elementBurst(element: ElementId | null, color: number, x: number, y: number, h: number, scale = 1): void {
-    const s = scale;
-    switch (element) {
-      case 'fire': this.burst(x, y, h, color, { count: 16 * s, speed: 3.5, life: 0.55, size: 0.32, gravity: -6, up: 1.5, drag: 2.5, endSize: 0.05 }, 2.6); break;
-      case 'ice': this.burst(x, y, h, color, { count: 14 * s, speed: 5.5, life: 0.5, size: 0.2, gravity: 14, up: 3, drag: 1, endSize: 0.12 }, 2.2); break;
-      case 'lightning': this.burst(x, y, h, color, { count: 18 * s, speed: 11, life: 0.18, size: 0.16, drag: 4, endSize: 0 }, 3.2); break;
-      case 'poison': this.burst(x, y, h * 0.5, color, { count: 12 * s, speed: 1.4, life: 0.9, size: 0.3, gravity: -1.6, drag: 2, spread: 0.6, endSize: 0.4 }, 1.7); break;
-      case 'arcane': this.burst(x, y, h, color, { count: 22 * s, speed: 4.5, life: 0.45, size: 0.18, flat: 1, drag: 3, endSize: 0.05 }, 2.6); break;
-      case 'shadow': this.burst(x, y, h, color, { count: 12 * s, speed: 2.2, life: 0.7, size: 0.38, gravity: 0.5, inward: -3, endSize: 0.1 }, 1.6); break;
-      case 'light': this.burst(x, y, h, color, { count: 14 * s, speed: 6, life: 0.4, size: 0.42, flat: 0.6, drag: 5, endSize: 0.7 }, 1.8); break;
-      case 'nature': this.burst(x, y, h, color, { count: 12 * s, speed: 3, life: 0.9, size: 0.2, gravity: 2, up: 2.5, drag: 2.5, endSize: 0.16 }, 1.8); break;
-      case 'blood': this.burst(x, y, h, color, { count: 14 * s, speed: 5, life: 0.6, size: 0.18, gravity: 16, up: 4, drag: 0.8, endSize: 0.1 }, 2.2); break;
-      case 'gravity': this.burst(x, y, h, color, { count: 18 * s, speed: 0, life: 0.5, size: 0.2, inward: 4.5, endSize: 0.02 }, 2.4); break;
-      default: this.burst(x, y, h, color, { count: 10 * s, speed: 4, life: 0.35, size: 0.22, drag: 3, endSize: 0.04 }, 2.2); break;
+  /**
+   * Evenly spaced flat radial star (crit reads, crack stars): the regular spacing is what makes it read
+   * as a star rather than a random burst. Point count is not density-scaled (the shape must survive Low).
+   */
+  star(x: number, y: number, h: number, color: number, points: number, speed: number, life: number, size: number, drag: number, intensity: number, phase = 0): void {
+    for (let k = 0; k < points; k++) {
+      const a = phase + (k / points) * Math.PI * 2;
+      this.emit(x, y, h, Math.cos(a) * speed, Math.sin(a) * speed, 0, color, life, size, size * 0.3, 0, drag, intensity);
+    }
+  }
+
+  /**
+   * Particles evenly spaced on a ground circle of `radius` (reaction shapes): each moves outward at `out`
+   * (negative = inward), sideways at `tangent` and up at `up`. Count is density-scaled.
+   */
+  ring(x: number, y: number, h: number, radius: number, color: number, count: number, o: RingOptions, intensity: number): void {
+    const n = Math.max(1, Math.round(count * this.density));
+    const phase = Math.random() * Math.PI * 2;
+    for (let k = 0; k < n; k++) {
+      const a = phase + (k / n) * Math.PI * 2 + (Math.random() - 0.5) * (Math.PI / n);
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const t = o.tangent ?? 0;
+      this.emit(x + c * radius, y + s * radius, h, c * o.out - s * t, s * o.out + c * t, o.up, color, o.life * (0.8 + Math.random() * 0.3), o.size * (0.8 + Math.random() * 0.4), o.endSize ?? 0, o.gravity ?? 0, o.drag ?? 1.5, intensity);
     }
   }
 

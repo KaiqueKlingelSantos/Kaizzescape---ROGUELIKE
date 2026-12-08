@@ -75,7 +75,8 @@ export class TelegraphView {
       uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uStripes: { value: 0 }, uTime: { value: 0 } },
     });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.renderOrder = 5;
+    // Telegraphs draw after every player effect (particles 10, transients 0): a spell never covers a threat (§8).
+    mesh.renderOrder = 20;
     this.pool.push(mesh);
     this.group.add(mesh);
     return mesh;

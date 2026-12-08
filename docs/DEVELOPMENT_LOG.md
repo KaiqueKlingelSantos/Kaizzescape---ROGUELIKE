@@ -2,6 +2,25 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-08 — Visual mastering, Phase 5: spell VFX
+
+**Built**
+- **Layered spell visuals** (`render/spellVfx.ts`, data `data/spellVfx.ts`, art bible §8.1). Every element has four layers, each from data: a cast flare at the caster, a trail motion mode in flight, an impact burst and a short residue on the ground. No two elements share a trail mode (rise, streak, crackle, drip, orbit, sink, ribbon, spiral-in, arc, flutter).
+- **Fused spells:** a projectile with two elements alternates both trail modes, and its impact plays both element impacts at 60% count each, so the combination looks like neither part.
+- **Hit reads from the damage event:** critical star, resisted puff (target resists at least 15%), immune shield ripple, and impacts placed on the silhouette edge facing the source (audit R7). The `hit` event now carries the second element, the resist multiplier and the source position.
+- **Reactions:** one shape program per reaction (ten in total), no flash disc, the target's center kept clear and HDR capped through `cappedHdr` (audit R1).
+- **Telegraphs** now draw after every player effect, so a spell never covers an enemy warning.
+
+**Verified**
+- `npm run typecheck` is clean. `npm test` gives 136 passed and 1 skipped. The new suite `tests/spell-vfx.test.ts` (10 tests) checks budgets, lifetimes, HDR caps, unique trail modes and reaction shapes, and that every element and reaction has a spec. The Phase 1 test "a reaction stays smaller than the old blob" moved into it and now runs on every reaction.
+- `npm run bench` is within budget. `npm run build && npm run e2e` passes 29/29.
+- `node e2e/renderstats.mjs` (PERFORMANCE_REPORT §7.4): identical to Phase 4, with no extra draw calls or shader programs.
+- Evidence is in `docs/visual/phase5/`: the ten element captures (`3x-*`), three reactions, the chaos scene and boss phases 2 and 3, in color, grayscale and CVD sheets. The boss stays visible through a Steam Burst, and the thornling through its impact.
+
+**Not done in this phase (honest status)**
+- KZS-034 (the player's hit flash hides an adjacent attacker) is still open for Phase 6.
+- Real-GPU frame time is not measured. There is no audio review by ear.
+
 ## 2026-12-05 — Visual mastering, Phase 4: silhouettes, procedural animation, level composition
 
 **Built**

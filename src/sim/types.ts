@@ -267,7 +267,11 @@ export interface BeamSegment {
 /** Events consumed by presentation (VFX, audio, UI). Simulation never depends on listeners. */
 export interface SimEvents {
   cast: { x: number; y: number; dirX: number; dirY: number; kinds: DeliveryKind[]; elements: ElementId[]; mana: number };
-  hit: { x: number; y: number; amount: number; crit: boolean; element: ElementId | null; targetId: number; toPlayer: boolean; dot: boolean };
+  /**
+   * `resist` is the element resist multiplier applied (1 neutral, < 1 resisted, > 1 weak); `element2` is the
+   * other element of a fused packet; `srcX/srcY` is the packet's source (impact placement, art bible §8.1).
+   */
+  hit: { x: number; y: number; amount: number; crit: boolean; element: ElementId | null; element2: ElementId | null; resist: number; srcX: number; srcY: number; targetId: number; toPlayer: boolean; dot: boolean };
   heal: { x: number; y: number; amount: number };
   immune: { x: number; y: number; targetId: number };
   kill: { x: number; y: number; enemyId: string; elite: boolean; boss: boolean; actorId: number; color: number };

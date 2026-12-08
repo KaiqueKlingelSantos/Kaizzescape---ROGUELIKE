@@ -394,8 +394,21 @@ export const ENVIRONMENT = {
  */
 export const VFX = {
   hdr: { nearWhiteMax: 1.4, saturatedMax: 2.6, nearWhiteSaturation: 0.35 },
-  impact: { count: 10, size: 0.2, life: 0.28, speed: 4, hdr: 1.8 },
-  reaction: { count: 26, size: 0.22, life: 0.55, speed: 6, hdr: 1.9, ringHdr: 1.5, labelMergeWindow: 0.4, labelMergeRadius: 3 },
+  /**
+   * Per-event particle budgets at density 1 and maximum lifetimes (art bible §8.1). The specs in
+   * `data/spellVfx.ts` must fit inside them (`tests/spell-vfx.test.ts`).
+   */
+  budget: {
+    cast: { count: 8, life: 0.3 },
+    impact: { count: 24, life: 0.6 },
+    critStar: { count: 12, life: 0.3 },
+    residue: { count: 4, life: 1.8 },
+    reaction: { count: 60, life: 1.2 },
+    trail: { life: 0.6 },
+  },
+  /** Residue emissions allowed per second (token bucket), so bullet storms can't evict reaction particles. */
+  residuePerSecond: 40,
+  reaction: { ringHdr: 1.5, labelMergeWindow: 0.4, labelMergeRadius: 3 },
   kill: { count: 22, size: 0.24, life: 0.55, speed: 5, hdr: 2 },
   spawnPortal: { count: 20, size: 0.24, hdr: 1.8 },
   /** Hard cap of live particles per quality preset. */
@@ -410,6 +423,20 @@ export function cappedHdr(hex: Hex, wanted: number): number {
   const lum = relativeLuminance(hex);
   const nearWhite = s < VFX.hdr.nearWhiteSaturation || lum > 0.75;
   return Math.min(wanted, nearWhite ? VFX.hdr.nearWhiteMax : VFX.hdr.saturatedMax);
+}
+
+const hdrCapCache = new Map<number, number>();
+/**
+ * Same cap as `cappedHdr`, memoized per color for hot paths (projectiles every frame, every hit): no
+ * allocation after the first lookup of a color. The color set is small (elements, reactions, actors).
+ */
+export function hdrFor(hex: Hex, wanted: number): number {
+  let cap = hdrCapCache.get(hex);
+  if (cap === undefined) {
+    cap = cappedHdr(hex, Infinity);
+    hdrCapCache.set(hex, cap);
+  }
+  return Math.min(wanted, cap);
 }
 
 // ------------------------------------------------------------------ post-processing

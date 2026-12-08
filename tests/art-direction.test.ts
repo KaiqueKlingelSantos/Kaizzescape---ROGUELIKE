@@ -121,9 +121,6 @@ describe('art direction: VFX budgets', () => {
     }
   });
 
-  it('a reaction stays smaller than the old blob (50 particles at size 0.32, HDR 2.8)', () => {
-    expect(VFX.reaction.count * VFX.reaction.size * VFX.reaction.hdr).toBeLessThan(50 * 0.32 * 2.8 * 0.5);
-  });
 });
 
 describe('art direction: UI tokens', () => {

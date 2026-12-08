@@ -202,7 +202,8 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   // Apply.
   target.hp -= amount;
   if (!(p.flags & DMG_DOT)) target.flash = 0.1;
-  world.events.emit('hit', { x: target.x, y: target.y, amount, crit, element: primary, targetId: target.id, toPlayer: target.team === TEAM_PLAYER, dot: !!(p.flags & DMG_DOT) });
+  const secondary: ElementId | null = p.elements.length > 1 && p.elements[0] !== primary ? p.elements[0] : null;
+  world.events.emit('hit', { x: target.x, y: target.y, amount, crit, element: primary, element2: secondary, resist: resistMul, srcX: p.sourceX, srcY: p.sourceY, targetId: target.id, toPlayer: target.team === TEAM_PLAYER, dot: !!(p.flags & DMG_DOT) });
   if (target.team === TEAM_PLAYER) world.onPlayerDamaged(amount, !!(p.flags & DMG_DOT));
   if (crit && fromPlayer) world.requestHitStop(FEEL.hitStopCrit);
 

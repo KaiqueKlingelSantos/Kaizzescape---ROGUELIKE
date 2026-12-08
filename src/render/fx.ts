@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { hdrFor } from '../data/artDirection';
+import { ISO } from './isoCamera';
 import { TEAM_ENEMY, type BeamSegment } from '../sim/types';
 import type { World } from '../sim/world';
 import type { ParticleSystem } from './particles';
@@ -24,8 +26,9 @@ function arcMaterial(): THREE.LineBasicMaterial {
   return new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
 }
 
+/** HDR color, always capped for its hue (art bible §8.1: near-white blooms the most). */
 function hdr(hex: number, k: number): THREE.Color {
-  return tmpColor.setHex(hex).multiplyScalar(k);
+  return tmpColor.setHex(hex).multiplyScalar(hdrFor(hex, k));
 }
 
 class InstancedPool {
@@ -59,7 +62,7 @@ interface Transient {
   obj: THREE.Mesh | THREE.Line;
   life: number;
   maxLife: number;
-  kind: 'beam' | 'arc' | 'ring' | 'flash';
+  kind: 'beam' | 'arc' | 'ring' | 'flash' | 'glyph' | 'ripple';
   radius: number;
 }
 
@@ -81,6 +84,7 @@ export class FxView {
   private readonly arcPool: THREE.Line[] = [];
   private readonly ringPool: THREE.Mesh[] = [];
   private readonly flashPool: THREE.Mesh[] = [];
+  private readonly hexPool: THREE.Mesh[] = [];
   private readonly lights: Array<{ light: THREE.PointLight; life: number; peak: number }> = [];
   private time = 0;
   private trailToggle = false;
@@ -143,7 +147,7 @@ export class FxView {
         m.position.set((s.x0 + s.x1) / 2, 0.9, (s.y0 + s.y1) / 2);
         m.rotation.set(0, -Math.atan2(s.y1 - s.y0, s.x1 - s.x0), 0);
         m.scale.set(len, w, w);
-        (m.material as THREE.MeshBasicMaterial).color.copy(layer === 0 ? hdr(color, 2.2) : tmpColor.setRGB(3, 3, 3));
+        (m.material as THREE.MeshBasicMaterial).color.copy(layer === 0 ? hdr(color, 2.2) : hdr(0xffffff, 3));
         this.transients.push({ obj: m, life: 0.16, maxLife: 0.16, kind: 'beam', radius: w });
       }
       this.particles.burst(s.x1, s.y1, 0.9, color, { count: 5, speed: 4, life: 0.25, size: 0.2, drag: 3 });
@@ -186,28 +190,53 @@ export class FxView {
     this.transients.push({ obj: line, life: 0.14, maxLife: 0.14, kind: 'arc', radius: 0 });
   }
 
-  /** Expanding shock ring + floor flash + optional light. */
-  shockwave(x: number, y: number, radius: number, color: number, hostile: boolean, big: boolean): void {
+  /**
+   * Expanding shock ring + optional floor flash disc + optional light. Reactions pass `flash = false`:
+   * a filled bright disc hid the boss (audit R1).
+   */
+  shockwave(x: number, y: number, radius: number, color: number, hostile: boolean, big: boolean, flash = true, ringHdr = 1.5): void {
     const ring = this.take(this.ringPool, () => {
       const g = new THREE.RingGeometry(0.82, 1, 48);
       g.rotateX(-Math.PI / 2);
       return new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide));
     });
     ring.position.set(x, 0.06, y);
-    (ring.material as THREE.MeshBasicMaterial).color.copy(hostile ? HOSTILE_RIM : hdr(color, 1.5));
+    (ring.material as THREE.MeshBasicMaterial).color.copy(hostile ? HOSTILE_RIM : hdr(color, ringHdr));
     this.transients.push({ obj: ring, life: 0.32, maxLife: 0.32, kind: 'ring', radius: Math.max(0.4, radius) });
-    if (radius >= 1.2) {
-      const flash = this.take(this.flashPool, () => {
+    if (flash && radius >= 1.2) {
+      const disc = this.take(this.flashPool, () => {
         const g = new THREE.CircleGeometry(1, 32);
         g.rotateX(-Math.PI / 2);
         return new THREE.Mesh(g, additiveMaterial());
       });
-      flash.position.set(x, 0.04, y);
-      flash.scale.setScalar(radius);
-      (flash.material as THREE.MeshBasicMaterial).color.copy(hostile ? HOSTILE_RIM : hdr(color, 0.9));
-      this.transients.push({ obj: flash, life: 0.12, maxLife: 0.12, kind: 'flash', radius });
+      disc.position.set(x, 0.04, y);
+      disc.scale.setScalar(radius);
+      (disc.material as THREE.MeshBasicMaterial).color.copy(hostile ? HOSTILE_RIM : hdr(color, 0.9));
+      this.transients.push({ obj: disc, life: 0.12, maxLife: 0.12, kind: 'flash', radius });
     }
     if (big) this.flashLight(x, y, color, radius);
+  }
+
+  /**
+   * Hexagonal outline on the ground: `glyph` spins and settles (arcane impact, Arcane Detonation),
+   * `ripple` expands fast (immune shield). Same material variant as the shock ring (prewarmed).
+   */
+  hexMark(x: number, y: number, radius: number, color: number, wantedHdr: number, life: number, kind: 'glyph' | 'ripple'): void {
+    const m = this.take(this.hexPool, () => {
+      const g = new THREE.RingGeometry(0.84, 1, 6);
+      g.rotateX(-Math.PI / 2);
+      return new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide));
+    });
+    if (kind === 'glyph') {
+      m.position.set(x, 0.07, y);
+      m.rotation.set(0, Math.random() * Math.PI, 0, 'XYZ');
+    } else {
+      // Shield ripple at body height, facing the isometric camera (tilt by 90° − pitch, then yaw).
+      m.position.set(x, 0.6, y);
+      m.rotation.set(THREE.MathUtils.degToRad(90 - ISO.pitchDeg), THREE.MathUtils.degToRad(ISO.yawDeg), 0, 'YXZ');
+    }
+    (m.material as THREE.MeshBasicMaterial).color.copy(hdr(color, wantedHdr));
+    this.transients.push({ obj: m, life, maxLife: life, kind, radius });
   }
 
   flashLight(x: number, y: number, color: number, radius: number): void {
@@ -234,6 +263,8 @@ export class FxView {
       const mat = t.obj.material as THREE.MeshBasicMaterial;
       mat.opacity = t.kind === 'ring' ? k * 0.9 : k;
       if (t.kind === 'ring') t.obj.scale.setScalar(t.radius * (0.25 + 0.75 * (1 - k * k)));
+      else if (t.kind === 'glyph') { t.obj.scale.setScalar(t.radius * (1.15 - 0.15 * (1 - k))); t.obj.rotation.y += dt * 2.4; }
+      else if (t.kind === 'ripple') t.obj.scale.setScalar(t.radius * (0.7 + 0.3 * (1 - k)));
       if (t.kind === 'beam') t.obj.scale.set(t.obj.scale.x, t.radius * (0.6 + 0.4 * k), t.radius * (0.6 + 0.4 * k));
       if (t.life <= 0) {
         t.obj.visible = false;
@@ -249,7 +280,6 @@ export class FxView {
 
   private updateProjectiles(world: World): void {
     this.orbs.begin(); this.shards.begin(); this.halos.begin(); this.hostileCores.begin(); this.hostileHalos.begin();
-    const emitTrails = world.activeProjectiles < 260 || this.trailToggle;
     for (const p of world.projectiles) {
       if (!p.active) continue;
       const h = p.team === TEAM_ENEMY ? 0.8 : 0.95;
@@ -273,7 +303,6 @@ export class FxView {
       }
       tmpObj.scale.setScalar(r * (p.shape === 'heavyOrb' ? 2.2 : 1.9));
       this.halos.push(tmpObj, hdr(p.color, 1.2));
-      if (emitTrails) this.particles.emit(p.x, p.y, h, -p.vx * 0.05, -p.vy * 0.05, 0.2, p.color, 0.22, r * 1.3, 0, 0, 2, 1.8);
     }
     this.orbs.end(); this.shards.end(); this.halos.end(); this.hostileCores.end(); this.hostileHalos.end();
   }
@@ -325,7 +354,6 @@ export class FxView {
       tmpObj.rotation.set(0, -o.angle - Math.PI / 2, 0);
       tmpObj.scale.setScalar(o.radius * 0.9);
       this.orbitals.push(tmpObj, hdr(o.color, 2.6));
-      if (this.trailToggle) this.particles.emit(o.x, o.y, 1.0, 0, 0, 0, o.color, 0.25, o.radius, 0, 0, 2, 1.6);
     }
     this.orbitals.end();
     this.wisps.begin();
