@@ -72,6 +72,33 @@ function doorFrameGeometry(height: number, w: number): THREE.BufferGeometry {
   return merged;
 }
 
+/**
+ * A box without the faces whose outward normal points along any of `drop` (faces hidden against another piece or
+ * the floor cost triangles for nothing). Non-indexed, with position, normal and uv, so pieces built with it merge.
+ */
+function trimmedBox(w: number, h: number, d: number, drop: ReadonlyArray<readonly [number, number, number]>): THREE.BufferGeometry {
+  const src = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+  const names = ['position', 'normal', 'uv'] as const;
+  const out: Record<string, number[]> = { position: [], normal: [], uv: [] };
+  const nor = src.attributes.normal;
+  for (let v = 0; v < nor.count; v += 3) {
+    const nx = nor.getX(v);
+    const ny = nor.getY(v);
+    const nz = nor.getZ(v);
+    if (drop.some(([x, y, z]) => x * nx + y * ny + z * nz > 0.9)) continue;
+    for (const name of names) {
+      const a = src.attributes[name];
+      for (let k = 0; k < 3; k++) for (let c = 0; c < a.itemSize; c++) out[name].push(a.array[(v + k) * a.itemSize + c]);
+    }
+  }
+  src.dispose();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(out.position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(out.normal, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(out.uv, 2));
+  return g;
+}
+
 export class LevelView {
   readonly group = new THREE.Group();
   private readonly map: TileMap;
@@ -263,6 +290,7 @@ export class LevelView {
     this.buildCliffs([...high, ...low]);
     if (this.look.kit.ring === 'trees') this.buildTrees(trees);
     else if (this.look.kit.ring === 'spires') this.buildSpires(trees);
+    else if (this.look.kit.ring === 'shelves') this.buildShelves(trees);
     else this.buildPillars(trees);
   }
 
@@ -414,6 +442,43 @@ export class LevelView {
     this.group.add(bannerMesh);
   }
 
+  /**
+   * Arcane Ruins wall ring: tall bookcases standing on the ground plane (frame tinted from the canopy band) with rows
+   * of book spines on both faces in a second instanced mesh, so they read from any quarter turn.
+   */
+  private buildShelves(cells: Array<[number, number]>): void {
+    const frame = mergeGeometries([
+      new THREE.BoxGeometry(0.9, 3.5, 0.62).translate(0, 1.75, 0),
+      new THREE.BoxGeometry(1.0, 0.14, 0.7).translate(0, 3.55, 0),
+    ]);
+    // One strip of books per shelf row and face, without its back (against the frame) and bottom faces: the ring
+    // has ~1000 cells, so per-book boxes cost ~366k triangles (PERFORMANCE_REPORT §7.9); strips cost 64 per cell.
+    const books: THREE.BufferGeometry[] = [];
+    for (let row = 0; row < 4; row++) {
+      for (const face of [1, -1]) {
+        const h = 0.3 + ((row + (face > 0 ? 0 : 2)) % 3) * 0.04;
+        books.push(trimmedBox(0.74, h, 0.09, [[0, 0, -face], [0, -1, 0]]).translate(0, 1.9 + row * 0.5 - (0.42 - h) / 2, face * 0.3));
+      }
+    }
+    const bookGeo = mergeGeometries(books);
+    const terrain = this.look.terrain;
+    const c = this.look.materials.canopy;
+    const frameMesh = new THREE.InstancedMesh(frame, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), Math.max(1, cells.length));
+    const bookMesh = new THREE.InstancedMesh(bookGeo, new THREE.MeshStandardMaterial({ color: this.look.scheme.support, roughness: 0.85, flatShading: true }), Math.max(1, cells.length));
+    frameMesh.count = bookMesh.count = cells.length;
+    cells.forEach(([x, y], i) => {
+      this.dummy.position.set(x + 0.5, terrain.groundY, y + 0.5);
+      this.dummy.rotation.set(0, Math.floor(hash2(x, y, 10) * 4) * (Math.PI / 2), 0);
+      this.dummy.scale.set(1, (0.85 + hash2(x, y, 6) * 0.3) * terrain.treeScale, 1);
+      this.dummy.updateMatrix();
+      frameMesh.setMatrixAt(i, this.dummy.matrix);
+      bookMesh.setMatrixAt(i, this.dummy.matrix);
+      frameMesh.setColorAt(i, this.tmpColor.setHSL(c.hue[0] + hash2(x, y, 11) * (c.hue[1] - c.hue[0]), c.sat, c.light[0] + hash2(x, y, 12) * (c.light[1] - c.light[0])));
+      bookMesh.setColorAt(i, this.tmpColor.setScalar(0.75 + hash2(x, y, 18) * 0.4));
+    });
+    this.group.add(frameMesh, bookMesh);
+  }
+
   private buildObstacles(): void {
     const { map } = this;
     const rocks: Array<[number, number]> = [];
@@ -424,9 +489,15 @@ export class LevelView {
       const y = (i / map.width) | 0;
       (hash2(x, y, 13) < 0.6 ? rocks : stumps).push([x, y]);
     }
-    const rockGeo = new THREE.DodecahedronGeometry(0.62, 0);
-    rockGeo.scale(1, 0.85, 1);
-    rockGeo.translate(0, 0.42, 0);
+    const crystal = this.look.kit.obstacle === 'crystal';
+    // In the Ruins every obstacle is a crystal (the prism beam reflects off them): a cluster instead of a rock.
+    const rockGeo = crystal
+      ? mergeGeometries([
+        new THREE.OctahedronGeometry(0.34, 0).scale(1, 2.2, 1).translate(0, 0.72, 0),
+        new THREE.OctahedronGeometry(0.22, 0).scale(1, 2, 1).rotateZ(0.45).translate(0.3, 0.42, 0.1),
+        new THREE.OctahedronGeometry(0.2, 0).scale(1, 1.8, 1).rotateX(-0.5).translate(-0.18, 0.36, -0.26),
+      ])
+      : new THREE.DodecahedronGeometry(0.62, 0).scale(1, 0.85, 1).translate(0, 0.42, 0);
     const stumpGeo = this.obstacleGeometry();
     const place = (cells: Array<[number, number]>, geo: THREE.BufferGeometry, mat: THREE.Material) => {
       const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, cells.length));
@@ -443,8 +514,13 @@ export class LevelView {
       });
       this.group.add(mesh);
     };
-    place(rocks, rockGeo, new THREE.MeshStandardMaterial({ color: this.look.materials.rock, roughness: 0.95, flatShading: true }));
-    place(stumps, stumpGeo, new THREE.MeshStandardMaterial({ color: this.look.materials.stump, roughness: 1, flatShading: true }));
+    const glow = new THREE.Color(this.look.scheme.accent);
+    place(rocks, rockGeo, crystal
+      ? new THREE.MeshStandardMaterial({ color: this.look.materials.rock, roughness: 0.25, metalness: 0.1, emissive: glow, emissiveIntensity: 0.16, flatShading: true })
+      : new THREE.MeshStandardMaterial({ color: this.look.materials.rock, roughness: 0.95, flatShading: true }));
+    place(stumps, stumpGeo, crystal
+      ? new THREE.MeshStandardMaterial({ color: this.look.materials.stump, roughness: 0.25, metalness: 0.1, emissive: glow, emissiveIntensity: 0.16, flatShading: true })
+      : new THREE.MeshStandardMaterial({ color: this.look.materials.stump, roughness: 1, flatShading: true }));
   }
 
   /** Second obstacle of the kit: tree stump, stone coffin or masonry block (origin at floor level). */
@@ -458,6 +534,13 @@ export class LevelView {
         ]);
       case 'block':
         return new THREE.BoxGeometry(0.84, 0.8, 0.84).translate(0, 0.4, 0);
+      case 'crystal':
+        // A hexagonal crystal pylon on a slate plinth.
+        return mergeGeometries([
+          new THREE.CylinderGeometry(0.4, 0.44, 0.16, 6).translate(0, 0.08, 0),
+          new THREE.CylinderGeometry(0.22, 0.3, 1.1, 6).translate(0, 0.71, 0),
+          new THREE.ConeGeometry(0.22, 0.4, 6).translate(0, 1.46, 0),
+        ].map((g) => g.toNonIndexed()));
       default: {
         const g = new THREE.CylinderGeometry(0.42, 0.52, 0.9, 8);
         g.translate(0, 0.45, 0);
@@ -491,6 +574,12 @@ export class LevelView {
         new THREE.SphereGeometry(0.036, 4, 3).translate(0.15, 0, 0),
         new THREE.SphereGeometry(0.036, 4, 3).translate(-0.15, 0, 0),
       ].map((g) => g.toNonIndexed())).translate(0, 0.03, 0);
+    } else if (kit.scatter === 'pages') {
+      // Loose pages: a thin sheet with one curled corner.
+      grassGeo = mergeGeometries([
+        new THREE.BoxGeometry(0.2, 0.008, 0.26).translate(0, 0.006, 0),
+        new THREE.BoxGeometry(0.08, 0.008, 0.08).rotateX(0.5).translate(0.07, 0.025, 0.11),
+      ]);
     } else grassGeo = new THREE.DodecahedronGeometry(0.08, 0).translate(0, 0.05, 0);
     const grassMat = new THREE.MeshStandardMaterial({ color: this.look.materials.grass, roughness: 1, flatShading: kit.scatter !== 'grass' });
     if (kit.scatter === 'grass') applyWind(grassMat, ENVIRONMENT.wind.grassAmplitude, 0.34);
@@ -652,10 +741,18 @@ export class LevelView {
     if (this.waxMesh) { this.group.remove(this.waxMesh); this.waxMesh.dispose(); this.waxMesh = null; }
     if (cells.length === 0) return;
     const blood = this.look.kit.raised === 'blood';
+    const shelf = this.look.kit.raised === 'shelf';
     // Wax: pale pillars with a drip. Blood (Hemora's maze): glossy coagulated blocks with a crusted lip. They are
     // dark like the room walls (a clear value step below the granite floor, also for colorblind players) and only
     // faintly crimson, so telegraphs and hostile projectiles stay the strongest reds on screen (C5 capture review).
-    this.waxGeo ??= blood
+    this.waxGeo ??= shelf
+      // The Archivist's walking shelves: squat bookcases (books on both faces), dark like the room walls.
+      ? mergeGeometries([
+        new THREE.BoxGeometry(0.96, 1.4, 0.96).translate(0, 0.7, 0),
+        new THREE.BoxGeometry(1.0, 0.1, 1.0).translate(0, 1.45, 0),
+        ...[0.38, 0.86].flatMap((y) => [0.49, -0.49].map((z) => new THREE.BoxGeometry(0.8, 0.3, 0.04).translate(0, y, z))),
+      ])
+      : blood
       ? mergeGeometries([
         new THREE.BoxGeometry(0.94, 1.15, 0.94).translate(0, 0.575, 0),
         new THREE.BoxGeometry(1.0, 0.12, 1.0).translate(0, 1.18, 0),
@@ -665,7 +762,9 @@ export class LevelView {
         new THREE.CylinderGeometry(0.42, 0.48, 1.1, 8).translate(0, 0.55, 0),
         new THREE.CylinderGeometry(0.12, 0.09, 0.4, 5).translate(0.3, 0.9, 0.2),
       ].map((g) => g.toNonIndexed()));
-    this.waxMat ??= blood
+    this.waxMat ??= shelf
+      ? new THREE.MeshStandardMaterial({ color: 0x2a2434, roughness: 0.85, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.025, flatShading: true })
+      : blood
       ? new THREE.MeshStandardMaterial({ color: 0x3a1018, roughness: 0.28, metalness: 0.15, emissive: new THREE.Color(0xff4a5a), emissiveIntensity: 0.03, flatShading: true })
       : new THREE.MeshStandardMaterial({ color: 0xb8a882, roughness: 0.45, emissive: new THREE.Color(0xff9a4a), emissiveIntensity: 0.08 });
     this.waxMesh = new THREE.InstancedMesh(this.waxGeo, this.waxMat, cells.length);
@@ -674,8 +773,8 @@ export class LevelView {
       const x = idx % map.width;
       const y = (idx / map.width) | 0;
       this.dummy.position.set(x + 0.5, 0, y + 0.5);
-      this.dummy.rotation.set(0, hash2(x, y, 150) * Math.PI * 2, 0);
-      this.dummy.scale.set(1, 0.85 + hash2(x, y, 151) * 0.3, 1);
+      this.dummy.rotation.set(0, shelf ? 0 : hash2(x, y, 150) * Math.PI * 2, 0);
+      this.dummy.scale.set(1, shelf ? 1 : 0.85 + hash2(x, y, 151) * 0.3, 1);
       this.dummy.updateMatrix();
       this.waxMesh!.setMatrixAt(i, this.dummy.matrix);
     });

@@ -221,3 +221,24 @@ Reading:
   - stress 60 enemies: p99 0.364 ms;
   - stress catacombs 60: p99 0.144 ms;
   - 1,500 projectiles: p99 0.514 ms.
+
+### 7.9 Content expansion C6 (Arcane Ruins) — measured
+
+`node e2e/renderstats.mjs --biome biome.arcane_ruins` on the C6 build (Kaizz, seed 8919). The busy scene holds ten ruins enemies: wandering glyphs, prism sentinels, a bibliophage (which calls its paper birds during the scene), scribes and paper birds. The boss scene is the Archivist in phase 3, with the shelves up.
+
+| Preset | Ruins: empty / 10 enemies / boss p3 | Programs | Triangles (empty / 10 enemies / boss p3) |
+|---|---|---|---|
+| Low | 42 / 154 / 65 | 35 | 232,139 / 238,235 / 234,873 |
+| Medium | 55 / 167 / 78 | 35 | 232,152 / 238,248 / 234,886 |
+| High | 83 / 243 / 114 | 50 | 249,250 / 257,350 / 253,588 |
+
+- **A triangle regression was found and fixed before commit.** The first measurement gave 533k triangles in the empty room, against 234k in the Citadel. A per-mesh count of the level group showed the cause: the shelf ring drew 30 book boxes per cell (360 triangles × 1,017 ring cells = 366k). The books are now one strip per shelf row and face (4 rows), without the back and bottom faces that are never seen (`trimmedBox` in `render/level.ts`): 64 triangles per cell, 65k for the ring. The level is now 230k triangles, the same as the Citadel.
+- **Draw calls.** The empty room and the boss scene cost the same or less than the Citadel (§7.8: 43/139/81 on Low). The busy scene costs 15 more on Low and 18 more on High (154 against 139, 243 against 225). That scene holds more actors: the bibliophage calls 4 paper birds while it is measured, and each bird is a model. Each glyph trap adds two meshes (dark core and rim), and each prism segment one beam mesh. Every new enemy model passes the mesh budget test (≤ 12 meshes, ≤ 16 for bosses). The Archivist first had 25 meshes, because each of its 10 paper hands was its own group. The hands now sit directly in the fan group and merge into one mesh.
+- **The Forest, Catacombs and Citadel scenes were not re-measured in C6.** Their render path changed only through code that is idle outside the Ruins: glyph traps, the summon page flutter, new HUD toasts.
+- `npm run bench`, two runs on the final C6 code:
+  - new "stress ruins 60" case: avg 0.128–0.131 ms, p50 0.110–0.113 ms, p99 0.318–0.469 ms, max 2.0–3.2 ms (the max ticks hold a GC). Its load is prism traces (one 0.1 m step trace per beam windup), element adoption, paper swarms (58 birds alive at peak, on top of the 60) and glyph traps (19 at peak);
+  - stress 60 enemies: p99 0.415–0.590 ms;
+  - stress catacombs 60: p99 0.172–0.213 ms;
+  - stress citadel 60: p99 0.216–0.271 ms;
+  - 1,500 projectiles: p99 0.587–0.596 ms.
+  - Every case stays far inside the 4 ms average and 10 ms p99 budgets. The run-to-run spread comes from the container's shared CPU.

@@ -218,6 +218,8 @@ function tryCast(world: World): void {
   }
   const ox = p.x + ps.aimDirX * 0.6;
   const oy = p.y + ps.aimDirY * 0.6;
+  // Delivery use on this floor, per cast node (the Archivist copies the most used one).
+  for (const n of cast.nodes) world.deliveryUse[n.kind]++;
   const scale = beginCast(world, plan);
   spawnCast(world, cast, ox, oy, ps.aimDirX, ps.aimDirY, scale);
   endCast(world);

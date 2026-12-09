@@ -2,12 +2,13 @@ import { QueryBuffer } from '../core/spatialHash';
 import { BOSS_RULES, COMBAT, ENEMY_RULES } from '../data/balance';
 import type { AttackDef, EnemyDef } from '../data/enemies';
 import { applyDamage, canAct, hasStatus, inFront, inflictStatus, makePacket, speedFactor } from '../combat/damage';
-import { raiseWax, startRingWaves, tilesAlong } from './arena';
-import { recordMark, startEchoReplay } from './bossRules';
+import { ELEMENTS } from '../data/elements';
+import { drawGlyphs, raiseWax, segmentDistance, startRingWaves, tilesAlong, tracePrism } from './arena';
+import { onArchivistRead, recordMark, startEchoReplay } from './bossRules';
 import { explode } from './deliveries';
-import { damageMulOf, isFleeing, playerHeld, startLatch, stealEchoes } from './enemyRules';
+import { adoptedElement, damageMulOf, isFleeing, playerHeld, ruleState, startLatch, stealEchoes } from './enemyRules';
 import { hasLineOfSight, moveActor } from './motion';
-import { TEAM_ENEMY, type Actor, type AIState } from './types';
+import { DMG_NO_STATUS, TEAM_ENEMY, type Actor, type AIState } from './types';
 import type { World } from './world';
 import { length } from '../core/math';
 
@@ -140,8 +141,30 @@ function applyExternalMotion(world: World, a: Actor, dt: number): void {
   a.ky *= decay;
 }
 
-function cancelAttack(world: World, a: Actor, ai: AIState): void {
+/** Cancels the telegraphs of the current attack: its main one and any extra segments (a prism beam's). */
+export function cancelTelegraphs(world: World, ai: AIState): void {
   world.events.emit('telegraphCancel', { id: ai.telegraphId });
+  for (let k = 1; k <= ai.extraTelegraphs; k++) world.events.emit('telegraphCancel', { id: ai.telegraphId + k });
+  ai.extraTelegraphs = 0;
+}
+
+/** True when `atk` is the grimoire whose turn it is (the Archivist reads its schools in data order). */
+function grimoireTurn(a: Actor, atk: AttackDef): boolean {
+  const attacks = a.def!.attacks;
+  let n = 0;
+  for (const x of attacks) if (x.grimoire) n++;
+  const turn = (a.rule?.readIndex ?? 0) % n;
+  let k = 0;
+  for (const x of attacks) {
+    if (!x.grimoire) continue;
+    if (k === turn) return x === atk;
+    k++;
+  }
+  return false;
+}
+
+function cancelAttack(world: World, a: Actor, ai: AIState): void {
+  cancelTelegraphs(world, ai);
   releaseToken(world, a);
   if (ai.attack) setCooldown(world, ai, ai.attack.id, ai.attack.cooldown * 0.5);
   ai.state = 'chase';
@@ -166,7 +189,9 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
     if (d < atk.minRange || d > atk.maxRange) continue;
     if (atk.phases && !atk.phases.includes(a.phase)) continue;
     if (atk.kind === 'summon' && a.summonCount >= (atk.summonCap ?? (isBoss(a) ? 6 : 4))) continue;
-    if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive' || atk.kind === 'beamSweep' || atk.kind === 'charge') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
+    if (atk.grimoire && !grimoireTurn(a, atk)) continue;
+    if (atk.mimic && (a.rule?.mimic ?? null) !== atk.mimic) continue;
+    if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive' || atk.kind === 'beamSweep' || atk.kind === 'charge' || atk.kind === 'prism') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
     OPTIONS[n] = atk;
     WEIGHTS[n] = atk.weight;
     n++;
@@ -184,6 +209,7 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
   ai.attack = atk;
   ai.state = 'windup';
   ai.hitDone = false;
+  ai.extraTelegraphs = 0;
   const phaseSpeed = isBoss(a) && a.phase >= 3 ? 0.85 : 1;
   ai.timer = atk.telegraph * phaseSpeed * (hasStatus(a, 'exposed') ? 1.25 : 1);
   // Intentional aim error for ranged attacks: never perfect.
@@ -210,7 +236,29 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
     case 'explode': world.events.emit('telegraph', { ...base, kind: 'circle', radius: atk.radius }); break;
     case 'vineSweep':
     case 'beamSweep': world.events.emit('telegraph', { ...base, kind: 'cone', radius: atk.radius, arcDeg: atk.arcDeg, actorId: 0 }); break;
-    case 'rootSlam': scheduleRootSlams(world, a, atk, ai.timer); world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 0.8 }); break;
+    case 'rootSlam':
+      // A grimoire read calls its strikes when the read ends (an interrupted read calls none).
+      if (!atk.grimoire) scheduleRootSlams(world, a, atk, ai.timer);
+      world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 0.8 });
+      break;
+    case 'prism': {
+      // Every segment of the reflected path is telegraphed; the ids follow `telegraphId` so a cancel finds them.
+      const st = ruleState(a);
+      const n = tracePrism(world, a.x, a.y, ang, atk.radius, atk.bounces ?? 0, st.path);
+      st.pathCount = n;
+      for (let k = 0; k < n; k++) {
+        const x0 = st.path[k * 4];
+        const y0 = st.path[k * 4 + 1];
+        const x1 = st.path[k * 4 + 2];
+        const y1 = st.path[k * 4 + 3];
+        world.events.emit('telegraph', {
+          ...base, id: k === 0 ? ai.telegraphId : world.nextId(), actorId: 0, kind: 'line', x: x0, y: y0,
+          angle: Math.atan2(y1 - y0, x1 - x0), radius: length(x1 - x0, y1 - y0), width: ENEMY_RULES.prism.width,
+        });
+      }
+      ai.extraTelegraphs = n - 1;
+      break;
+    }
     case 'ringWave': world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 1.1 }); break;
     case 'wall': {
       // The wall rises across the player's position, perpendicular to the twin's line of sight.
@@ -221,6 +269,7 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
     }
     default: world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 0.7 }); break;
   }
+  if (atk.grimoire) onArchivistRead(world, a, atk);
   world.events.emit('enemyAttack', { actorId: a.id, kind: atk.kind, x: a.x, y: a.y });
 }
 
@@ -240,8 +289,13 @@ function scheduleRootSlams(world: World, a: Actor, atk: AttackDef, telegraph: nu
 }
 
 function enemyPacket(a: Actor, atk: AttackDef, x = a.x, y = a.y) {
-  const element = atk.projectile?.element ?? (atk.kind === 'rootSlam' ? null : atk.strikeElement) ?? null;
-  return makePacket({ amount: atk.damage * damageMulOf(a), sourceTeam: TEAM_ENEMY, elements: element ? [element] : [], sourceX: x, sourceY: y, knockback: atk.kind === 'charge' ? 10 : 5, flags: 0 });
+  // A Wandering Glyph's bolts carry its adopted element (damage type and color only: no status on the player).
+  const adopted = adoptedElement(a);
+  const element = adopted ?? atk.projectile?.element ?? (atk.kind === 'rootSlam' ? null : atk.strikeElement) ?? null;
+  return makePacket({
+    amount: atk.damage * damageMulOf(a), sourceTeam: TEAM_ENEMY, elements: element ? [element] : [], sourceX: x, sourceY: y,
+    knockback: atk.kind === 'charge' ? 10 : 5, flags: adopted ? DMG_NO_STATUS : 0,
+  });
 }
 
 function hitPlayerIfInCone(world: World, a: Actor, atk: AttackDef): void {
@@ -258,13 +312,15 @@ function spawnEnemyProjectiles(world: World, a: Actor, atk: AttackDef, baseAngle
   const spec = atk.projectile!;
   const n = spec.count;
   const full = spreadTotalDeg >= 360;
+  const adopted = adoptedElement(a);
+  const color = adopted ? ELEMENTS[adopted].color : spec.color;
   for (let i = 0; i < n; i++) {
     const t = n === 1 ? 0 : full ? i / n : i / (n - 1) - 0.5;
     const ang = baseAngle + (full ? t * Math.PI * 2 : t * (spreadTotalDeg * Math.PI) / 180);
     world.spawnProjectile({
       team: TEAM_ENEMY, x: a.x + Math.cos(ang) * (a.radius + 0.2), y: a.y + Math.sin(ang) * (a.radius + 0.2),
       vx: Math.cos(ang) * spec.speed, vy: Math.sin(ang) * spec.speed, radius: spec.radius, life: spec.life,
-      shape: 'orb', color: spec.color, packet: enemyPacket(a, atk),
+      shape: 'orb', color, packet: enemyPacket(a, atk),
     });
   }
 }
@@ -304,7 +360,30 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
     }
     case 'echoReplay': startEchoReplay(world, a, atk); break;
     case 'charge': ai.timer = Math.min(atk.active, ai.reach / ENEMY_RULES.chargeSpeed + 0.15); break;
+    case 'rootSlam': if (atk.grimoire) scheduleRootSlams(world, a, atk, BOSS_RULES.archivist.strikeTelegraph); break;
+    case 'prism': {
+      const st = ruleState(a);
+      world.events.emit('prismBeam', { actorId: a.id, path: st.path, count: st.pathCount, color: a.def!.accent });
+      prismHit(world, a, ai);
+      break;
+    }
+    case 'glyph': drawGlyphs(world, a, atk, ai.aimX, ai.aimY, Math.atan2(ai.dirY, ai.dirX), enemyPacket(a, atk, ai.aimX, ai.aimY)); break;
     default: break;
+  }
+  if (atk.grimoire) world.events.emit('grimoire', { actorId: a.id, x: a.x, y: a.y, state: 'cast', school: a.rule?.school ?? 0, fill: 0 });
+}
+
+/** A prism beam hits the player once if they touch any segment of its traced path while it is live. */
+function prismHit(world: World, a: Actor, ai: AIState): void {
+  if (ai.hitDone) return;
+  const p = world.player;
+  const st = ruleState(a);
+  const reach = ENEMY_RULES.prism.width / 2 + p.radius;
+  for (let k = 0; k < st.pathCount; k++) {
+    if (segmentDistance(p.x, p.y, st.path[k * 4], st.path[k * 4 + 1], st.path[k * 4 + 2], st.path[k * 4 + 3]) > reach) continue;
+    ai.hitDone = true;
+    applyDamage(world, p, enemyPacket(a, ai.attack!, st.path[k * 4], st.path[k * 4 + 1]));
+    return;
   }
 }
 
@@ -319,7 +398,9 @@ function rayReach(world: World, x: number, y: number, ang: number, max: number):
 function summonMinions(world: World, a: Actor, atk: AttackDef): void {
   // A capped summon tops its pack back up to the cap (Hemora's hounds); others always call their full count.
   const count = atk.summonCap !== undefined ? Math.min(atk.summonCount ?? 1, atk.summonCap - a.summonCount) : (atk.summonCount ?? 1);
-  if (count > 0) summonAround(world, a, atk.summonId!, count);
+  if (count <= 0) return;
+  summonAround(world, a, atk.summonId!, count);
+  world.events.emit('summon', { actorId: a.id, enemyId: atk.summonId!, count, x: a.x, y: a.y });
 }
 
 /** Spawns `count` enemies on free tiles around `a`, counted as its summons (boss rules call this too). */
@@ -381,6 +462,18 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
         world.events.emit('shake', { trauma: 0.3 });
         beginRecover(world, a, ai);
         return;
+      }
+      break;
+    }
+    case 'prism': {
+      a.vx = 0;
+      a.vy = 0;
+      prismHit(world, a, ai);
+      const st = ruleState(a);
+      if ((world.tick & 1) === 0) {
+        for (let k = 0; k < st.pathCount; k++) {
+          world.events.emit('enemyBeam', { x0: st.path[k * 4], y0: st.path[k * 4 + 1], x1: st.path[k * 4 + 2], y1: st.path[k * 4 + 3], color: a.def!.accent, width: 0.3 });
+        }
       }
       break;
     }

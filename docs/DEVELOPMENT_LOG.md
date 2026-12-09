@@ -2,6 +2,64 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-09 — Content expansion C6: the Arcane Ruins (biome 4, the Archivist)
+
+Spec: `docs/specs/CONTENT_EXPANSION.md` §3.2 and §3.3. The design and acceptance criteria were written before the code, under "Design for C6". The differences are written under "As built in C6".
+
+**Built**
+- **Biome.** `biome.arcane_ruins` is implemented, so a normal run has four floors: Forest, Catacombs, Citadel, Ruins.
+  - Palette inside the luminance bands; hazard "Unstable Glyph" (10 dps, no slow); encounter table.
+  - `BIOME_LOOK`: pale lilac moon key, periwinkle rim and accent, moods per room state.
+  - Kit: bookshelf ring (frames and book strips), scattered pages, crystal-cluster obstacles, crystal pylons, shelf walls for the boss (`raised: 'shelf'`).
+- **Four enemies and the paper birds** (data in `data/enemies.ts`, rules in `sim/enemyAI.ts`, `sim/enemyRules.ts`, `sim/arena.ts` and `combat/damage.ts`, models in `render/models.ts`):
+  - **Wandering Glyph:** adopts the element of the last direct elemental player hit and resists it at 80% (`resistOf`, `onAdoptingHit`). Its bolts take that element's color and carry no status.
+  - **Prismatic Sentinel:** new `prism` attack kind. The beam reflects off crystals up to twice (`tracePrism`), every segment is telegraphed, and a beam hits once.
+  - **Bibliophage:** calls 4 paper birds (at most 6 alive). `swarmBound`: its birds die on the tick it dies.
+  - **Paper Bird:** a 10 HP flyer with a telegraphed dive that takes double damage from Fire.
+  - **Faceless Scribe:** new `glyph` attack kind. It draws 3 lightning glyph traps across the player (`world.glyphs`): they arm after 0.6 s, fuse for 0.45 s with a circle telegraph when the player steps in, then strike. At most 6 per scribe; they fade with it and after 8 s.
+- **The Archivist of a Thousand Hands** (3400 HP, `bossRules.ts` module `archivist`):
+  - phase 1: grimoire reads rotate Fire → Ice → Storm (`grimoire` attacks); a paper-hand sweep for close players;
+  - weak point: 4% of max HP dealt during a read's windup interrupts it (DoT at half weight, never the trigger), with a 1.5 s stagger and a 3 s exposed core;
+  - phase 2: copies the delivery the player cast most on the floor (`world.deliveryUse`, counted per cast node), from eight fixed-damage copy attacks;
+  - phase 3: three walking shelves (wax tiles) step 2 tiles sideways every 4 s after a 0.8 s line warning, between offsets 3 and 7, never on an actor or near a door; they fall when it dies.
+  - Several telegraphs per attack now cancel together (`AIState.extraTelegraphs`, `cancelTelegraphs`).
+- **Presentation:**
+  - models with animated parts: the glyph's core shows its adopted element; the sentinel's shard halo spins; the bibliophage's jaw snaps; bird wings flap; the scribe's quill arm; the Archivist's hand fan turns and its grimoire glows by school and fills as the interrupt meter fills;
+  - glyph traps drawn on the floor from sim state in the hostile threat language (dark core, magenta hex rim): dim while drawn, brighter and slowly breathing once armed (< 1 Hz), spinning while fusing;
+  - particles for ink, glyph strikes, adoption, prism glints, torn pages on an interrupt, read casts, the copy and the page flutter of a swarm;
+  - procedural audio for adoption, the prism beam, the swarm, glyph drawing, fuse and strike, reads, the interrupt, the copy and the shelves (rise, step, fall);
+  - HUD toasts (adoption and first read once per floor; interrupt, copy with the delivery name, shelves) and delivery names, EN and PT-BR;
+  - PT-BR names for the six new enemies.
+- **New sim event** `summon` (any summon attack) for presentation cues.
+- **Dev:** ruins casts in `e2e/biome-capture.mjs` and `e2e/renderstats.mjs`; a "stress ruins 60" bench case.
+- **Docs corrected:** ROADMAP, GDD and ART_BIBLE still called biomes 2–5 not started or not implemented. They now list the Catacombs, Citadel and Ruins as implemented, and the Void as C7.
+
+**Verified**
+- `npm run typecheck` is clean.
+- `npm test` gives 287 passed and 1 skipped:
+  - `tests/ruins.test.ts` holds 23 tests that cover every C6 acceptance criterion:
+    - data: implemented, Archivist boss, hazard, fourth floor; every damaging attack telegraphed; one copy attack per delivery kind; reads in order;
+    - glyph: Arcane at start, Fire adopted then 1/5 damage, Ice lands at the old resistance and swaps, Fire full again, DoT/reaction/physical unchanged and silent, bolts colored by the adopted element with `DMG_NO_STATUS`;
+    - prism: a crystal mirrors the path, total ≤ 16 m, a wall ends it; one telegraph per segment; a player on the mirrored segment is hit exactly once;
+    - swarm: 4 per call (with the `summon` event), never more than 6; birds die on the same tick; Fire ×2 on a bird;
+    - scribe: 3 glyphs across the player at the right spacing; an unarmed glyph never strikes; armed → fused (circle telegraph of the blast, 0.45 s) → struck; leaving during the fuse avoids it; fade after the life and with the scribe; cap of 6;
+    - Archivist: three phases; reads Fire → Ice → Storm twice; interrupt at the threshold (stagger 1.5 s, core 3 s, telegraph cancelled, `bossCore`); half the threshold does not, DoT at half weight never does and the read casts; the copy picks the most-used delivery and only that copy is used; casting counts delivery nodes; the shelves rise clear of actors and doors, the center reaches every door, step on time after the warning, stay between 3 and 7, and fall on death;
+    - a four-floor god-mode autopilot run on the real plan (seed 8919) that beats Thornveil, Morvane, Hemora and the Archivist;
+  - `tests/citadel.test.ts` now expects the Citadel to be floor 3 of 4 (the floor completes, no victory);
+  - the art-direction, actor-shader and level-view suites first failed on the new content. They caught decor too close to the hero's cyan, rock and stump values above the prop band, a hazard tile hue too close to the floor decals, and an Archivist with 25 meshes. All four were fixed in data and in the model.
+- `npm run bench`: stress ruins 60 avg 0.128–0.131 ms, p99 0.318–0.469 ms; the other cases are inside budget (`PERFORMANCE_REPORT.md` §7.9).
+- `npm run build && npm run e2e` passes 41/41. The e2e autopilot still runs two floors (`floors=2`).
+- `node e2e/renderstats.mjs --biome biome.arcane_ruins`: 42/154/65 draw calls on Low, 83/243/114 on High. The first measurement showed 533k triangles from per-book boxes on the shelf ring, which was fixed to 232k before commit (§7.9).
+- `node e2e/biome-capture.mjs --biome biome.arcane_ruins --label c6`: environment, lineup, four fight frames and the three Archivist phases, color and grayscale (`docs/visual/c6/`), with no console error. In grayscale the hero, the telegraphs and the hostile projectiles stay apart from the floor and the shelves.
+
+**Not done in C6 (honest list)**
+- The Ruins are not reached by the e2e autopilot (SwiftShader time keeps it at two floors). Their full run is only checked by the unit-test autopilot, and in the real build only through the debug biome slice used by the capture.
+- The Unstable Glyph hazard uses the shared flat hazard tile (dark violet with coral edge strips), with no engraved rune geometry. To revisit in visual phase 6.
+- The scribe glyph traps do not appear in the capture frames (the scribes cast their bolt in those frames). They are covered by the unit tests and their rendering code, not by a screenshot.
+- In the phase-3 capture the shelves read as dark wall blocks; their book strips are small at the gameplay zoom.
+- The Forest, Catacombs and Citadel render stats were not re-measured in C6.
+- No new recorded audio: every new sound is procedural.
+
 ## 2026-12-09 — Content expansion C5: the Crimson Citadel (biome 3, Lady Hemora)
 
 Spec: `docs/specs/CONTENT_EXPANSION.md` §3.2 and §3.3. The design and acceptance criteria were written before the code, under "Design for C5". The differences are written under "As built in C5".

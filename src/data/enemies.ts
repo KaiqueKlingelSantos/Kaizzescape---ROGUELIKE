@@ -1,20 +1,24 @@
 import type { ElementId, StatusId } from './elements';
+import type { DeliveryKind } from './sigils';
 
 export type Archetype = 'melee' | 'ranged' | 'assassin' | 'tank' | 'summoner' | 'flyer' | 'exploder' | 'boss';
 /**
  * Attack timelines. `rootSlam` drops telegraphed ground strikes on the player's position; `vineSweep` and
  * `beamSweep` sweep a line across the telegraphed arc; `ringWave` launches expanding rings with safe gaps;
  * `wall` raises a line of temporary wax tiles; `echoReplay` re-strikes the boss's recorded impacts; `charge` runs in a
- * straight line up to the first wall (its whole path is telegraphed) and stuns the charger if it reaches the wall.
+ * straight line up to the first wall (its whole path is telegraphed) and stuns the charger if it reaches the wall;
+ * `prism` fires a beam that reflects off crystal obstacles (every segment telegraphed); `glyph` draws lightning glyph
+ * traps across the player's position (sim/arena.ts).
  */
 export type AttackKind =
   | 'swipe' | 'lunge' | 'volley' | 'slam' | 'summon' | 'dive' | 'explode' | 'radial' | 'spiral' | 'rootSlam' | 'vineSweep'
-  | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay' | 'charge';
+  | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay' | 'charge' | 'prism' | 'glyph';
 export type TokenType = 'melee' | 'ranged' | 'none';
 export type EnemyShape =
   | 'thornling' | 'sporecaster' | 'duskstalker' | 'barkhide' | 'shaman' | 'gloomwing' | 'bramblebomb' | 'warden'
   | 'lamplighter' | 'carillon' | 'crawler' | 'crawlerHalf' | 'echoThief' | 'morvane' | 'waxTwin'
-  | 'standardBearer' | 'shieldbearer' | 'executioner' | 'gargoyle' | 'bloodHound' | 'hemora';
+  | 'standardBearer' | 'shieldbearer' | 'executioner' | 'gargoyle' | 'bloodHound' | 'hemora'
+  | 'wanderingGlyph' | 'prismSentinel' | 'bibliophage' | 'paperBird' | 'scribe' | 'archivist';
 
 /** Expanding ring wave (bell tolls): `gaps` safe openings of `gapDeg` each, at a random rotation per ring. */
 export interface RingWaveSpec {
@@ -32,7 +36,7 @@ export interface RingWaveSpec {
 }
 
 /** Boss rule modules (sim/bossRules.ts): arena changes per phase and boss-specific rules. */
-export type BossRuleId = 'warden' | 'morvane' | 'waxTwins' | 'hemora';
+export type BossRuleId = 'warden' | 'morvane' | 'waxTwins' | 'hemora' | 'archivist';
 
 export interface BossConfig {
   rules: BossRuleId;
@@ -100,6 +104,14 @@ export interface AttackDef {
   latch?: boolean;
   /** `charge`: seconds the charger is stunned (and Vulnerable) when it reaches a wall. */
   wallStun?: number;
+  /** `prism`: reflections off crystal obstacles before the beam ends. */
+  bounces?: number;
+  /** `glyph`: glyph traps drawn per attack. */
+  glyphs?: number;
+  /** A grimoire read (the Archivist): reads rotate in data order and damage during the windup can interrupt them. */
+  grimoire?: boolean;
+  /** The Archivist's copy of a player delivery: used only once phase 2 has picked this delivery. */
+  mimic?: DeliveryKind;
 }
 
 export interface EnemyDef {
@@ -133,6 +145,10 @@ export interface EnemyDef {
   guard?: { arcDeg: number; turnRate: number };
   /** Rallies nearby allies (Standard-Bearer; numbers in ENEMY_RULES.rally). */
   rallies?: boolean;
+  /** Adopts the element of the last direct player hit that carried one, starting with this one (Wandering Glyph). */
+  adopts?: ElementId;
+  /** Its summons fall when it dies (Bibliophage's paper swarm). */
+  swarmBound?: boolean;
 }
 
 export const ENEMIES: EnemyDef[] = [
@@ -322,6 +338,74 @@ export const ENEMIES: EnemyDef[] = [
         projectile: { speed: 9, radius: 0.32, count: 5, spreadDeg: 13, life: 2.4, color: 0xff4a6a, element: 'blood' } },
       { id: 'atk.call_hounds', kind: 'summon', minRange: 0, maxRange: 22, telegraph: 1.0, active: 0.1, recovery: 0.9, cooldown: 14, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2, summonId: 'enemy.blood_hound', summonCount: 3, summonCap: 3, phases: [2, 3] },
       { id: 'atk.sanguine_rain', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 5, damage: 16, radius: 2.0, arcDeg: 0, token: 'none', weight: 3, repeats: 3, phases: [3], strikeElement: 'blood' },
+    ],
+  },
+  // ---------------------------------------------------------------- Arcane Ruins (content step C6)
+  {
+    id: 'enemy.wandering_glyph', name: 'Wandering Glyph', archetype: 'ranged', shape: 'wanderingGlyph',
+    hp: 30, speed: 2.8, radius: 0.45, height: 1.7, poise: 14, armor: 0, resist: { gravity: -0.3 },
+    cost: 3, gold: 4, color: 0x2c3150, accent: 0xc9b8ff, flying: false, preferredRange: [5, 8], knockbackResist: 0.1,
+    adopts: 'arcane',
+    attacks: [{ id: 'atk.glyph_bolt', kind: 'volley', minRange: 2, maxRange: 11, telegraph: 0.55, active: 0.1, recovery: 0.6, cooldown: 2.2, damage: 7, radius: 0, arcDeg: 0, token: 'ranged', weight: 1,
+      projectile: { speed: 9, radius: 0.28, count: 2, spreadDeg: 10, life: 2, color: 0xc9b8ff, element: 'arcane' } }],
+  },
+  {
+    id: 'enemy.prism_sentinel', name: 'Prismatic Sentinel', archetype: 'ranged', shape: 'prismSentinel',
+    hp: 54, speed: 1.6, radius: 0.55, height: 1.9, poise: 30, armor: 0.15, resist: { arcane: 0.4, lightning: 0.2, gravity: -0.35 },
+    cost: 4, gold: 6, color: 0x3a4466, accent: 0x7fe8ff, flying: false, preferredRange: [6, 10], knockbackResist: 0.6,
+    attacks: [{ id: 'atk.prism_beam', kind: 'prism', minRange: 2, maxRange: 14, telegraph: 0.85, active: 0.3, recovery: 0.9, cooldown: 3.6, damage: 13, radius: 16, arcDeg: 0, token: 'ranged', weight: 1, bounces: 2 }],
+  },
+  {
+    id: 'enemy.bibliophage', name: 'Bibliophage', archetype: 'summoner', shape: 'bibliophage',
+    hp: 50, speed: 2.2, radius: 0.55, height: 1.2, poise: 20, armor: 0, resist: { arcane: 0.3, fire: -0.35 },
+    cost: 5, gold: 7, color: 0x4a3a2c, accent: 0xffe6a8, flying: false, preferredRange: [7, 11], knockbackResist: 0.2,
+    swarmBound: true,
+    attacks: [
+      { id: 'atk.release_swarm', kind: 'summon', minRange: 0, maxRange: 16, telegraph: 0.9, active: 0.1, recovery: 0.8, cooldown: 6, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2, summonId: 'enemy.paper_bird', summonCount: 4, summonCap: 6 },
+      { id: 'atk.page_snap', kind: 'swipe', minRange: 0, maxRange: 1.9, telegraph: 0.5, active: 0.12, recovery: 0.6, cooldown: 1.8, damage: 8, radius: 2.0, arcDeg: 90, token: 'melee', weight: 1 },
+    ],
+  },
+  {
+    id: 'enemy.paper_bird', name: 'Paper Bird', archetype: 'flyer', shape: 'paperBird',
+    hp: 10, speed: 5.2, radius: 0.3, height: 1.8, poise: 4, armor: 0, resist: { fire: -1 },
+    cost: 1, gold: 0, color: 0xd8ccb0, accent: 0xffe6a8, flying: true, preferredRange: [2.5, 4.5], knockbackResist: 0,
+    attacks: [{ id: 'atk.paper_dive', kind: 'dive', minRange: 1.2, maxRange: 5, telegraph: 0.45, active: 0.3, recovery: 0.6, cooldown: 2.4, damage: 4, radius: 4.5, arcDeg: 0, token: 'melee', weight: 1 }],
+  },
+  {
+    id: 'enemy.scribe', name: 'Faceless Scribe', archetype: 'ranged', shape: 'scribe',
+    hp: 40, speed: 2.4, radius: 0.48, height: 1.9, poise: 18, armor: 0, resist: { lightning: 0.5, shadow: -0.3 },
+    cost: 4, gold: 6, color: 0x2a2a3a, accent: 0x8fd0ff, flying: false, preferredRange: [6, 9], knockbackResist: 0.1,
+    attacks: [
+      { id: 'atk.draw_glyphs', kind: 'glyph', minRange: 2, maxRange: 10, telegraph: 0.7, active: 0.1, recovery: 0.8, cooldown: 4.5, damage: 14, radius: 1.6, arcDeg: 0, token: 'ranged', weight: 2, glyphs: 3, strikeElement: 'lightning' },
+      { id: 'atk.quill_flick', kind: 'volley', minRange: 2, maxRange: 10, telegraph: 0.5, active: 0.1, recovery: 0.5, cooldown: 2.4, damage: 6, radius: 0, arcDeg: 0, token: 'ranged', weight: 1,
+        projectile: { speed: 10, radius: 0.24, count: 1, spreadDeg: 0, life: 1.8, color: 0x8fd0ff } },
+    ],
+  },
+  {
+    id: 'enemy.archivist', name: 'The Archivist of a Thousand Hands', archetype: 'boss', shape: 'archivist',
+    hp: 3400, speed: 1.8, radius: 1.4, height: 3.8, poise: 420, armor: 0.1, resist: { arcane: 0.5, light: 0.2, shadow: -0.3, fire: -0.15 },
+    cost: 0, gold: 160, color: 0x2a2a44, accent: 0x9fd8ff, flying: false, preferredRange: [3, 8], knockbackResist: 1,
+    boss: { rules: 'archivist' },
+    attacks: [
+      // Grimoire reads rotate in this order (Fire → Ice → Storm); damage during the windup can interrupt them.
+      { id: 'atk.school_fire', kind: 'volley', minRange: 0, maxRange: 22, telegraph: 1.3, active: 0.1, recovery: 0.9, cooldown: 2.5, damage: 11, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], grimoire: true,
+        projectile: { speed: 9, radius: 0.32, count: 7, spreadDeg: 11, life: 2.6, color: 0xff8a3a, element: 'fire' } },
+      { id: 'atk.school_ice', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 1.3, active: 0.1, recovery: 1.0, cooldown: 2.5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], grimoire: true,
+        projectile: { speed: 5.5, radius: 0.38, count: 14, spreadDeg: 360, life: 4, color: 0x8fdcff, element: 'ice' } },
+      { id: 'atk.school_storm', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 1.3, active: 0.12, recovery: 0.9, cooldown: 2.5, damage: 16, radius: 2.0, arcDeg: 0, token: 'none', weight: 3, repeats: 3, phases: [1, 2, 3], grimoire: true, strikeElement: 'lightning' },
+      { id: 'atk.paper_hands', kind: 'swipe', minRange: 0, maxRange: 3.6, telegraph: 0.7, active: 0.15, recovery: 0.9, cooldown: 2.8, damage: 18, radius: 3.8, arcDeg: 140, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true },
+      // Phase 2+: one copy of the player's most-used delivery (fixed damage and rate: the shape is copied, not the numbers).
+      { id: 'atk.mimic_bolts', kind: 'volley', minRange: 2, maxRange: 18, telegraph: 0.75, active: 0.1, recovery: 0.7, cooldown: 3.5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'projectile',
+        projectile: { speed: 11, radius: 0.3, count: 5, spreadDeg: 9, life: 2.2, color: 0x9fd8ff, element: 'arcane' } },
+      { id: 'atk.mimic_beam', kind: 'beamSweep', minRange: 0, maxRange: 11, telegraph: 0.9, active: 1.2, recovery: 0.9, cooldown: 5, damage: 14, radius: 11, arcDeg: 100, token: 'none', weight: 3, phases: [2, 3], mimic: 'beam', strikeElement: 'arcane' },
+      { id: 'atk.mimic_burst', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 4.5, damage: 15, radius: 2.4, arcDeg: 0, token: 'none', weight: 3, repeats: 3, phases: [2, 3], mimic: 'explosion', strikeElement: 'arcane' },
+      { id: 'atk.mimic_field', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 1.1, active: 0.12, recovery: 0.9, cooldown: 4.5, damage: 18, radius: 3.4, arcDeg: 0, token: 'none', weight: 3, repeats: 1, phases: [2, 3], mimic: 'area', strikeElement: 'arcane' },
+      { id: 'atk.mimic_swarm', kind: 'summon', minRange: 0, maxRange: 22, telegraph: 1.0, active: 0.1, recovery: 0.9, cooldown: 10, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'summon', summonId: 'enemy.paper_bird', summonCount: 4, summonCap: 6 },
+      { id: 'atk.mimic_glyphs', kind: 'glyph', minRange: 0, maxRange: 18, telegraph: 0.8, active: 0.1, recovery: 0.9, cooldown: 6, damage: 15, radius: 1.6, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'trap', glyphs: 4, strikeElement: 'lightning' },
+      { id: 'atk.mimic_orbit', kind: 'spiral', minRange: 0, maxRange: 22, telegraph: 0.9, active: 2.2, recovery: 1.0, cooldown: 7, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'orbital',
+        projectile: { speed: 6, radius: 0.32, count: 3, spreadDeg: 120, life: 4, color: 0x9fd8ff, element: 'arcane' } },
+      { id: 'atk.mimic_chain', kind: 'volley', minRange: 2, maxRange: 18, telegraph: 0.7, active: 0.1, recovery: 0.7, cooldown: 3, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'chain',
+        projectile: { speed: 14, radius: 0.26, count: 3, spreadDeg: 6, life: 1.6, color: 0xbfe8ff, element: 'lightning' } },
     ],
   },
 ];

@@ -93,9 +93,20 @@ export const BIOMES: BiomeDef[] = [
     lore: 'The fortress of the Blood Regents, who bargained their veins for eternal watch.',
   },
   {
-    id: 'biome.arcane_ruins', name: 'The Arcane Ruins', implemented: false,
-    palette: { floorA: 0x1b2333, floorB: 0x222c40, wall: 0x111725, wallTop: 0x3c4f7a, fog: 0x080c18, ambient: 0x5a6fae, key: 0xd8c2ff, accent: 0xc77dff },
-    encounters: [], bossId: 'enemy.warden', hazard: { name: 'Unstable Glyph', dps: 10, slow: 0 }, music: { root: 52, bpm: 96 },
+    id: 'biome.arcane_ruins',
+    name: 'The Arcane Ruins',
+    implemented: true,
+    // Art bible §3 bands: blue-violet slate floor, ink wall tops a band darker, a night-blue void below (BIOME_LOOK).
+    palette: { floorA: 0x434860, floorB: 0x4a5068, wall: 0x161a2a, wallTop: 0x323858, fog: 0x06081a, ambient: 0x5a62a0, key: 0xe2d4ff, accent: 0x7fe8ff },
+    encounters: [
+      { enemyId: 'enemy.wandering_glyph', weight: 4, minDepth: 0 },
+      { enemyId: 'enemy.prism_sentinel', weight: 3, minDepth: 0 },
+      { enemyId: 'enemy.bibliophage', weight: 2, minDepth: 1 },
+      { enemyId: 'enemy.scribe', weight: 1.8, minDepth: 2 },
+    ],
+    bossId: 'enemy.archivist',
+    hazard: { name: 'Unstable Glyph', dps: 10, slow: 0 },
+    music: { root: 52, bpm: 96 },
     lore: 'The academies where the first Weavers learned to write reality — and where they were caged.',
   },
   {

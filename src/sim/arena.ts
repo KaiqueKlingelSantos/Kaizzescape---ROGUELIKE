@@ -1,5 +1,6 @@
 import { length } from '../core/math';
 import { inflictStatus, applyDamage, makePacket } from '../combat/damage';
+import { ENEMY_RULES } from '../data/balance';
 import type { AttackDef, RingWaveSpec } from '../data/enemies';
 import type { Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
@@ -9,7 +10,8 @@ import { damageMulOf } from './enemyRules';
 
 /**
  * Arena mechanics shared by enemies and bosses: expanding ring waves with safe gaps (bell tolls), temporary
- * wax walls, and tiles that turn into the biome hazard after a warning (floods, puddles, bramble rings).
+ * wax walls, tiles that turn into the biome hazard after a warning (floods, puddles, bramble rings), lightning
+ * glyph traps, and beams that reflect off crystal obstacles.
  * Everything here is driven by attack data and boss rules; nothing is specific to one enemy.
  */
 
@@ -111,6 +113,25 @@ export function raiseWax(world: World, tiles: number[], life: number): number[] 
   return raised;
 }
 
+/**
+ * Lowers the given wax tiles at once (a walking shelf leaving its old place). Tiles that are no longer wax are
+ * ignored; their melt timers are dropped.
+ */
+export function lowerWax(world: World, tiles: readonly number[]): void {
+  const map = world.map;
+  const lowered: number[] = [];
+  for (const idx of tiles) {
+    if (map.tiles[idx] !== Tile.Wax) continue;
+    map.tiles[idx] = Tile.Floor;
+    lowered.push(idx);
+  }
+  if (lowered.length === 0) return;
+  for (let i = world.waxTiles.length - 1; i >= 0; i--) if (lowered.includes(world.waxTiles[i].idx)) world.waxTiles.splice(i, 1);
+  world.flow.invalidate();
+  world.events.emit('waxChanged', { tiles: lowered, raised: false });
+  world.events.emit('arenaChanged', { room: map.roomOf[lowered[0]] });
+}
+
 /** Floor tiles under a straight segment (unique, in order). */
 export function tilesAlong(world: World, x0: number, y0: number, x1: number, y1: number): number[] {
   const map = world.map;
@@ -185,7 +206,131 @@ export function hazardFraction(world: World, room: Room): number {
   return floor ? hazard / floor : 0;
 }
 
+// ------------------------------------------------------------------ prism beams
+/**
+ * Traces a beam from (x, y) along `ang`: it reflects off obstacle tiles (crystals) up to `bounces` times and ends
+ * at the first other solid tile or after `maxLen` m. Writes x0, y0, x1, y1 per segment into `out`; returns the
+ * segment count. The reflection mirrors the axis whose tile boundary was crossed (both at a corner).
+ */
+export function tracePrism(world: World, x: number, y: number, ang: number, maxLen: number, bounces: number, out: number[]): number {
+  const map = world.map;
+  const step = ENEMY_RULES.prism.traceStep;
+  let dx = Math.cos(ang);
+  let dy = Math.sin(ang);
+  let sx = x;
+  let sy = y;
+  let px = x;
+  let py = y;
+  let left = bounces;
+  let n = 0;
+  for (let travelled = 0; travelled < maxLen; travelled += step) {
+    const nx = px + dx * step;
+    const ny = py + dy * step;
+    const tx = Math.floor(nx);
+    const ty = Math.floor(ny);
+    const t = map.get(tx, ty);
+    if (map.isSolidTile(t)) {
+      out[n * 4] = sx; out[n * 4 + 1] = sy; out[n * 4 + 2] = px; out[n * 4 + 3] = py;
+      n++;
+      if (t !== Tile.Obstacle || left <= 0) return n;
+      left--;
+      if (tx !== Math.floor(px)) dx = -dx;
+      if (ty !== Math.floor(py)) dy = -dy;
+      sx = px;
+      sy = py;
+      continue;
+    }
+    px = nx;
+    py = ny;
+  }
+  out[n * 4] = sx; out[n * 4 + 1] = sy; out[n * 4 + 2] = px; out[n * 4 + 3] = py;
+  return n + 1;
+}
+
+/** Distance from (x, y) to the segment (x0, y0)–(x1, y1). */
+export function segmentDistance(x: number, y: number, x0: number, y0: number, x1: number, y1: number): number {
+  const vx = x1 - x0;
+  const vy = y1 - y0;
+  const l2 = vx * vx + vy * vy;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - x0) * vx + (y - y0) * vy) / l2)) : 0;
+  return length(x - (x0 + vx * t), y - (y0 + vy * t));
+}
+
+// ------------------------------------------------------------------ glyph traps
+/**
+ * Draws `atk.glyphs` lightning glyphs across (cx, cy): one on it, the others `spacing` m apart along the line
+ * perpendicular to `ang`, alternating sides. Glyphs on solid tiles are skipped. A caster keeps at most
+ * `maxPerOwner` glyphs (its oldest fade first).
+ */
+export function drawGlyphs(world: World, a: Actor, atk: AttackDef, cx: number, cy: number, ang: number, packet: DamagePacket): void {
+  const G = ENEMY_RULES.glyph;
+  const n = atk.glyphs ?? 1;
+  const px = -Math.sin(ang);
+  const py = Math.cos(ang);
+  for (let i = 0; i < n; i++) {
+    const k = Math.ceil(i / 2) * (i % 2 === 1 ? 1 : -1);
+    const x = cx + px * k * G.spacing;
+    const y = cy + py * k * G.spacing;
+    if (world.map.solidAt(x, y)) continue;
+    let mine = 0;
+    for (const g of world.glyphs) if (g.ownerId === a.id) mine++;
+    if (mine >= G.maxPerOwner) {
+      const oldest = world.glyphs.findIndex((g) => g.ownerId === a.id && g.fuse < 0);
+      if (oldest < 0) continue;
+      fadeGlyph(world, oldest);
+    }
+    const g = { id: world.nextId(), ownerId: a.id, x, y, arm: G.arm, life: G.life, fuse: -1, trigger: G.trigger, blast: atk.radius, packet, telegraphId: 0 };
+    world.glyphs.push(g);
+    world.events.emit('glyph', { id: g.id, x, y, radius: g.blast, state: 'drawn' });
+  }
+}
+
+function fadeGlyph(world: World, i: number): void {
+  const g = world.glyphs[i];
+  if (g.fuse >= 0) world.events.emit('telegraphCancel', { id: g.telegraphId });
+  world.events.emit('glyph', { id: g.id, x: g.x, y: g.y, radius: g.blast, state: 'faded' });
+  world.glyphs.splice(i, 1);
+}
+
+/** Removes every glyph (phase changes, boss death) or only those of one caster. */
+export function clearGlyphs(world: World, ownerId = 0): void {
+  for (let i = world.glyphs.length - 1; i >= 0; i--) if (!ownerId || world.glyphs[i].ownerId === ownerId) fadeGlyph(world, i);
+}
+
+function updateGlyphs(world: World, dt: number): void {
+  const p = world.player;
+  for (let i = world.glyphs.length - 1; i >= 0; i--) {
+    const g = world.glyphs[i];
+    if (g.fuse >= 0) {
+      g.fuse -= dt;
+      if (g.fuse > 0) continue;
+      // The blast resolves where the player is when the fuse runs out: stepping clear in time avoids it.
+      world.glyphs.splice(i, 1);
+      world.events.emit('glyph', { id: g.id, x: g.x, y: g.y, radius: g.blast, state: 'struck' });
+      if (p.alive && length(p.x - g.x, p.y - g.y) <= g.blast + p.radius) applyDamage(world, p, g.packet);
+      continue;
+    }
+    const owner = world.actorById(g.ownerId);
+    g.life -= dt;
+    if (!owner || g.life <= 0) {
+      fadeGlyph(world, i);
+      continue;
+    }
+    if (g.arm > 0) {
+      g.arm -= dt;
+      if (g.arm <= 0) world.events.emit('glyph', { id: g.id, x: g.x, y: g.y, radius: g.blast, state: 'armed' });
+      continue;
+    }
+    if (!p.alive || length(p.x - g.x, p.y - g.y) > g.trigger + p.radius) continue;
+    g.fuse = ENEMY_RULES.glyph.fuse;
+    g.telegraphId = world.nextId();
+    world.events.emit('telegraph', { id: g.telegraphId, kind: 'circle', x: g.x, y: g.y, radius: g.blast, angle: 0, arcDeg: 360, width: 0, duration: g.fuse, actorId: 0 });
+    world.events.emit('glyph', { id: g.id, x: g.x, y: g.y, radius: g.blast, state: 'fused' });
+  }
+}
+
 export function updateArena(world: World, dt: number): void {
   if (world.waves.length) updateRingWaves(world, dt);
+  if (world.glyphs.length) updateGlyphs(world, dt);
   updateWax(world, dt);
 }

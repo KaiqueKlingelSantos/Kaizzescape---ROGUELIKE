@@ -58,7 +58,7 @@ describe('Crimson Citadel: data', () => {
     expect(citadel.bossId).toBe('enemy.hemora');
     expect(citadel.hazard).toEqual({ name: 'Bloodfont', dps: 10, slow: 0.15 });
     for (const e of citadel.encounters) expect(getEnemy(e.enemyId).archetype).not.toBe('boss');
-    expect(activeRunPlan().map((f) => f.biomeId)).toEqual(['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel']);
+    expect(activeRunPlan().map((f) => f.biomeId).slice(0, 3)).toEqual(['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel']);
   });
 
   it('every damaging citadel attack is telegraphed (0.35 s; 0.5 s for area and boss hits; lunges ≥ 0.6 s even in phase 3)', () => {
@@ -476,7 +476,7 @@ describe('Lady Hemora, the Crimson Castellan', () => {
 });
 
 describe('Three-floor run (real plan: Forest, Catacombs, Citadel)', () => {
-  it('god-mode autopilot clears all three floors and wins against Lady Hemora', () => {
+  it('god-mode autopilot clears all three floors; beating Lady Hemora completes the floor (the Ruins follow), not the run', () => {
     const run = new RunState(8919, 'char.kaizz', [], []);
     let w = worldForRun(run);
     const ev = record(w, ['victory']);
@@ -495,8 +495,9 @@ describe('Three-floor run (real plan: Forest, Catacombs, Citadel)', () => {
       }
     }
     expect(w.biome.id).toBe('biome.crimson_citadel');
-    expect(w.victory).toBe(true);
-    expect(ev.victory.length + (w.victory ? 1 : 0)).toBeGreaterThan(0);
+    expect(w.floorComplete).toBe(true);
+    expect(w.victory).toBe(false);
+    expect(ev.victory).toHaveLength(0);
     expect(run.bossesDefeated).toEqual(['enemy.warden', 'enemy.morvane', 'enemy.hemora']);
     expect(seconds).toBeLessThan(900);
   });

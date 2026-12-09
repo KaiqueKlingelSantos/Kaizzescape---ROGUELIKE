@@ -24,7 +24,10 @@ Each biome has **one dominant color, one supporting color and one accent** (`BIO
 | Biome | Dominant | Support | Accent | Status |
 |---|---|---|---|---|
 | Forgotten Forest | `#2f4f45` deep moss teal | `#5a4330` warm umber (trunks, stumps, earth) | `#9dff5c` spectral weave lime (door runes, secret cracks, motes) | Art-directed |
-| Abyssal Catacombs, Crimson Citadel, Arcane Ruins, Void Dimension | – | – | – | Not implemented (base palettes in `biomes.ts` are design targets) |
+| Abyssal Catacombs | `#3d4152` cold slate | `#5a5546` bone and wax | `#b7a8ff` echo violet | Art-directed (C4) |
+| Crimson Citadel | `#544648` dusk masonry | `#7a1e2c` oxblood | `#ff3a55` crimson | Art-directed (C5) |
+| Arcane Ruins | `#434860` blue-violet slate | `#6a5a3a` old walnut (shelves) | `#8fa8ff` periwinkle glyph light | Art-directed (C6). The accent is periwinkle, not cyan: decor stays ≥ 25° of hue from the hero's cyan (`tests/art-direction.test.ts`) |
+| Void Dimension | – | – | – | Not implemented (base palette in `biomes.ts` is a design target) |
 
 **Room moods** (`BiomeLook.moods`) shift the grade without changing gameplay colors:
 

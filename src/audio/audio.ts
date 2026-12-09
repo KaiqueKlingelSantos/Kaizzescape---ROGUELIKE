@@ -34,6 +34,9 @@ interface Voice { until: number }
 /** Crimson Citadel sound cues (see AudioEngine.citadel). */
 export type CitadelCue = 'clang' | 'wallSlam' | 'latch' | 'unlatch' | 'drain' | 'rally' | 'coagulate' | 'guardBreak' | 'hounds' | 'maze' | 'mazeStep';
 
+/** Arcane Ruins sound cues (see AudioEngine.ruins). */
+export type RuinsCue = 'adopt' | 'prism' | 'swarm' | 'glyphDraw' | 'glyphFuse' | 'glyphStrike' | 'read' | 'interrupt' | 'mimic' | 'shelves' | 'shelfStep' | 'shelfFall';
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -395,6 +398,84 @@ export class AudioEngine {
         if (!this.allow('mazestep', 1, 0.5, 0.8)) return;
         this.tone(this.sfxBus, 73, 0.7, { wave: 'triangle', gain: 0.1, endFreq: 55 });
         this.hiss(this.sfxBus, 0.5, { gain: 0.08, type: 'lowpass', freq: 700, endFreq: 250 });
+        break;
+    }
+  }
+
+  /**
+   * Arcane Ruins cues (procedural, voice-limited): a wandering glyph adopting an element, the prism beam,
+   * a paper swarm taking wing, scribe glyphs (quill scratch, fuse tick, strike), the Archivist's grimoire (read swell, torn-page
+   * interrupt, mimic chord) and the walking shelves (rise, step, fall).
+   */
+  ruins(kind: RuinsCue): void {
+    if (!this.ready) return;
+    switch (kind) {
+      case 'adopt':
+        if (!this.allow('adopt', 2, 0.1, 0.3)) return;
+        // A small glassy chord bend: the glyph re-tunes itself to the element that struck it.
+        this.tone(this.sfxBus, 990, 0.22, { wave: 'triangle', gain: 0.03, endFreq: 1320, attack: 0.004 });
+        this.tone(this.sfxBus, 1485, 0.18, { wave: 'sine', gain: 0.02, endFreq: 1980, delay: 0.03 });
+        break;
+      case 'prism':
+        if (!this.allow('prism', 2, 0.15, 0.5)) return;
+        // A bright crystalline zap with a ringing tail.
+        this.hiss(this.sfxBus, 0.25, { gain: 0.07, type: 'bandpass', freq: 4200, endFreq: 2400, q: 3 });
+        for (const [i, r] of [1, 1.5, 2.01].entries()) this.tone(this.sfxBus, 1175 * r, 0.4 / (1 + i * 0.5), { wave: 'sine', gain: 0.035 / (1 + i), attack: 0.003 });
+        break;
+      case 'swarm':
+        if (!this.allow('swarm', 1, 0.6, 0.8)) return;
+        // A flurry of paper wings: short fluttering noise bursts, rising in pitch.
+        for (let i = 0; i < 5; i++) this.hiss(this.sfxBus, 0.07, { gain: 0.06, type: 'bandpass', freq: 1400 + i * 260, q: 2.5, delay: i * 0.06 });
+        break;
+      case 'glyphDraw':
+        if (!this.allow('gdraw', 2, 0.15, 0.3)) return;
+        // Quill scratch on stone.
+        this.hiss(this.sfxBus, 0.16, { gain: 0.05, type: 'bandpass', freq: 3000, endFreq: 5200, q: 4 });
+        this.hiss(this.sfxBus, 0.12, { gain: 0.04, type: 'bandpass', freq: 4400, endFreq: 2600, q: 4, delay: 0.12 });
+        break;
+      case 'glyphFuse':
+        if (!this.allow('gfuse', 2, 0.1, 0.45)) return;
+        // Rising warning tick (telegraph audio: louder than ambience, short).
+        this.tone(this.sfxBus, 660, 0.4, { wave: 'square', gain: 0.03, filter: 2400, endFreq: 1320, attack: 0.01 });
+        break;
+      case 'glyphStrike':
+        if (!this.allow('gstrike', 2, 0.08, 0.4)) return;
+        this.hiss(this.sfxBus, 0.18, { gain: 0.12, type: 'highpass', freq: 2200 });
+        this.tone(this.sfxBus, 220, 0.25, { wave: 'square', gain: 0.05, filter: 1800, endFreq: 110 });
+        break;
+      case 'read':
+        if (!this.allow('read', 1, 0.5, 1.4)) return;
+        // Page-riffle swell under a held fifth: the grimoire opens.
+        this.hiss(this.sfxBus, 1.1, { gain: 0.06, type: 'bandpass', freq: 1800, endFreq: 3600, q: 1.5, attack: 0.3 });
+        this.tone(this.sfxBus, 131, 1.2, { wave: 'triangle', gain: 0.06, attack: 0.35 });
+        this.tone(this.sfxBus, 196, 1.2, { wave: 'triangle', gain: 0.04, attack: 0.35 });
+        break;
+      case 'interrupt':
+        if (!this.allow('interrupt', 1, 0.4, 1.0)) return;
+        // Torn pages and a broken chord falling apart.
+        this.hiss(this.sfxBus, 0.5, { gain: 0.16, type: 'bandpass', freq: 2600, endFreq: 700, q: 0.9 });
+        for (const [i, n] of [0, -1, -5].entries()) this.tone(this.sfxBus, 392 * Math.pow(2, n / 12), 0.6, { wave: 'sawtooth', gain: 0.035, filter: 1400, endFreq: 196 * Math.pow(2, n / 12), delay: i * 0.05 });
+        break;
+      case 'mimic':
+        if (!this.allow('mimic', 1, 1, 1.4)) return;
+        // A mirrored arpeggio (up, then the same notes down): the Archivist copies your casting.
+        for (const [i, n] of [0, 5, 9, 9, 5, 0].entries()) this.tone(this.sfxBus, 523 * Math.pow(2, n / 12), 0.3, { wave: 'triangle', gain: 0.04, delay: i * 0.07 });
+        break;
+      case 'shelves':
+        if (!this.allow('shelves', 1, 1, 1.2)) return;
+        this.hiss(this.sfxBus, 0.9, { gain: 0.1, type: 'lowpass', freq: 400, endFreq: 1000, attack: 0.2 });
+        this.tone(this.sfxBus, 55, 1.0, { wave: 'triangle', gain: 0.12, endFreq: 70, attack: 0.15 });
+        break;
+      case 'shelfStep':
+        if (!this.allow('shelfstep', 1, 0.5, 0.6)) return;
+        // Heavy wood grinding over stone.
+        this.hiss(this.sfxBus, 0.45, { gain: 0.08, type: 'bandpass', freq: 500, endFreq: 300, q: 1.4 });
+        this.tone(this.sfxBus, 82, 0.4, { wave: 'triangle', gain: 0.08, endFreq: 62 });
+        break;
+      case 'shelfFall':
+        if (!this.allow('shelffall', 1, 1, 1.2)) return;
+        this.tone(this.sfxBus, 49, 0.9, { wave: 'sine', gain: 0.18, endFreq: 33, attack: 0.003 });
+        this.hiss(this.sfxBus, 1.0, { gain: 0.14, type: 'lowpass', freq: 1200, endFreq: 200 });
         break;
     }
   }

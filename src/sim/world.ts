@@ -10,7 +10,7 @@ import { processReactions } from '../combat/reactions';
 import type { Floor } from '../world/dungeon';
 import type { TileMap } from '../world/tilemap';
 import { updateDeliveries } from './deliveries';
-import { updateEnemies, releaseToken } from './enemyAI';
+import { cancelTelegraphs, updateEnemies, releaseToken } from './enemyAI';
 import { FlowField } from './flowField';
 import { createPlayerState, updatePlayer, type PlayerState } from './player';
 import { updateProjectiles } from './projectiles';
@@ -22,9 +22,10 @@ import { detachLatch, onEnemyKilled, updateEnemyRules } from './enemyRules';
 import type { RunState } from './run';
 import {
   StatusSet, TEAM_ENEMY, TEAM_PLAYER,
-  type Actor, type AIState, type AreaZone, type DamagePacket, type GroundStrike, type Interactable, type Orbital,
+  type Actor, type AIState, type AreaZone, type DamagePacket, type GlyphTrap, type GroundStrike, type Interactable, type Orbital,
   type Pickup, type Projectile, type RingWave, type SimEvents, type Summon, type Trap,
 } from './types';
+import { DELIVERY_KINDS, type DeliveryKind } from '../data/sigils';
 
 export interface SimInput {
   /** World-space movement direction (camera-relative conversion happens in the input layer). */
@@ -73,6 +74,10 @@ export class World {
   readonly waves: RingWave[] = [];
   /** Temporary wax tiles (map index) and the time before each melts. */
   readonly waxTiles: Array<{ idx: number; timer: number }> = [];
+  /** Lightning glyph traps drawn by enemies. */
+  readonly glyphs: GlyphTrap[] = [];
+  /** Cast nodes fired on this floor per delivery kind (the Archivist copies the most used one). */
+  readonly deliveryUse = Object.fromEntries(DELIVERY_KINDS.map((k) => [k, 0])) as Record<DeliveryKind, number>;
   readonly pickups: Pickup[] = [];
   readonly interactables: Interactable[] = [];
   readonly reactionQueue: QueuedReaction[] = [];
@@ -284,7 +289,7 @@ export class World {
     if (a.ai.state === 'latched') detachLatch(this, a);
     const boss = a.def.archetype === 'boss';
     if (a.ai.state === 'windup' || a.ai.state === 'active') {
-      this.events.emit('telegraphCancel', { id: a.ai.telegraphId });
+      cancelTelegraphs(this, a.ai);
     }
     releaseToken(this, a);
     a.ai.state = 'stagger';
@@ -323,7 +328,7 @@ export class World {
     a.alive = false;
     a.hp = 0;
     releaseToken(this, a);
-    if (a.ai && (a.ai.state === 'windup' || a.ai.state === 'active')) this.events.emit('telegraphCancel', { id: a.ai.telegraphId });
+    if (a.ai && (a.ai.state === 'windup' || a.ai.state === 'active')) cancelTelegraphs(this, a.ai);
     const def = a.def!;
     const boss = def.archetype === 'boss';
     this.run.kills++;
@@ -347,7 +352,7 @@ export class World {
     if (!a.alive || a.team === TEAM_PLAYER) return;
     a.alive = false;
     releaseToken(this, a);
-    if (a.ai && (a.ai.state === 'windup' || a.ai.state === 'active')) this.events.emit('telegraphCancel', { id: a.ai.telegraphId });
+    if (a.ai && (a.ai.state === 'windup' || a.ai.state === 'active')) cancelTelegraphs(this, a.ai);
     if (a.summonerId) {
       const summoner = this.byId.get(a.summonerId);
       if (summoner) summoner.summonCount = Math.max(0, summoner.summonCount - 1);
@@ -442,6 +447,6 @@ function createAI(phase: number): AIState {
     state: 'spawning', timer: COMBAT.spawnPortalTime, brainTimer: phase * 0.1, attack: null, cooldowns: new Map(),
     aimX: 0, aimY: 0, dirX: 0, dirY: 1, strafeSign: phase > 0.5 ? 1 : -1, strafeTimer: 1 + phase, hitDone: false,
     tokenHeld: false, telegraphId: 0, repeatsLeft: 0, emitTimer: 0, emitAngle: 0, anchored: false, anchorX: 0, anchorY: 0,
-    reach: 0, chainLeft: 0,
+    reach: 0, chainLeft: 0, extraTelegraphs: 0,
   };
 }

@@ -3,7 +3,8 @@ import { bossTitleOf, getEnemy, type EnemyDef } from '../data/enemies';
 import { onBossPhase, pairPartner } from './bossRules';
 import type { Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
-import { releaseToken, setCooldown } from './enemyAI';
+import { cancelTelegraphs, releaseToken, setCooldown } from './enemyAI';
+import { clearGlyphs } from './arena';
 import { TEAM_ENEMY, type Actor, type Interactable, type InteractableKind } from './types';
 import type { SimInput, World } from './world';
 import { length } from '../core/math';
@@ -584,7 +585,7 @@ export class RoomDirector {
   private enterTransition(boss: Actor): void {
     const w = this.world;
     const ai = boss.ai!;
-    if (ai.state === 'windup' || ai.state === 'active') w.events.emit('telegraphCancel', { id: ai.telegraphId });
+    if (ai.state === 'windup' || ai.state === 'active') cancelTelegraphs(w, ai);
     releaseToken(w, boss);
     ai.attack = null;
     if (ai.state !== 'dormant') {
@@ -602,6 +603,7 @@ export class RoomDirector {
     for (const s of w.strikes) w.events.emit('telegraphCancel', { id: s.telegraphId });
     w.strikes.length = 0;
     w.waves.length = 0;
+    clearGlyphs(w);
   }
 
   onBossKilled(boss: Actor): void {

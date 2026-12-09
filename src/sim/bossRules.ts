@@ -2,10 +2,11 @@ import { BOSS_RULES, ROOMS } from '../data/balance';
 import type { AttackDef } from '../data/enemies';
 import type { Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
-import { hazardFraction, hostilePacket, launchRingWave, nearRoomDoor, raiseWax, warnThenHazard } from './arena';
-import { releaseToken, summonAround } from './enemyAI';
+import { DELIVERY_KINDS, type DeliveryKind } from '../data/sigils';
+import { hazardFraction, hostilePacket, launchRingWave, lowerWax, nearRoomDoor, raiseWax, warnThenHazard } from './arena';
+import { cancelTelegraphs, releaseToken, summonAround } from './enemyAI';
 import { ruleState } from './enemyRules';
-import { DMG_DOT, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket } from './types';
+import { DMG_DOT, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket, type Shelf } from './types';
 import type { World } from './world';
 
 /**
@@ -19,6 +20,8 @@ import type { World } from './world';
  *   back to back at the center. A twin put out relights unless the other is put out within the snuff window.
  * - hemora: phase 2 forms Blood Hounds from her cape; phase 3 raises a shrinking maze of blood walls; Ice hits
  *   coagulate her cape and, at enough charges, break her guard (stagger + exposed core).
+ * - archivist: grimoire reads rotate and can be interrupted with damage (stagger + exposed core); phase 2 copies
+ *   the player's most-used delivery; phase 3 raises walking shelves that block movement and line of sight.
  */
 
 function bossRoom(world: World, boss: Actor): Room | null {
@@ -44,6 +47,10 @@ export function onBossPhase(world: World, boss: Actor): void {
     case 'hemora':
       if (boss.phase === 2) summonAround(world, boss, 'enemy.blood_hound', BOSS_RULES.hemora.hounds);
       else if (boss.phase === 3) raiseMaze(world, room, boss);
+      break;
+    case 'archivist':
+      if (boss.phase === 2) copyDelivery(world, boss);
+      else if (boss.phase === 3) raiseShelves(world, room, boss);
       break;
     case 'waxTwins':
       if (boss.phase === 2) {
@@ -130,7 +137,7 @@ function raiseMaze(world: World, room: Room, boss: Actor): void {
         tiles.push(y * map.width + x);
       }
     }
-    // The outer ring stands until she falls (onHemoraKilled melts it); the inner one falls at the last step.
+    // The outer ring stands until she falls (meltRoomWax melts it); the inner one falls at the last step.
     raiseWax(world, tiles, outer ? 9999 : cfg.steps[cfg.steps.length - 1].at);
   });
   world.events.emit('maze', { room: room.index, step: 0 });
@@ -151,8 +158,8 @@ function raiseMaze(world: World, room: Room, boss: Actor): void {
   });
 }
 
-/** Hemora fell: her blood walls melt at once so the way to the exit is open. */
-export function onHemoraKilled(world: World, boss: Actor): void {
+/** A boss that raised walls fell: every wall in its room melts at once so the way to the exit is open. */
+export function meltRoomWax(world: World, boss: Actor): void {
   const room = bossRoom(world, boss);
   if (!room) return;
   const map = world.map;
@@ -175,7 +182,7 @@ export function onHemoraHit(world: World, boss: Actor, p: DamagePacket): void {
   st.coag = 0;
   st.breakReadyAt = world.time + cfg.breakCooldown;
   const ai = boss.ai;
-  if (ai.state === 'windup' || ai.state === 'active') world.events.emit('telegraphCancel', { id: ai.telegraphId });
+  if (ai.state === 'windup' || ai.state === 'active') cancelTelegraphs(world, ai);
   releaseToken(world, boss);
   ai.state = 'stagger';
   ai.timer = cfg.breakStagger;
@@ -185,6 +192,137 @@ export function onHemoraHit(world: World, boss: Actor, p: DamagePacket): void {
   world.events.emit('guardBreak', { actorId: boss.id, x: boss.x, y: boss.y });
   world.events.emit('bossCore', { exposed: true });
   world.events.emit('coagulate', { actorId: boss.id, charges: 0, max: cfg.coagulateHits });
+}
+
+// ------------------------------------------------------------------ the Archivist
+/** A grimoire read started: the rotation advances and the grimoire starts to fill from empty. */
+export function onArchivistRead(world: World, boss: Actor, atk: AttackDef): void {
+  const st = ruleState(boss);
+  let school = 0;
+  for (const x of boss.def!.attacks) {
+    if (x === atk) break;
+    if (x.grimoire) school++;
+  }
+  st.school = school;
+  st.readIndex++;
+  st.readDamage = 0;
+  st.readId = boss.ai!.telegraphId;
+  world.events.emit('grimoire', { actorId: boss.id, x: boss.x, y: boss.y, state: 'read', school, fill: 0 });
+}
+
+/**
+ * Damage dealt to the Archivist during a read's windup fills the grimoire (DoT at `dotWeight`). Once it holds
+ * `interruptFraction` of its max HP, the next direct hit interrupts the read: the attack is cancelled, it staggers
+ * and its core is exposed. DoT alone never interrupts.
+ */
+export function onArchivistHit(world: World, boss: Actor, amount: number, p: DamagePacket): void {
+  const ai = boss.ai;
+  if (!ai || ai.state !== 'windup' || !ai.attack?.grimoire) return;
+  const st = ruleState(boss);
+  if (st.readId !== ai.telegraphId) return;
+  const cfg = BOSS_RULES.archivist;
+  const dot = (p.flags & DMG_DOT) !== 0;
+  st.readDamage += amount * (dot ? cfg.dotWeight : 1);
+  const need = boss.maxHp * cfg.interruptFraction;
+  world.events.emit('grimoire', { actorId: boss.id, x: boss.x, y: boss.y, state: 'fill', school: st.school, fill: Math.min(1, st.readDamage / need) });
+  if (st.readDamage < need || dot || !boss.alive) return;
+  cancelTelegraphs(world, ai);
+  releaseToken(world, boss);
+  ai.state = 'stagger';
+  ai.timer = cfg.interruptStagger;
+  ai.attack = null;
+  ai.chainLeft = 0;
+  st.readId = 0;
+  boss.coreExposed = Math.max(boss.coreExposed, cfg.interruptCore);
+  world.events.emit('grimoire', { actorId: boss.id, x: boss.x, y: boss.y, state: 'interrupted', school: st.school, fill: 1 });
+  world.events.emit('bossCore', { exposed: true });
+}
+
+/** The delivery kind the player fired most on this floor (ties keep the catalog order; none yet: projectile). */
+export function mostUsedDelivery(world: World): DeliveryKind {
+  let best: DeliveryKind = 'projectile';
+  let most = 0;
+  for (const k of DELIVERY_KINDS) {
+    if (world.deliveryUse[k] > most) {
+      best = k;
+      most = world.deliveryUse[k];
+    }
+  }
+  return best;
+}
+
+/** Phase 2: the Archivist copies the player's most-used delivery (its `mimic` attack for it becomes available). */
+function copyDelivery(world: World, boss: Actor): void {
+  const delivery = mostUsedDelivery(world);
+  ruleState(boss).mimic = delivery;
+  world.events.emit('mimic', { actorId: boss.id, delivery });
+}
+
+const SHELF_LAYOUT: ReadonlyArray<{ axis: 'x' | 'y'; side: number }> = [{ axis: 'y', side: -1 }, { axis: 'x', side: 1 }, { axis: 'y', side: 1 }];
+
+/** Floor tiles a shelf covers at `offset` (door clearance kept; raiseWax also skips tiles under actors). */
+function shelfTiles(world: World, room: Room, sh: Shelf, offset: number): number[] {
+  const cfg = BOSS_RULES.archivist.shelves;
+  const map = world.map;
+  const half = (cfg.length - 1) >> 1;
+  const out: number[] = [];
+  for (let k = -half; k <= half; k++) {
+    const x = sh.axis === 'y' ? room.cx + k : room.cx + sh.side * offset;
+    const y = sh.axis === 'y' ? room.cy + sh.side * offset : room.cy + k;
+    if (map.get(x, y) !== Tile.Floor || nearRoomDoor(room, x, y, cfg.doorClearance)) continue;
+    out.push(y * map.width + x);
+  }
+  return out;
+}
+
+/** Phase 3: shelves rise around the center and walk sideways between `inner` and `outer`, warned before each step. */
+function raiseShelves(world: World, room: Room, boss: Actor): void {
+  const cfg = BOSS_RULES.archivist.shelves;
+  const st = ruleState(boss);
+  st.shelves = SHELF_LAYOUT.slice(0, cfg.count).map((l) => ({ axis: l.axis, side: l.side, offset: cfg.inner, dir: 1, tiles: [], next: cfg.inner, telegraphId: 0 }));
+  for (const sh of st.shelves) sh.tiles = raiseWax(world, shelfTiles(world, room, sh, sh.offset), 9999);
+  world.events.emit('shelves', { room: room.index, step: 0 });
+  const half = (cfg.length - 1) >> 1;
+  const step = (n: number): void => {
+    world.addTimer(cfg.interval - cfg.warn, () => {
+      if (!boss.alive || boss.phase < 3) return;
+      for (const sh of st.shelves) {
+        let o = sh.offset + sh.dir * cfg.step;
+        if (o > cfg.outer || o < cfg.inner) {
+          sh.dir = -sh.dir;
+          o = sh.offset + sh.dir * cfg.step;
+        }
+        sh.next = o;
+        sh.telegraphId = world.nextId();
+        const row = sh.axis === 'y' ? room.cy + sh.side * o : 0;
+        const col = sh.axis === 'x' ? room.cx + sh.side * o : 0;
+        world.events.emit('telegraph', sh.axis === 'y'
+          ? { id: sh.telegraphId, kind: 'line', x: room.cx - half, y: row + 0.5, angle: 0, radius: cfg.length, arcDeg: 0, width: 1, duration: cfg.warn, actorId: 0 }
+          : { id: sh.telegraphId, kind: 'line', x: col + 0.5, y: room.cy - half, angle: Math.PI / 2, radius: cfg.length, arcDeg: 0, width: 1, duration: cfg.warn, actorId: 0 });
+      }
+      world.events.emit('shelves', { room: room.index, step: n });
+      world.addTimer(cfg.warn, () => {
+        if (!boss.alive) return;
+        for (const sh of st.shelves) {
+          lowerWax(world, sh.tiles);
+          sh.offset = sh.next;
+          sh.tiles = raiseWax(world, shelfTiles(world, room, sh, sh.offset), 9999);
+        }
+        step(n + 1);
+      });
+    });
+  };
+  step(1);
+}
+
+/** The Archivist fell: its shelves fall and any warning still showing is withdrawn. */
+export function onArchivistKilled(world: World, boss: Actor): void {
+  const st = boss.rule;
+  if (!st || st.shelves.length === 0) return;
+  for (const sh of st.shelves) if (sh.telegraphId) world.events.emit('telegraphCancel', { id: sh.telegraphId });
+  meltRoomWax(world, boss);
+  st.shelves = [];
+  world.events.emit('shelves', { room: boss.roomIndex, step: -1 });
 }
 
 // ------------------------------------------------------------------ Morvane's echoes
@@ -243,7 +381,7 @@ export function rulePreventsDeath(world: World, a: Actor): boolean {
     world.killActor(partner);
     return false;
   }
-  if (a.ai.state === 'windup' || a.ai.state === 'active') world.events.emit('telegraphCancel', { id: a.ai.telegraphId });
+  if (a.ai.state === 'windup' || a.ai.state === 'active') cancelTelegraphs(world, a.ai);
   releaseToken(world, a);
   a.hp = 1;
   a.coreExposed = 0;

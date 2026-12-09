@@ -147,6 +147,16 @@ export const ENEMY_RULES = {
   chargeSpeed: 11,
   /** Bloodletter Gargoyle: latch length, drain per tick and tick interval, damage that knocks it off, dive lockout after. */
   latch: { duration: 4, drainPerTick: 2, tickInterval: 0.5, breakDamage: 12, cooldown: 3 },
+  /** Wandering Glyph: resist to the element it has adopted (the last direct player hit that carried one). */
+  adoptResist: 0.8,
+  /** Prismatic Sentinel: beam width (m) and the step used to trace reflections off crystal obstacles. */
+  prism: { width: 0.6, traceStep: 0.1 },
+  /**
+   * Glyph traps (Faceless Scribe, the Archivist's copy of a trap): a drawn glyph arms after `arm` s and lies for
+   * `life` s; the player entering `trigger` m starts a `fuse` s fuse (telegraphed), then it strikes its blast radius.
+   * Glyphs are drawn `spacing` m apart across the player's position; one caster keeps at most `maxPerOwner`.
+   */
+  glyph: { arm: 0.6, life: 8, trigger: 1, fuse: 0.45, spacing: 1.8, maxPerOwner: 6 },
 } as const;
 
 export const BOSS_RULES = {
@@ -188,5 +198,22 @@ export const BOSS_RULES = {
      * `beyond` tiles into Bloodfont after `warn` s; the inner ring falls with the second step.
      */
     maze: { rings: [7, 4] as readonly number[], gapHalf: 1, doorClearance: 2.5, warn: 2.5, steps: [{ at: 8, beyond: 7 }, { at: 16, beyond: 5 }] as ReadonlyArray<{ at: number; beyond: number }> },
+  },
+  archivist: {
+    /**
+     * Grimoire reads: damage dealt during a read's windup fills the grimoire; at `interruptFraction` of its max HP
+     * the read is interrupted (stagger `interruptStagger` s, core exposed `interruptCore` s). DoT counts × `dotWeight`.
+     * The Storm school's strikes are called when the read ends, each telegraphed `strikeTelegraph` s.
+     */
+    interruptFraction: 0.04,
+    dotWeight: 0.5,
+    interruptStagger: 1.5,
+    interruptCore: 3,
+    strikeTelegraph: 0.9,
+    /**
+     * Phase 3 shelves: `count` lines of `length` wall tiles that step `step` tiles sideways every `interval` s
+     * (warned `warn` s before), between `inner` and `outer` tiles from the arena center.
+     */
+    shelves: { count: 3, length: 3, step: 2, interval: 4, warn: 0.8, inner: 3, outer: 7, doorClearance: 2.5 },
   },
 } as const;

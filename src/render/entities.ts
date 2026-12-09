@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ACTOR_LOOK, ANIMATION, pulse, ROLE_COLORS, STATUS_OVERLAY, type StatusOverlay } from '../data/artDirection';
 import { COMBAT, BOSS_RULES, ENEMY_RULES } from '../data/balance';
 import { guardUp } from '../combat/damage';
+import { adoptedElement } from '../sim/enemyRules';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ELEMENTS, STATUS_IDS, STATUS_INDEX } from '../data/elements';
 import { ENEMIES } from '../data/enemies';
@@ -16,6 +17,8 @@ import type { ParticleSystem } from './particles';
 import { attackSquash, breath, castPose, impactSquash, leanAngle, leanAxes, volumeScale, type LeanAxes, type SquashScale } from './procAnim';
 
 const FROST = new THREE.Color(0xcfe8ff);
+/** Grimoire glow per school of the Archivist's reads (Fire, Ice, Storm), in data order. */
+export const SCHOOL_GLOW = [0xff8a3a, 0x8fdcff, 0xd8f0ff];
 
 /** Flat ring of `dashes` arcs at `radius` (width `w`), lying on the ground plane. */
 function dashedRing(radius: number, w: number, dashes: number): THREE.BufferGeometry {
@@ -425,6 +428,23 @@ export class EntityView {
         const k = (m.userData.frostK = ((m.userData.frostK as number | undefined) ?? 0) + (live - ((m.userData.frostK as number | undefined) ?? 0)) * Math.min(1, dt * 8));
         m.color.lerpColors(m.userData.baseColor as THREE.Color, FROST, k * 0.85);
       }
+    }
+    // Wandering Glyph: its core takes the color of the element it has adopted (steady, no flashing).
+    if (rig.parts.adopt && flash <= 0) {
+      const element = adoptedElement(a);
+      const coreMat = (rig.parts.adopt as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      if (element) coreMat.emissive.setHex(ELEMENTS[element].color);
+    }
+    // The Archivist's grimoire lights up while it reads, brighter as damage fills it toward an interrupt.
+    if (rig.parts.grimoire && flash <= 0) {
+      const reading = ai?.state === 'windup' && !!ai.attack?.grimoire;
+      const fill = reading && a.rule ? Math.min(1, a.rule.readDamage / (a.maxHp * BOSS_RULES.archivist.interruptFraction)) : 0;
+      for (const m of rig.materials) {
+        if (!m.userData.grimoire) continue;
+        m.emissive.setHex(reading ? SCHOOL_GLOW[(a.rule?.school ?? 0) % SCHOOL_GLOW.length] : (m.userData.baseEmissive as THREE.Color).getHex());
+        m.emissiveIntensity = reading ? 1.4 + anticipation * 1.2 + fill * 3 : 0.6;
+      }
+      rig.parts.grimoire.rotation.x = reading ? -0.35 * anticipation : 0;
     }
     if (v.aura) {
       v.aura.position.set(a.x, 0.04, a.y);

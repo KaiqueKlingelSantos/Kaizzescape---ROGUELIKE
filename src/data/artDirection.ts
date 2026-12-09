@@ -243,17 +243,17 @@ export interface BiomeLook {
 
 export interface EnvironmentKit {
   /** Silhouettes on the wall cells around the rooms. */
-  ring: 'trees' | 'pillars' | 'spires' | 'shards';
+  ring: 'trees' | 'pillars' | 'spires' | 'shards' | 'shelves';
   /** Small scatter on open floor. */
-  scatter: 'grass' | 'bones' | 'rubble';
+  scatter: 'grass' | 'bones' | 'rubble' | 'pages';
   /** Glowing decor along the walls. */
   glow: 'mushrooms' | 'candles' | 'crystals' | 'braziers';
   /** Second obstacle type (the first is always a rock). */
-  obstacle: 'stump' | 'coffin' | 'block';
+  obstacle: 'stump' | 'coffin' | 'block' | 'crystal';
   /** Dressing of hazard tiles. */
   hazard: 'spikes' | 'pool' | 'glyph' | 'rift';
-  /** Look of temporary boss walls (Tile.Wax): wax pillars by default, coagulated blood in the Citadel. */
-  raised?: 'wax' | 'blood';
+  /** Look of temporary boss walls (Tile.Wax): wax pillars by default, coagulated blood in the Citadel, bookshelves in the Ruins. */
+  raised?: 'wax' | 'blood' | 'shelf';
 }
 
 const NEUTRAL_MOOD: MoodShift = { saturation: 1, exposure: 1, tint: 0xffffff, tintAmount: 0, vignette: 1 };
@@ -428,6 +428,68 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       bossPhase3: { saturation: 1.06, exposure: 0.92, tint: 0xffa8a8, tintAmount: 0.07, vignette: 1.45 },
     },
     kit: { ring: 'spires', scatter: 'rubble', glow: 'braziers', obstacle: 'block', hazard: 'pool', raised: 'blood' },
+  },
+  // Academies of the first Weavers: blue-violet slate under a pale lilac moon, ink-dark bookshelves on the wall
+  // ring, scattered pages, cold cyan glyph light and crystal pylons. Cyan stays on glyphs and crystals, so
+  // telegraphs (orange-red) and hostile projectiles (dark core, magenta rim) keep their own hues.
+  'biome.arcane_ruins': {
+    scheme: { dominant: 0x434860, support: 0x6a5a3a, accent: 0x8fa8ff },
+    light: {
+      exposure: 1.0,
+      sky: 0x9aa4d8,
+      ground: 0x1a1c2e,
+      hemiIntensity: 1.35,
+      key: 0xe2d4ff,
+      keyIntensity: 2.6,
+      keyOffset: [-12, 30, 10],
+      rim: 0x9fb4ff,
+      rimIntensity: 1.0,
+      rimOffset: [16, 14, -18],
+    },
+    fog: { color: 0x06081a, near: 48, far: 94, height: 0x1a2040, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.0, ground: 0x0c0e1c, groundVariation: 0.22, treeScale: 1.15, cliffShade: 0.32, wallOcclusion: 0.05 },
+    grade: {
+      contrast: 1.07,
+      saturation: 0.92,
+      lift: [0.012, 0.014, 0.024],
+      gamma: [1.0, 1.0, 1.0],
+      gain: [0.99, 1.0, 1.04],
+      vignette: 0.34,
+      vignetteSoftness: 0.55,
+    },
+    bloom: { strength: 0.72, strengthReduced: 0.48, radius: 0.5, threshold: 1.0 },
+    ambient: { interval: 0.15, color: 0xa8b8ff, hdr: 1.4, size: 0.055 },
+    materials: {
+      // Bookshelves: ink-dark walnut to deep indigo, low saturation (books and glyphs carry the color).
+      canopy: { hue: [0.62, 0.72], sat: 0.14, light: [0.12, 0.19] },
+      trunk: 0x2a2430,
+      // Crystal pylons (every obstacle here is a crystal the prism beam reflects off).
+      rock: 0x4a5578,
+      stump: 0x46527a,
+      // Pages: parchment, kept inside the floor value band.
+      grass: 0x8a8470,
+      moss: 0x3a4050,
+      dirt: 0x404258,
+      leafLitter: 0x4a4a5a,
+      paving: 0x50566e,
+      // Periwinkle, not the hero's cyan (art bible: decor stays >= 25 degrees from the player accent).
+      decorGlow: 0x8fa8ff,
+      decorGlowIntensity: 0.5,
+      doorBody: 0x0c0e18,
+      doorGlow: 0xb8a8ff,
+      doorGlowIntensity: 0.7,
+      hazardTile: 0x2a1236,
+      hazardEdge: 0xff5a4a,
+      hazardSpike: 0x2a2050,
+    },
+    moods: {
+      explore: NEUTRAL_MOOD,
+      combat: { saturation: 1.04, exposure: 0.97, tint: 0xd8d8ff, tintAmount: 0.05, vignette: 1.2 },
+      cleared: { saturation: 1.06, exposure: 1.04, tint: 0xf0f0ff, tintAmount: 0.05, vignette: 0.8 },
+      boss: { saturation: 0.98, exposure: 0.94, tint: 0xc8e8ff, tintAmount: 0.06, vignette: 1.35 },
+      bossPhase3: { saturation: 1.06, exposure: 0.92, tint: 0xd8c8ff, tintAmount: 0.07, vignette: 1.45 },
+    },
+    kit: { ring: 'shelves', scatter: 'pages', glow: 'crystals', obstacle: 'crystal', hazard: 'glyph', raised: 'shelf' },
   },
 };
 

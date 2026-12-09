@@ -6,7 +6,7 @@ import { RAW_WEAVE_COLOR } from '../sim/spells';
 import { TEAM_ENEMY } from '../sim/types';
 import type { World } from '../sim/world';
 import type { DamageNumbers } from '../ui/damageNumbers';
-import { EntityView, hexToCss } from './entities';
+import { EntityView, hexToCss, SCHOOL_GLOW } from './entities';
 import type { ModelRig } from './models';
 import { ISO } from './isoCamera';
 import { FxView } from './fx';
@@ -239,6 +239,54 @@ export class WorldView {
     s.push(ev.on('maze', (e) => { if (e.step > 0) this.r.iso.addTrauma(0.15); }));
     s.push(ev.on('rally', (e) => {
       for (let i = 0; i < 5; i++) this.particles.emit(e.x + (Math.random() - 0.5) * 0.6, e.y + (Math.random() - 0.5) * 0.6, 0.4, 0, 0, 1.6 + Math.random(), 0xffb86b, 0.6, 0.12, 0, 0, 1, 1.3);
+    }));
+    // ---- C6: arcane ruins threats and rules
+    s.push(ev.on('glyph', (e) => {
+      if (e.state === 'drawn') {
+        // Ink lifting off the quill stroke; the rune itself is drawn by FxView from sim state.
+        this.particles.burst(e.x, e.y, 0.15, 0x3a2448, { count: 8, speed: 1, life: 0.5, size: 0.2, drag: 3, up: 1 }, 0.8);
+      } else if (e.state === 'struck') {
+        this.fx.shockwave(e.x, e.y, e.radius, 0xd8f0ff, true, false);
+        this.particles.burst(e.x, e.y, 0.4, 0xd8f0ff, { count: 24, speed: 5, life: 0.35, size: 0.18, drag: 3, up: 3 }, 2.4);
+        this.r.iso.addTrauma(0.18);
+      } else if (e.state === 'faded') {
+        this.particles.burst(e.x, e.y, 0.1, 0x6a5a8a, { count: 5, speed: 0.6, life: 0.6, size: 0.18, drag: 2, gravity: -1 }, 0.7);
+      }
+    }));
+    s.push(ev.on('glyphAdopt', (e) => {
+      this.particles.burst(e.x, e.y, 1.2, ELEMENTS[e.element].color, { count: 14, speed: 2.4, life: 0.45, size: 0.2, drag: 3 }, 2);
+      this.fx.hexMark(e.x, e.y, 0.9, ELEMENTS[e.element].color, 1.6, 0.5, 'glyph');
+    }));
+    s.push(ev.on('prismBeam', (e) => {
+      // Glints where the beam bends off a crystal (segment k starts at the k-th bounce).
+      for (let k = 1; k < e.count; k++) this.particles.burst(e.path[k * 4], e.path[k * 4 + 1], 0.8, 0xe8fbff, { count: 10, speed: 3, life: 0.3, size: 0.16, drag: 3 }, 2.4);
+      this.r.iso.addTrauma(0.1);
+    }));
+    s.push(ev.on('summon', (e) => {
+      // Loose pages flutter up from the caster as its paper birds take wing.
+      if (e.enemyId === 'enemy.paper_bird') this.particles.burst(e.x, e.y, 1.0, 0xe8dcc0, { count: 12, speed: 2.2, life: 0.7, size: 0.2, drag: 2, up: 1.5, gravity: 1.5 }, 1);
+    }));
+    s.push(ev.on('grimoire', (e) => {
+      if (e.state === 'interrupted') {
+        // The read is torn: a burst of pages and a white ring (the boss is staggered, core open).
+        this.particles.burst(e.x, e.y, 2.2, 0xe8dcc0, { count: 40, speed: 4.5, life: 0.9, size: 0.26, drag: 2, up: 2, gravity: 2.5 }, 1.2);
+        this.fx.shockwave(e.x, e.y, 2.6, 0xe8fbff, false, true, false);
+        this.r.iso.addTrauma(0.4);
+        this.r.kickAberration(POST.aberration.reaction);
+      } else if (e.state === 'cast') {
+        this.particles.burst(e.x, e.y, 2.4, SCHOOL_GLOW[e.school % SCHOOL_GLOW.length], { count: 18, speed: 2.6, life: 0.5, size: 0.22, drag: 2.5 }, 2.2);
+      }
+    }));
+    s.push(ev.on('mimic', (e) => {
+      const a = w.actorById(e.actorId);
+      if (!a) return;
+      this.fx.hexMark(a.x, a.y, 2.4, 0x7fe8ff, 2, 0.9, 'glyph');
+      this.particles.burst(a.x, a.y, 2.2, 0x7fe8ff, { count: 26, speed: 3, life: 0.7, size: 0.2, drag: 2, up: 1 }, 2);
+      this.r.iso.addTrauma(0.2);
+    }));
+    s.push(ev.on('shelves', (e) => {
+      if (e.step < 0) this.r.iso.addTrauma(0.3);
+      else if (e.step > 0) this.r.iso.addTrauma(0.12);
     }));
     s.push(ev.on('bossPhase', () => {
       this.r.iso.addTrauma(0.7);

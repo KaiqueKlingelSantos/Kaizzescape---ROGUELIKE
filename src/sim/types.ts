@@ -49,6 +49,8 @@ export interface AIState {
   reach: number;
   /** Chained attacks: links left after the current one. */
   chainLeft: number;
+  /** Extra telegraphs of the current attack, with the ids right after `telegraphId` (a prism beam's segments). */
+  extraTelegraphs: number;
 }
 
 /** Boss and special-enemy rule state (sim/bossRules.ts), created on demand. */
@@ -70,6 +72,53 @@ export interface RuleState {
   coag: number;
   coagAt: number;
   breakReadyAt: number;
+  /** Wandering Glyph: the element it has adopted (null until spawned rules set its starting element). */
+  adopted: ElementId | null;
+  /** Prismatic Sentinel: the traced beam path (x0, y0, x1, y1 per segment) and its segment count. */
+  path: number[];
+  pathCount: number;
+  /** The Archivist: reads started (rotation), damage taken during the current read and that read's telegraph id. */
+  readIndex: number;
+  readDamage: number;
+  readId: number;
+  /** School (index among its grimoire attacks) of the current or last read. */
+  school: number;
+  /** The Archivist: the player delivery copied in phase 2+ (null before), and its walking shelves in phase 3. */
+  mimic: DeliveryKind | null;
+  shelves: Shelf[];
+}
+
+/** One of the Archivist's walking shelves: a line of wall tiles that steps sideways between two offsets. */
+export interface Shelf {
+  /** Axis the shelf moves along ('y': a horizontal line moving north–south; 'x': a vertical line moving east–west). */
+  axis: 'x' | 'y';
+  /** Side of the arena center it walks on (-1 or 1). */
+  side: number;
+  /** Current offset from the center (tiles) and direction of the next step (1 outward, -1 inward). */
+  offset: number;
+  dir: number;
+  /** Wall tiles it holds now (map indices). */
+  tiles: number[];
+  /** Offset of the step being warned, and the id of its warning telegraph. */
+  next: number;
+  telegraphId: number;
+}
+
+/** A lightning glyph drawn on the floor by an enemy (sim/arena.ts): arms, waits, fuses when the player steps in. */
+export interface GlyphTrap {
+  id: number;
+  ownerId: number;
+  x: number;
+  y: number;
+  /** Time left before it is armed, and before it fades. */
+  arm: number;
+  life: number;
+  /** Fuse time left once the player stepped in (-1 while untouched). */
+  fuse: number;
+  trigger: number;
+  blast: number;
+  packet: DamagePacket;
+  telegraphId: number;
 }
 
 /** Expanding ring of a bell toll: hits the player once where the band overlaps them, except inside a gap. */
@@ -421,4 +470,21 @@ export interface SimEvents {
   maze: { room: number; step: number };
   /** A Standard-Bearer's aura reached an ally that was not rallied a moment ago. */
   rally: { actorId: number; x: number; y: number };
+  /** A Wandering Glyph adopted the element of the hit that struck it. */
+  glyphAdopt: { actorId: number; x: number; y: number; element: ElementId };
+  /** A prism beam fired along its traced path (x0, y0, x1, y1 per segment). */
+  prismBeam: { actorId: number; path: number[]; count: number; color: number };
+  /** A glyph trap changed state: drawn, armed, fused (player stepped in), struck, or faded. */
+  glyph: { id: number; x: number; y: number; radius: number; state: 'drawn' | 'armed' | 'fused' | 'struck' | 'faded' };
+  /**
+   * The Archivist's grimoire: a read started (`read`, with its school index), filled (`fill`, 0–1), was
+   * interrupted, or was cast.
+   */
+  grimoire: { actorId: number; x: number; y: number; state: 'read' | 'fill' | 'interrupted' | 'cast'; school: number; fill: number };
+  /** Phase 2: the Archivist copied the player's most-used delivery. */
+  mimic: { actorId: number; delivery: DeliveryKind };
+  /** Phase 3 shelves rose (`step` 0), stepped (`step` ≥ 1, warned) or fell (`step` -1). */
+  shelves: { room: number; step: number };
+  /** A summon attack called `count` minions of `enemyId` around its caster (presentation cue only). */
+  summon: { actorId: number; enemyId: string; count: number; x: number; y: number };
 }

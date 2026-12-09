@@ -83,6 +83,9 @@ export class FxView {
   private readonly wisps: InstancedPool;
   private readonly areaPool: THREE.Mesh[] = [];
   private readonly trapPool: THREE.Mesh[] = [];
+  /** Hostile floor glyphs (Ruins scribes, Archivist): dark core disc + magenta hex rim, one pair per glyph. */
+  private readonly glyphCorePool: THREE.Mesh[] = [];
+  private readonly glyphRimPool: THREE.Mesh[] = [];
   private readonly transients: Transient[] = [];
   private readonly beamPool: THREE.Mesh[] = [];
   private readonly hostileBeamPool: THREE.Mesh[] = [];
@@ -378,6 +381,7 @@ export class FxView {
       mat.opacity = armed ? 0.8 : 0.45;
     });
     for (let i = world.traps.length; i < this.trapPool.length; i++) this.trapPool[i].visible = false;
+    this.updateGlyphs(world);
 
     this.orbitals.begin();
     for (const o of world.orbitals) {
@@ -397,6 +401,41 @@ export class FxView {
       if (this.trailToggle) this.particles.emit(s.x, s.y, 1.5 + bob, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, -0.3, s.color, 0.5, 0.2, 0, 0, 1, 1.8);
     }
     this.wisps.end();
+  }
+
+  /**
+   * Hostile glyph traps read in the enemy threat language (dark core, magenta rim) at their trigger
+   * radius: dim while drawn, brighter and slowly breathing (< 1 Hz) once armed, spinning while the
+   * fuse burns (the blast radius itself is the circle telegraph). Prewarmed material variants only.
+   */
+  private updateGlyphs(world: World): void {
+    world.glyphs.forEach((g, i) => {
+      if (!this.glyphCorePool[i]) {
+        const cg = new THREE.CircleGeometry(1, 24);
+        cg.rotateX(-Math.PI / 2);
+        const core = new THREE.Mesh(cg, hostileCoreMaterial());
+        const rg = new THREE.RingGeometry(0.78, 1, 6, 1);
+        rg.rotateX(-Math.PI / 2);
+        const rim = new THREE.Mesh(rg, additiveMaterial(THREE.DoubleSide));
+        this.glyphCorePool[i] = core;
+        this.glyphRimPool[i] = rim;
+        this.group.add(core, rim);
+      }
+      const core = this.glyphCorePool[i];
+      const rim = this.glyphRimPool[i];
+      const armed = g.arm <= 0;
+      const fused = g.fuse >= 0;
+      core.visible = rim.visible = true;
+      core.position.set(g.x, 0.045 + i * 0.0005, g.y);
+      rim.position.set(g.x, 0.055 + i * 0.0005, g.y);
+      core.scale.setScalar(g.trigger * 0.92);
+      rim.scale.setScalar(g.trigger);
+      rim.rotation.y = g.id + this.time * (fused ? 3 : armed ? 0.5 : 0.2);
+      (core.material as THREE.MeshBasicMaterial).opacity = armed ? 0.6 : 0.35;
+      const breathe = armed ? 0.75 + Math.sin(this.time * 4 + g.id) * 0.15 : 0.35;
+      (rim.material as THREE.MeshBasicMaterial).color.copy(HOSTILE_RIM).multiplyScalar(fused ? 1 : breathe);
+    });
+    for (let i = world.glyphs.length; i < this.glyphCorePool.length; i++) this.glyphCorePool[i].visible = this.glyphRimPool[i].visible = false;
   }
 
   private updatePickups(world: World): void {

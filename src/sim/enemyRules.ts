@@ -1,9 +1,10 @@
 import { QueryBuffer } from '../core/spatialHash';
 import { ENEMY_RULES } from '../data/balance';
 import { applyDamage, canAct, makePacket } from '../combat/damage';
-import { DMG_DOT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, type Actor, type RuleState } from './types';
+import type { ElementId } from '../data/elements';
+import { DMG_DOT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket, type RuleState } from './types';
 import type { World } from './world';
-import { onHemoraKilled } from './bossRules';
+import { meltRoomWax, onArchivistKilled } from './bossRules';
 
 /**
  * Rules of regular enemies that go beyond an attack timeline:
@@ -12,12 +13,15 @@ import { onHemoraKilled } from './bossRules';
  *   (killing it returns `thiefRefundMul` × what it took);
  * - the Standard-Bearer's rally aura (+damage, +speed to allies near it, never to itself or a boss);
  * - the Gargoyle's latch: its dive grabs the player, drains HP over time and heals it, until a dash,
- *   enough damage, its timer or a stun knocks it off.
+ *   enough damage, its timer or a stun knocks it off;
+ * - the Wandering Glyph's element adoption (it resists the element of the last direct player hit that carried one);
+ * - the Bibliophage's swarm, which falls with it.
  */
 export function ruleState(a: Actor): RuleState {
   return (a.rule ??= {
     marks: [], held: 0, escapeTimer: 0, snuffedAt: -1, puddleTimer: 0, extinguished: false,
     latchTimer: 0, drainTimer: 0, latchHp: 0, coag: 0, coagAt: -99, breakReadyAt: 0,
+    adopted: a.def?.adopts ?? null, path: [], pathCount: 0, readIndex: 0, readDamage: 0, readId: 0, school: 0, mimic: null, shelves: [],
   });
 }
 
@@ -38,7 +42,12 @@ export function isFleeing(a: Actor): boolean {
 export function onEnemyKilled(world: World, a: Actor): void {
   const def = a.def;
   if (!def) return;
-  if (def.boss?.rules === 'hemora') onHemoraKilled(world, a);
+  if (def.boss?.rules === 'hemora') meltRoomWax(world, a);
+  if (def.boss?.rules === 'archivist') onArchivistKilled(world, a);
+  if (def.swarmBound) {
+    // The swarm is bound to its book: every summon of this enemy falls on the same tick.
+    for (const m of world.actors) if (m.alive && m.summonerId === a.id) world.killActor(m);
+  }
   if (a.rule && a.rule.held > 0) {
     const held = a.rule.held;
     a.rule.held = 0;
@@ -162,4 +171,30 @@ export function updateEnemyRules(world: World, dt: number): void {
     a.rule.held = 0;
     world.despawnActor(a);
   }
+}
+
+// ------------------------------------------------------------------ Wandering Glyph
+/** The element an adopting enemy currently carries (null for enemies that do not adopt). */
+export function adoptedElement(a: Actor): ElementId | null {
+  if (!a.def?.adopts) return null;
+  return a.rule?.adopted ?? a.def.adopts;
+}
+
+/** Resist of `a` to `element`: an adopted element is resisted by ENEMY_RULES.adoptResist, the rest by data. */
+export function resistOf(a: Actor, element: ElementId): number {
+  if (a.def?.adopts && adoptedElement(a) === element) return ENEMY_RULES.adoptResist;
+  return a.def?.resist[element] ?? 0;
+}
+
+/**
+ * After a direct player hit: an adopting enemy takes the hit's element (the last one of a fused packet). DoT ticks,
+ * reactions and hits without an element leave it unchanged. The hit itself was already resolved at the old resist.
+ */
+export function onAdoptingHit(world: World, a: Actor, p: DamagePacket): void {
+  if (!a.alive || p.flags & (DMG_DOT | DMG_REACTION) || p.elements.length === 0) return;
+  const element = p.elements[p.elements.length - 1];
+  const st = ruleState(a);
+  if (st.adopted === element) return;
+  st.adopted = element;
+  world.events.emit('glyphAdopt', { actorId: a.id, x: a.x, y: a.y, element });
 }

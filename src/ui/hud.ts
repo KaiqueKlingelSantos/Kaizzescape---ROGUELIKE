@@ -73,6 +73,9 @@ interface Toast { el: HTMLElement; life: number; text: string }
 export class Hud {
   /** The Citadel shield hint shows once per floor. */
   private shieldHinted = false;
+  /** Ruins hints shown once per floor (adoption and grimoire reads repeat often). */
+  private adoptHinted = false;
+  private readHinted = false;
   readonly root: HTMLElement;
   private readonly hp = new ResourceBar('hp', true);
   private readonly mana = new ResourceBar('mana', false);
@@ -164,6 +167,8 @@ export class Hud {
     this.unbind();
     this.world = world;
     this.shieldHinted = false;
+    this.adoptHinted = false;
+    this.readHinted = false;
     this.compiledRef = null;
     this.lastGold = -1;
     this.relicCount = -1;
@@ -237,6 +242,21 @@ export class Hud {
       ev.on('latch', (e) => { if (e.attached && e.drain === 0) this.toast(t('toast.latched'), 'warn'); }),
       ev.on('guardBreak', () => this.toast(t('toast.guardBreak'), 'good big')),
       ev.on('maze', (e) => { if (e.step === 0) this.toast(t('toast.maze'), 'warn big'); }),
+      // Ruins: adoption and the first read are one-time hints; tearing a page and the mimic always show.
+      ev.on('glyphAdopt', () => {
+        if (this.adoptHinted) return;
+        this.adoptHinted = true;
+        this.toast(t('toast.adopt'), 'warn');
+      }),
+      ev.on('grimoire', (e) => {
+        if (e.state === 'interrupted') this.toast(t('toast.interrupted'), 'good big');
+        else if (e.state === 'read' && !this.readHinted) {
+          this.readHinted = true;
+          this.toast(t('toast.read'), 'warn');
+        }
+      }),
+      ev.on('mimic', (e) => this.toast(t('toast.mimic', { kind: t(`delivery.${e.delivery}`) }), 'warn big')),
+      ev.on('shelves', (e) => { if (e.step === 0) this.toast(t('toast.shelves'), 'warn big'); }),
     );
     this.bossPhase.textContent = t('hud.phase', { n: 1 });
   }

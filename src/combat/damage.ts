@@ -3,7 +3,8 @@ import { COMBAT, FEEL } from '../data/balance';
 import type { World } from '../sim/world';
 import { length } from '../core/math';
 import { onPlayerHitEnemy } from '../sim/traits';
-import { onHemoraHit } from '../sim/bossRules';
+import { onArchivistHit, onHemoraHit } from '../sim/bossRules';
+import { onAdoptingHit, resistOf } from '../sim/enemyRules';
 import {
   DMG_DOT, DMG_GUARANTEED_CRIT, DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC,
   TEAM_PLAYER, type Actor, type DamagePacket,
@@ -209,7 +210,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   let resistMul = 1;
   if (target.def && p.elements.length) {
     let sum = 0;
-    for (const e of p.elements) sum += 1 - (target.def.resist[e] ?? 0);
+    for (const e of p.elements) sum += 1 - resistOf(target, e);
     resistMul = sum / p.elements.length;
   }
   let taken = 1;
@@ -250,6 +251,10 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
 
   // Apply.
   target.hp -= amount;
+  if (fromPlayer && target.def) {
+    if (target.def.boss?.rules === 'archivist') onArchivistHit(world, target, amount, p);
+    if (target.def.adopts) onAdoptingHit(world, target, p);
+  }
   if (!(p.flags & DMG_DOT)) target.flash = 0.1;
   const secondary: ElementId | null = p.elements.length > 1 && p.elements[0] !== primary ? p.elements[0] : null;
   world.events.emit('hit', { x: target.x, y: target.y, amount, crit, element: primary, element2: secondary, resist: resistMul, srcX: p.sourceX, srcY: p.sourceY, targetId: target.id, toPlayer: target.team === TEAM_PLAYER, dot: !!(p.flags & DMG_DOT) });

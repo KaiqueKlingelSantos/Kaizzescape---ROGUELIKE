@@ -44,6 +44,9 @@ const CATACOMB_KINDS = ['enemy.lamplighter', 'enemy.carillon', 'enemy.crawler', 
 /** Citadel mechanics under load: rally auras (neighbour queries), guards, wall charges, latches and hounds. */
 const CITADEL_KINDS = ['enemy.shieldbearer', 'enemy.gargoyle', 'enemy.standard_bearer', 'enemy.executioner', 'enemy.blood_hound', 'enemy.gargoyle'];
 
+/** Ruins mechanics under load: element adoption, reflected prism traces, paper swarms (summons) and glyph traps. */
+const RUINS_KINDS = ['enemy.wandering_glyph', 'enemy.prism_sentinel', 'enemy.bibliophage', 'enemy.scribe', 'enemy.wandering_glyph', 'enemy.prism_sentinel'];
+
 function stressWorld(enemyCount: number, kinds = FOREST_KINDS): World {
   const w = makeWorld(8919);
   const room = w.floor.rooms.find((r) => r.type === 'combat' && r.spawnPoints.length > 0)!;
@@ -172,6 +175,38 @@ describe('Simulation performance benchmark', () => {
     report.push(`stress citadel 60    avg ${fmt(s.avg)} ms  p50 ${fmt(s.p50)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  ` +
       `(1800 ticks, ${rallied} rallied at mid-run, ${gcCount - gc0} GCs = ${fmt(gcMs - gcMs0)} ms)`);
     expect(rallied).toBeGreaterThan(0);
+    expect(s.avg).toBeLessThan(4);
+    expect(s.p99).toBeLessThan(10);
+  });
+
+  it('holds the budget with 60 ruins enemies (prism traces, paper swarms, glyph traps, adoption)', async () => {
+    const w = stressWorld(60, RUINS_KINDS);
+    const inp: SimInput = { ...EMPTY_INPUT, castHeld: true };
+    const input = (t: number): SimInput => {
+      const ang = t * 0.05;
+      inp.moveX = Math.cos(ang * 0.3) * 0.5; inp.moveY = Math.sin(ang * 0.3) * 0.5;
+      inp.aimX = w.player.x + Math.cos(ang) * 6; inp.aimY = w.player.y + Math.sin(ang) * 6;
+      return inp;
+    };
+    runTicks(w, 240, input);
+    await flushGc();
+    const gc0 = gcCount; const gcMs0 = gcMs;
+    let peakGlyphs = 0;
+    let peakBirds = 0;
+    const samples = runTicks(w, 1800, (t) => {
+      peakGlyphs = Math.max(peakGlyphs, w.glyphs.length);
+      if ((t & 63) === 0) {
+        let birds = 0;
+        for (const a of w.actors) if (a.alive && a.def?.id === 'enemy.paper_bird') birds++;
+        peakBirds = Math.max(peakBirds, birds);
+      }
+      return input(t);
+    });
+    await flushGc();
+    const s = stats(samples);
+    report.push(`stress ruins 60      avg ${fmt(s.avg)} ms  p50 ${fmt(s.p50)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  ` +
+      `(1800 ticks, peak ${peakGlyphs} glyphs, ${peakBirds} paper birds, ${gcCount - gc0} GCs = ${fmt(gcMs - gcMs0)} ms)`);
+    expect(peakGlyphs).toBeGreaterThan(0);
     expect(s.avg).toBeLessThan(4);
     expect(s.p99).toBeLessThan(10);
   });

@@ -100,6 +100,12 @@ function buildEnemyBody(shape: EnemyShape, color: number, accent: number): Model
     case 'gargoyle': return gargoyle(color, accent);
     case 'bloodHound': return bloodHound(color, accent);
     case 'hemora': return hemora(color, accent);
+    case 'wanderingGlyph': return wanderingGlyph(color, accent);
+    case 'prismSentinel': return prismSentinel(color, accent);
+    case 'bibliophage': return bibliophage(color, accent);
+    case 'paperBird': return paperBird(color, accent);
+    case 'scribe': return scribe(color, accent);
+    case 'archivist': return archivist(color, accent);
   }
 }
 
@@ -861,5 +867,216 @@ function hemora(color: number, accent: number): ModelRig {
     r.body.add(arm);
     r.parts[s < 0 ? 'armL' : 'armR'] = arm;
   }
+  return r;
+}
+
+// ---------------------------------------------------------------- Arcane Ruins (C6)
+/**
+ * Wandering Glyph: a hovering rune ring (it turns slowly) with three ink strokes across it and a core that takes
+ * the color of the element it has adopted (entities.ts recolors the `adopt` part).
+ */
+function wanderingGlyph(color: number, accent: number): ModelRig {
+  const r = rig(2.0);
+  const ink = std(color, { roughness: 0.5 });
+  const glow = glowMat(accent, 2.2);
+  track(r, ink, glow);
+  r.glow.push(glow);
+  const ring = new THREE.Group();
+  ring.position.set(0, 1.15, 0);
+  ring.add(mesh(new THREE.TorusGeometry(0.5, 0.07, 6, 18), ink));
+  for (const [a, len] of [[0.3, 0.8], [-0.9, 0.6], [1.7, 0.55]] as const) {
+    ring.add(mesh(new THREE.BoxGeometry(len, 0.06, 0.06), glow).rotateZ(a));
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    ring.add(mesh(new THREE.OctahedronGeometry(0.09, 0), ink, Math.cos(a) * 0.72, Math.sin(a) * 0.72, 0));
+  }
+  r.body.add(ring);
+  r.parts.halo = ring;
+  const coreMat = glowMat(accent, 2.4);
+  coreMat.userData.adopt = true;
+  track(r, coreMat);
+  const core = mesh(new THREE.IcosahedronGeometry(0.17, 0), coreMat, 0, 1.15, 0);
+  r.body.add(core);
+  r.parts.adopt = core;
+  // A faint ink drip under the ring anchors it to the floor at the isometric angle.
+  r.body.add(mesh(new THREE.ConeGeometry(0.08, 0.5, 5), ink, 0, 0.45, 0).rotateX(Math.PI));
+  return r;
+}
+
+/** Prismatic Sentinel: a tall crystal prism on a slate plinth, a lens eye and a slowly turning ring of shards. */
+function prismSentinel(color: number, accent: number): ModelRig {
+  const r = rig(2.2);
+  const slate = std(color, { roughness: 0.75 });
+  const crystal = std(0x8fb8e8, { roughness: 0.2, metalness: 0.1, emissive: new THREE.Color(accent), emissiveIntensity: 0.25 });
+  const glow = glowMat(accent, 2.6);
+  track(r, slate, crystal, glow);
+  r.glow.push(glow);
+  r.body.add(mesh(new THREE.CylinderGeometry(0.5, 0.58, 0.3, 6), slate, 0, 0.15, 0));
+  r.body.add(mesh(new THREE.CylinderGeometry(0.3, 0.42, 0.4, 6), slate, 0, 0.5, 0));
+  r.body.add(mesh(new THREE.OctahedronGeometry(0.36, 0).scale(1, 2.4, 1), crystal, 0, 1.45, 0));
+  r.body.add(mesh(new THREE.SphereGeometry(0.11, 8, 6), glow, 0, 1.5, 0.3));
+  // Four shards circle the prism horizontally: the tilt turns the `halo` spin (about local z) into a turn about up.
+  const tilt = new THREE.Group();
+  tilt.position.set(0, 1.45, 0);
+  tilt.rotation.x = -Math.PI / 2;
+  const spin = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    spin.add(mesh(new THREE.OctahedronGeometry(0.1, 0).scale(1, 1, 1.8), crystal, Math.cos(a) * 0.62, Math.sin(a) * 0.62, 0));
+  }
+  tilt.add(spin);
+  r.body.add(tilt);
+  r.parts.halo = spin;
+  return r;
+}
+
+/** Bibliophage: a squat devouring book on stubby legs; its upper cover is a toothed jaw that gapes on the windup. */
+function bibliophage(color: number, accent: number): ModelRig {
+  const r = rig(1.3);
+  const cover = std(color, { roughness: 0.7 });
+  const pages = std(0xd8ccb0, { roughness: 0.9 });
+  const tooth = std(0xe8e0c8, { roughness: 0.5 });
+  const glow = glowMat(accent, 2.2);
+  track(r, cover, pages, tooth, glow);
+  r.glow.push(glow);
+  for (const s of [-1, 1]) for (const z of [0.3, -0.3]) r.body.add(mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.3, 5), cover, 0.32 * s, 0.15, z));
+  r.body.add(mesh(new THREE.BoxGeometry(1.0, 0.12, 0.9), cover, 0, 0.36, 0));
+  r.body.add(mesh(new THREE.BoxGeometry(0.92, 0.2, 0.82), pages, 0, 0.52, 0));
+  // Upper cover hinged at the spine (left edge): the `swing` part opens it.
+  const jaw = new THREE.Group();
+  jaw.position.set(-0.5, 0.64, 0);
+  jaw.add(mesh(new THREE.BoxGeometry(1.0, 0.1, 0.9), cover, 0.5, 0.05, 0));
+  for (let i = 0; i < 5; i++) jaw.add(mesh(new THREE.ConeGeometry(0.05, 0.16, 4), tooth, 0.96, -0.06, -0.32 + i * 0.16).rotateX(Math.PI));
+  jaw.add(mesh(new THREE.SphereGeometry(0.06, 6, 4), glow, 0.8, 0.12, 0.2));
+  jaw.add(mesh(new THREE.SphereGeometry(0.06, 6, 4), glow, 0.8, 0.12, -0.2));
+  jaw.rotation.z = 0.25;
+  r.body.add(jaw);
+  r.parts.swing = jaw;
+  for (let i = 0; i < 5; i++) r.body.add(mesh(new THREE.ConeGeometry(0.05, 0.16, 4), tooth, 0.46, 0.66, -0.32 + i * 0.16));
+  return r;
+}
+
+/** Paper Bird: an origami bird with two flat flapping wings. */
+function paperBird(color: number, accent: number): ModelRig {
+  const r = rig(0.5);
+  const paper = std(color, { roughness: 0.9, side: THREE.DoubleSide });
+  const body = std(color, { roughness: 0.9 });
+  const glow = glowMat(accent, 1.8);
+  track(r, paper, body, glow);
+  r.glow.push(glow);
+  r.body.add(mesh(new THREE.ConeGeometry(0.1, 0.5, 4), body, 0, 0.1, 0).rotateX(Math.PI / 2));
+  r.body.add(mesh(new THREE.ConeGeometry(0.05, 0.22, 4), body, 0, 0.18, 0.26).rotateX(-0.4));
+  r.body.add(mesh(new THREE.SphereGeometry(0.025, 4, 3), glow, 0, 0.22, 0.3));
+  const wingShape = new THREE.Shape();
+  wingShape.moveTo(0, 0.14);
+  wingShape.lineTo(0.48, -0.04);
+  wingShape.lineTo(0, -0.16);
+  wingShape.lineTo(0, 0.14);
+  for (const s of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(0.04 * s, 0.14, 0);
+    const wing = new THREE.Mesh(new THREE.ShapeGeometry(wingShape), paper);
+    wing.rotation.x = -Math.PI / 2;
+    wing.scale.x = s;
+    pivot.add(wing);
+    r.body.add(pivot);
+    r.parts[s < 0 ? 'wingL' : 'wingR'] = pivot;
+  }
+  return r;
+}
+
+/** Faceless Scribe: a tall robed figure with a blank oval mask, a floating ledger and a long quill. */
+function scribe(color: number, accent: number): ModelRig {
+  const r = rig(2.1);
+  const robe = std(color, { roughness: 0.85 });
+  const mask = std(0xd8d4cc, { roughness: 0.35 });
+  const ledger = std(0x4a3a2c, { roughness: 0.8 });
+  const quill = std(0xe8e4dc, { roughness: 0.6 });
+  const glow = glowMat(accent, 2.4);
+  track(r, robe, mask, ledger, quill, glow);
+  r.glow.push(glow);
+  r.body.add(mesh(new THREE.ConeGeometry(0.5, 1.5, 8), robe, 0, 0.75, 0));
+  r.body.add(mesh(new THREE.CylinderGeometry(0.18, 0.26, 0.5, 8), robe, 0, 1.6, 0));
+  r.body.add(mesh(new THREE.ConeGeometry(0.26, 0.45, 8), robe, 0, 2.02, -0.04));
+  // Faceless: a smooth mask with one ink line where a mouth would be.
+  r.body.add(mesh(new THREE.SphereGeometry(0.16, 10, 8).scale(0.85, 1.1, 0.6), mask, 0, 1.86, 0.12));
+  r.body.add(mesh(new THREE.BoxGeometry(0.12, 0.012, 0.02), glow, 0, 1.8, 0.21));
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(0.24 * s, 1.72, 0);
+    arm.add(mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.6, 6), robe, 0, -0.3, 0.06));
+    if (s > 0) {
+      // The quill: a long feather whose glowing nib draws the glyphs.
+      arm.add(mesh(new THREE.ConeGeometry(0.06, 0.7, 4), quill, 0, -0.5, 0.35).rotateX(Math.PI / 2 + 0.5));
+      arm.add(mesh(new THREE.SphereGeometry(0.035, 5, 4), glow, 0, -0.66, 0.62));
+    } else {
+      arm.add(mesh(new THREE.BoxGeometry(0.34, 0.06, 0.26), ledger, 0, -0.62, 0.2));
+    }
+    r.body.add(arm);
+    r.parts[s < 0 ? 'armL' : 'armR'] = arm;
+  }
+  return r;
+}
+
+/**
+ * The Archivist of a Thousand Hands: a hunched, hooded scholar with a fan of paper hands behind it (it turns
+ * slowly), a lectern-like grimoire held out in front (the weak point: entities.ts lights it as a read fills) and an
+ * exposed ink core at the chest.
+ */
+function archivist(color: number, accent: number): ModelRig {
+  const r = rig(4.0);
+  const robe = std(color, { roughness: 0.8 });
+  const trim = std(0x6a5a3a, { roughness: 0.6, metalness: 0.3 });
+  const paper = std(0xd8ccb0, { roughness: 0.9 });
+  const glow = glowMat(accent, 2.4);
+  track(r, robe, trim, paper, glow);
+  r.glow.push(glow);
+  r.body.add(mesh(new THREE.ConeGeometry(1.15, 2.4, 10), robe, 0, 1.2, 0));
+  r.body.add(mesh(new THREE.SphereGeometry(0.62, 10, 8).scale(1, 0.8, 1), robe, 0, 2.55, -0.12));
+  r.body.add(mesh(new THREE.ConeGeometry(0.5, 0.9, 10), robe, 0, 3.15, 0.05).rotateX(0.35));
+  r.body.add(mesh(new THREE.TorusGeometry(0.42, 0.05, 5, 14), trim, 0, 2.95, 0.28).rotateX(1.2));
+  eyes(r, glow, 2.92, 0.5, 0.12, 0.045);
+  // The fan of paper hands: thin palms with three fingers, around a ring behind the shoulders.
+  const fan = new THREE.Group();
+  fan.position.set(0, 2.6, -0.65);
+  // Every palm and finger sits directly in the fan group (no group per hand), so the whole fan merges into one
+  // paper mesh plus one outline (draw-call budget, PERFORMANCE_REPORT §7.7).
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const rot = a - Math.PI / 2;
+    const hx = Math.cos(a) * 1.25;
+    const hy = Math.sin(a) * 1.25;
+    fan.add(mesh(new THREE.BoxGeometry(0.24, 0.3, 0.04), paper, hx, hy, 0).rotateZ(rot));
+    for (let f = 0; f < 3; f++) {
+      const ox = -0.08 + f * 0.08;
+      const oy = 0.24;
+      fan.add(mesh(new THREE.BoxGeometry(0.05, 0.2, 0.04), paper, hx + ox * Math.cos(rot) - oy * Math.sin(rot), hy + ox * Math.sin(rot) + oy * Math.cos(rot), 0).rotateZ(rot));
+    }
+  }
+  fan.add(mesh(new THREE.TorusGeometry(1.25, 0.04, 4, 24), trim));
+  r.body.add(fan);
+  r.parts.halo = fan;
+  // The grimoire (weak point): an open book held out on two arms; its pages glow as a read fills.
+  const pageMat = glowMat(accent, 0.6);
+  pageMat.userData.grimoire = true;
+  track(r, pageMat);
+  const grimoire = new THREE.Group();
+  grimoire.position.set(0, 2.0, 0.95);
+  grimoire.add(mesh(new THREE.BoxGeometry(0.9, 0.06, 0.6), trim).rotateX(-0.5));
+  for (const s of [-1, 1]) grimoire.add(mesh(new THREE.BoxGeometry(0.4, 0.04, 0.52), pageMat, 0.21 * s, 0.05, 0.02).rotateX(-0.5).rotateZ(0.12 * s));
+  r.body.add(grimoire);
+  r.parts.grimoire = grimoire;
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(0.7 * s, 2.45, 0.2);
+    arm.add(mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.9, 6), robe, 0, -0.35, 0.3).rotateX(-0.9));
+    r.body.add(arm);
+    r.parts[s < 0 ? 'armL' : 'armR'] = arm;
+  }
+  const core = mesh(new THREE.OctahedronGeometry(0.18, 0), glowMat(accent, 2.5), 0, 2.3, 0.62);
+  r.body.add(core);
+  track(r, core.material as THREE.MeshStandardMaterial);
+  r.parts.core = core;
   return r;
 }

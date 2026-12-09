@@ -95,6 +95,12 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'enemy.gargoyle': { name: 'Gárgula Sangradora' },
   'enemy.blood_hound': { name: 'Cão de Sangue' },
   'enemy.hemora': { name: 'Lady Hemora, a Castelã Carmesim' },
+  'enemy.wandering_glyph': { name: 'Glifo Errante' },
+  'enemy.prism_sentinel': { name: 'Sentinela Prismática' },
+  'enemy.bibliophage': { name: 'Bibliófago' },
+  'enemy.paper_bird': { name: 'Pássaro de Papel' },
+  'enemy.scribe': { name: 'Escriba sem Rosto' },
+  'enemy.archivist': { name: 'O Arquivista das Mil Mãos' },
 
   // Sigils
   'sigil.spark_bolt': { name: 'Raio de Faísca', description: 'Um disparo veloz de Trama pura.' },
