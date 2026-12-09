@@ -157,6 +157,21 @@ export const ENEMY_RULES = {
    * Glyphs are drawn `spacing` m apart across the player's position; one caster keeps at most `maxPerOwner`.
    */
   glyph: { arm: 0.6, life: 8, trigger: 1, fuse: 0.45, spacing: 1.8, maxPerOwner: 6 },
+  /**
+   * Inverse Shard: during the implode windup a player within `pullRadius` m is drawn in at `pullSpeed` m/s (never during
+   * a dash). The pull stays below every hero's move speed (a test checks it), so walking out always works.
+   */
+  implode: { pullRadius: 5, pullSpeed: 2.6 },
+  /** Light Devourer: swallows matching player projectiles within body radius + `reach`; at most `maxCharges` charges. */
+  swallow: { reach: 0.9, maxCharges: 5 },
+  /**
+   * Unthreaded Weaver: every `interval` s it threads up to `maxLinks` allies within `radius` m for `duration` s; a link
+   * breaks beyond `breakRange` m. A linked ally hit by the player keeps `keep` of the damage; the rest is split evenly
+   * among the other living allies on the same thread.
+   */
+  link: { interval: 5, duration: 6, radius: 7, breakRange: 10, maxLinks: 3, keep: 0.5 },
+  /** Broken Hourglass: a `radius` m time bubble for `life` s; inside, the player moves × `moveMul` and player projectiles fly × `projectileMul`. */
+  bubble: { radius: 3, life: 5, moveMul: 0.55, projectileMul: 0.5, maxPerOwner: 2 },
 } as const;
 
 export const BOSS_RULES = {
@@ -215,5 +230,16 @@ export const BOSS_RULES = {
      * (warned `warn` s before), between `inner` and `outer` tiles from the arena center.
      */
     shelves: { count: 3, length: 3, step: 2, interval: 4, warn: 0.8, inner: 3, outer: 7, doorClearance: 2.5 },
+  },
+  unraveler: {
+    /** Cut: line width (m) and the door clearance (tiles) its chasm keeps. */
+    cutWidth: 1.0,
+    cutDoorClearance: 2.5,
+    /** Phase 2: a cross of chasm `width` tiles wide through the arena center, warned `warn` s, clear of the door by `doorClearance` tiles. */
+    cross: { width: 2, warn: 1.5, doorClearance: 3 },
+    /** A dash that would end over the chasm carries on for at most `dashCarry` m to reach ground. */
+    dashCarry: 3,
+    /** Phase 3 sever: the marked Loom slot is cut for `duration` s; skipped while fewer than `minFilled` slots hold a sigil. */
+    sever: { duration: 10, minFilled: 2 },
   },
 } as const;

@@ -27,7 +27,7 @@ Each biome has **one dominant color, one supporting color and one accent** (`BIO
 | Abyssal Catacombs | `#3d4152` cold slate | `#5a5546` bone and wax | `#b7a8ff` echo violet | Art-directed (C4) |
 | Crimson Citadel | `#544648` dusk masonry | `#7a1e2c` oxblood | `#ff3a55` crimson | Art-directed (C5) |
 | Arcane Ruins | `#434860` blue-violet slate | `#6a5a3a` old walnut (shelves) | `#8fa8ff` periwinkle glyph light | Art-directed (C6). The accent is periwinkle, not cyan: decor stays ≥ 25° of hue from the hero's cyan (`tests/art-direction.test.ts`) |
-| Void Dimension | – | – | – | Not implemented (base palette in `biomes.ts` is a design target) |
+| Void Dimension | `#3e3c4c` dusky violet slate | `#020104` chasm black (open rifts) and `#3a3650` shard stone | `#c8b0ff` pale violet | Art-directed (C7a). The floor is not near-black: the chasm owns the darkest value, so the floor stays in its band and the pit reads at a glance |
 
 **Room moods** (`BiomeLook.moods`) shift the grade without changing gameplay colors:
 

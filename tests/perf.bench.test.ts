@@ -47,6 +47,9 @@ const CITADEL_KINDS = ['enemy.shieldbearer', 'enemy.gargoyle', 'enemy.standard_b
 /** Ruins mechanics under load: element adoption, reflected prism traces, paper swarms (summons) and glyph traps. */
 const RUINS_KINDS = ['enemy.wandering_glyph', 'enemy.prism_sentinel', 'enemy.bibliophage', 'enemy.scribe', 'enemy.wandering_glyph', 'enemy.prism_sentinel'];
 
+/** Void mechanics under load: implode pulls, swallowing (the player casts Arcane and Light), weaver links (shared damage) and time bubbles. */
+const VOID_KINDS = ['enemy.inverse_shard', 'enemy.light_devourer', 'enemy.unthreaded_weaver', 'enemy.broken_hourglass', 'enemy.inverse_shard', 'enemy.light_devourer'];
+
 function stressWorld(enemyCount: number, kinds = FOREST_KINDS): World {
   const w = makeWorld(8919);
   const room = w.floor.rooms.find((r) => r.type === 'combat' && r.spawnPoints.length > 0)!;
@@ -207,6 +210,45 @@ describe('Simulation performance benchmark', () => {
     report.push(`stress ruins 60      avg ${fmt(s.avg)} ms  p50 ${fmt(s.p50)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  ` +
       `(1800 ticks, peak ${peakGlyphs} glyphs, ${peakBirds} paper birds, ${gcCount - gc0} GCs = ${fmt(gcMs - gcMs0)} ms)`);
     expect(peakGlyphs).toBeGreaterThan(0);
+    expect(s.avg).toBeLessThan(4);
+    expect(s.p99).toBeLessThan(10);
+  });
+
+  it('holds the budget with 60 void enemies (implode pulls, swallowing, weaver links, time bubbles)', async () => {
+    const w = stressWorld(60, VOID_KINDS);
+    w.run.loom = ['sigil.element.arcane', 'sigil.spark_bolt', 'sigil.element.light', 'sigil.spark_bolt', null, null];
+    w.run.recompile();
+    const inp: SimInput = { ...EMPTY_INPUT, castHeld: true };
+    const input = (t: number): SimInput => {
+      const ang = t * 0.05;
+      inp.moveX = Math.cos(ang * 0.3) * 0.5; inp.moveY = Math.sin(ang * 0.3) * 0.5;
+      inp.aimX = w.player.x + Math.cos(ang) * 6; inp.aimY = w.player.y + Math.sin(ang) * 6;
+      return inp;
+    };
+    let swallows = 0;
+    let shares = 0;
+    w.events.on('swallow', (e) => { if (!e.released) swallows++; });
+    w.events.on('linkShare', () => { shares++; });
+    runTicks(w, 240, input);
+    await flushGc();
+    const gc0 = gcCount; const gcMs0 = gcMs;
+    let peakBubbles = 0;
+    let peakLinked = 0;
+    const samples = runTicks(w, 1800, (t) => {
+      peakBubbles = Math.max(peakBubbles, w.bubbles.length);
+      if ((t & 63) === 0) {
+        let linked = 0;
+        for (const a of w.actors) if (a.alive && a.rule?.linkOwner) linked++;
+        peakLinked = Math.max(peakLinked, linked);
+      }
+      return input(t);
+    });
+    await flushGc();
+    const s = stats(samples);
+    report.push(`stress void 60       avg ${fmt(s.avg)} ms  p50 ${fmt(s.p50)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  ` +
+      `(1800 ticks, peak ${peakBubbles} bubbles, ${peakLinked} linked, ${swallows} swallowed, ${shares} shared hits, ${gcCount - gc0} GCs = ${fmt(gcMs - gcMs0)} ms)`);
+    expect(peakLinked).toBeGreaterThan(0);
+    expect(swallows).toBeGreaterThan(0);
     expect(s.avg).toBeLessThan(4);
     expect(s.p99).toBeLessThan(10);
   });

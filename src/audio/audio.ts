@@ -37,6 +37,9 @@ export type CitadelCue = 'clang' | 'wallSlam' | 'latch' | 'unlatch' | 'drain' | 
 /** Arcane Ruins sound cues (see AudioEngine.ruins). */
 export type RuinsCue = 'adopt' | 'prism' | 'swarm' | 'glyphDraw' | 'glyphFuse' | 'glyphStrike' | 'read' | 'interrupt' | 'mimic' | 'shelves' | 'shelfStep' | 'shelfFall';
 
+/** Void Dimension sound cues (see AudioEngine.voidCue). */
+export type VoidCue = 'implode' | 'swallow' | 'spit' | 'link' | 'bubble' | 'bubblePop' | 'cut' | 'riftClose' | 'severMark' | 'severCut' | 'severRestore';
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -476,6 +479,73 @@ export class AudioEngine {
         if (!this.allow('shelffall', 1, 1, 1.2)) return;
         this.tone(this.sfxBus, 49, 0.9, { wave: 'sine', gain: 0.18, endFreq: 33, attack: 0.003 });
         this.hiss(this.sfxBus, 1.0, { gain: 0.14, type: 'lowpass', freq: 1200, endFreq: 200 });
+        break;
+    }
+  }
+
+  /**
+   * Void Dimension cues (procedural, voice-limited): a Light Devourer swallowing and spitting light, a weaver's thread
+   * catching, the hourglass bubble forming and popping, the Unraveler's cut and its closing chasm, and the sever
+   * (mark tick, cut, restore). Swallow and link are frequent, so they stay short and quiet.
+   */
+  voidCue(kind: VoidCue): void {
+    if (!this.ready) return;
+    switch (kind) {
+      case 'implode':
+        if (!this.allow('implode', 2, 0.3, 0.6)) return;
+        // Air drawn inward over the 1 s windup: a rising, tightening rush that the burst (explosion cue) ends.
+        this.hiss(this.sfxBus, 0.95, { gain: 0.07, type: 'bandpass', freq: 300, endFreq: 2200, q: 1.5, attack: 0.6 });
+        this.tone(this.sfxBus, 70, 0.95, { wave: 'sine', gain: 0.07, endFreq: 150, attack: 0.5 });
+        break;
+      case 'swallow':
+        if (!this.allow('swallow', 2, 0.08, 0.25)) return;
+        // A downward gulp: light pitched down into the maw.
+        this.tone(this.sfxBus, 880, 0.2, { wave: 'sine', gain: 0.035, endFreq: 220, attack: 0.004 });
+        break;
+      case 'spit':
+        if (!this.allow('spit', 1, 0.3, 0.4)) return;
+        this.tone(this.sfxBus, 220, 0.3, { wave: 'triangle', gain: 0.05, endFreq: 660, attack: 0.01 });
+        this.hiss(this.sfxBus, 0.25, { gain: 0.04, type: 'bandpass', freq: 1400, endFreq: 2400, q: 2 });
+        break;
+      case 'link':
+        if (!this.allow('link', 1, 0.4, 0.5)) return;
+        // A taut thread plucked.
+        this.tone(this.sfxBus, 1318, 0.35, { wave: 'triangle', gain: 0.025, attack: 0.002 });
+        this.tone(this.sfxBus, 1975, 0.25, { wave: 'sine', gain: 0.012, delay: 0.01 });
+        break;
+      case 'bubble':
+        if (!this.allow('bubble', 1, 0.5, 1.0)) return;
+        // Time thickens: a slow falling swell under a soft sand hiss.
+        this.tone(this.sfxBus, 330, 0.9, { wave: 'sine', gain: 0.06, endFreq: 165, attack: 0.2 });
+        this.hiss(this.sfxBus, 0.9, { gain: 0.05, type: 'lowpass', freq: 900, endFreq: 400, attack: 0.15 });
+        break;
+      case 'bubblePop':
+        if (!this.allow('bubblepop', 1, 0.3, 0.4)) return;
+        this.tone(this.sfxBus, 196, 0.3, { wave: 'sine', gain: 0.05, endFreq: 392, attack: 0.003 });
+        break;
+      case 'cut':
+        if (!this.allow('cut', 1, 0.2, 0.8)) return;
+        // Cloth tearing over a deep drop.
+        this.hiss(this.sfxBus, 0.5, { gain: 0.13, type: 'highpass', freq: 2000, endFreq: 600, attack: 0.003 });
+        this.tone(this.sfxBus, 62, 0.8, { wave: 'sine', gain: 0.16, endFreq: 40, attack: 0.005 });
+        break;
+      case 'riftClose':
+        if (!this.allow('riftclose', 1, 0.5, 0.6)) return;
+        this.tone(this.sfxBus, 247, 0.5, { wave: 'triangle', gain: 0.03, endFreq: 494, attack: 0.05 });
+        break;
+      case 'severMark':
+        if (!this.allow('severmark', 1, 0.1, 0.2)) return;
+        // A dry tick per mark move (UI bus: it answers the player's Interact).
+        this.tone(this.uiBus, 1568, 0.08, { wave: 'square', gain: 0.03, filter: 3000 });
+        break;
+      case 'severCut':
+        if (!this.allow('severcut', 1, 1, 1.0)) return;
+        this.hiss(this.sfxBus, 0.35, { gain: 0.12, type: 'highpass', freq: 3000, endFreq: 1200, attack: 0.002 });
+        for (const [i, n] of [0, -1, -5].entries()) this.tone(this.sfxBus, 392 * Math.pow(2, n / 12), 0.4, { wave: 'triangle', gain: 0.05, delay: i * 0.08 });
+        break;
+      case 'severRestore':
+        if (!this.allow('severrestore', 1, 1, 0.8)) return;
+        for (const [i, n] of [0, 4, 7].entries()) this.tone(this.uiBus, 392 * Math.pow(2, n / 12), 0.35, { wave: 'sine', gain: 0.045, delay: i * 0.07 });
         break;
     }
   }

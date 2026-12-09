@@ -446,6 +446,11 @@ export class EntityView {
       }
       rig.parts.grimoire.rotation.x = reading ? -0.35 * anticipation : 0;
     }
+    // Light Devourer: the rim of its maw brightens steadily with each swallowed charge (no flashing).
+    if (rig.parts.maw && flash <= 0) {
+      const m = (rig.parts.maw as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      m.emissiveIntensity = 1.2 + (a.rule?.charges ?? 0) * 0.7;
+    }
     if (v.aura) {
       v.aura.position.set(a.x, 0.04, a.y);
       v.aura.rotation.y = this.time;

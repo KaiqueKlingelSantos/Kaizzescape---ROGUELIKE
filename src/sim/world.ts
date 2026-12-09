@@ -17,13 +17,13 @@ import { updateProjectiles } from './projectiles';
 import { RoomDirector } from './rooms';
 import { createTraitState, updateTraits, type TraitState } from './traits';
 import { updateArena } from './arena';
-import { rulePreventsDeath, updateBossRules } from './bossRules';
+import { cycleSeverMark, rulePreventsDeath, severMarking, updateBossRules } from './bossRules';
 import { detachLatch, onEnemyKilled, updateEnemyRules } from './enemyRules';
 import type { RunState } from './run';
 import {
   StatusSet, TEAM_ENEMY, TEAM_PLAYER,
   type Actor, type AIState, type AreaZone, type DamagePacket, type GlyphTrap, type GroundStrike, type Interactable, type Orbital,
-  type Pickup, type Projectile, type RingWave, type SimEvents, type Summon, type Trap,
+  type Pickup, type Projectile, type RingWave, type SeverState, type SimEvents, type Summon, type TimeBubble, type Trap,
 } from './types';
 import { DELIVERY_KINDS, type DeliveryKind } from '../data/sigils';
 
@@ -43,6 +43,8 @@ export interface SimInput {
 export const EMPTY_INPUT: SimInput = { moveX: 0, moveY: 0, aimX: 0, aimY: 1, castHeld: false, strikePressed: false, dashPressed: false, interactPressed: false };
 
 const PROJECTILE_POOL = COMBAT.globalProjectileCap;
+/** `input` without the Interact press (allocates only on that rare press). */
+const NO_INTERACT = (input: SimInput): SimInput => ({ ...input, interactPressed: false });
 
 /**
  * The deterministic simulation of one floor. Fixed timestep, no rendering, no DOM:
@@ -76,6 +78,17 @@ export class World {
   readonly waxTiles: Array<{ idx: number; timer: number }> = [];
   /** Lightning glyph traps drawn by enemies. */
   readonly glyphs: GlyphTrap[] = [];
+  /** Open chasm tiles (map index), the time before each closes and the tile it replaced. */
+  readonly riftTiles: Array<{ idx: number; timer: number; was: number }> = [];
+  /** Chasm tiles waiting for an actor to step off them before they open. */
+  readonly riftPending: Array<{ idx: number; life: number }> = [];
+  /** Time bubbles (Broken Hourglass). */
+  readonly bubbles: TimeBubble[] = [];
+  /** The Unraveler's sever (mark and cut Loom slot). */
+  readonly sever: SeverState = { ownerId: 0, mark: -1, slot: -1, timer: 0 };
+  /** Living enemies that swallow projectiles (Light Devourers), refreshed every tick; `swallowerCount` are valid. */
+  readonly swallowers: Actor[] = [];
+  swallowerCount = 0;
   /** Cast nodes fired on this floor per delivery kind (the Archivist copies the most used one). */
   readonly deliveryUse = Object.fromEntries(DELIVERY_KINDS.map((k) => [k, 0])) as Record<DeliveryKind, number>;
   readonly pickups: Pickup[] = [];
@@ -122,6 +135,8 @@ export class World {
     }
     this.player.height = 1.6;
     this.ps = createPlayerState(stats);
+    // A Loom slot cut by the Unraveler never outlives its floor.
+    if (run.severedSlot !== null) run.restoreSlot();
     this.flow = new FlowField(this.map);
     this.rooms = new RoomDirector(this);
   }
@@ -409,7 +424,8 @@ export class World {
       this.pendingPhase = null;
       this.rooms.beginBossPhase(boss);
     }
-    this.rooms.update(dt, input);
+    // While the Unraveler's sever is marking a slot, Interact moves the mark instead of reaching the room.
+    this.rooms.update(dt, input.interactPressed && severMarking(this) ? (cycleSeverMark(this), NO_INTERACT(input)) : input);
     this.compactActors();
   }
 

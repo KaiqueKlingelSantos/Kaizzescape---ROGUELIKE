@@ -2,9 +2,12 @@ import { QueryBuffer } from '../core/spatialHash';
 import { ENEMY_RULES } from '../data/balance';
 import { applyDamage, canAct, makePacket } from '../combat/damage';
 import type { ElementId } from '../data/elements';
-import { DMG_DOT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket, type RuleState } from './types';
+import {
+  DMG_DOT, DMG_LINKED, DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, TEAM_ENEMY, TEAM_PLAYER,
+  type Actor, type DamagePacket, type Projectile, type RuleState,
+} from './types';
 import type { World } from './world';
-import { meltRoomWax, onArchivistKilled } from './bossRules';
+import { meltRoomWax, onArchivistKilled, onUnravelerKilled } from './bossRules';
 
 /**
  * Rules of regular enemies that go beyond an attack timeline:
@@ -15,13 +18,15 @@ import { meltRoomWax, onArchivistKilled } from './bossRules';
  * - the Gargoyle's latch: its dive grabs the player, drains HP over time and heals it, until a dash,
  *   enough damage, its timer or a stun knocks it off;
  * - the Wandering Glyph's element adoption (it resists the element of the last direct player hit that carried one);
- * - the Bibliophage's swarm, which falls with it.
+ * - the Bibliophage's swarm, which falls with it;
+ * - the Unthreaded Weaver's threads (linked allies share player damage) and the Light Devourer's swallowing.
  */
 export function ruleState(a: Actor): RuleState {
   return (a.rule ??= {
     marks: [], held: 0, escapeTimer: 0, snuffedAt: -1, puddleTimer: 0, extinguished: false,
     latchTimer: 0, drainTimer: 0, latchHp: 0, coag: 0, coagAt: -99, breakReadyAt: 0,
     adopted: a.def?.adopts ?? null, path: [], pathCount: 0, readIndex: 0, readDamage: 0, readId: 0, school: 0, mimic: null, shelves: [],
+    linkOwner: 0, linkTimer: 0, linkPulse: 0, charges: 0,
   });
 }
 
@@ -44,6 +49,8 @@ export function onEnemyKilled(world: World, a: Actor): void {
   if (!def) return;
   if (def.boss?.rules === 'hemora') meltRoomWax(world, a);
   if (def.boss?.rules === 'archivist') onArchivistKilled(world, a);
+  if (def.boss?.rules === 'unraveler') onUnravelerKilled(world, a);
+  if (def.weaves) unlinkAll(world, a);
   if (def.swarmBound) {
     // The swarm is bound to its book: every summon of this enemy falls on the same tick.
     for (const m of world.actors) if (m.alive && m.summonerId === a.id) world.killActor(m);
@@ -159,9 +166,13 @@ function refreshRally(world: World, bearer: Actor): void {
 }
 
 export function updateEnemyRules(world: World, dt: number): void {
+  world.swallowerCount = 0;
   for (const a of world.actors) {
     if (!a.alive || a.team !== TEAM_ENEMY) continue;
     if (a.def?.rallies && a.ai && a.ai.state !== 'spawning') refreshRally(world, a);
+    if (a.def?.swallows && a.ai && a.ai.state !== 'spawning') world.swallowers[world.swallowerCount++] = a;
+    if (a.def?.weaves && a.ai && a.ai.state !== 'spawning') updateWeaver(world, a, dt);
+    if (a.rule && a.rule.linkOwner) updateLink(world, a, dt);
     if (a.ai?.state === 'latched') updateLatch(world, a, dt);
     if (!a.rule || a.rule.held <= 0) continue;
     a.rule.escapeTimer -= dt;
@@ -197,4 +208,139 @@ export function onAdoptingHit(world: World, a: Actor, p: DamagePacket): void {
   if (st.adopted === element) return;
   st.adopted = element;
   world.events.emit('glyphAdopt', { actorId: a.id, x: a.x, y: a.y, element });
+}
+
+// ------------------------------------------------------------------ Unthreaded Weaver
+const LINK_NEAR = new QueryBuffer<Actor>();
+const LINKED: Actor[] = [];
+/** Allies taking a share of the current hit (filled by `shareLinkedDamage`, read by `applyLinkShares`). */
+const SHARE: Actor[] = [];
+
+/** The weaver's link pulse: every `interval` s it threads the nearest allies within `radius` (never bosses or weavers). */
+function updateWeaver(world: World, weaver: Actor, dt: number): void {
+  const st = ruleState(weaver);
+  st.linkPulse -= dt;
+  if (st.linkPulse > 0) return;
+  const L = ENEMY_RULES.link;
+  st.linkPulse = L.interval;
+  const near = world.queryTeamInto(TEAM_ENEMY, weaver.x, weaver.y, L.radius, LINK_NEAR);
+  // Nearest first (insertion sort over the small query buffer; ties keep spawn order, so it stays deterministic).
+  let n = 0;
+  for (let i = 0; i < near.count; i++) {
+    const o = near.items[i];
+    if (o === weaver || !o.alive || o.def?.archetype === 'boss' || o.def?.weaves || o.ai?.state === 'spawning') continue;
+    const d = (o.x - weaver.x) ** 2 + (o.y - weaver.y) ** 2;
+    if (d > L.radius * L.radius) continue;
+    let k = n++;
+    while (k > 0 && (LINKED[k - 1].x - weaver.x) ** 2 + (LINKED[k - 1].y - weaver.y) ** 2 > d) {
+      LINKED[k] = LINKED[k - 1];
+      k--;
+    }
+    LINKED[k] = o;
+  }
+  for (let i = 0; i < Math.min(n, L.maxLinks); i++) {
+    const o = LINKED[i];
+    const ost = ruleState(o);
+    const fresh = ost.linkOwner !== weaver.id;
+    ost.linkOwner = weaver.id;
+    ost.linkTimer = L.duration;
+    if (fresh) world.events.emit('link', { ownerId: weaver.id, targetId: o.id, linked: true });
+  }
+}
+
+function unlink(world: World, a: Actor): void {
+  const st = a.rule!;
+  const owner = st.linkOwner;
+  st.linkOwner = 0;
+  st.linkTimer = 0;
+  world.events.emit('link', { ownerId: owner, targetId: a.id, linked: false });
+}
+
+/** A link breaks when it times out, its weaver is gone, or the ally strays beyond `breakRange` m. */
+function updateLink(world: World, a: Actor, dt: number): void {
+  const st = a.rule!;
+  st.linkTimer -= dt;
+  const owner = world.actorById(st.linkOwner);
+  const L = ENEMY_RULES.link;
+  if (st.linkTimer <= 0 || !owner || (a.x - owner.x) ** 2 + (a.y - owner.y) ** 2 > L.breakRange * L.breakRange) unlink(world, a);
+}
+
+/** The weaver died: every thread it held snaps on the same tick. */
+function unlinkAll(world: World, weaver: Actor): void {
+  for (const o of world.actors) if (o.alive && o.rule?.linkOwner === weaver.id) unlink(world, o);
+}
+
+/**
+ * Player damage to a linked ally is shared: the target keeps `keep` of `amount` and the rest is split evenly among the
+ * other living allies on the same thread. Returns what the target keeps. Shared hits carry DMG_LINKED (never shared
+ * again), keep the DoT flag, and never crit, react or apply statuses.
+ */
+export function shareLinkedDamage(world: World, target: Actor, amount: number, p: DamagePacket): number {
+  const owner = target.rule?.linkOwner ?? 0;
+  if (!owner || p.flags & DMG_LINKED || amount <= 0) return amount;
+  let n = 0;
+  for (const o of world.actors) if (o.alive && o !== target && o.rule?.linkOwner === owner) SHARE[n++] = o;
+  if (n === 0) return amount;
+  const keep = amount * ENEMY_RULES.link.keep;
+  const share = (amount - keep) / n;
+  const flags = DMG_LINKED | DMG_NO_REACT | DMG_NO_STATUS | DMG_NO_CRIT | (p.flags & DMG_DOT);
+  // Applied after the target's own hit (sim/damage.ts calls `applyLinkShares`), so a kill never edits the list mid-loop.
+  pendingShare.count = n;
+  pendingShare.amount = share;
+  pendingShare.flags = flags;
+  pendingShare.x = target.x;
+  pendingShare.y = target.y;
+  return keep;
+}
+
+const pendingShare = { count: 0, amount: 0, flags: 0, x: 0, y: 0 };
+
+/** Deals the shares computed by `shareLinkedDamage` (call right after the target's hit). */
+export function applyLinkShares(world: World, targetId: number): void {
+  const n = pendingShare.count;
+  if (n === 0) return;
+  pendingShare.count = 0;
+  const { amount, flags, x, y } = pendingShare;
+  // Shared hits carry DMG_LINKED, so the nested applyDamage never refills SHARE while this loop reads it.
+  for (let i = 0; i < n; i++) applyDamage(world, SHARE[i], makePacket({ amount, sourceTeam: TEAM_PLAYER, flags, sourceX: x, sourceY: y }));
+  if (!(flags & DMG_DOT)) world.events.emit('linkShare', { targetId, x, y, count: n });
+}
+
+// ------------------------------------------------------------------ Light Devourer
+/**
+ * A player projectile carrying an element some swallower eats, and within its reach, is swallowed: removed without
+ * damage, adding a charge (its next volley spits one more orb per charge). Returns true when swallowed.
+ */
+export function trySwallow(world: World, p: Projectile): boolean {
+  const els = p.packet.elements;
+  if (els.length === 0) return false;
+  const S = ENEMY_RULES.swallow;
+  for (let i = 0; i < world.swallowerCount; i++) {
+    const a = world.swallowers[i];
+    if (!a.alive || !eatsAny(a.def!.swallows!, els)) continue;
+    const reach = a.radius + S.reach + p.radius;
+    if ((p.x - a.x) ** 2 + (p.y - a.y) ** 2 > reach * reach) continue;
+    const st = ruleState(a);
+    st.charges = Math.min(S.maxCharges, st.charges + 1);
+    world.killProjectile(p);
+    world.events.emit('swallow', { actorId: a.id, x: a.x, y: a.y, charges: st.charges, released: false, color: p.color });
+    return true;
+  }
+  return false;
+}
+
+/** True when `eats` and `els` share an element (plain loops: this runs per projectile per tick near a swallower). */
+function eatsAny(eats: readonly ElementId[], els: readonly ElementId[]): boolean {
+  for (let i = 0; i < eats.length; i++) for (let j = 0; j < els.length; j++) if (eats[i] === els[j]) return true;
+  return false;
+}
+
+/** Orbs in a swallower's next volley: the data count plus its charges (which this spends). */
+export function spendCharges(world: World, a: Actor, base: number): number {
+  const st = a.rule;
+  if (!a.def?.swallows || !st || st.charges === 0) return base;
+  const n = base + st.charges;
+  world.events.emit('swallow', { actorId: a.id, x: a.x, y: a.y, charges: 0, released: true, color: a.def.accent });
+  st.charges = 0;
+  return n;
 }

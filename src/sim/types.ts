@@ -86,6 +86,31 @@ export interface RuleState {
   /** The Archivist: the player delivery copied in phase 2+ (null before), and its walking shelves in phase 3. */
   mimic: DeliveryKind | null;
   shelves: Shelf[];
+  /** Unthreaded Weaver: the weaver whose thread holds this ally (0 when unlinked) and the time left on the link. */
+  linkOwner: number;
+  linkTimer: number;
+  /** Unthreaded Weaver: time to its next link pulse. */
+  linkPulse: number;
+  /** Light Devourer: projectiles swallowed since its last volley. */
+  charges: number;
+}
+
+/** A time bubble (Broken Hourglass): slows the player and the player's projectiles inside it. */
+export interface TimeBubble {
+  id: number;
+  ownerId: number;
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+}
+
+/** The Unraveler's sever: the slot marked during the telegraph (-1 none) and the slot cut with its time left. */
+export interface SeverState {
+  ownerId: number;
+  mark: number;
+  slot: number;
+  timer: number;
 }
 
 /** One of the Archivist's walking shelves: a line of wall tiles that steps sideways between two offsets. */
@@ -487,4 +512,21 @@ export interface SimEvents {
   shelves: { room: number; step: number };
   /** A summon attack called `count` minions of `enemyId` around its caster (presentation cue only). */
   summon: { actorId: number; enemyId: string; count: number; x: number; y: number };
+  /** A Light Devourer swallowed a player projectile (`charges` after it), or spat its charges back (`released`). */
+  swallow: { actorId: number; x: number; y: number; charges: number; released: boolean; color: number };
+  /** An Unthreaded Weaver threaded an ally (`linked`) or the thread broke. */
+  link: { ownerId: number; targetId: number; linked: boolean };
+  /** Damage shared along a weaver's thread: `targetId` was hit, `count` allies took a share. */
+  linkShare: { targetId: number; x: number; y: number; count: number };
+  /** A time bubble formed or popped. */
+  bubble: { id: number; x: number; y: number; radius: number; formed: boolean };
+  /** Chasm tiles opened (`opened`) or closed (map indices). */
+  rift: { tiles: number[]; opened: boolean };
+  /** The Unraveler's cut landed along (x0, y0) → (x1, y1). */
+  cut: { actorId: number; x0: number; y0: number; x1: number; y1: number };
+  /**
+   * The Unraveler's sever: the HUD mark moved (`mark`), the marked slot was cut (`cut`), the cut ended (`restore`) or
+   * the telegraph was cancelled (`cancel`).
+   */
+  sever: { slot: number; state: 'mark' | 'cut' | 'restore' | 'cancel' };
 }

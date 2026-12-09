@@ -491,6 +491,67 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
     },
     kit: { ring: 'shelves', scatter: 'pages', glow: 'crystals', obstacle: 'crystal', hazard: 'glyph', raised: 'shelf' },
   },
+  'biome.void_dimension': {
+    scheme: { dominant: 0x3e3c4c, support: 0x2a2440, accent: 0xc8b0ff },
+    light: {
+      exposure: 1.0,
+      sky: 0xb8b0e0,
+      ground: 0x100c1c,
+      hemiIntensity: 1.3,
+      key: 0xf0ecff,
+      keyIntensity: 2.6,
+      keyOffset: [-12, 30, 10],
+      rim: 0xc8b0ff,
+      rimIntensity: 1.1,
+      rimOffset: [16, 14, -18],
+    },
+    // Deeper drop and denser mist below the rooms: the floors read as islands in nothing.
+    fog: { color: 0x050409, near: 46, far: 92, height: 0x14102a, heightDensity: 0.65, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.6, ground: 0x07060c, groundVariation: 0.18, treeScale: 1.0, cliffShade: 0.3, wallOcclusion: 0.05 },
+    grade: {
+      contrast: 1.08,
+      saturation: 0.86,
+      lift: [0.014, 0.012, 0.022],
+      gamma: [1.0, 1.0, 1.0],
+      gain: [1.0, 0.99, 1.04],
+      vignette: 0.36,
+      vignetteSoftness: 0.55,
+    },
+    bloom: { strength: 0.72, strengthReduced: 0.48, radius: 0.5, threshold: 1.0 },
+    ambient: { interval: 0.15, color: 0xd8c8ff, hdr: 1.3, size: 0.05 },
+    materials: {
+      // Obsidian shards: near-black violet, low saturation (the floor and the threads carry the value).
+      canopy: { hue: [0.7, 0.78], sat: 0.12, light: [0.1, 0.17] },
+      trunk: 0x1e1a28,
+      // Obsidian obstacles (crystal kit, tinted dark).
+      rock: 0x3a3650,
+      stump: 0x40385a,
+      // Floating rubble, inside the floor value band.
+      grass: 0x5a5670,
+      // Floor decals lean blue-grey so they stay well apart from the magenta-violet Null Rift pools.
+      moss: 0x30364a,
+      dirt: 0x383c50,
+      leafLitter: 0x3c4054,
+      paving: 0x55536a,
+      // Pale violet threads, far from the hero's cyan and the gold of pickups.
+      decorGlow: 0xc8b0ff,
+      decorGlowIntensity: 0.45,
+      doorBody: 0x0a0810,
+      doorGlow: 0xd8c8ff,
+      doorGlowIntensity: 0.7,
+      hazardTile: 0x2a0e30,
+      hazardEdge: 0xff5a4a,
+      hazardSpike: 0x2a2050,
+    },
+    moods: {
+      explore: NEUTRAL_MOOD,
+      combat: { saturation: 1.02, exposure: 0.97, tint: 0xe0d8ff, tintAmount: 0.05, vignette: 1.2 },
+      cleared: { saturation: 1.05, exposure: 1.04, tint: 0xf4f0ff, tintAmount: 0.05, vignette: 0.8 },
+      boss: { saturation: 0.95, exposure: 0.94, tint: 0xd8d0ff, tintAmount: 0.06, vignette: 1.3 },
+      bossPhase3: { saturation: 0.9, exposure: 0.92, tint: 0xe8e0ff, tintAmount: 0.08, vignette: 1.38 },
+    },
+    kit: { ring: 'shards', scatter: 'rubble', glow: 'crystals', obstacle: 'crystal', hazard: 'rift' },
+  },
 };
 
 /** Look for a biome; unimplemented biomes fall back to the Forgotten Forest until they are art-directed. */
@@ -582,6 +643,11 @@ export const ENVIRONMENT = {
   },
   /** Hazard border line (audit R6): a value step plus an edge strip so hazards read without hue. */
   hazardEdge: { width: 0.07, height: 0.03, intensity: 0.6 },
+  /**
+   * The Unraveler's chasm (Tile.Rift): an unlit near-black cover (a hole at any light level, under every overlay:
+   * blob shadows 0.02, telegraphs 0.045) and pale thread rims, cooler and dimmer than the damage-hazard edge.
+   */
+  rift: { cover: 0x020104, coverY: 0.012, edge: 0xd8c8ff, edgeIntensity: 0.55, edgeWidth: 0.06, edgeHeight: 0.035 },
   /** Sealed-door rune frame (audit R3): dark body, glow only on thin edges. */
   door: { bodyOpacity: 0.78, bodyEmissive: 0.08, frameWidth: 0.07, height: 1.7 },
 } as const;

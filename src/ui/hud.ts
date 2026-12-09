@@ -76,6 +76,11 @@ export class Hud {
   /** Ruins hints shown once per floor (adoption and grimoire reads repeat often). */
   private adoptHinted = false;
   private readHinted = false;
+  /** Void one-time hints (per floor): swallowing, weaver links, time bubbles, the chasm. */
+  private voidHints = 0;
+  /** Loom slot elements by slot index (the sever mark and the cut slot are classes on them). */
+  private slotEls: HTMLElement[] = [];
+  private lastSeverCode = -3;
   readonly root: HTMLElement;
   private readonly hp = new ResourceBar('hp', true);
   private readonly mana = new ResourceBar('mana', false);
@@ -169,6 +174,7 @@ export class Hud {
     this.shieldHinted = false;
     this.adoptHinted = false;
     this.readHinted = false;
+    this.voidHints = 0;
     this.compiledRef = null;
     this.lastGold = -1;
     this.relicCount = -1;
@@ -257,6 +263,16 @@ export class Hud {
       }),
       ev.on('mimic', (e) => this.toast(t('toast.mimic', { kind: t(`delivery.${e.delivery}`) }), 'warn big')),
       ev.on('shelves', (e) => { if (e.step === 0) this.toast(t('toast.shelves'), 'warn big'); }),
+      // Void: each new rule explains itself once per floor; the sever always speaks (it changes the player's Loom).
+      ev.on('swallow', (e) => { if (!e.released) this.voidHint(1, 'toast.swallow'); }),
+      ev.on('link', (e) => { if (e.linked) this.voidHint(2, 'toast.link'); }),
+      ev.on('bubble', (e) => { if (e.formed) this.voidHint(4, 'toast.bubble'); }),
+      ev.on('rift', (e) => { if (e.opened) this.voidHint(8, 'toast.rift'); }),
+      ev.on('sever', (e) => {
+        if (e.state === 'mark' && world.sever.mark >= 0 && this.lastSeverCode === -1) this.toast(t('toast.severMark', { key: this.input.glyph('interact') }), 'warn big');
+        else if (e.state === 'cut') this.toast(t('toast.severCut', { n: e.slot + 1, s: BOSS_RULES.unraveler.sever.duration }), 'warn');
+        else if (e.state === 'restore') this.toast(t('toast.severRestored'), 'good');
+      }),
     );
     this.bossPhase.textContent = t('hud.phase', { n: 1 });
   }
@@ -275,12 +291,36 @@ export class Hud {
     while (this.toastList.length > 4) this.toastList.shift()!.el.remove();
   }
 
+  private voidHint(bit: number, key: StringKey): void {
+    if (this.voidHints & bit) return;
+    this.voidHints |= bit;
+    this.toast(t(key), 'warn');
+  }
+
+  /** Sever state as one code: the cut slot (≥ 0), else the marked slot offset by 100, else -1. */
+  private updateSever(world: World): void {
+    const severed = world.run.severedSlot;
+    const mark = world.sever.ownerId && severed === null ? world.sever.mark : -1;
+    const code = severed !== null ? severed : mark >= 0 ? 100 + mark : -1;
+    if (code === this.lastSeverCode) return;
+    this.lastSeverCode = code;
+    this.slotEls.forEach((el, i) => {
+      el.classList.toggle('severed', severed === i);
+      el.classList.toggle('sever-mark', mark === i);
+      const has = el.querySelector('.sever-scissors');
+      if (mark === i && !has) el.append(icon('scissors', 'sever-scissors'));
+      else if (mark !== i && has) has.remove();
+    });
+  }
+
   private buildLoom(world: World): void {
     const run = world.run;
     const compiled = run.compiled;
     this.compiledRef = compiled;
     for (const g of this.groupEls) g.el.remove();
     this.groupEls = [];
+    this.slotEls = [];
+    this.lastSeverCode = -2;
     const castOfSlot = new Map<number, number>();
     compiled.casts.forEach((c, i) => c.slots.forEach((s) => castOfSlot.set(s, i)));
     let current: { el: HTMLElement; cast: number } | null = null;
@@ -292,7 +332,9 @@ export class Hud {
         this.loomBar.insertBefore(current.el, this.rechargeOverlay);
       }
       const id = run.loom[s];
-      current.el.append(id ? sigilChip(id, 'hud-slot') : h('div', { class: 'hud-slot empty' }));
+      const slot = id ? sigilChip(id, 'hud-slot') : h('div', { class: 'hud-slot empty' });
+      this.slotEls.push(slot);
+      current.el.append(slot);
     }
     this.lastCast = -1;
     this.lastAfford = '';
@@ -415,6 +457,7 @@ export class Hud {
 
     // Loom bar.
     if (run.compiled !== this.compiledRef) this.buildLoom(world);
+    this.updateSever(world);
     const casts = run.compiled.casts;
     const active = casts.length ? ps.castIndex % casts.length : -1;
     if (active !== this.lastCast) {

@@ -3,10 +3,10 @@ import { BOSS_RULES, COMBAT, ENEMY_RULES } from '../data/balance';
 import type { AttackDef, EnemyDef } from '../data/enemies';
 import { applyDamage, canAct, hasStatus, inFront, inflictStatus, makePacket, speedFactor } from '../combat/damage';
 import { ELEMENTS } from '../data/elements';
-import { drawGlyphs, raiseWax, segmentDistance, startRingWaves, tilesAlong, tracePrism } from './arena';
-import { onArchivistRead, recordMark, startEchoReplay } from './bossRules';
+import { addBubble, drawGlyphs, raiseWax, segmentDistance, startRingWaves, tilesAlong, tracePrism } from './arena';
+import { landCut, landSever, onArchivistRead, recordMark, severAvailable, startEchoReplay, startSever } from './bossRules';
 import { explode } from './deliveries';
-import { adoptedElement, damageMulOf, isFleeing, playerHeld, ruleState, startLatch, stealEchoes } from './enemyRules';
+import { adoptedElement, damageMulOf, isFleeing, playerHeld, ruleState, spendCharges, startLatch, stealEchoes } from './enemyRules';
 import { hasLineOfSight, moveActor } from './motion';
 import { DMG_NO_STATUS, TEAM_ENEMY, type Actor, type AIState } from './types';
 import type { World } from './world';
@@ -111,6 +111,7 @@ function updateEnemy(world: World, a: Actor, ai: AIState, dt: number): void {
       ai.timer -= dt;
       a.vx *= 0.7;
       a.vy *= 0.7;
+      if (ai.attack?.kind === 'implode') implodePull(world, a, dt);
       if (ai.timer <= 0) beginActive(world, a, ai);
       break;
     case 'active':
@@ -191,7 +192,8 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
     if (atk.kind === 'summon' && a.summonCount >= (atk.summonCap ?? (isBoss(a) ? 6 : 4))) continue;
     if (atk.grimoire && !grimoireTurn(a, atk)) continue;
     if (atk.mimic && (a.rule?.mimic ?? null) !== atk.mimic) continue;
-    if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive' || atk.kind === 'beamSweep' || atk.kind === 'charge' || atk.kind === 'prism') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
+    if (atk.kind === 'sever' && !severAvailable(world)) continue;
+    if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive' || atk.kind === 'beamSweep' || atk.kind === 'charge' || atk.kind === 'prism' || atk.kind === 'bubble') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
     OPTIONS[n] = atk;
     WEIGHTS[n] = atk.weight;
     n++;
@@ -260,6 +262,23 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
       break;
     }
     case 'ringWave': world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 1.1 }); break;
+    case 'implode':
+      // The filling circle is the burst; the ring right after it marks the pull.
+      world.events.emit('telegraph', { ...base, kind: 'circle', radius: atk.radius });
+      world.events.emit('telegraph', { ...base, id: world.nextId(), kind: 'ring', radius: ENEMY_RULES.implode.pullRadius });
+      ai.extraTelegraphs = 1;
+      break;
+    case 'bubble': world.events.emit('telegraph', { ...base, actorId: 0, kind: 'circle', x: p.x, y: p.y, radius: atk.radius }); break;
+    case 'cut': {
+      // The cut runs from the Unraveler through the player's position up to its length or the first wall.
+      ai.reach = rayReach(world, a.x, a.y, ang, atk.radius);
+      world.events.emit('telegraph', { ...base, actorId: 0, kind: 'line', radius: ai.reach, width: BOSS_RULES.unraveler.cutWidth });
+      break;
+    }
+    case 'sever':
+      world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 1.2 });
+      startSever(world, a);
+      break;
     case 'wall': {
       // The wall rises across the player's position, perpendicular to the twin's line of sight.
       const len = BOSS_RULES.waxTwins.wallLength;
@@ -308,9 +327,9 @@ function hitPlayerIfInCone(world: World, a: Actor, atk: AttackDef): void {
   if (diff <= (atk.arcDeg * Math.PI) / 360 + 0.15) applyDamage(world, p, enemyPacket(a, atk));
 }
 
-function spawnEnemyProjectiles(world: World, a: Actor, atk: AttackDef, baseAngle: number, spreadTotalDeg: number): void {
+function spawnEnemyProjectiles(world: World, a: Actor, atk: AttackDef, baseAngle: number, spreadTotalDeg: number, count = atk.projectile!.count): void {
   const spec = atk.projectile!;
-  const n = spec.count;
+  const n = count;
   const full = spreadTotalDeg >= 360;
   const adopted = adoptedElement(a);
   const color = adopted ? ELEMENTS[adopted].color : spec.color;
@@ -343,7 +362,12 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       explode(world, a.x, a.y, atk.radius, enemyPacket(a, atk), a.def!.accent, { hitsAll: true });
       world.killActor(a);
       break;
-    case 'volley': spawnEnemyProjectiles(world, a, atk, baseAngle, atk.projectile!.spreadDeg * (atk.projectile!.count - 1)); break;
+    case 'volley': {
+      // A Light Devourer spits one more orb per swallowed projectile (and spends its charges).
+      const count = spendCharges(world, a, atk.projectile!.count);
+      spawnEnemyProjectiles(world, a, atk, baseAngle, atk.projectile!.spreadDeg * (count - 1), count);
+      break;
+    }
     case 'radial': spawnEnemyProjectiles(world, a, atk, baseAngle, 360); break;
     case 'summon': summonMinions(world, a, atk); break;
     case 'ringWave':
@@ -368,6 +392,23 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       break;
     }
     case 'glyph': drawGlyphs(world, a, atk, ai.aimX, ai.aimY, Math.atan2(ai.dirY, ai.dirX), enemyPacket(a, atk, ai.aimX, ai.aimY)); break;
+    case 'implode': {
+      world.events.emit('explosion', { x: a.x, y: a.y, radius: atk.radius, color: a.def!.accent, element: null, enemy: true });
+      world.events.emit('shake', { trauma: 0.2 });
+      const p = world.player;
+      if (p.alive && length(p.x - a.x, p.y - a.y) <= atk.radius + p.radius) applyDamage(world, p, enemyPacket(a, atk));
+      break;
+    }
+    case 'bubble': addBubble(world, a, ai.aimX, ai.aimY, atk.radius); break;
+    case 'cut': {
+      const x1 = a.x + ai.dirX * ai.reach;
+      const y1 = a.y + ai.dirY * ai.reach;
+      const p = world.player;
+      if (p.alive && segmentDistance(p.x, p.y, a.x, a.y, x1, y1) <= BOSS_RULES.unraveler.cutWidth / 2 + p.radius) applyDamage(world, p, enemyPacket(a, atk));
+      landCut(world, a, atk, x1, y1);
+      break;
+    }
+    case 'sever': landSever(world, a); break;
     default: break;
   }
   if (atk.grimoire) world.events.emit('grimoire', { actorId: a.id, x: a.x, y: a.y, state: 'cast', school: a.rule?.school ?? 0, fill: 0 });
@@ -385,6 +426,21 @@ function prismHit(world: World, a: Actor, ai: AIState): void {
     applyDamage(world, p, enemyPacket(a, ai.attack!, st.path[k * 4], st.path[k * 4 + 1]));
     return;
   }
+}
+
+/**
+ * Inverse Shard: during the implode windup a player inside the pull radius is drawn toward the shard (never while
+ * dashing). The pull speed is below every hero's walk, so walking out always works.
+ */
+function implodePull(world: World, a: Actor, dt: number): void {
+  const p = world.player;
+  if (!p.alive || world.ps.dashTime > 0) return;
+  const I = ENEMY_RULES.implode;
+  const dx = a.x - p.x;
+  const dy = a.y - p.y;
+  const d = length(dx, dy);
+  if (d > I.pullRadius || d < a.radius + p.radius + 0.1) return;
+  moveActor(world.map, p, (dx / d) * I.pullSpeed * dt, (dy / d) * I.pullSpeed * dt);
 }
 
 /** Distance along a ray from the actor before a solid tile (beams stop at walls). */

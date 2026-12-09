@@ -110,9 +110,20 @@ export const BIOMES: BiomeDef[] = [
     lore: 'The academies where the first Weavers learned to write reality — and where they were caged.',
   },
   {
-    id: 'biome.void_dimension', name: 'The Void Dimension', implemented: false,
-    palette: { floorA: 0x0b0b12, floorB: 0x12121c, wall: 0x050508, wallTop: 0x2a2a48, fog: 0x000000, ambient: 0x3a3a6a, key: 0xffffff, accent: 0x6effff },
-    encounters: [], bossId: 'enemy.warden', hazard: { name: 'Null Rift', dps: 15, slow: 0.1 }, music: { root: 43, bpm: 76 },
+    id: 'biome.void_dimension',
+    name: 'The Void Dimension',
+    implemented: true,
+    // Art bible §3 bands: obsidian glass floor with a violet grain, wall tops a band darker, a starless void below (BIOME_LOOK).
+    palette: { floorA: 0x3e3c4c, floorB: 0x454354, wall: 0x16141e, wallTop: 0x2e2a40, fog: 0x050409, ambient: 0x5a5480, key: 0xf0ecff, accent: 0xc8b0ff },
+    encounters: [
+      { enemyId: 'enemy.inverse_shard', weight: 4, minDepth: 0 },
+      { enemyId: 'enemy.light_devourer', weight: 2.5, minDepth: 0 },
+      { enemyId: 'enemy.unthreaded_weaver', weight: 2, minDepth: 1 },
+      { enemyId: 'enemy.broken_hourglass', weight: 1.8, minDepth: 2 },
+    ],
+    bossId: 'enemy.unraveler',
+    hazard: { name: 'Null Rift', dps: 15, slow: 0.1 },
+    music: { root: 43, bpm: 76 },
     lore: 'The space between spells, where the Hollow Sovereign waits for the Loom to be rewoven.',
   },
   {

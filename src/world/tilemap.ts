@@ -9,6 +9,11 @@ export const Tile = {
   Hazard: 6,
   /** Temporary wax wall raised by a boss on a floor tile: blocks walking and projectiles, then melts back. */
   Wax: 7,
+  /**
+   * Unraveled floor (the Unraveler's chasm, docs/specs/CONTENT_EXPANSION.md C7a): ground actors cannot walk onto it,
+   * flyers hover over it, projectiles and line of sight pass over it, and the player's dash crosses it.
+   */
+  Rift: 8,
 } as const;
 export type TileType = (typeof Tile)[keyof typeof Tile];
 
@@ -45,6 +50,8 @@ export class TileMap {
   /** Pre-bound passability predicates for circleFree: built once, so movement never allocates closures. */
   readonly walkablePredicate = (t: number): boolean => this.isWalkableTile(t);
   readonly flyablePredicate = (t: number): boolean => this.isFlyableTile(t);
+  /** The player's dash: walkable ground plus the chasm (a dash never ends over it, see sim/player.ts). */
+  readonly dashablePredicate = (t: number): boolean => this.isWalkableTile(t) || t === Tile.Rift;
 
   /** Walkable for ground actors. */
   isWalkableTile(t: number): boolean {
@@ -53,7 +60,7 @@ export class TileMap {
 
   /** Passable for flyers (they hover over obstacles and hazards, never through walls/doors). */
   isFlyableTile(t: number): boolean {
-    return t === Tile.Floor || t === Tile.DoorOpen || t === Tile.Hazard || t === Tile.Obstacle || t === Tile.Wax;
+    return t === Tile.Floor || t === Tile.DoorOpen || t === Tile.Hazard || t === Tile.Obstacle || t === Tile.Wax || t === Tile.Rift;
   }
 
   /** Blocks projectiles and beams. */

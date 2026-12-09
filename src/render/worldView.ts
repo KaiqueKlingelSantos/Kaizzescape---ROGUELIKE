@@ -288,6 +288,57 @@ export class WorldView {
       if (e.step < 0) this.r.iso.addTrauma(0.3);
       else if (e.step > 0) this.r.iso.addTrauma(0.12);
     }));
+    // ---- C7a: void threats and rules
+    s.push(ev.on('swallow', (e) => {
+      if (e.released) {
+        this.particles.burst(e.x, e.y, 0.8, e.color, { count: 10 + e.charges * 3, speed: 3, life: 0.4, size: 0.2, drag: 3 }, 2);
+        return;
+      }
+      // The projectile's light is pulled into the maw: a short inward spiral of its own color.
+      const a = w.actorById(e.actorId);
+      if (!a) return;
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const r = 0.6 + Math.random() * 0.4;
+        this.particles.emit(a.x + Math.cos(ang) * r, a.y + Math.sin(ang) * r, 0.8, -Math.cos(ang) * r * 3, -Math.sin(ang) * r * 3, 0, e.color, 0.3, 0.16, 0.05, 0, 3, 2);
+      }
+    }));
+    s.push(ev.on('link', (e) => {
+      const t = w.actorById(e.targetId);
+      if (t && e.linked) this.particles.burst(t.x, t.y, 1.2, 0xe8dcff, { count: 8, speed: 1.4, life: 0.4, size: 0.14, drag: 3 }, 1.6);
+    }));
+    s.push(ev.on('linkShare', (e) => {
+      // Shared damage runs down the threads: a few pale sparks on the struck enemy.
+      this.particles.burst(e.x, e.y, 1.1, 0xe8dcff, { count: 3 + e.count * 2, speed: 2.2, life: 0.25, size: 0.12, drag: 4 }, 1.8);
+    }));
+    s.push(ev.on('bubble', (e) => {
+      this.fx.shockwave(e.x, e.y, e.radius, 0xd8c4a0, e.formed, false, false);
+      if (!e.formed) this.particles.burst(e.x, e.y, 0.8, 0xd8c4a0, { count: 18, speed: 2.5, life: 0.5, size: 0.16, drag: 3, gravity: 4 }, 1.2);
+    }));
+    s.push(ev.on('cut', (e) => {
+      // The cut itself: a hostile slash along the line, threads snapping off it, and a hard shake.
+      this.fx.hostileBeam(e.x0, e.y0, e.x1, e.y1, 0.5);
+      const len = Math.hypot(e.x1 - e.x0, e.y1 - e.y0);
+      const steps = Math.min(16, Math.ceil(len));
+      for (let i = 0; i <= steps; i++) {
+        const k = i / steps;
+        this.particles.emit(e.x0 + (e.x1 - e.x0) * k, e.y0 + (e.y1 - e.y0) * k, 0.4, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 1.5 + Math.random(), 0xe8dcff, 0.5, 0.14, 0.04, 4, 2, 1.8);
+      }
+    }));
+    s.push(ev.on('rift', (e) => {
+      const width = w.map.width;
+      const color = e.opened ? 0x0a0814 : 0xd8c8ff;
+      for (let i = 0; i < e.tiles.length; i += 2) {
+        const idx = e.tiles[i];
+        this.particles.burst((idx % width) + 0.5, ((idx / width) | 0) + 0.5, 0.2, color, { count: 3, speed: 1.2, life: 0.45, size: 0.22, drag: 3, gravity: e.opened ? 3 : -2 }, e.opened ? 0.6 : 1.4);
+      }
+    }));
+    s.push(ev.on('sever', (e) => {
+      if (e.state === 'cut') {
+        this.r.iso.addTrauma(0.35);
+        this.r.kickAberration(POST.aberration.reaction);
+      }
+    }));
     s.push(ev.on('bossPhase', () => {
       this.r.iso.addTrauma(0.7);
       this.r.kickAberration(POST.aberration.bossPhase);
@@ -319,6 +370,12 @@ export class WorldView {
       const fy = this.r.iso.focusY + (Math.random() - 0.5) * 30;
       const z = w.map.walkableAt(fx, fy) ? 0.5 + Math.random() * 1.5 : this.look.terrain.groundY + 0.4 + Math.random() * 1.2;
       this.particles.emit(fx, fy, z, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, 0.1, amb.color, 3.5, amb.size, 0.02, -0.05, 0.3, amb.hdr);
+    }
+    // Motes sink into open chasms (cheap: at most one per frame, from a random open tile).
+    if (w.riftTiles.length > 0 && Math.random() < dt * 12) {
+      const idx = w.riftTiles[(Math.random() * w.riftTiles.length) | 0].idx;
+      const width = w.map.width;
+      this.particles.emit((idx % width) + Math.random(), ((idx / width) | 0) + Math.random(), 0.25, 0, 0, -0.6, 0xc8b0ff, 0.9, 0.1, 0, 0.6, 0.5, 1.3);
     }
     for (const a of w.actors) {
       if (!a.alive || a.team !== TEAM_ENEMY) continue;

@@ -106,6 +106,11 @@ function buildEnemyBody(shape: EnemyShape, color: number, accent: number): Model
     case 'paperBird': return paperBird(color, accent);
     case 'scribe': return scribe(color, accent);
     case 'archivist': return archivist(color, accent);
+    case 'inverseShard': return inverseShard(color, accent);
+    case 'lightDevourer': return lightDevourer(color, accent);
+    case 'unthreadedWeaver': return unthreadedWeaver(color, accent);
+    case 'brokenHourglass': return brokenHourglass(color, accent);
+    case 'unraveler': return unraveler(color, accent);
   }
 }
 
@@ -1075,6 +1080,192 @@ function archivist(color: number, accent: number): ModelRig {
     r.parts[s < 0 ? 'armL' : 'armR'] = arm;
   }
   const core = mesh(new THREE.OctahedronGeometry(0.18, 0), glowMat(accent, 2.5), 0, 2.3, 0.62);
+  r.body.add(core);
+  track(r, core.material as THREE.MeshStandardMaterial);
+  r.parts.core = core;
+  return r;
+}
+
+/** A group whose `halo` spin (about local z, entities.ts) turns about the up axis: tilted flat at height `y`. */
+function flatSpinner(r: ModelRig, y: number): THREE.Group {
+  const tilt = new THREE.Group();
+  tilt.position.set(0, y, 0);
+  tilt.rotation.x = -Math.PI / 2;
+  const spin = new THREE.Group();
+  tilt.add(spin);
+  r.body.add(tilt);
+  r.parts.halo = spin;
+  return spin;
+}
+
+/**
+ * Inverse Shard: a floating obsidian crystal with one pale slit, circled by a ring of spikes that all point inward
+ * (the pull reads in the silhouette before the windup does).
+ */
+function inverseShard(color: number, accent: number): ModelRig {
+  const r = rig(1.6);
+  const obsidian = std(color, { roughness: 0.25, metalness: 0.3 });
+  const spike = std(0xbfb4d8, { roughness: 0.4 });
+  const glow = glowMat(accent, 2.4);
+  track(r, obsidian, spike, glow);
+  r.glow.push(glow);
+  r.body.add(mesh(new THREE.OctahedronGeometry(0.34, 0).scale(1, 1.7, 1), obsidian, 0, 0.98, 0));
+  r.body.add(mesh(new THREE.BoxGeometry(0.05, 0.42, 0.04), glow, 0, 1.0, 0.27));
+  // A short inverted shard under the body anchors the float at the isometric angle.
+  r.body.add(mesh(new THREE.ConeGeometry(0.1, 0.36, 4), obsidian, 0, 0.3, 0).rotateX(Math.PI));
+  const ring = flatSpinner(r, 0.98);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    // Each cone points at the centre: the tip faces inward, the base outward.
+    ring.add(mesh(new THREE.ConeGeometry(0.08, 0.34, 4), spike, Math.cos(a) * 0.66, Math.sin(a) * 0.66, 0).rotateZ(a + Math.PI / 2));
+  }
+  return r;
+}
+
+/**
+ * Light Devourer: a squat dark sphere that is mostly mouth: a ring of teeth around a lightless disc with a violet
+ * rim. The rim (`maw`) brightens steadily with every swallowed charge (entities.ts), never flashing.
+ */
+function lightDevourer(color: number, accent: number): ModelRig {
+  const r = rig(1.6);
+  const hide = std(color, { roughness: 0.6 });
+  const tooth = std(0xd8d0e8, { roughness: 0.45 });
+  const voidMat = std(0x020104, { roughness: 1 });
+  const glow = glowMat(accent, 2.2);
+  const rim = glowMat(accent, 1.2);
+  rim.userData.maw = true;
+  track(r, hide, tooth, voidMat, glow, rim);
+  r.glow.push(glow);
+  r.body.add(mesh(new THREE.SphereGeometry(0.72, 12, 9).scale(1, 0.85, 1), hide, 0, 0.78, 0));
+  for (const s of [-1, 1]) for (const z of [0.3, -0.3]) r.body.add(mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.26, 5), hide, 0.4 * s, 0.13, z));
+  r.body.add(mesh(new THREE.CircleGeometry(0.44, 14), voidMat, 0, 0.8, 0.62));
+  const maw = mesh(new THREE.TorusGeometry(0.46, 0.05, 5, 18), rim, 0, 0.8, 0.6);
+  r.body.add(maw);
+  r.parts.maw = maw;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    r.body.add(mesh(new THREE.ConeGeometry(0.06, 0.2, 4), tooth, Math.cos(a) * 0.42, 0.8 + Math.sin(a) * 0.42, 0.6).rotateZ(a + Math.PI / 2));
+  }
+  for (const x of [-0.2, 0, 0.2]) r.body.add(mesh(new THREE.SphereGeometry(0.045, 6, 4), glow, x, 1.38 - Math.abs(x) * 0.4, 0.42));
+  return r;
+}
+
+/**
+ * Unthreaded Weaver: a thin, tattered figure with a pale needle mask, a spindle in one hand and loose glowing
+ * threads in the other, under a slowly turning crown of needles.
+ */
+function unthreadedWeaver(color: number, accent: number): ModelRig {
+  const r = rig(1.9);
+  const robe = std(color, { roughness: 0.85 });
+  const mask = std(0xdcd6e6, { roughness: 0.35 });
+  const glow = glowMat(accent, 2.2);
+  track(r, robe, mask, glow);
+  r.glow.push(glow);
+  r.body.add(mesh(new THREE.ConeGeometry(0.36, 1.35, 6), robe, 0, 0.68, 0));
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.4;
+    r.body.add(mesh(new THREE.ConeGeometry(0.07, 0.3, 3), robe, Math.cos(a) * 0.32, 0.08, Math.sin(a) * 0.32).rotateX(Math.PI));
+  }
+  r.body.add(mesh(new THREE.OctahedronGeometry(0.16, 0).scale(0.8, 1.5, 0.7), mask, 0, 1.5, 0.04));
+  r.body.add(mesh(new THREE.BoxGeometry(0.1, 0.014, 0.02), glow, 0, 1.52, 0.15));
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(0.2 * s, 1.26, 0);
+    arm.add(mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.56, 5), robe, 0, -0.26, 0.08));
+    if (s > 0) {
+      arm.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.42, 6), mask, 0, -0.56, 0.16));
+      arm.add(mesh(new THREE.SphereGeometry(0.1, 8, 6).scale(1, 0.6, 1), glow, 0, -0.56, 0.16));
+    } else {
+      for (const dx of [-0.05, 0.05]) arm.add(mesh(new THREE.BoxGeometry(0.012, 0.5, 0.012), glow, dx, -0.74, 0.12));
+    }
+    r.body.add(arm);
+    r.parts[s < 0 ? 'armL' : 'armR'] = arm;
+  }
+  const crown = flatSpinner(r, 1.82);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    crown.add(mesh(new THREE.BoxGeometry(0.02, 0.02, 0.3), glow, Math.cos(a) * 0.24, Math.sin(a) * 0.24, 0.1));
+  }
+  return r;
+}
+
+/**
+ * Broken Hourglass: a stone frame on three stubby legs holding two glass bulbs; the upper bulb is cracked open
+ * and a thin stream of glowing sand falls into the heap below. Grains of sand drift around it.
+ */
+function brokenHourglass(color: number, accent: number): ModelRig {
+  const r = rig(1.9);
+  const stone = std(color, { roughness: 0.85 });
+  const glass = std(0x8a849c, { roughness: 0.15, metalness: 0.2 });
+  const sand = std(0xd8c4a0, { roughness: 0.95 });
+  const glow = glowMat(accent, 1.8);
+  track(r, stone, glass, sand, glow);
+  r.glow.push(glow);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    r.body.add(mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.3, 5), stone, Math.cos(a) * 0.5, 0.15, Math.sin(a) * 0.5));
+  }
+  r.body.add(mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.14, 8), stone, 0, 0.36, 0));
+  r.body.add(mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.12, 8), stone, 0, 1.78, 0));
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 3;
+    r.body.add(mesh(new THREE.BoxGeometry(0.12, 1.32, 0.12), stone, Math.cos(a) * 0.58, 1.07, Math.sin(a) * 0.58));
+  }
+  r.body.add(mesh(new THREE.ConeGeometry(0.46, 0.66, 8), glass, 0, 0.76, 0));
+  // The upper bulb is broken: fewer, jagged facets with a glowing crack.
+  r.body.add(mesh(new THREE.ConeGeometry(0.46, 0.66, 5, 1, true, 0.4, Math.PI * 1.5), glass, 0, 1.39, 0).rotateX(Math.PI));
+  r.body.add(mesh(new THREE.ConeGeometry(0.32, 0.26, 8), sand, 0, 0.56, 0));
+  r.body.add(mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.56, 4), glow, 0, 0.98, 0));
+  const grains = flatSpinner(r, 1.1);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    grains.add(mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), glow, Math.cos(a) * 0.95, Math.sin(a) * 0.95, (i % 2) * 0.3 - 0.15));
+  }
+  return r;
+}
+
+/**
+ * The Unraveler: a hovering length of fraying cloth with a needle-shaped mask, two long shear blades held crossed
+ * in front of it (the arms swing them on the windup), the pin where they cross as its weak point, and a wheel of
+ * needles turning behind it. Loose threads hang to the floor under the float.
+ */
+function unraveler(color: number, accent: number): ModelRig {
+  const r = rig(4.2);
+  const cloth = std(color, { roughness: 0.85 });
+  const mask = std(0xe4def0, { roughness: 0.3 });
+  const blade = std(0x9a94b0, { roughness: 0.25, metalness: 0.6 });
+  const glow = glowMat(accent, 2.2);
+  track(r, cloth, mask, blade, glow);
+  r.glow.push(glow);
+  r.body.add(mesh(new THREE.ConeGeometry(1.0, 2.4, 9, 1, true), cloth, 0, 2.2, 0));
+  r.body.add(mesh(new THREE.SphereGeometry(0.5, 10, 8).scale(1, 0.8, 1), cloth, 0, 3.35, -0.05));
+  r.body.add(mesh(new THREE.OctahedronGeometry(0.3, 0).scale(0.7, 1.9, 0.5), mask, 0, 3.45, 0.38));
+  r.body.add(mesh(new THREE.BoxGeometry(0.16, 0.02, 0.02), glow, 0, 3.5, 0.55));
+  // Loose threads under the hem: they read as the cloth coming undone and mark the float height.
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.3;
+    const len = 0.6 + (i % 3) * 0.25;
+    r.body.add(mesh(new THREE.BoxGeometry(0.02, len, 0.02), glow, Math.cos(a) * 0.8, 1.0 - len / 2, Math.sin(a) * 0.8));
+  }
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(0.75 * s, 3.0, 0.15);
+    arm.add(mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.8, 6), cloth, 0, -0.3, 0.25).rotateX(-0.9));
+    // A long single-edged blade, tilted so the pair crosses in front of the chest.
+    arm.add(mesh(new THREE.ConeGeometry(0.16, 2.0, 4).scale(1, 1, 0.18), blade, -0.55 * s, -0.55, 0.75).rotateZ(0.95 * s));
+    r.body.add(arm);
+    r.parts[s < 0 ? 'armL' : 'armR'] = arm;
+  }
+  const wheel = new THREE.Group();
+  wheel.position.set(0, 3.0, -0.8);
+  wheel.add(mesh(new THREE.TorusGeometry(1.15, 0.05, 4, 24), blade));
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    wheel.add(mesh(new THREE.BoxGeometry(0.03, 0.5, 0.03), glow, Math.cos(a) * 1.15, Math.sin(a) * 1.15, 0).rotateZ(a - Math.PI / 2));
+  }
+  r.body.add(wheel);
+  r.parts.halo = wheel;
+  const core = mesh(new THREE.OctahedronGeometry(0.2, 0), glowMat(accent, 2.5), 0, 2.55, 0.95);
   r.body.add(core);
   track(r, core.material as THREE.MeshStandardMaterial);
   r.parts.core = core;

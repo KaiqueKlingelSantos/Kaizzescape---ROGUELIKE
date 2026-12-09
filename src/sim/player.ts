@@ -1,9 +1,10 @@
-import { FEEL, LOOM } from '../data/balance';
+import { ENEMY_RULES, FEEL, LOOM } from '../data/balance';
 import type { PlayerStats } from '../data/relics';
 import { applyDamage, canAct, makePacket, speedFactor } from '../combat/damage';
 import { length, moveTowards } from '../core/math';
 import { Tile } from '../world/tilemap';
-import { moveActor } from './motion';
+import { moveActor, moveActorWith } from './motion';
+import { inBubble, settleAfterDash } from './arena';
 import { spawnCast } from './spells';
 import { adjustRecharge, beginCast, dashContactReach, endCast, onDashContact, onDashStart, payShortfall, planCast } from './traits';
 import { DMG_DOT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER, type Actor } from './types';
@@ -20,6 +21,9 @@ export interface PlayerState {
   dashTime: number;
   dashDirX: number;
   dashDirY: number;
+  /** Where the current dash started (it lands back here if it would end over the chasm with no ground in reach). */
+  dashStartX: number;
+  dashStartY: number;
   dashHits: Set<number>;
   strikeCooldown: number;
   castCooldown: number;
@@ -37,7 +41,7 @@ export interface PlayerState {
 export function createPlayerState(stats: PlayerStats): PlayerState {
   return {
     mana: stats.maxMana, dashCharges: stats.dashCharges, dashRechargeTimer: 0, dashTime: 0, dashDirX: 0, dashDirY: 1,
-    dashHits: new Set(), strikeCooldown: 0, castCooldown: 0, recharge: 0, rechargeTotal: 1, castIndex: 0,
+    dashStartX: 0, dashStartY: 0, dashHits: new Set(), strikeCooldown: 0, castCooldown: 0, recharge: 0, rechargeTotal: 1, castIndex: 0,
     bufferDash: 0, bufferStrike: 0, aimDirX: 0, aimDirY: 1, hazardTimer: 0, noManaCooldown: 0,
   };
 }
@@ -116,7 +120,8 @@ function updateMovement(world: World, input: SimInput, onHazard: boolean, dt: nu
   let my = input.moveY;
   const len = length(mx, my);
   if (len > 1) { mx /= len; my /= len; }
-  const speed = world.stats.moveSpeed * speedFactor(p) * (onHazard ? 1 - world.biome.hazard.slow : 1);
+  const slowed = world.bubbles.length > 0 && inBubble(world, p.x, p.y);
+  const speed = world.stats.moveSpeed * speedFactor(p) * (onHazard ? 1 - world.biome.hazard.slow : 1) * (slowed ? ENEMY_RULES.bubble.moveMul : 1);
   const tvx = mx * speed;
   const tvy = my * speed;
   const accel = (len > 0.01 ? world.stats.moveSpeed / FEEL.accelTime : world.stats.moveSpeed / FEEL.decelTime) * dt;
@@ -136,6 +141,8 @@ function startDash(world: World, input: SimInput): void {
   ps.dashDirY = len > 0.1 ? input.moveY / len : ps.aimDirY;
   ps.dashCharges--;
   ps.dashTime = FEEL.dashDuration;
+  ps.dashStartX = p.x;
+  ps.dashStartY = p.y;
   ps.bufferDash = 0;
   ps.dashHits.clear();
   p.invuln = Math.max(p.invuln, FEEL.dashInvuln);
@@ -147,10 +154,12 @@ function updateDash(world: World, dt: number): void {
   const p = world.player;
   const ps = world.ps;
   const speed = FEEL.dashDistance / FEEL.dashDuration;
-  moveActor(world.map, p, ps.dashDirX * speed * dt, ps.dashDirY * speed * dt);
+  // The dash crosses the chasm (Tile.Rift) but never ends over it.
+  moveActorWith(world.map, p, ps.dashDirX * speed * dt, ps.dashDirY * speed * dt, world.map.dashablePredicate);
   p.vx = ps.dashDirX * world.stats.moveSpeed;
   p.vy = ps.dashDirY * world.stats.moveSpeed;
   ps.dashTime -= dt;
+  if (ps.dashTime <= 0) settleAfterDash(world, p, ps.dashDirX, ps.dashDirY, ps.dashStartX, ps.dashStartY);
   const reach = dashContactReach(world);
   if (reach > 0) {
     const near = world.queryTeamInto(TEAM_ENEMY, p.x, p.y, p.radius + reach, dashScratch);

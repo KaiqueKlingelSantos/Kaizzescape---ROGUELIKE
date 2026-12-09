@@ -1,17 +1,17 @@
 import { length } from '../core/math';
 import { inflictStatus, applyDamage, makePacket } from '../combat/damage';
-import { ENEMY_RULES } from '../data/balance';
+import { BOSS_RULES, ENEMY_RULES } from '../data/balance';
 import type { AttackDef, RingWaveSpec } from '../data/enemies';
 import type { Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
-import { TEAM_ENEMY, type Actor, type DamagePacket } from './types';
+import { TEAM_ENEMY, type Actor, type DamagePacket, type TimeBubble } from './types';
 import type { World } from './world';
 import { damageMulOf } from './enemyRules';
 
 /**
  * Arena mechanics shared by enemies and bosses: expanding ring waves with safe gaps (bell tolls), temporary
  * wax walls, tiles that turn into the biome hazard after a warning (floods, puddles, bramble rings), lightning
- * glyph traps, and beams that reflect off crystal obstacles.
+ * glyph traps, beams that reflect off crystal obstacles, the chasm (Tile.Rift) and time bubbles.
  * Everything here is driven by attack data and boss rules; nothing is specific to one enemy.
  */
 
@@ -329,8 +329,171 @@ function updateGlyphs(world: World, dt: number): void {
   }
 }
 
+// ------------------------------------------------------------------ the chasm
+/** True when a ground actor (alive, not flying) overlaps the tile, so the chasm must wait before opening there. */
+function tileOccupied(world: World, idx: number): boolean {
+  const map = world.map;
+  const cx = (idx % map.width) + 0.5;
+  const cy = ((idx / map.width) | 0) + 0.5;
+  for (const a of world.actors) {
+    if (!a.alive || a.def?.flying) continue;
+    if (Math.abs(a.x - cx) < 0.5 + a.radius && Math.abs(a.y - cy) < 0.5 + a.radius) return true;
+  }
+  return false;
+}
+
+/** Floor or hazard tiles can open into the chasm (walls, doors, obstacles and wax never do). */
+function riftable(t: number): boolean {
+  return t === Tile.Floor || t === Tile.Hazard;
+}
+
+/**
+ * Opens the chasm on the given tiles for `life` s. A tile under a ground actor waits until it is clear (it never
+ * opens under anyone); tiles already open or not floor are skipped.
+ */
+export function openRift(world: World, tiles: readonly number[], life: number): void {
+  const map = world.map;
+  const opened: number[] = [];
+  for (const idx of tiles) {
+    if (!riftable(map.tiles[idx])) continue;
+    if (tileOccupied(world, idx)) {
+      if (!world.riftPending.some((p) => p.idx === idx)) world.riftPending.push({ idx, life });
+      continue;
+    }
+    world.riftTiles.push({ idx, timer: life, was: map.tiles[idx] });
+    map.tiles[idx] = Tile.Rift;
+    opened.push(idx);
+  }
+  if (opened.length) riftChanged(world, opened, true);
+}
+
+function riftChanged(world: World, tiles: number[], opened: boolean): void {
+  world.flow.invalidate();
+  world.events.emit('rift', { tiles, opened });
+  world.events.emit('arenaChanged', { room: world.map.roomOf[tiles[0]] });
+}
+
+/** Closes every chasm tile (and forgets pending ones) in room `room`, or everywhere when `room` is -1. */
+export function closeRifts(world: World, room = -1): void {
+  const map = world.map;
+  const closed: number[] = [];
+  for (let i = world.riftTiles.length - 1; i >= 0; i--) {
+    const r = world.riftTiles[i];
+    if (room >= 0 && map.roomOf[r.idx] !== room) continue;
+    world.riftTiles.splice(i, 1);
+    if (map.tiles[r.idx] === Tile.Rift) {
+      map.tiles[r.idx] = r.was;
+      closed.push(r.idx);
+    }
+  }
+  for (let i = world.riftPending.length - 1; i >= 0; i--) if (room < 0 || map.roomOf[world.riftPending[i].idx] === room) world.riftPending.splice(i, 1);
+  if (closed.length) riftChanged(world, closed, false);
+}
+
+function updateRifts(world: World, dt: number): void {
+  const map = world.map;
+  if (world.riftPending.length) {
+    let opened: number[] | null = null;
+    for (let i = world.riftPending.length - 1; i >= 0; i--) {
+      const p = world.riftPending[i];
+      p.life -= dt;
+      if (p.life <= 0 || !riftable(map.tiles[p.idx])) { world.riftPending.splice(i, 1); continue; }
+      if (tileOccupied(world, p.idx)) continue;
+      world.riftPending.splice(i, 1);
+      world.riftTiles.push({ idx: p.idx, timer: p.life, was: map.tiles[p.idx] });
+      map.tiles[p.idx] = Tile.Rift;
+      (opened ??= []).push(p.idx);
+    }
+    if (opened) riftChanged(world, opened, true);
+  }
+  if (world.riftTiles.length === 0) return;
+  let closed: number[] | null = null;
+  for (let i = world.riftTiles.length - 1; i >= 0; i--) {
+    const r = world.riftTiles[i];
+    r.timer -= dt;
+    if (r.timer > 0) continue;
+    world.riftTiles.splice(i, 1);
+    if (map.tiles[r.idx] === Tile.Rift) {
+      map.tiles[r.idx] = r.was;
+      (closed ??= []).push(r.idx);
+    }
+  }
+  if (closed) riftChanged(world, closed, false);
+}
+
+/** Warns the given tiles, then opens the chasm on them after `delay` s, unless `stillValid` says otherwise. */
+export function warnThenRift(world: World, room: Room, tiles: number[], delay: number, life: number, stillValid: () => boolean): void {
+  if (tiles.length === 0) return;
+  world.events.emit('arenaWarning', { room: room.index, tiles, duration: delay });
+  world.addTimer(delay, () => {
+    if (stillValid()) openRift(world, tiles, life);
+  });
+}
+
+/**
+ * The dash may cross the chasm but never ends over it: carry on along the dash for up to `dashCarry` m to reach
+ * ground, else land back at (fallbackX, fallbackY), where the dash started.
+ */
+export function settleAfterDash(world: World, a: Actor, dirX: number, dirY: number, fallbackX: number, fallbackY: number): void {
+  const map = world.map;
+  if (map.circleFree(a.x, a.y, a.radius, map.walkablePredicate)) return;
+  const max = BOSS_RULES.unraveler.dashCarry;
+  for (let d = 0.1; d <= max + 1e-6; d += 0.1) {
+    const x = a.x + dirX * d;
+    const y = a.y + dirY * d;
+    if (!map.circleFree(x, y, a.radius, map.dashablePredicate)) break;
+    if (map.circleFree(x, y, a.radius, map.walkablePredicate)) {
+      a.x = x;
+      a.y = y;
+      return;
+    }
+  }
+  // Landing back at the start: the dash's momentum is spent (no slide back toward the chasm).
+  a.x = fallbackX;
+  a.y = fallbackY;
+  a.vx = 0;
+  a.vy = 0;
+}
+
+// ------------------------------------------------------------------ time bubbles
+/** Forms a time bubble at (x, y) for `owner` (its oldest pops past `maxPerOwner`). */
+export function addBubble(world: World, owner: Actor, x: number, y: number, radius: number): void {
+  const cfg = ENEMY_RULES.bubble;
+  let mine = 0;
+  for (const b of world.bubbles) if (b.ownerId === owner.id) mine++;
+  if (mine >= cfg.maxPerOwner) {
+    const oldest = world.bubbles.findIndex((b) => b.ownerId === owner.id);
+    popBubble(world, oldest);
+  }
+  const b: TimeBubble = { id: world.nextId(), ownerId: owner.id, x, y, radius, life: cfg.life };
+  world.bubbles.push(b);
+  world.events.emit('bubble', { id: b.id, x, y, radius, formed: true });
+}
+
+function popBubble(world: World, i: number): void {
+  const b = world.bubbles[i];
+  world.bubbles.splice(i, 1);
+  world.events.emit('bubble', { id: b.id, x: b.x, y: b.y, radius: b.radius, formed: false });
+}
+
+/** True when (x, y) lies inside a time bubble. */
+export function inBubble(world: World, x: number, y: number): boolean {
+  for (const b of world.bubbles) if ((x - b.x) ** 2 + (y - b.y) ** 2 <= b.radius * b.radius) return true;
+  return false;
+}
+
+function updateBubbles(world: World, dt: number): void {
+  for (let i = world.bubbles.length - 1; i >= 0; i--) {
+    const b = world.bubbles[i];
+    b.life -= dt;
+    if (b.life <= 0 || !world.actorById(b.ownerId)) popBubble(world, i);
+  }
+}
+
 export function updateArena(world: World, dt: number): void {
   if (world.waves.length) updateRingWaves(world, dt);
   if (world.glyphs.length) updateGlyphs(world, dt);
+  if (world.bubbles.length) updateBubbles(world, dt);
+  if (world.riftTiles.length || world.riftPending.length) updateRifts(world, dt);
   updateWax(world, dt);
 }

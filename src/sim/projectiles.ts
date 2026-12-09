@@ -1,8 +1,10 @@
-import { COMBAT } from '../data/balance';
+import { COMBAT, ENEMY_RULES } from '../data/balance';
 import { applyDamage } from '../combat/damage';
 import { LOOM_LIMITS } from '../magic/compiler';
 import { explode, scheduleDetonation } from './deliveries';
-import { TEAM_ENEMY, type Actor, type Projectile } from './types';
+import { TEAM_ENEMY, TEAM_PLAYER, type Actor, type Projectile } from './types';
+import { inBubble } from './arena';
+import { trySwallow } from './enemyRules';
 import type { World } from './world';
 import { length } from '../core/math';
 
@@ -10,9 +12,12 @@ import { length } from '../core/math';
  * Kinematic projectile simulation: homing → pull → sub-stepped sweep against tiles (bounce/impact)
  * and actors (pierce/impact) → lifetime. No physics engine involvement; nothing tunnels.
  */
-export function updateProjectiles(world: World, dt: number): void {
+export function updateProjectiles(world: World, frameDt: number): void {
+  const bubbles = world.bubbles.length > 0;
   for (const p of world.projectiles) {
     if (!p.active) continue;
+    // Inside a time bubble the player's projectiles live and fly at a fraction of normal time.
+    const dt = bubbles && p.team === TEAM_PLAYER && inBubble(world, p.x, p.y) ? frameDt * ENEMY_RULES.bubble.projectileMul : frameDt;
     p.life -= dt;
     if (p.life <= 0) {
       onExpire(world, p);
@@ -23,6 +28,9 @@ export function updateProjectiles(world: World, dt: number): void {
     if (p.homing > 0) steerHoming(world, p, dt);
     if (p.pullRadius > 0) pullEnemies(world, p, dt);
     if (p.wave > 0) weave(world, p, dt);
+    // A Light Devourer swallows matching player projectiles within its reach (body + ENEMY_RULES.swallow.reach). The
+    // check runs before the move: no projectile covers that margin in one tick, so none reaches the body unswallowed.
+    if (world.swallowerCount > 0 && p.team === TEAM_PLAYER && trySwallow(world, p)) continue;
     stepProjectile(world, p, dt);
   }
 }

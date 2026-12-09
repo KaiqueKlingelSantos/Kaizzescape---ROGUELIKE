@@ -98,6 +98,11 @@ export class LoomScreen implements Screen {
   private apply(target: { to: 'slot'; index: number } | { to: 'bag' }, src: Held): void {
     if (!src) return;
     const run = this.run;
+    // The Unraveler's severed slot is locked until it returns (RunState refuses the move too).
+    if ((src.from === 'slot' && run.slotLocked(src.index)) || (target.to === 'slot' && run.slotLocked(target.index))) {
+      this.sound('error');
+      return;
+    }
     if (target.to === 'slot') {
       if (src.from === 'bag') run.placeInSlot(src.index, target.index);
       else run.swapSlots(src.index, target.index);
@@ -109,6 +114,11 @@ export class LoomScreen implements Screen {
 
   private clickSlot(index: number): void {
     const id = this.run.loom[index];
+    if (!this.held && this.run.slotLocked(index)) {
+      this.sound('error');
+      this.render(`[data-slot="${index}"]`);
+      return;
+    }
     if (this.held) {
       if (this.held.from === 'slot' && this.held.index === index) this.held = null;
       else { this.apply({ to: 'slot', index }, this.held); this.held = null; }
@@ -189,6 +199,12 @@ export class LoomScreen implements Screen {
         setTip(el, () => t('loom.empty'));
       }
       el.append(h('span', { class: 'slot-index', text: String(s + 1) }));
+      if (run.slotLocked(s)) {
+        el.classList.add('severed');
+        el.setAttribute('aria-label', `${el.getAttribute('aria-label')} — ${t('loom.severed')}`);
+        el.append(icon('scissors', 'sever-scissors'));
+        setTip(el, () => t('loom.severed'));
+      }
       el.addEventListener('click', () => this.clickSlot(s));
       this.dropTarget(el, { to: 'slot', index: s });
       group.inner.append(el);

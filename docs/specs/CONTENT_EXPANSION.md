@@ -164,7 +164,81 @@ All bosses have three phases with a new rule per phase and a weak point readable
   - The three shelves stand north, east and south of the center; the west side stays open. They rise at the start of phase 3 at offset 3 and walk 3 → 5 → 7 → 5 → 3. A tile is skipped if it is not floor, is under an actor or is within 2.5 tiles of a door, so a shelf can be shorter than 3 tiles. They are wax tiles that last until the Archivist dies.
   - The paper-hand sweep opens the core for its recovery.
 
-### 3.4 Loot variety
+**Design for C7a (Void Dimension; written before the code, with its acceptance criteria):**
+- **Scope split.** C7 ships in three commits: C7a the Void floor and the Unraveler, C7b the Prison Heart and the Hollow Sovereign, C7c the Void rift and Your Echo. Until C7b lands, the Unraveler's defeat ends the run in victory.
+- **Look.** A near-black obsidian floor with a faint silver-violet grain, under a cold white key light. Broken stone shards float on the wall ring, loose pale threads lie on the floor, and dim violet motes drift. Obstacles are floating monoliths and void crystals. The accent is a pale violet, at least 25° of hue from the hero's cyan and more than 40° from gold. Telegraphs (orange-red) and hostile projectiles (dark core, magenta rim) keep their own hues.
+- **Hazard.** "Null Rift": dark void tears with the coral hazard edge, 15 dps, 10% slow.
+- **Unraveled floor (a new tile, the chasm).**
+  - Ground actors cannot walk onto it. Flyers hover over it. Projectiles and line of sight pass over it.
+  - The player's dash crosses it. If a dash would end over the chasm, it carries on in the same direction until the player is over ground, for at most 3 m. If there is no ground within that reach, the player lands back where the dash started. The player is never left standing over the chasm.
+  - Chasm tiles open only where no actor stands. A tile with an actor on it opens as soon as it is clear.
+- **Inverse Shard** (melee): a floating crystal with its spikes turned inward. It closes to 1.5–3 m and implodes.
+  - Implode: a 1.0 s windup with two telegraphs, a 5 m ring (the pull) and a filling 2.4 m circle (the burst). During the windup it pulls a player inside 5 m toward itself at 2.6 m/s, never during a dash. The pull is slower than every hero's walk, so walking out always works. Then it bursts for 16 damage inside 2.4 m.
+  - *Accept:* a player inside 5 m is drawn toward it during the windup, and a dashing player or one outside 5 m is not; the burst hits inside 2.4 m and misses outside; the pull speed is below every hero's move speed.
+- **Light Devourer** (tank): a void maw.
+  - Player projectiles carrying Light or Arcane that come within its swallow radius (body + 0.9 m) are swallowed. They are removed, deal nothing and add a charge, up to 5.
+  - Beams, explosions, areas, traps, orbitals, strikes and every other element hurt it normally.
+  - Its volley spits 3 dark orbs plus 1 per charge, then the charges reset.
+  - *Accept:* an Arcane bolt is swallowed without damage and adds a charge; a Fire bolt damages it; an Arcane explosion damages it; the next volley has 3 + charges orbs and resets the charges; charges stop at 5.
+- **Unthreaded Weaver** (summoner): a thin spinner that keeps its distance and threads its allies together.
+  - Every 5 s (a link pulse, no damage) it threads up to 3 allies within 7 m for 6 s. It never threads itself, another weaver or a boss.
+  - Player damage to a linked ally is shared. The target takes 50%, and the rest is split evenly among the other living allies on the same weaver's thread. Shared damage keeps the DoT flag, never crits, reacts or applies statuses, and is never shared again (the same flag as Brann's chain-links).
+  - With no other living ally on the thread, the target takes everything.
+  - A link breaks when the ally is more than 10 m from the weaver, when the link times out, or on the tick the weaver dies. Its own attack is a weak needle volley.
+  - *Accept:* 100 damage to one of three linked allies deals 50 to it and 25 to each of the others; an unlinked enemy takes the full hit; the links vanish on the tick the weaver dies; shared damage is not shared again; bosses are never linked.
+- **Broken Hourglass** (tank): a cracked hourglass on stone legs.
+  - Time bubble: a 0.9 s telegraph (a circle at the player's position), then a 3 m bubble forms there for 5 s. Inside it the player moves at 55% speed and the player's projectiles fly at half speed. It deals no damage.
+  - An hourglass keeps at most 2 bubbles (the oldest pops), and its bubbles pop when it dies.
+  - Its other attack is a sand slam (2.4 m, 16 damage).
+  - *Accept:* inside a bubble the player moves at 55%, outside at full; a player projectile inside flies at half speed; bubbles pop on the hourglass's death; at most 2 per hourglass.
+- **The Unraveler** (3600 HP, hovers): two crossed blades on a central pin, trailing unthreaded cloth. It flies, so the chasm never strands it.
+  - Phase 1:
+    - *Cut:* a straight line from the Unraveler through the player's position, 16 m long and 1 m wide, with a 0.9 s telegraph and 18 damage. The cut leaves a 1-tile chasm along its line for 6 s, skipping tiles within 2.5 tiles of the door.
+    - *Shear:* the blades open in a 3.8 m, 130° cone (0.8 s telegraph, 20 damage). The pin is exposed for the recovery.
+    - *Needle ring:* 12 slow needles.
+  - Phase 2: the arena splits into islands. A 2-tile-wide cross of chasm opens through the center, warned 1.5 s, and stays until the Unraveler dies. It keeps 3 tiles of clearance from the door. A twin cut adds two re-aimed cuts in a row.
+  - Phase 3 (*Sever*):
+    - A 2.5 s telegraph: a ring on the Unraveler, and the HUD marks one Loom slot with scissors.
+    - During the telegraph the player picks the slot to lose with the Interact action, which moves the mark to the next filled slot. By default the mark is on the last filled slot.
+    - When it lands, that slot is cut for 10 s and the Loom compiles without it. The HUD shows the slot severed.
+    - A sever never starts while a slot is already cut, and it is skipped when the Loom has fewer than 2 filled slots, so the player always keeps a spell.
+  - Weak point: the central pin, exposed while the blades are open (the Shear's recovery).
+  - On death, every chasm closes, and a cut slot is restored.
+  - *Accept:* three phases are always seen (clamps); a cut damages a player on its line, misses one off it, and leaves a chasm that closes after 6 s; phase 2 opens the cross and keeps the door clear; a dash crosses the chasm and never ends over it; walking cannot enter it; the sever cuts the marked slot for 10 s, Interact moves the mark, the default is the last filled slot, a 1-slot Loom is never cut; the death restores everything.
+- **Run plan.** A normal run becomes Forest → Catacombs → Citadel → Ruins → Void (5 floors). The e2e autopilot keeps `floors=2`. A unit test runs the full five-floor plan in god mode.
+- **Presentation.**
+  - Procedural models for the four enemies and the Unraveler, distinct in grayscale.
+  - The chasm as a dark pit with pale thread edges, the time bubble as a slow translucent dome (under 1 Hz), threads between linked allies, and the swallow as a projectile drawn into the maw.
+  - The sever as a scissors mark on the HUD slot, then a severed slot.
+  - Procedural audio for the implode, swallow, link, bubble, cut, chasm and sever.
+  - EN and PT-BR names and toasts; capture sheets in `docs/visual/c7/`.
+
+**As built in C7a (Void Dimension; differences from the design above, decided during implementation):**
+- **Run plan.** A normal run is now Forest → Catacombs → Citadel → Ruins → Void. Until C7b lands, the Unraveler's defeat ends the run in victory. The e2e autopilot still stops at `floors=2`. `tests/void.test.ts` runs the full five-floor plan in god mode (seed 8919) and checks the five bosses in order.
+- **Look.**
+  - The floor is a dusky violet slate (`#3e3c4c` / `#454354`), not near-black obsidian. The floor luminance band (0.035–0.11) rejects a near-black floor, and the chasm must stay the darkest thing on screen. The walls were raised from `#121018` to `#16141e` to enter the wall-side band.
+  - The wall ring is floating shard clusters (three octahedrons per cell; a third carry a seam box). The scatter is rubble. Obstacles are void crystals. There are no floating monoliths and no loose threads on the floor.
+  - Violet motes drift as in other biomes. When a chasm is open, some motes sink into a random chasm tile.
+  - The accent is `#c8b0ff`. The Null Rift tiles are dark plum (`#2a0e30`) with the coral edge, on the shared flat hazard-tile renderer.
+- **The chasm** is `Tile.Rift`.
+  - It is drawn as an unlit near-black cover plane just above the floor, with thin emissive pale-violet edge strips where it borders walkable ground. It is a flat pit: there is no depth geometry.
+  - `dashablePredicate` lets a dash path pass over it; the flyer predicate includes it.
+  - `settleAfterDash` steps 0.1 m along the dash direction, up to 3 m, and stops at anything a dash cannot cross. With no ground in reach, the player lands at the dash start with zero velocity. The first version kept the dash velocity there, and the player slid back 0.07 m toward the chasm (caught by a test).
+  - The implode pull moves the player with the walking predicate, so it can never drag them into the chasm.
+- **Light Devourer.** The swallow check runs in the projectile tick without allocation (`eatsAny`). Its maw glows brighter with each charge.
+- **Unthreaded Weaver.** The link pulse is a no-damage attack. Shared damage uses the `DMG_LINKED` flag, so it is never shared again.
+- **Broken Hourglass.** The bubble attack's cooldown restarts when its recovery ends.
+- **The Unraveler.** 3600 HP before floor scaling (5328 on the boss bar on floor 5).
+  - Cut: 0.9 s, 18 damage, 16 m. Twin cut (phases 2–3): two cuts of 16 damage, 0.75 s each. Shear: 0.8 s, 20 damage, 3.8 m and 130°, opens the core. Needle ring: 12 needles at 5 m/s for 10 damage. Sever: phase 3, 2.5 s, 16 s cooldown.
+  - While the sever mark is up, Interact moves the mark and reaches nothing else that tick (doors, pickups, shrines).
+  - **The cut slot is locked.** The first build cut a slot index, so a player could open the Loom and move the sigil to another slot to dodge the sever. `RunState.slotLocked` now refuses any move into or out of the cut slot until it is restored. The Loom screen shows that slot severed, with a scissors badge and a tooltip.
+- **Presentation.**
+  - The swallow is an inward particle spiral into the maw: the bolt itself is removed on the swallow tick.
+  - The time bubble is a translucent sand dome with a hostile-rim ring that breathes at about 0.5 Hz, plus sand motes.
+  - Weaver threads are sagging lines in the weaver's accent.
+  - The HUD marks the slot with a danger outline that breathes every 1.4 s (static under Reduce flashing) and a scissors badge. A cut slot is dimmed and struck through.
+  - The implode has its own cue: an inward rush over the windup, ended by the burst.
+
 
 - **New sigils (+16, 32 → 48):** cover every component kind on the pillar list at least twice. Proposed: boomerang (trajectory), spiral (trajectory), chain lightning carrier, frost wall (area), meteor (explosion), thread snare (trap), mirror shard (split), bramble totem (summon), gravity well (area), blood tithe (modifier: HP for damage), overcharge (modifier: last slot doubles), long fuse (modifier), quick hands (cast delay), magnet (pull pickups and threads), lingering (area duration), crown of sparks (orbit).
 - **Fusions ("combinação de skills"):** 16 recipes. Each fuses two specific sigils into one stronger hybrid sigil with its own name, effect and visuals (example: Spark Bolt + Arc Chain → Thunderthread). Fusions happen at a new **Fusion Loom** room (one per floor from floor 2) or through Ilunë's trait. Undiscovered recipes show as "???" in the Sanctum collection until found. A recipe hint can be bought in the shop.

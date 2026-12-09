@@ -43,6 +43,8 @@ export class RunState {
   /** Echoes carried off by Echo Thieves (subtracted from the payout; a killed thief gives them back doubled). */
   echoesLost = 0;
   time = 0;
+  /** Loom slot cut by the Unraveler's sever (compiled as empty until restored); never saved, never outlives a floor. */
+  severedSlot: number | null = null;
   compiled: CompileResult;
   private stats: PlayerStats;
   private readonly unlocked: Set<string>;
@@ -129,15 +131,31 @@ export class RunState {
     return this.stats;
   }
 
+  /** Cuts Loom slot `index` (the Unraveler's sever): the Loom compiles without it until `restoreSlot`. */
+  severSlot(index: number): void {
+    this.severedSlot = index;
+    this.recompile();
+  }
+
+  restoreSlot(): void {
+    this.severedSlot = null;
+    this.recompile();
+  }
+
   recompile(): CompileResult {
-    this.compiled = compileLoom(this.loom.map((id) => (id ? getSigil(id) : null)));
+    this.compiled = compileLoom(this.loom.map((id, i) => (id && i !== this.severedSlot ? getSigil(id) : null)));
     return this.compiled;
+  }
+
+  /** A severed slot is locked: its sigil cannot be moved out (or another moved in) until it is restored. */
+  slotLocked(slot: number): boolean {
+    return slot === this.severedSlot;
   }
 
   /** Moves a sigil between bag and Loom slots (swap semantics). */
   placeInSlot(bagIndex: number, slot: number): void {
     const id = this.bag[bagIndex];
-    if (id === undefined || slot < 0 || slot >= this.loom.length) return;
+    if (id === undefined || slot < 0 || slot >= this.loom.length || this.slotLocked(slot)) return;
     const previous = this.loom[slot];
     this.loom[slot] = id;
     this.bag.splice(bagIndex, 1);
@@ -147,14 +165,14 @@ export class RunState {
 
   removeFromSlot(slot: number): void {
     const id = this.loom[slot];
-    if (!id) return;
+    if (!id || this.slotLocked(slot)) return;
     this.loom[slot] = null;
     this.bag.push(id);
     this.recompile();
   }
 
   swapSlots(a: number, b: number): void {
-    if (a === b) return;
+    if (a === b || this.slotLocked(a) || this.slotLocked(b)) return;
     [this.loom[a], this.loom[b]] = [this.loom[b], this.loom[a]];
     this.recompile();
   }

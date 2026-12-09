@@ -242,3 +242,23 @@ Reading:
   - stress citadel 60: p99 0.216–0.271 ms;
   - 1,500 projectiles: p99 0.587–0.596 ms.
   - Every case stays far inside the 4 ms average and 10 ms p99 budgets. The run-to-run spread comes from the container's shared CPU.
+
+### 7.10 Content expansion C7a (Void Dimension) — measured
+
+`node e2e/renderstats.mjs --biome biome.void_dimension` on the C7a build (Kaizz, seed 8919). The busy scene holds ten void enemies (inverse shards, light devourers, unthreaded weavers, broken hourglasses), with their threads and bubbles when they appear. The boss scene is the Unraveler in phase 3, with the phase-2 chasm cross open.
+
+| Preset | Void: empty / 10 enemies / boss p3 | Programs | Triangles (empty / 10 enemies / boss p3) |
+|---|---|---|---|
+| Low | 42 / 150 / 68 | 35–36 | 180,635 / 189,611 / 183,285 |
+| Medium | 55 / 163 / 81 | 35–36 | 180,648 / 189,624 / 183,298 |
+| High | 83 / 235 / 116 | 50–51 | 197,746 / 209,288 / 200,941 |
+
+- The Void costs the same draw calls as the Ruins (§7.9: 42/154/65 on Low, 83/243/114 on High) and about 50k fewer triangles: the shard ring is lighter than the shelf ring.
+- The chasm adds one cover mesh and one edge mesh per open chasm tile. Each is merged per refresh, through `level.refreshDynamic()` on `arenaChanged`. The phase-3 boss scene, with the cross open, costs 3 more draw calls than the Ruins boss scene on Low.
+- The Forest render scene was re-measured on the same build: 42/110/62 on Low, 83/178/108 on High.
+- `npm run bench`, three runs during C7a (one of them inside the full `npm test`; the last one on the final code):
+  - new "stress void 60" case: avg 0.087–0.134 ms, p99 0.364–1.412 ms, max 1.4–7.2 ms. Its load is implode pulls, swallows (27 bolts swallowed in 1,800 ticks: the player casts Arcane and Light), weaver links (20 enemies linked at peak, with shared hits) and time bubbles (10 at peak);
+  - stress 60 enemies: p99 0.320–0.956 ms;
+  - stress ruins 60: p99 0.248–0.460 ms;
+  - 1,500 projectiles: p99 0.456–4.456 ms. The 4.456 ms run was inside the full `npm test`, with 26 test workers sharing the CPU.
+  - Every case stays inside the 4 ms average and 10 ms p99 budgets.

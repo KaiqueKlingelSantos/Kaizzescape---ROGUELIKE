@@ -126,3 +126,50 @@ describe('Catacomb presentation pieces', () => {
     view.dispose();
   });
 });
+
+describe('Void presentation pieces', () => {
+  const voidBiome = BIOMES.find((b) => b.id === 'biome.void_dimension')!;
+
+  it('the Void uses its own kit: obsidian shards on the ring and rift dressing for its hazard', () => {
+    const kit = biomeLook(voidBiome.id).kit;
+    expect(kit.ring).toBe('shards');
+    expect(kit.hazard).toBe('rift');
+  });
+
+  it('chasm tiles get an unlit near-black cover and pale rims on refresh, and lose them when they close', () => {
+    const floor = generateFloor(8919, voidBiome);
+    const view = new LevelView(floor, voidBiome);
+    const room = floor.rooms[floor.startRoom];
+    const w = floor.map.width;
+    const tiles = [room.cy * w + room.cx, room.cy * w + room.cx + 1];
+    for (const i of tiles) expect(floor.map.tiles[i]).toBe(Tile.Floor);
+    const priv = view as unknown as { riftMesh: THREE.InstancedMesh | null; riftEdgeMesh: THREE.InstancedMesh | null };
+    expect(priv.riftMesh).toBeNull();
+    for (const i of tiles) floor.map.tiles[i] = Tile.Rift;
+    view.refreshDynamic();
+    expect(priv.riftMesh!.count).toBe(2);
+    // Two tiles side by side: 3 open sides each against standing floor.
+    expect(priv.riftEdgeMesh!.count).toBe(6);
+    const cover = (priv.riftMesh!.material as THREE.MeshBasicMaterial).color;
+    expect(0.2126 * cover.r + 0.7152 * cover.g + 0.0722 * cover.b).toBeLessThan(0.01);
+    for (const i of tiles) floor.map.tiles[i] = Tile.Floor;
+    view.refreshDynamic();
+    expect(priv.riftMesh).toBeNull();
+    expect(priv.riftEdgeMesh).toBeNull();
+    view.dispose();
+  });
+
+  it('every void enemy model builds; the devourer has a maw, the shard and weaver a halo, the Unraveler a core and blades', () => {
+    for (const id of ['enemy.inverse_shard', 'enemy.light_devourer', 'enemy.unthreaded_weaver', 'enemy.broken_hourglass', 'enemy.unraveler']) {
+      const def = getEnemy(id);
+      expect(expectSoundMeshes(buildEnemy(def.shape, def.color, def.accent).root, id)).toBeGreaterThan(2);
+    }
+    const part = (id: string, name: string) => { const d = getEnemy(id); return buildEnemy(d.shape, d.color, d.accent).parts[name]; };
+    expect(part('enemy.light_devourer', 'maw')).toBeDefined();
+    expect(part('enemy.inverse_shard', 'halo')).toBeDefined();
+    expect(part('enemy.unthreaded_weaver', 'halo')).toBeDefined();
+    expect(part('enemy.unraveler', 'core')).toBeDefined();
+    expect(part('enemy.unraveler', 'armL')).toBeDefined();
+    expect(part('enemy.unraveler', 'armR')).toBeDefined();
+  });
+});

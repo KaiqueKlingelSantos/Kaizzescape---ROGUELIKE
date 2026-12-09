@@ -2,6 +2,70 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-09 — Content expansion C7a: the Void Dimension (biome 5, the Unraveler)
+
+Spec: `docs/specs/CONTENT_EXPANSION.md` §3.2 and §3.3. The design and acceptance criteria were written before the code, under "Design for C7a". The differences are written under "As built in C7a". C7 ships in three commits: this one (the Void and the Unraveler), C7b (the Prison Heart and the Hollow Sovereign) and C7c (the Void rift and Your Echo).
+
+**Built**
+- **Biome.** `biome.void_dimension` is implemented, so a normal run has five floors: Forest, Catacombs, Citadel, Ruins, Void. Until C7b, the Unraveler's defeat ends the run in victory.
+  - Palette inside the luminance bands; hazard "Null Rift" (15 dps, 10% slow); encounter table (shard and devourer from depth 0, weaver from 1, hourglass from 2).
+  - `BIOME_LOOK`: cold white key, pale violet rim and accent, moods per room state.
+  - Kit: floating shard ring, rubble, void crystals.
+- **The chasm** (`Tile.Rift`): ground actors cannot walk onto it; flyers, projectiles and line of sight pass over it. The dash crosses it, carries on up to 3 m to reach ground, or lands back at its start (`settleAfterDash`). A chasm tile opens only where no actor stands, and closes after its life (`world.rifts`).
+- **Four enemies** (data in `data/enemies.ts`, rules in `sim/enemyAI.ts`, `sim/enemyRules.ts`, `sim/arena.ts`, `sim/projectiles.ts` and `combat/damage.ts`, models in `render/models.ts`):
+  - **Inverse Shard:** new `implode` attack. It pulls a player inside 5 m at 2.6 m/s during the 1 s windup (never a dashing one), then bursts inside 2.4 m.
+  - **Light Devourer:** swallows player projectiles that carry Light or Arcane (up to 5 charges); its volley spits 3 + charges orbs.
+  - **Unthreaded Weaver:** threads up to 3 allies within 7 m; player damage to a linked ally is shared 50% to it and the rest split among the others (`DMG_LINKED`, never shared again). Links break past 10 m, on timeout and on its death.
+  - **Broken Hourglass:** new `bubble` attack. A 3 m time bubble at the player's position for 5 s: the player moves at 55% and their projectiles fly at half speed. At most 2 per hourglass; they pop on its death.
+- **The Unraveler** (3600 HP, flies; `bossRules.ts` module `unraveler`):
+  - phase 1: the cut (a 16 m line that leaves a chasm for 6 s, clear of the doors), the shear (a cone that opens the core) and a needle ring;
+  - phase 2: a 2-wide chasm cross through the center, warned 1.5 s, that stays until its death; a twin cut;
+  - phase 3: the sever. The HUD marks a Loom slot with scissors for 2.5 s; Interact moves the mark; the marked slot is then cut for 10 s and locked in the Loom (`RunState.severSlot`, `slotLocked`). Never with fewer than 2 filled slots, never twice at once.
+  - On death every chasm closes and a cut slot returns.
+- **Presentation:**
+  - models with animated parts: the shard's inward spike halo spins; the devourer's maw glows brighter with each charge; the weaver's spindle arms; the hourglass's grain halo; the Unraveler's needle wheel, blade arms and core pin;
+  - the chasm as an unlit black cover with pale-violet edge strips (rebuilt on `arenaChanged`), motes that sink into it;
+  - the time bubble as a translucent sand dome with a slow hostile rim (about 0.5 Hz), weaver threads as sagging lines, the swallow as an inward particle spiral;
+  - the sever on the HUD (danger outline, scissors, then a struck-through slot; the outline does not breathe under Reduce flashing) and on the Loom screen (struck-through, scissors badge, tooltip; moves refused with the error sound);
+  - procedural audio for the implode, swallow, spit, link, bubble and its pop, cut, chasm closing, sever mark (UI bus), sever cut and restore;
+  - HUD toasts (swallow, link, bubble and chasm once per floor; the sever mark with the Interact glyph, the cut with its slot and duration, the restore), EN and PT-BR;
+  - PT-BR names for the five new enemies.
+- **Dev:** void casts in `e2e/biome-capture.mjs` and `e2e/renderstats.mjs`; a "stress void 60" bench case.
+- **Docs:** spec as-built, PERFORMANCE_REPORT §7.10, licenses line; ROADMAP, GDD and ART_BIBLE list the Void as implemented.
+
+**Verified**
+- `npm run typecheck` is clean.
+- `npm test` gives 325 passed and 1 skipped:
+  - `tests/void.test.ts` holds 33 tests that cover every C7a acceptance criterion:
+    - data: implemented, Unraveler boss, Null Rift hazard, fifth floor; every damaging attack telegraphed; the implode pull slower than every hero's walk, even on the hazard inside a bubble;
+    - chasm: predicates (walk, dash, fly); opens only where no actor stands, an occupied tile opens once clear, closes after its life; walking stops at its edge; a dash crosses 2 tiles, carries on to ground within 3 m, and lands back at its start with no ground in reach;
+    - shard: pull inside 5 m, none outside or while dashing; burst hits at 2.0 m and misses at 3.4 m;
+    - devourer: an Arcane bolt is swallowed with a charge, a Fire bolt damages; an Arcane explosion damages; charges stop at 5; the volley is 3 + charges and resets;
+    - weaver: threads 3 allies, never itself or a boss; 100 → 50/25/25; an unlinked enemy takes the full hit; shared damage is not shared again; a shared DoT tick keeps its flag; links break on its death and past 10 m;
+    - hourglass: the bubble forms at the player; walk ratio about 0.55, projectile ratio about 0.5; at most 2; they pop on its death;
+    - Unraveler: clamps through three phases; a cut hits on its line, misses off it, leaves a chasm that closes after 6 s; the phase-2 cross keeps the doors clear and stays until death; the sever marks the last filled slot, Interact moves the mark, the slot is cut for 10 s and locked against moves, swaps and replacement; a Loom with fewer than 2 filled slots is never cut; death closes every chasm and restores the slot; it flies;
+    - a five-floor god-mode autopilot run on the real plan (seed 8919) that beats Thornveil, Morvane, Hemora, the Archivist and the Unraveler;
+  - `tests/ruins.test.ts` now expects the Ruins to be floor 4 of 5 (the floor completes, no victory, the next floor is the Void);
+  - `tests/level-view.test.ts` checks the void kit, the chasm cover and edges (count, darkness, removal on close) and the animated parts of the void models;
+  - `tests/audio.test.ts` plays every void cue before audio unlock without error.
+- `npm run bench`: stress void 60 avg 0.087–0.134 ms, p99 0.364–1.412 ms (the higher run was inside the full `npm test`); every case inside budget (§7.10).
+- `npm run build && npm run e2e` passes 41/41, on the final code. The e2e autopilot still runs two floors (`floors=2`).
+- `node e2e/renderstats.mjs --biome biome.void_dimension`: 42/150/68 draw calls on Low, 83/235/116 on High; 181k–209k triangles (§7.10).
+- `node e2e/biome-capture.mjs --biome biome.void_dimension --label c7`: environment, lineup, four fight frames and the three Unraveler phases, color and grayscale (`docs/visual/c7/`), with no console error. In grayscale the chasm is the darkest value with bright edges, and the hero, the bubbles, the threads and the telegraphs stay apart from the floor.
+- A browser check on the production bundle (Playwright, scratch script) severed slot 2 and opened the Loom: the slot shows struck through with the scissors badge and tooltip, its aria label names the sever, a click-and-move to slot 4 left the Loom unchanged, and the console had no error (`docs/visual/c7/loom-severed.png`).
+
+**Bug found and fixed during C7a**
+- The first sever cut a slot index only. A player could open the Loom during the fight and move the cut sigil to an empty slot, which undid the sever. The slot is now locked in `RunState` and shown as locked in the Loom.
+- After a dash fallback the player kept the dash velocity and slid 0.07 m back toward the chasm. `settleAfterDash` now zeroes it.
+- `trySwallow` allocated a closure per projectile per tick (`.some`); replaced by a plain loop (`eatsAny`).
+
+**Not done in C7a (honest list)**
+- The Void is not reached by the e2e autopilot (SwiftShader time keeps it at two floors). Its full run is only checked by the unit-test autopilot, and in the real build through the debug biome slice used by the capture.
+- The chasm is a flat black cover with edge strips: no depth geometry, no falling debris. To revisit in visual phase 6.
+- The design's loose threads on the floor and floating monoliths were not built (rubble and void crystals instead).
+- No capture frame shows a swallow or the time bubble's sand motes up close; they are covered by unit tests and their rendering code.
+- No new recorded audio: every new sound is procedural, and none was reviewed by ear (no audio output in the container).
+
 ## 2026-12-09 — Content expansion C6: the Arcane Ruins (biome 4, the Archivist)
 
 Spec: `docs/specs/CONTENT_EXPANSION.md` §3.2 and §3.3. The design and acceptance criteria were written before the code, under "Design for C6". The differences are written under "As built in C6".

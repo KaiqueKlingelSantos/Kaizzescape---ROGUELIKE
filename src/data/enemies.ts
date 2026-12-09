@@ -8,17 +8,20 @@ export type Archetype = 'melee' | 'ranged' | 'assassin' | 'tank' | 'summoner' | 
  * `wall` raises a line of temporary wax tiles; `echoReplay` re-strikes the boss's recorded impacts; `charge` runs in a
  * straight line up to the first wall (its whole path is telegraphed) and stuns the charger if it reaches the wall;
  * `prism` fires a beam that reflects off crystal obstacles (every segment telegraphed); `glyph` draws lightning glyph
- * traps across the player's position (sim/arena.ts).
+ * traps across the player's position (sim/arena.ts); `implode` pulls the player in during its windup, then bursts;
+ * `bubble` forms a time bubble at the player's position; `cut` slashes a straight line through the player that can
+ * leave a chasm; `sever` cuts one Loom slot the player picks (the Unraveler).
  */
 export type AttackKind =
   | 'swipe' | 'lunge' | 'volley' | 'slam' | 'summon' | 'dive' | 'explode' | 'radial' | 'spiral' | 'rootSlam' | 'vineSweep'
-  | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay' | 'charge' | 'prism' | 'glyph';
+  | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay' | 'charge' | 'prism' | 'glyph' | 'implode' | 'bubble' | 'cut' | 'sever';
 export type TokenType = 'melee' | 'ranged' | 'none';
 export type EnemyShape =
   | 'thornling' | 'sporecaster' | 'duskstalker' | 'barkhide' | 'shaman' | 'gloomwing' | 'bramblebomb' | 'warden'
   | 'lamplighter' | 'carillon' | 'crawler' | 'crawlerHalf' | 'echoThief' | 'morvane' | 'waxTwin'
   | 'standardBearer' | 'shieldbearer' | 'executioner' | 'gargoyle' | 'bloodHound' | 'hemora'
-  | 'wanderingGlyph' | 'prismSentinel' | 'bibliophage' | 'paperBird' | 'scribe' | 'archivist';
+  | 'wanderingGlyph' | 'prismSentinel' | 'bibliophage' | 'paperBird' | 'scribe' | 'archivist'
+  | 'inverseShard' | 'lightDevourer' | 'unthreadedWeaver' | 'brokenHourglass' | 'unraveler';
 
 /** Expanding ring wave (bell tolls): `gaps` safe openings of `gapDeg` each, at a random rotation per ring. */
 export interface RingWaveSpec {
@@ -36,7 +39,7 @@ export interface RingWaveSpec {
 }
 
 /** Boss rule modules (sim/bossRules.ts): arena changes per phase and boss-specific rules. */
-export type BossRuleId = 'warden' | 'morvane' | 'waxTwins' | 'hemora' | 'archivist';
+export type BossRuleId = 'warden' | 'morvane' | 'waxTwins' | 'hemora' | 'archivist' | 'unraveler';
 
 export interface BossConfig {
   rules: BossRuleId;
@@ -112,6 +115,8 @@ export interface AttackDef {
   grimoire?: boolean;
   /** The Archivist's copy of a player delivery: used only once phase 2 has picked this delivery. */
   mimic?: DeliveryKind;
+  /** `cut`: seconds the chasm left along the cut stays open (none when absent). */
+  riftLife?: number;
 }
 
 export interface EnemyDef {
@@ -149,6 +154,10 @@ export interface EnemyDef {
   adopts?: ElementId;
   /** Its summons fall when it dies (Bibliophage's paper swarm). */
   swarmBound?: boolean;
+  /** Swallows player projectiles carrying any of these elements and spits them back (Light Devourer). */
+  swallows?: ElementId[];
+  /** Threads nearby allies together so they share player damage (Unthreaded Weaver; numbers in ENEMY_RULES.link). */
+  weaves?: boolean;
 }
 
 export const ENEMIES: EnemyDef[] = [
@@ -406,6 +415,61 @@ export const ENEMIES: EnemyDef[] = [
         projectile: { speed: 6, radius: 0.32, count: 3, spreadDeg: 120, life: 4, color: 0x9fd8ff, element: 'arcane' } },
       { id: 'atk.mimic_chain', kind: 'volley', minRange: 2, maxRange: 18, telegraph: 0.7, active: 0.1, recovery: 0.7, cooldown: 3, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'chain',
         projectile: { speed: 14, radius: 0.26, count: 3, spreadDeg: 6, life: 1.6, color: 0xbfe8ff, element: 'lightning' } },
+    ],
+  },
+  // ---------------------------------------------------------------- Void Dimension (content step C7a)
+  {
+    id: 'enemy.inverse_shard', name: 'Inverse Shard', archetype: 'melee', shape: 'inverseShard',
+    hp: 36, speed: 3.0, radius: 0.5, height: 1.6, poise: 18, armor: 0, resist: { gravity: 0.5, light: -0.3 },
+    cost: 3, gold: 4, color: 0x1c1a2a, accent: 0xd0b8ff, flying: false, preferredRange: [1.5, 3], knockbackResist: 0.3,
+    // The windup pulls the player in (ENEMY_RULES.implode), then the burst hits inside `radius`.
+    attacks: [{ id: 'atk.implode', kind: 'implode', minRange: 0, maxRange: 3.4, telegraph: 1.0, active: 0.1, recovery: 1.0, cooldown: 3.5, damage: 16, radius: 2.4, arcDeg: 0, token: 'melee', weight: 1 }],
+  },
+  {
+    id: 'enemy.light_devourer', name: 'Light Devourer', archetype: 'tank', shape: 'lightDevourer',
+    hp: 90, speed: 1.8, radius: 0.75, height: 1.6, poise: 60, armor: 0.15, resist: { shadow: 0.4, fire: -0.25 },
+    cost: 5, gold: 7, color: 0x14121e, accent: 0xb8a0ff, flying: false, preferredRange: [4, 7], knockbackResist: 0.7,
+    swallows: ['light', 'arcane'],
+    attacks: [
+      // Spits 3 orbs plus one per swallowed projectile (ENEMY_RULES.swallow).
+      { id: 'atk.regurgitate', kind: 'volley', minRange: 1.5, maxRange: 10, telegraph: 0.7, active: 0.1, recovery: 0.7, cooldown: 3.2, damage: 9, radius: 0, arcDeg: 0, token: 'ranged', weight: 2,
+        projectile: { speed: 7.5, radius: 0.34, count: 3, spreadDeg: 14, life: 2.6, color: 0xc49cff } },
+      { id: 'atk.maw_bite', kind: 'swipe', minRange: 0, maxRange: 1.9, telegraph: 0.55, active: 0.12, recovery: 0.6, cooldown: 1.8, damage: 14, radius: 2.0, arcDeg: 100, token: 'melee', weight: 1 },
+    ],
+  },
+  {
+    id: 'enemy.unthreaded_weaver', name: 'Unthreaded Weaver', archetype: 'summoner', shape: 'unthreadedWeaver',
+    hp: 38, speed: 2.5, radius: 0.45, height: 1.9, poise: 16, armor: 0, resist: { arcane: 0.3, fire: -0.3 },
+    cost: 4, gold: 6, color: 0x2a2638, accent: 0xe8dcff, flying: false, preferredRange: [7, 10], knockbackResist: 0.1,
+    weaves: true,
+    attacks: [{ id: 'atk.needle_cast', kind: 'volley', minRange: 2, maxRange: 11, telegraph: 0.5, active: 0.1, recovery: 0.5, cooldown: 2.4, damage: 6, radius: 0, arcDeg: 0, token: 'ranged', weight: 1,
+      projectile: { speed: 10, radius: 0.24, count: 2, spreadDeg: 8, life: 1.8, color: 0xe8dcff } }],
+  },
+  {
+    id: 'enemy.broken_hourglass', name: 'Broken Hourglass', archetype: 'tank', shape: 'brokenHourglass',
+    hp: 110, speed: 1.6, radius: 0.8, height: 1.9, poise: 80, armor: 0.2, resist: { gravity: 0.4, lightning: -0.3 },
+    cost: 5, gold: 8, color: 0x3a3446, accent: 0xd8c4a0, flying: false, preferredRange: [4, 8], knockbackResist: 0.8,
+    attacks: [
+      // A time bubble at the player's position (ENEMY_RULES.bubble): it slows, it does not hurt.
+      { id: 'atk.time_bubble', kind: 'bubble', minRange: 2, maxRange: 11, telegraph: 0.9, active: 0.1, recovery: 0.8, cooldown: 5.5, damage: 0, radius: 3, arcDeg: 0, token: 'none', weight: 2 },
+      { id: 'atk.sand_slam', kind: 'slam', minRange: 0, maxRange: 2.4, telegraph: 0.8, active: 0.1, recovery: 0.9, cooldown: 2.8, damage: 16, radius: 2.4, arcDeg: 0, token: 'melee', weight: 1 },
+    ],
+  },
+  {
+    id: 'enemy.unraveler', name: 'The Unraveler', archetype: 'boss', shape: 'unraveler',
+    hp: 3600, speed: 2.2, radius: 1.3, height: 3.6, poise: 400, armor: 0.1, resist: { shadow: 0.4, gravity: 0.3, light: -0.25 },
+    cost: 0, gold: 170, color: 0x1a1824, accent: 0xd8c8ff, flying: true, preferredRange: [3, 7], knockbackResist: 1,
+    boss: { rules: 'unraveler' },
+    attacks: [
+      // Cuts leave a chasm along their line for `riftLife` s (BOSS_RULES.unraveler).
+      { id: 'atk.unravel_cut', kind: 'cut', minRange: 0, maxRange: 18, telegraph: 0.9, active: 0.15, recovery: 0.7, cooldown: 3.2, damage: 18, radius: 16, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], riftLife: 6 },
+      // The blades open: the central pin is exposed for the recovery.
+      { id: 'atk.shear', kind: 'swipe', minRange: 0, maxRange: 3.6, telegraph: 0.8, active: 0.15, recovery: 1.1, cooldown: 3, damage: 20, radius: 3.8, arcDeg: 130, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true },
+      { id: 'atk.needle_ring', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.1, recovery: 0.8, cooldown: 4.5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3],
+        projectile: { speed: 5, radius: 0.3, count: 12, spreadDeg: 360, life: 4.2, color: 0xd8c8ff } },
+      { id: 'atk.twin_cut', kind: 'cut', minRange: 0, maxRange: 18, telegraph: 0.75, active: 0.15, recovery: 0.35, cooldown: 5, damage: 16, radius: 16, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], riftLife: 6, chain: 2, finalRecovery: 0.9 },
+      // Phase 3: cuts the Loom slot the player marks (BOSS_RULES.unraveler.sever); no damage.
+      { id: 'atk.sever', kind: 'sever', minRange: 0, maxRange: 30, telegraph: 2.5, active: 0.1, recovery: 0.6, cooldown: 16, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 4, phases: [3] },
     ],
   },
 ];

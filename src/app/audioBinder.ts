@@ -27,6 +27,8 @@ export class AudioBinder {
       ev.on('telegraph', (e) => {
         const actor = world.actorById(e.actorId);
         a.telegraph(actor?.def?.archetype === 'boss');
+        // The implode's pull ring (the second of its two telegraphs) starts the inward rush.
+        if (e.kind === 'ring' && actor?.ai?.attack?.kind === 'implode') a.voidCue('implode');
       }),
       ev.on('roomLocked', () => a.doors(true)),
       ev.on('roomCleared', () => { a.doors(false); a.roomCleared(); }),
@@ -67,6 +69,16 @@ export class AudioBinder {
       }),
       ev.on('mimic', () => a.ruins('mimic')),
       ev.on('shelves', (e) => a.ruins(e.step === 0 ? 'shelves' : e.step > 0 ? 'shelfStep' : 'shelfFall')),
+      ev.on('swallow', (e) => a.voidCue(e.released ? 'spit' : 'swallow')),
+      ev.on('link', (e) => { if (e.linked) a.voidCue('link'); }),
+      ev.on('bubble', (e) => a.voidCue(e.formed ? 'bubble' : 'bubblePop')),
+      ev.on('cut', () => a.voidCue('cut')),
+      ev.on('rift', (e) => { if (!e.opened) a.voidCue('riftClose'); }),
+      ev.on('sever', (e) => {
+        if (e.state === 'mark') a.voidCue('severMark');
+        else if (e.state === 'cut') a.voidCue('severCut');
+        else if (e.state === 'restore') a.voidCue('severRestore');
+      }),
       ev.on('loot', (e) => {
         if (e.kind === 'sigil' && e.id) a.loot(RARITIES.indexOf(getSigil(e.id).rarity));
         else if (e.kind === 'relic' && e.id) a.loot(RARITIES.indexOf(getRelic(e.id).rarity));

@@ -7,7 +7,11 @@ import { length } from '../core/math';
  * Large moves are sub-stepped so fast dashes/lunges never tunnel through walls.
  */
 export function moveActor(map: TileMap, a: Actor, dx: number, dy: number, flying = false): void {
-  const passable = flying ? map.flyablePredicate : map.walkablePredicate;
+  moveActorWith(map, a, dx, dy, flying ? map.flyablePredicate : map.walkablePredicate);
+}
+
+/** `moveActor` with an explicit passability test (the player's dash crosses the chasm). */
+export function moveActorWith(map: TileMap, a: Actor, dx: number, dy: number, passable: (t: number) => boolean): void {
   const dist = length(dx, dy);
   const steps = Math.max(1, Math.ceil(dist / 0.25));
   const sx = dx / steps;

@@ -22,6 +22,7 @@ const CHAOS = {
   'biome.abyssal_catacombs': ['enemy.crawler', 'enemy.crawler', 'enemy.lamplighter', 'enemy.carillon', 'enemy.echo_thief', 'enemy.lamplighter', 'enemy.carillon', 'enemy.crawler_half', 'enemy.echo_thief', 'enemy.crawler'],
   'biome.crimson_citadel': ['enemy.shieldbearer', 'enemy.gargoyle', 'enemy.standard_bearer', 'enemy.executioner', 'enemy.gargoyle', 'enemy.shieldbearer', 'enemy.blood_hound', 'enemy.gargoyle', 'enemy.executioner', 'enemy.blood_hound'],
   'biome.arcane_ruins': ['enemy.wandering_glyph', 'enemy.prism_sentinel', 'enemy.bibliophage', 'enemy.scribe', 'enemy.wandering_glyph', 'enemy.paper_bird', 'enemy.paper_bird', 'enemy.prism_sentinel', 'enemy.scribe', 'enemy.paper_bird'],
+  'biome.void_dimension': ['enemy.inverse_shard', 'enemy.light_devourer', 'enemy.unthreaded_weaver', 'enemy.broken_hourglass', 'enemy.inverse_shard', 'enemy.inverse_shard', 'enemy.unthreaded_weaver', 'enemy.light_devourer', 'enemy.broken_hourglass', 'enemy.inverse_shard'],
 };
 const PORT = 4182;
 const BASE = `http://localhost:${PORT}/`;

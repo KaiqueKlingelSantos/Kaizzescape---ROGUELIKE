@@ -4,7 +4,7 @@ import type { World } from '../sim/world';
 import { length } from '../core/math';
 import { onPlayerHitEnemy } from '../sim/traits';
 import { onArchivistHit, onHemoraHit } from '../sim/bossRules';
-import { onAdoptingHit, resistOf } from '../sim/enemyRules';
+import { applyLinkShares, onAdoptingHit, resistOf, shareLinkedDamage } from '../sim/enemyRules';
 import {
   DMG_DOT, DMG_GUARANTEED_CRIT, DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC,
   TEAM_PLAYER, type Actor, type DamagePacket,
@@ -225,6 +225,8 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
 
   // Boss phases are never skipped: clamp at the next threshold.
   amount = world.clampBossDamage(target, amount);
+  // A weaver's thread spreads player damage over the linked allies (the shares land after this hit).
+  if (fromPlayer && target.rule?.linkOwner) amount = shareLinkedDamage(world, target, amount, p);
 
   // Reactions (at most one per hit, queued to avoid recursion).
   if (!(p.flags & DMG_NO_REACT) && target.reactionCd <= 0) {
@@ -283,6 +285,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
     }
   }
 
+  if (fromPlayer && target.rule?.linkOwner) applyLinkShares(world, target.id);
   if (target.hp <= 0) world.killActor(target);
   return amount;
 }

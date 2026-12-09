@@ -26,7 +26,7 @@ function hash2(x: number, y: number, salt = 0): number {
 }
 
 function isWalkable(t: number): boolean {
-  return t === Tile.Floor || t === Tile.DoorOpen || t === Tile.Hazard || t === Tile.DoorClosed || t === Tile.Obstacle || t === Tile.Wax;
+  return t === Tile.Floor || t === Tile.DoorOpen || t === Tile.Hazard || t === Tile.DoorClosed || t === Tile.Obstacle || t === Tile.Wax || t === Tile.Rift;
 }
 
 function colorBoxGeometry(w: number, h: number, d: number, top: THREE.Color, side: THREE.Color, bottomShade = 0.55): THREE.BufferGeometry {
@@ -122,6 +122,11 @@ export class LevelView {
   private waxMesh: THREE.InstancedMesh | null = null;
   private waxGeo: THREE.BufferGeometry | null = null;
   private waxMat: THREE.MeshStandardMaterial | null = null;
+  /** The Unraveler's chasm (Tile.Rift): an unlit lightless cover per tile plus pale thread strips on its rims. */
+  private riftMesh: THREE.InstancedMesh | null = null;
+  private riftEdgeMesh: THREE.InstancedMesh | null = null;
+  private riftCoverMat: THREE.MeshBasicMaterial | null = null;
+  private riftEdgeMat: THREE.MeshStandardMaterial | null = null;
   private readonly doorMat: THREE.MeshStandardMaterial;
   private readonly warnMat: THREE.MeshBasicMaterial;
   private readonly secretMat: THREE.MeshStandardMaterial;
@@ -291,6 +296,7 @@ export class LevelView {
     if (this.look.kit.ring === 'trees') this.buildTrees(trees);
     else if (this.look.kit.ring === 'spires') this.buildSpires(trees);
     else if (this.look.kit.ring === 'shelves') this.buildShelves(trees);
+    else if (this.look.kit.ring === 'shards') this.buildShards(trees);
     else this.buildPillars(trees);
   }
 
@@ -440,6 +446,41 @@ export class LevelView {
     const bannerMesh = new THREE.InstancedMesh(bannerGeo, bannerMat, banners.length);
     banners.forEach((m, i) => bannerMesh.setMatrixAt(i, m));
     this.group.add(bannerMesh);
+  }
+
+  /**
+   * Void wall ring: leaning obsidian shards standing on the ground plane, each with a fragment hanging above it,
+   * tinted from the canopy band (dark and unsaturated: the floor and the magic carry the value). About a third carry
+   * a pale thread seam in the decor glow material.
+   */
+  private buildShards(cells: Array<[number, number]>): void {
+    const shard = mergeGeometries([
+      new THREE.OctahedronGeometry(0.45, 0).scale(1, 4.2, 0.8).translate(0, 1.6, 0),
+      new THREE.OctahedronGeometry(0.28, 0).scale(1, 2.6, 1).rotateZ(0.35).translate(0.32, 0.8, 0.18),
+      new THREE.OctahedronGeometry(0.2, 0).scale(1, 1.6, 1).rotateX(0.6).translate(-0.1, 4.0, 0.05),
+    ]);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.2, flatShading: true });
+    const terrain = this.look.terrain;
+    const c = this.look.materials.canopy;
+    const mesh = new THREE.InstancedMesh(shard, mat, Math.max(1, cells.length));
+    mesh.count = cells.length;
+    const seams: THREE.Matrix4[] = [];
+    cells.forEach(([x, y], i) => {
+      this.dummy.position.set(x + 0.5, terrain.groundY, y + 0.5);
+      this.dummy.rotation.set((hash2(x, y, 7) - 0.5) * 0.3, hash2(x, y, 10) * Math.PI * 2, (hash2(x, y, 8) - 0.5) * 0.3);
+      this.dummy.scale.set(1, (0.8 + hash2(x, y, 6) * 0.4) * terrain.treeScale, 1);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(i, this.dummy.matrix);
+      mesh.setColorAt(i, this.tmpColor.setHSL(c.hue[0] + hash2(x, y, 11) * (c.hue[1] - c.hue[0]), c.sat, c.light[0] + hash2(x, y, 12) * (c.light[1] - c.light[0])));
+      if (hash2(x, y, 17) < 0.33) seams.push(this.dummy.matrix.clone());
+    });
+    this.group.add(mesh);
+    if (seams.length === 0) return;
+    // The seam runs up the shard's front face (in the shard's local space).
+    const seamGeo = new THREE.BoxGeometry(0.035, 2.4, 0.035).translate(0, 1.7, 0.27);
+    const seamMesh = new THREE.InstancedMesh(seamGeo, this.mushroomMat, seams.length);
+    seams.forEach((m, i) => seamMesh.setMatrixAt(i, m));
+    this.group.add(seamMesh);
   }
 
   /**
@@ -731,6 +772,46 @@ export class LevelView {
     this.group.add(this.spikeMesh);
     this.buildHazardEdges(hazards);
     this.buildWax();
+    this.buildRifts();
+  }
+
+  /**
+   * The chasm (Tile.Rift, the Unraveler's cuts): an unlit near-black cover over each tile reads as a hole at any
+   * light level, and thin pale thread strips mark every rim against standing floor (a value step for colorblind
+   * players, and a different hue and value from the reddish damage-hazard edge). Rebuilt on every arena change.
+   */
+  private buildRifts(): void {
+    const { map } = this;
+    const cells: number[] = [];
+    for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === Tile.Rift) cells.push(i);
+    for (const old of [this.riftMesh, this.riftEdgeMesh]) if (old) { this.group.remove(old); old.geometry.dispose(); old.dispose(); }
+    this.riftMesh = this.riftEdgeMesh = null;
+    if (cells.length === 0) return;
+    const R = ENVIRONMENT.rift;
+    this.riftCoverMat ??= new THREE.MeshBasicMaterial({ color: R.cover });
+    this.riftEdgeMat ??= new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(R.edge), emissiveIntensity: R.edgeIntensity, roughness: 0.6 });
+    this.riftMesh = this.replace(null, cells, new THREE.PlaneGeometry(1.0, 1.0).rotateX(-Math.PI / 2), this.riftCoverMat, R.coverY);
+    const edges: Array<[number, number, number]> = [];
+    const dirs: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (const idx of cells) {
+      const x = idx % map.width;
+      const y = (idx / map.width) | 0;
+      for (let d = 0; d < 4; d++) {
+        const t = map.get(x + dirs[d][0], y + dirs[d][1]);
+        if (t !== Tile.Rift && isWalkable(t)) edges.push([x, y, d]);
+      }
+    }
+    this.riftEdgeMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, R.edgeHeight, R.edgeWidth), this.riftEdgeMat, Math.max(1, edges.length));
+    this.riftEdgeMesh.count = edges.length;
+    edges.forEach(([x, y, d], i) => {
+      const [dx, dy] = dirs[d];
+      this.dummy.position.set(x + 0.5 + dx * (0.5 - R.edgeWidth / 2), R.edgeHeight / 2, y + 0.5 + dy * (0.5 - R.edgeWidth / 2));
+      this.dummy.rotation.set(0, dx !== 0 ? Math.PI / 2 : 0, 0);
+      this.dummy.scale.set(1, 1, 1);
+      this.dummy.updateMatrix();
+      this.riftEdgeMesh!.setMatrixAt(i, this.dummy.matrix);
+    });
+    this.group.add(this.riftEdgeMesh);
   }
 
   /** Temporary wax walls (boss attack): pale wax pillars on Tile.Wax, rebuilt on every arena change. */
@@ -878,5 +959,7 @@ export class LevelView {
     this.spikeMat.dispose();
     this.waxGeo?.dispose();
     this.waxMat?.dispose();
+    this.riftCoverMat?.dispose();
+    this.riftEdgeMat?.dispose();
   }
 }

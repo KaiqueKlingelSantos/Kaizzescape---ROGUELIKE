@@ -3,7 +3,7 @@ import type { AttackDef } from '../data/enemies';
 import type { Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
 import { DELIVERY_KINDS, type DeliveryKind } from '../data/sigils';
-import { hazardFraction, hostilePacket, launchRingWave, lowerWax, nearRoomDoor, raiseWax, warnThenHazard } from './arena';
+import { closeRifts, hazardFraction, hostilePacket, launchRingWave, lowerWax, nearRoomDoor, openRift, raiseWax, tilesAlong, warnThenHazard, warnThenRift } from './arena';
 import { cancelTelegraphs, releaseToken, summonAround } from './enemyAI';
 import { ruleState } from './enemyRules';
 import { DMG_DOT, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket, type Shelf } from './types';
@@ -22,6 +22,8 @@ import type { World } from './world';
  *   coagulate her cape and, at enough charges, break her guard (stagger + exposed core).
  * - archivist: grimoire reads rotate and can be interrupted with damage (stagger + exposed core); phase 2 copies
  *   the player's most-used delivery; phase 3 raises walking shelves that block movement and line of sight.
+ * - unraveler: cuts leave a chasm for a while; phase 2 opens a cross of chasm that splits the arena into islands
+ *   (the dash crosses it); phase 3 severs the Loom slot the player marks for a while.
  */
 
 function bossRoom(world: World, boss: Actor): Room | null {
@@ -52,6 +54,7 @@ export function onBossPhase(world: World, boss: Actor): void {
       if (boss.phase === 2) copyDelivery(world, boss);
       else if (boss.phase === 3) raiseShelves(world, room, boss);
       break;
+    case 'unraveler': if (boss.phase === 2) openCross(world, room, boss); break;
     case 'waxTwins':
       if (boss.phase === 2) {
         ruleState(boss).puddleTimer = 0.5;
@@ -325,6 +328,139 @@ export function onArchivistKilled(world: World, boss: Actor): void {
   world.events.emit('shelves', { room: boss.roomIndex, step: -1 });
 }
 
+// ------------------------------------------------------------------ the Unraveler
+/** A cut landed: a 1-tile chasm opens along its line for `riftLife` s (door clearance kept, boss room only). */
+export function landCut(world: World, boss: Actor, atk: AttackDef, x1: number, y1: number): void {
+  world.events.emit('cut', { actorId: boss.id, x0: boss.x, y0: boss.y, x1, y1 });
+  world.events.emit('shake', { trauma: 0.22 });
+  const room = bossRoom(world, boss);
+  if (!room || !atk.riftLife) return;
+  const map = world.map;
+  const clear = BOSS_RULES.unraveler.cutDoorClearance;
+  const tiles = tilesAlong(world, boss.x, boss.y, x1, y1).filter((idx) => map.roomOf[idx] === room.index
+    && !nearRoomDoor(room, idx % map.width, (idx / map.width) | 0, clear));
+  openRift(world, tiles, atk.riftLife);
+}
+
+/**
+ * Phase 2: a cross of chasm `cross.width` tiles wide opens through the arena center after a warning and stays until the
+ * Unraveler dies. It keeps `cross.doorClearance` tiles from the door; tiles under an actor open once they are clear.
+ */
+function openCross(world: World, room: Room, boss: Actor): void {
+  const cfg = BOSS_RULES.unraveler.cross;
+  const map = world.map;
+  const lo = -Math.floor(cfg.width / 2);
+  const hi = lo + cfg.width - 1;
+  const tiles: number[] = [];
+  for (let y = room.y; y < room.y + room.h; y++) {
+    for (let x = room.x; x < room.x + room.w; x++) {
+      const dx = x - room.cx;
+      const dy = y - room.cy;
+      if (!((dx >= lo && dx <= hi) || (dy >= lo && dy <= hi))) continue;
+      const t = map.get(x, y);
+      if ((t !== Tile.Floor && t !== Tile.Hazard) || nearRoomDoor(room, x, y, cfg.doorClearance)) continue;
+      tiles.push(y * map.width + x);
+    }
+  }
+  warnThenRift(world, room, tiles, cfg.warn, 9999, () => boss.alive);
+}
+
+function filledSlots(world: World): number {
+  let n = 0;
+  for (const id of world.run.loom) if (id) n++;
+  return n;
+}
+
+/** A sever may start: no slot is cut or being marked, and the Loom keeps a spell after the cut. */
+export function severAvailable(world: World): boolean {
+  const sv = world.sever;
+  return sv.ownerId === 0 && filledSlots(world) >= BOSS_RULES.unraveler.sever.minFilled;
+}
+
+/** True while the sever telegraph is marking a slot (Interact moves the mark). */
+export function severMarking(world: World): boolean {
+  return world.sever.ownerId !== 0 && world.sever.slot < 0 && world.sever.mark >= 0;
+}
+
+/** The next filled Loom slot after `from` (wrapping), or -1 when none is filled. */
+function nextFilled(world: World, from: number): number {
+  const loom = world.run.loom;
+  for (let k = 1; k <= loom.length; k++) {
+    const i = (from + k + loom.length) % loom.length;
+    if (loom[i]) return i;
+  }
+  return -1;
+}
+
+function lastFilled(world: World): number {
+  const loom = world.run.loom;
+  for (let i = loom.length - 1; i >= 0; i--) if (loom[i]) return i;
+  return -1;
+}
+
+/** The sever telegraph starts: the mark goes to the last filled slot. */
+export function startSever(world: World, boss: Actor): void {
+  const sv = world.sever;
+  sv.ownerId = boss.id;
+  sv.slot = -1;
+  sv.timer = 0;
+  sv.mark = lastFilled(world);
+  world.events.emit('sever', { slot: sv.mark, state: 'mark' });
+}
+
+/** Interact during the telegraph: the mark moves to the next filled slot. */
+export function cycleSeverMark(world: World): void {
+  const sv = world.sever;
+  const next = nextFilled(world, sv.mark);
+  if (next < 0) return;
+  sv.mark = next;
+  world.events.emit('sever', { slot: next, state: 'mark' });
+}
+
+/** The sever lands: the marked slot is cut for `sever.duration` s (skipped if the Loom changed under it). */
+export function landSever(world: World, boss: Actor): void {
+  const sv = world.sever;
+  if (sv.ownerId !== boss.id || sv.mark < 0 || !world.run.loom[sv.mark] || filledSlots(world) < BOSS_RULES.unraveler.sever.minFilled) {
+    clearSever(world, 'cancel');
+    return;
+  }
+  sv.slot = sv.mark;
+  sv.mark = -1;
+  sv.timer = BOSS_RULES.unraveler.sever.duration;
+  world.run.severSlot(sv.slot);
+  world.events.emit('sever', { slot: sv.slot, state: 'cut' });
+  world.events.emit('shake', { trauma: 0.25 });
+}
+
+function clearSever(world: World, state: 'cancel' | 'restore'): void {
+  const sv = world.sever;
+  const slot = sv.slot >= 0 ? sv.slot : sv.mark;
+  if (sv.slot >= 0) world.run.restoreSlot();
+  sv.ownerId = 0;
+  sv.mark = -1;
+  sv.slot = -1;
+  sv.timer = 0;
+  world.events.emit('sever', { slot, state });
+}
+
+/** The cut ends after its time or when the Unraveler is gone; a mark ends if its telegraph was interrupted. */
+function updateSever(world: World, dt: number): void {
+  const sv = world.sever;
+  const owner = world.actorById(sv.ownerId);
+  if (sv.slot >= 0) {
+    sv.timer -= dt;
+    if (sv.timer <= 0 || !owner) clearSever(world, 'restore');
+    return;
+  }
+  if (!owner || owner.ai?.state !== 'windup' || owner.ai.attack?.kind !== 'sever') clearSever(world, 'cancel');
+}
+
+/** The Unraveler fell: every chasm in its room closes and a cut slot comes back. */
+export function onUnravelerKilled(world: World, boss: Actor): void {
+  closeRifts(world, boss.roomIndex);
+  if (world.sever.ownerId === boss.id) clearSever(world, world.sever.slot >= 0 ? 'restore' : 'cancel');
+}
+
 // ------------------------------------------------------------------ Morvane's echoes
 /** Remembers where an `echo` attack landed (oldest dropped past `BOSS_RULES.morvane.echoMarks`). */
 export function recordMark(a: Actor, kind: 'strike' | 'ring', x: number, y: number, radius: number): void {
@@ -435,6 +571,7 @@ export function updateBossRules(world: World, dt: number): void {
     if (!a.alive || a.team !== TEAM_ENEMY || !a.ai || !isTwin(a)) continue;
     updateTwin(world, a, dt);
   }
+  if (world.sever.ownerId) updateSever(world, dt);
 }
 
 // ------------------------------------------------------------------ boss bar

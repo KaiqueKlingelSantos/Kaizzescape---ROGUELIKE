@@ -21,6 +21,7 @@ describe('AudioEngine before unlock', () => {
       a.ui('confirm');
       a.stinger(true);
       a.setMusic('boss', 50, 92);
+      for (const k of ['implode', 'swallow', 'spit', 'link', 'bubble', 'bubblePop', 'cut', 'riftClose', 'severMark', 'severCut', 'severRestore'] as const) a.voidCue(k);
     }).not.toThrow();
   });
 });

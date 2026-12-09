@@ -101,6 +101,11 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'enemy.paper_bird': { name: 'Pássaro de Papel' },
   'enemy.scribe': { name: 'Escriba sem Rosto' },
   'enemy.archivist': { name: 'O Arquivista das Mil Mãos' },
+  'enemy.inverse_shard': { name: 'Estilhaço Inverso' },
+  'enemy.light_devourer': { name: 'Devorador de Luz' },
+  'enemy.unthreaded_weaver': { name: 'Tecelã Desfiada' },
+  'enemy.broken_hourglass': { name: 'Ampulheta Partida' },
+  'enemy.unraveler': { name: 'O Desfiador' },
 
   // Sigils
   'sigil.spark_bolt': { name: 'Raio de Faísca', description: 'Um disparo veloz de Trama pura.' },

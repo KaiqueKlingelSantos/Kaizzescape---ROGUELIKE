@@ -67,7 +67,7 @@
 
 ## M3 — Content expansion
 
-- Biomes 2–5 (Abyssal Catacombs, Crimson Citadel, Arcane Ruins, Void Dimension), each with 4+ enemies and a 3-phase Warden. **Partial:** the Catacombs (C4), Citadel (C5) and Ruins (C6) are implemented and tested (`docs/specs/CONTENT_EXPANSION.md`); the Void Dimension, the Prison Heart floor and the final boss are content step C7, not started.
+- Biomes 2–5 (Abyssal Catacombs, Crimson Citadel, Arcane Ruins, Void Dimension), each with 4+ enemies and a 3-phase Warden. **Partial:** the Catacombs (C4), Citadel (C5), Ruins (C6) and Void Dimension with the Unraveler (C7a) are implemented and tested (`docs/specs/CONTENT_EXPANSION.md`); the Prison Heart floor with the Hollow Sovereign (C7b) and the secret Your Echo (C7c) are not started.
 - More sigils (target 60+), relic synergies, events, curses and a heat/difficulty ladder.
 - Daily seeded run and leaderboards (Steam).
 

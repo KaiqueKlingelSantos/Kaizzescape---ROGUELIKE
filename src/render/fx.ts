@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hdrFor } from '../data/artDirection';
+import { ENEMY_RULES } from '../data/balance';
 import { ISO } from './isoCamera';
 import { TEAM_ENEMY, type BeamSegment } from '../sim/types';
 import type { World } from '../sim/world';
@@ -14,6 +15,8 @@ import type { ParticleSystem } from './particles';
 const HOSTILE_RIM = new THREE.Color(2.6, 0.25, 0.75);
 const tmpColor = new THREE.Color();
 const tmpObj = new THREE.Object3D();
+/** Points per weaver thread (a gentle sag). */
+const THREAD_POINTS = 9;
 
 /**
  * Every lazily pooled transient (beam, arc, ring, flash, zone) is built from these factories, so the
@@ -94,6 +97,11 @@ export class FxView {
   private readonly flashPool: THREE.Mesh[] = [];
   private readonly hexPool: THREE.Mesh[] = [];
   private readonly lights: Array<{ light: THREE.PointLight; life: number; peak: number }> = [];
+  /** Hourglass time bubbles: a faint sand-pale dome over a hostile rim, one pair per bubble. */
+  private readonly bubbleDomePool: THREE.Mesh[] = [];
+  private readonly bubbleRimPool: THREE.Mesh[] = [];
+  /** Weaver links: one sagging thread line per linked enemy. */
+  private readonly threadPool: THREE.Line[] = [];
   private time = 0;
   private trailToggle = false;
   lightScale = 1;
@@ -382,6 +390,8 @@ export class FxView {
     });
     for (let i = world.traps.length; i < this.trapPool.length; i++) this.trapPool[i].visible = false;
     this.updateGlyphs(world);
+    this.updateBubbles(world);
+    this.updateThreads(world);
 
     this.orbitals.begin();
     for (const o of world.orbitals) {
@@ -436,6 +446,78 @@ export class FxView {
       (rim.material as THREE.MeshBasicMaterial).color.copy(HOSTILE_RIM).multiplyScalar(fused ? 1 : breathe);
     });
     for (let i = world.glyphs.length; i < this.glyphCorePool.length; i++) this.glyphCorePool[i].visible = this.glyphRimPool[i].visible = false;
+  }
+
+  /**
+   * Time bubbles slow the player, so their edge speaks the threat language (magenta rim on the floor, breathing
+   * well under 1 Hz); the dome itself is a faint additive sand tint that never hides what is inside it.
+   */
+  private updateBubbles(world: World): void {
+    const B = ENEMY_RULES.bubble;
+    world.bubbles.forEach((b, i) => {
+      if (!this.bubbleDomePool[i]) {
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), additiveMaterial(THREE.DoubleSide));
+        const rg = new THREE.RingGeometry(0.95, 1, 48);
+        rg.rotateX(-Math.PI / 2);
+        const rim = new THREE.Mesh(rg, additiveMaterial(THREE.DoubleSide));
+        this.bubbleDomePool[i] = dome;
+        this.bubbleRimPool[i] = rim;
+        this.group.add(dome, rim);
+      }
+      const dome = this.bubbleDomePool[i];
+      const rim = this.bubbleRimPool[i];
+      dome.visible = rim.visible = true;
+      const fade = Math.min(1, (B.life - b.life) * 4) * Math.min(1, b.life * 2);
+      dome.position.set(b.x, 0, b.y);
+      dome.scale.set(b.radius, b.radius * 0.7, b.radius);
+      dome.rotation.y = this.time * 0.3 + b.id;
+      (dome.material as THREE.MeshBasicMaterial).color.copy(hdr(0xd8c4a0, 0.35));
+      (dome.material as THREE.MeshBasicMaterial).opacity = 0.22 * fade;
+      rim.position.set(b.x, 0.05, b.y);
+      rim.scale.setScalar(b.radius);
+      (rim.material as THREE.MeshBasicMaterial).color.copy(HOSTILE_RIM).multiplyScalar((0.55 + Math.sin(this.time * 3 + b.id) * 0.1) * fade);
+      if (Math.random() < 0.3) {
+        const ang = Math.random() * Math.PI * 2;
+        const rr = Math.sqrt(Math.random()) * b.radius;
+        // Sand grains hang in the slowed air: barely moving.
+        this.particles.emit(b.x + Math.cos(ang) * rr, b.y + Math.sin(ang) * rr, 0.3 + Math.random() * 1.4, 0, 0, 0.05, 0xd8c4a0, 1.2, 0.12, 0, 0, 0.5, 1.2);
+      }
+    });
+    for (let i = world.bubbles.length; i < this.bubbleDomePool.length; i++) this.bubbleDomePool[i].visible = this.bubbleRimPool[i].visible = false;
+  }
+
+  /** Weaver links: a pale thread sags from each weaver to every enemy it shields (lines reuse one material variant). */
+  private updateThreads(world: World): void {
+    let n = 0;
+    for (const a of world.actors) {
+      const ownerId = a.rule?.linkOwner;
+      if (!a.alive || !ownerId) continue;
+      const o = world.actorById(ownerId);
+      if (!o || !o.alive) continue;
+      let line = this.threadPool[n];
+      if (!line) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(THREAD_POINTS * 3), 3).setUsage(THREE.DynamicDrawUsage));
+        line = new THREE.Line(g, arcMaterial());
+        line.frustumCulled = false;
+        this.threadPool[n] = line;
+        this.group.add(line);
+      }
+      line.visible = true;
+      const attr = line.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const arr = attr.array as Float32Array;
+      const sway = Math.sin(this.time * 1.7 + a.id) * 0.06;
+      for (let k = 0; k < THREAD_POINTS; k++) {
+        const t = k / (THREAD_POINTS - 1);
+        arr[k * 3] = o.x + (a.x - o.x) * t;
+        arr[k * 3 + 1] = 1.25 - Math.sin(t * Math.PI) * (0.35 + sway);
+        arr[k * 3 + 2] = o.y + (a.y - o.y) * t;
+      }
+      attr.needsUpdate = true;
+      (line.material as THREE.LineBasicMaterial).color.copy(hdr(o.def?.accent ?? 0xe8dcff, 1.5));
+      n++;
+    }
+    for (let i = n; i < this.threadPool.length; i++) this.threadPool[i].visible = false;
   }
 
   private updatePickups(world: World): void {

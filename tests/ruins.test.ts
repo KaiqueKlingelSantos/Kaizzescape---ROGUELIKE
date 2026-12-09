@@ -516,14 +516,12 @@ describe('The Archivist of a Thousand Hands', () => {
   });
 });
 
-describe('Four-floor run (real plan: Forest, Catacombs, Citadel, Ruins)', () => {
-  it('god-mode autopilot clears all four floors and wins against the Archivist', () => {
+describe('Four-floor run (real plan: Forest, Catacombs, Citadel, Ruins, then the Void)', () => {
+  it('god-mode autopilot clears the first four floors; the Archivist opens the way to the Void', () => {
     const run = new RunState(8919, 'char.kaizz', [], []);
     let w = worldForRun(run);
     let seconds = 0;
-    let victory = false;
     for (let floor = 0; floor < 4; floor++) {
-      const ev = record(w, ['victory']);
       const bot = new Autopilot(w, { godMode: true });
       let t = 0;
       for (; t < 600 * 60 && !w.floorComplete && !w.victory && !w.gameOver; t++) {
@@ -531,14 +529,14 @@ describe('Four-floor run (real plan: Forest, Catacombs, Citadel, Ruins)', () => 
         for (const a of w.actors) if (a.alive && !Number.isFinite(a.x + a.y + a.hp)) throw new Error(`non-finite ${a.def?.id}`);
       }
       seconds += t / 60;
-      if (floor < 3) {
-        expect(w.floorComplete, `floor ${floor + 1}`).toBe(true);
-        w = nextFloorWorld(w)!;
-      } else victory = w.victory || ev.victory.length > 0;
+      expect(w.floorComplete, `floor ${floor + 1}`).toBe(true);
+      expect(w.victory).toBe(false);
+      if (floor < 3) w = nextFloorWorld(w)!;
     }
     expect(w.biome.id).toBe('biome.arcane_ruins');
-    expect(victory).toBe(true);
     expect(run.bossesDefeated).toEqual(['enemy.warden', 'enemy.morvane', 'enemy.hemora', 'enemy.archivist']);
+    // The five-floor run through the Void is covered in void.test.ts.
+    expect(nextFloorWorld(w)!.biome.id).toBe('biome.void_dimension');
     expect(seconds).toBeLessThan(1200);
   });
 });

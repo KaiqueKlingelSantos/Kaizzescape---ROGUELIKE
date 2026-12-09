@@ -74,6 +74,8 @@ const P: Record<string, string> = {
   chest: 'M3 10 H21 V20 H3 Z M3 10 C3 5 21 5 21 10 M12 13 V16',
   shop: 'M4 9 L6 4 H18 L20 9 Z M5 9 V20 H19 V9 M10 20 V14 H14 V20',
   shrine: 'M12 3 L15 8 H9 Z M7 8 H17 M8 8 V20 M16 8 V20 M5 20 H19',
+  // The Unraveler's sever mark on a Loom slot.
+  scissors: 'M6 3.5 A2.5 2.5 0 1 1 5.99 3.5 Z M6 15.5 A2.5 2.5 0 1 1 5.99 15.5 Z M8 7.5 L20 18 M8 16.5 L20 6',
   crown: 'M3 18 L5 7 L10 12 L12 5 L14 12 L19 7 L21 18 Z',
   door: 'M6 21 V4 H18 V21 M3 21 H21 M14 12 h.01',
   star: 'M12 3 L14.6 9 L21 9.6 L16 13.8 L17.6 20 L12 16.6 L6.4 20 L8 13.8 L3 9.6 L9.4 9 Z',
