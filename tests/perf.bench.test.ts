@@ -1,11 +1,14 @@
 /// <reference types="node" />
 import { PerformanceObserver } from 'node:perf_hooks';
 import { afterAll, describe, expect, it } from 'vitest';
+import { BIOMES } from '../src/data/biomes';
 import { SIGILS } from '../src/data/sigils';
 import { compileLoom } from '../src/magic/compiler';
 import { Rng } from '../src/core/rng';
+import { startReel } from '../src/sim/bossRules';
+import { RunState } from '../src/sim/run';
 import { TEAM_ENEMY, TEAM_PLAYER } from '../src/sim/types';
-import { EMPTY_INPUT, type SimInput, type World } from '../src/sim/world';
+import { EMPTY_INPUT, World, type SimInput } from '../src/sim/world';
 import { generateFloor } from '../src/world/dungeon';
 import { DT, forest, makeWorld } from './helpers';
 
@@ -280,5 +283,59 @@ describe('Simulation performance benchmark', () => {
     const s = stats(samples);
     report.push(`1500 projectiles      avg ${fmt(s.avg)} ms  p50 ${fmt(s.p50)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  (600 ticks)`);
     expect(s.avg).toBeLessThan(6);
+  });
+
+  it("keeps the Sovereign's reel cheap with 1,500 player projectiles inside its ring (phase 3, walls closing)", async () => {
+    const heart = BIOMES.find((b) => b.id === 'biome.prison_heart')!;
+    const w = new World(generateFloor(31, heart), new RunState(31, 'char.kaizz', [], [], 0, [{ biomeId: heart.id, kind: 'heart' }]));
+    const p = w.player;
+    const room = w.floor.rooms[w.floor.bossRoom];
+    w.rooms.state[room.index].phase = 'cleared';
+    p.x = room.cx + 0.5;
+    p.y = room.cy + 3.5;
+    const crown = w.spawnEnemy('enemy.sovereign', room.cx + 0.5, room.cy - 3.5, { room: room.index });
+    const mantle = w.spawnEnemy('enemy.sovereign_mantle', room.cx + 2.5, room.cy + 2.5, { room: room.index });
+    for (const a of [crown, mantle]) { a.ai!.state = 'chase'; a.ai!.timer = 0; a.phase = 3; }
+    const h = w.heart;
+    h.ownerId = crown.id;
+    h.x = room.cx + 0.5;
+    h.y = room.cy + 0.5;
+    h.closeTimer = 1;
+    const rng = new Rng(11);
+    let absorbed = 0;
+    w.events.on('reelAbsorb', () => absorbed++);
+    const fill = () => {
+      while (w.activeProjectiles < 1500) {
+        const ang = rng.next() * Math.PI * 2;
+        const r = 1.5 + rng.next() * 5;
+        w.spawnProjectile({ team: TEAM_PLAYER, x: h.x + Math.cos(ang) * r, y: h.y + Math.sin(ang) * r,
+          vx: Math.cos(ang + 1.6) * 9, vy: Math.sin(ang + 1.6) * 9, life: 1.5, radius: 0.2,
+          packet: { amount: 1, elements: [], potency: 1, critChance: 0, critMul: 2, sourceTeam: TEAM_PLAYER, sourceX: p.x, sourceY: p.y, knockback: 0, lifesteal: 0, chillBonus: 0, root: false, flags: 0 } });
+      }
+    };
+    fill();
+    runTicks(w, 60, () => { fill(); return EMPTY_INPUT; });
+    await flushGc();
+    const gc0 = gcCount;
+    const gcMs0 = gcMs;
+    const samples: number[] = [];
+    for (let t = 0; t < 900; t++) {
+      fill();
+      if (h.reel <= 0) startReel(w, 2.5);
+      p.invuln = 10; p.hp = p.maxHp;
+      crown.hp = crown.maxHp;
+      const t0 = performance.now();
+      w.update(DT, { ...EMPTY_INPUT, aimX: p.x, aimY: p.y + 1 });
+      samples.push(performance.now() - t0);
+    }
+    await flushGc();
+    const s = stats(samples);
+    report.push(`reel 1500 (heart)     avg ${fmt(s.avg)} ms  p50 ${fmt(s.p50)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  ` +
+      `(900 ticks, ${absorbed} absorbed, ${h.closes} rings closed, ${gcCount - gc0} GCs = ${fmt(gcMs - gcMs0)} ms incl. the bench's respawns)`);
+    // Most bolts start inside the ring, so the reel must actually reel them in (not leave them circling).
+    expect(absorbed).toBeGreaterThan(1500);
+    expect(h.closes).toBeGreaterThan(0);
+    expect(s.avg).toBeLessThan(6);
+    expect(s.p99).toBeLessThan(12);
   });
 });

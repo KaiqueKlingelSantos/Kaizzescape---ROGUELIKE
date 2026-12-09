@@ -356,6 +356,17 @@ export class EntityView {
       rig.parts.shield.rotation.x = v.guardDown * 0.9;
       rig.parts.shield.rotation.y = v.guardDown * 0.5;
     }
+    // Hollow Mantle: the two robe halves swing apart while it lies open (dormant), showing the glow inside. The
+    // guard smoothing field doubles as the open amount: an open Mantle is a guard that is down.
+    if (rig.parts.robeL) {
+      v.guardDown += ((a.alive && ai?.state === 'dormant' ? 1 : 0) - v.guardDown) * Math.min(1, dt * 6);
+      const k = v.guardDown;
+      // The halves swing out sideways like wings, so the hollow shows from the front and the back (C7b review).
+      rig.parts.robeL.rotation.set(0, -k * 0.45, -k * 0.85);
+      rig.parts.robeR.rotation.set(0, k * 0.45, k * 0.85);
+      rig.parts.hollow.visible = k > 0.15;
+      rig.parts.hollow.scale.setScalar(0.4 + 0.6 * k);
+    }
     // Executioner's gear: idles slowly, winds up before a charge and races during it.
     if (rig.parts.spin && ai) {
       const charging = ai.attack?.kind === 'charge' && (ai.state === 'windup' || ai.state === 'active');

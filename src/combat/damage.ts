@@ -3,7 +3,7 @@ import { COMBAT, FEEL } from '../data/balance';
 import type { World } from '../sim/world';
 import { length } from '../core/math';
 import { onPlayerHitEnemy } from '../sim/traits';
-import { onArchivistHit, onHemoraHit } from '../sim/bossRules';
+import { crownGuarded, onArchivistHit, onHemoraHit } from '../sim/bossRules';
 import { applyLinkShares, onAdoptingHit, resistOf, shareLinkedDamage } from '../sim/enemyRules';
 import {
   DMG_DOT, DMG_GUARANTEED_CRIT, DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC,
@@ -186,7 +186,8 @@ export function inflictStatus(world: World, target: Actor, status: StatusId, dur
 /** Applies a damage packet; returns damage dealt. */
 export function applyDamage(world: World, target: Actor, p: DamagePacket): number {
   if (!target.alive) return 0;
-  if (target.invuln > 0 || target.ai?.state === 'spawning' || target.ai?.state === 'transition' || target.ai?.state === 'dormant') {
+  // The Hollow Sovereign's Crown is also immune while its Mantle stands closed (bossRules.crownGuarded).
+  if (target.invuln > 0 || target.ai?.state === 'spawning' || target.ai?.state === 'transition' || target.ai?.state === 'dormant' || crownGuarded(world, target)) {
     if (!(p.flags & DMG_DOT)) world.events.emit('immune', { x: target.x, y: target.y, targetId: target.id });
     return 0;
   }

@@ -102,7 +102,38 @@ async function begin(browser) {
   return page;
 }
 
+/**
+ * The Prison Heart is boss-only: the antechamber, the throne arena, then the Hollow Sovereign through its rules
+ * (the Crown guarded and open, the throne and its reel, the hand closing the arena).
+ */
+async function heartScenes(browser) {
+  let page = await begin(browser);
+  await stage(page, 'teleport', 'start', { quiet: true });
+  await stage(page, 'hud', false);
+  await stage(page, 'seconds', 0.6);
+  await shot(page, '01-environment', 'Antechamber (healing thread, spool ring)');
+  await page.close();
+
+  const fight = async (phase, name, title, setup, after = 0.7) => {
+    page = await begin(browser);
+    await stage(page, 'boss', phase);
+    await stage(page, 'seconds', phase === 1 ? 1.2 : 2.0);
+    await setup(page);
+    await castAtNearest(page);
+    await stage(page, 'seconds', after);
+    await shot(page, name, title);
+    await page.close();
+  };
+  await fight(1, '21-boss-phase1', 'Phase 1: the Mantle guards the Crown (immune ripple)', async () => {});
+  await fight(1, '22-mantle-open', 'Phase 1: the Mantle falls open, the Crown core exposed', async (p) => { await stage(p, 'sovereign', 'open'); });
+  await fight(2, '23-boss-phase2', 'Phase 2: the throne of threads lowered', async () => {});
+  await fight(2, '24-reel', 'Phase 2: the reel steering spells into the throne', async (p) => { await stage(p, 'sovereign', 'reel'); await stage(p, 'seconds', 0.4); });
+  await fight(3, '25-hand-warning', 'Phase 3: the hand closing (next ring warned)', async (p) => { await stage(p, 'sovereign', 'warn'); }, 0.2);
+  await fight(3, '26-hand-closed', 'Phase 3: five rings closed, 12×12 center', async (p) => { await stage(p, 'sovereign', 'close', 5); });
+}
+
 async function scenes(browser) {
+  if (BIOME === 'biome.prison_heart') return heartScenes(browser);
   const cast = CAST[BIOME] ?? [];
 
   // Environment kit: a cleared combat room, HUD off.

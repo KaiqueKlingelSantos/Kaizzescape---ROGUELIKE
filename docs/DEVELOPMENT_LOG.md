@@ -2,6 +2,62 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-09 — Content expansion C7b: the Prison Heart (floor 6, the Hollow Sovereign)
+
+Spec: `docs/specs/CONTENT_EXPANSION.md` §3.2 and §3.3. The design and acceptance criteria were written before the code, under "Design for C7b". The differences are written under "As built in C7b".
+
+**Built**
+- **Run plan.** `biome.prison_heart` is implemented, so a normal run has six floors: Forest, Catacombs, Citadel, Ruins, Void, Prison Heart. The Unraveler's portal leads on to the Heart; the Hollow Sovereign's portal wins the run.
+- **Floor.** A boss-only layout (`generateHeartFloor`): an antechamber and a 22 × 22 throne arena joined by one corridor; no encounters, shop or secret room. `validateFloor` checks a Heart floor has exactly those two rooms. `generateFloor` takes the kind from the run plan by default (`floorKindOf`). The antechamber holds a healing thread worth 35% max HP that never expires.
+- **Look.** Warm plum weave floor; giant spool ring (new `spools` ring kit, two instanced meshes plus loose strands); woven thread walls (new `threads` raised kit); accent weave green `#b8ffc8`.
+- **The Hollow Sovereign** (`bossRules.ts` module `sovereign`), two boss actors with shared phases:
+  - **The Crown** (4200 HP, flies, keeps 6–10 m): Decree (5-bolt fan) and Halo (16-bolt ring); Reel in phases 2–3; Grasp (3.2 m ground strike, 26 damage) in phase 3. It is immune while the Mantle guards it (`crownGuarded`), and it is kept inside the open arena once rings close (`heart.inset`).
+  - **The Mantle** (800 HP of guard, walks): Mantle Sweep (140° cone, opens it for its recovery) and Threadfall. At 0 HP it falls open for 5 s instead of dying (`rulePreventsDeath`), exposing the Crown's core, then re-knits at full guard. Its damage never moves the phases (skipped by the phase clamp); the boss bar shows the Crown only.
+  - **Phase 2:** a throne lowers over the arena center (`world.heart`, no collision). The Reel (1 s ring telegraph, 7 m) steers the player's projectiles inside 7 m toward the throne for 2.5 s and absorbs those within 1 m (`reelProjectile`, no allocation).
+  - **Phase 3:** the hand closes the arena: 1 s into the phase, then every 6 s, the outermost open ring is warned 1.5 s, every actor on or outside it is moved inside, and the ring rises as wall. At most 5 rings, leaving a 12 × 12 center.
+  - **Death:** the Mantle collapses with the Crown, every wall falls, the throne rises away, then the usual boss rewards and the victory portal appear. Defeating it records `enemy.sovereign`, which unlocks Ilunë (`ach.sovereign_slain`, already wired).
+- **Presentation:**
+  - models: the Crown (band, thread spikes with beads, hanging strands, a weak-point gem that swells while exposed, a turning needle halo) and the Mantle (hood over a lightless face, sleeves, two robe halves that swing open like wings to show a hollow glow); both within the 16-mesh boss budget;
+  - the throne (dark seat on four dim strands, a bright crest, a slow sway), the reel ring and inward threads of light, the absorb ring; particle beats for the Mantle opening and re-knitting, the throne lowering and falling, absorption, the hand landing and the shove;
+  - HUD toasts (the Crown guarded, the reel and the hand once per floor; the Mantle open with its seconds and the re-knit each time), EN and PT-BR; PT-BR names (A Coroa Oca, O Manto Oco, O Soberano Oco);
+  - procedural audio: Mantle open and re-knit, throne lowered and falling, reel, absorb, hand warning and landing.
+- **Dev:** `stage.sovereign(...)` for captures; `stage.boss` picks the floor boss (the Crown, not the Mantle); Heart scenes in `e2e/biome-capture.mjs` and `e2e/renderstats.mjs`; a "reel 1500 (heart)" bench case.
+- **Docs:** spec as-built, PERFORMANCE_REPORT §7.11, ART_BIBLE row, licenses line; GDD and ROADMAP list the Heart as implemented. The spec's "### 3.4 Loot variety" heading, deleted by mistake in the C7a commit, is restored.
+
+**Verified**
+- `npm run typecheck` is clean.
+- `npm test` gives 344 passed and 1 skipped:
+  - `tests/heart.test.ts` holds 17 tests that cover every C7b acceptance criterion:
+    - data: implemented, boss-only, sixth floor of kind `heart`, Fraying Threads hazard; the two actors' stats, roles and attack phases; every damaging Sovereign attack telegraphed at least 0.5 s;
+    - floor: 200 seeds give an antechamber and a 22 × 22 arena with one entrance that spawns the Crown and the Mantle, valid; the same seed gives the same floor; the antechamber's healing thread is 35% of max HP, never expires, and stands on walkable floor in the antechamber;
+    - guard: a closed Crown takes nothing and emits `immune`; a Mantle at 0 HP falls open for 5 s, is immune while open, the Crown takes 160 from a 100 hit (core +60%), and the Mantle re-knits at full guard; Mantle damage never changes a phase; the sweep's recovery opens it; the boss bar follows the Crown;
+    - phases: clamps through three phases (with the Mantle opened each time); phase 2 lowers the throne at the center; phase 3 starts the hand; the Reel winds up a 7 m ring at the throne and reels for 2.5 s; a slow bolt 4 m out is absorbed, one outside 7 m and a hostile one are untouched;
+    - hand: the outer ring is warned (exactly its tiles), a player standing on it is moved inside, the full ring rises; after 5 rings it stops, the 12 × 12 center is open floor with the player in it, and the flying Crown stays inside it for 300 ticks;
+    - death (through the real director): the Mantle dies with the Crown, every wall returns to floor, the throne rises away, `enemy.sovereign` is recorded, the floor is the run's last, and applying the run unlocks Ilunë;
+    - a six-floor god-mode autopilot run on the real plan (seed 8919) that beats Thornveil, Morvane, Hemora, the Archivist, the Unraveler and the Hollow Sovereign and wins;
+  - `tests/void.test.ts` now expects the Void to be floor 5 of 6: its five-floor run ends with the floor complete and no victory;
+  - `tests/level-view.test.ts` builds the Heart's kit and checks the new models within the mesh budgets;
+  - `tests/audio.test.ts` plays every Heart cue before audio unlock without error.
+- `npm run bench`: reel 1500 (heart) avg 0.265–0.273 ms, p99 0.862–1.194 ms; every case inside budget (§7.11).
+- `npm run build && npm run e2e` passes 41/41 on the final code (after the capture-review changes). The e2e autopilot still runs two floors (`floors=2`).
+- `node e2e/renderstats.mjs --biome biome.prison_heart`: 44/79/83 draw calls on Low, 82/131/143 on High (§7.11). The Forest scene is unchanged (42/110/62 and 83/178/108).
+- `node e2e/biome-capture.mjs --biome biome.prison_heart --label c7b`: antechamber, phase 1 guarded, Mantle open, phase 2 throne, reel, hand warning, five rings closed; color and grayscale (`docs/visual/c7b/`), with no console error. The sheets were reviewed twice (see below).
+
+**Found and fixed during C7b**
+- **The reel made bolts orbit.** A central pull keeps a bolt's angular momentum, so bolts passing to the side circled the throne until they expired: the new bench absorbed 1 bolt in 900 ticks. The reel now steers each bolt's velocity toward the throne (21,169 absorbed in the same bench).
+- **A flying Crown over the walls could not be hit.** Flyers cross wall tiles but walls block projectiles. The Crown is now kept inside the open arena (`heart.inset`), with a test.
+- **The rose accent collided with the hostile magenta.** Moved to weave green before any capture.
+- **First capture review:** the throne's full-glow strands cut bright lines across the arena (now dim and shorter); the open Mantle hid its glow (halves now swing out sideways and the lining shows its inside); 1.3 m thread walls read as darker floor (now 1.9 m); the spool band leaned toward the hostile pink (moved to violet-plum).
+- **Dev staging could pick the Mantle as "the boss"** (the first boss actor). `stage.boss` now prefers the biome's boss, and the throne hook resolves the Crown if a phase is ever started from the Mantle.
+- `generateFloor(seed, heart)` without a kind built a normal floor with no encounters and crashed (`rollWave`); the kind now defaults from the run plan.
+
+**Not done in C7b (honest list)**
+- The Heart is not reached by the e2e autopilot (SwiftShader keeps it at two floors). Its full run is checked by the unit-test autopilot, and in the real build through the debug biome slice used by the capture.
+- The design's loose thread coils on the floor were not built (shared rubble and crystals instead).
+- No capture frame shows the Grasp strike or the shove particles; they are covered by unit tests and their rendering code.
+- No new recorded audio: every new sound is procedural, and none was reviewed by ear (no audio output in the container).
+- Balance of the Sovereign fight against a mortal player was not playtested; only the god-mode autopilot and unit tests exercised it.
+
 ## 2026-12-09 — Content expansion C7a: the Void Dimension (biome 5, the Unraveler)
 
 Spec: `docs/specs/CONTENT_EXPANSION.md` §3.2 and §3.3. The design and acceptance criteria were written before the code, under "Design for C7a". The differences are written under "As built in C7a". C7 ships in three commits: this one (the Void and the Unraveler), C7b (the Prison Heart and the Hollow Sovereign) and C7c (the Void rift and Your Echo).

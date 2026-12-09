@@ -22,7 +22,7 @@ import { detachLatch, onEnemyKilled, updateEnemyRules } from './enemyRules';
 import type { RunState } from './run';
 import {
   StatusSet, TEAM_ENEMY, TEAM_PLAYER,
-  type Actor, type AIState, type AreaZone, type DamagePacket, type GlyphTrap, type GroundStrike, type Interactable, type Orbital,
+  type Actor, type AIState, type AreaZone, type DamagePacket, type GlyphTrap, type GroundStrike, type HeartState, type Interactable, type Orbital,
   type Pickup, type Projectile, type RingWave, type SeverState, type SimEvents, type Summon, type TimeBubble, type Trap,
 } from './types';
 import { DELIVERY_KINDS, type DeliveryKind } from '../data/sigils';
@@ -86,6 +86,8 @@ export class World {
   readonly bubbles: TimeBubble[] = [];
   /** The Unraveler's sever (mark and cut Loom slot). */
   readonly sever: SeverState = { ownerId: 0, mark: -1, slot: -1, timer: 0 };
+  /** The Hollow Sovereign's throne, reel and closing hand (Prison Heart). */
+  readonly heart: HeartState = { ownerId: 0, x: 0, y: 0, reel: 0, closes: 0, closeTimer: -1, walls: [], inset: 0 };
   /** Living enemies that swallow projectiles (Light Devourers), refreshed every tick; `swallowerCount` are valid. */
   readonly swallowers: Actor[] = [];
   swallowerCount = 0;
@@ -314,7 +316,8 @@ export class World {
   }
 
   clampBossDamage(target: Actor, amount: number): number {
-    if (target.def?.archetype !== 'boss' || target.phase >= 3) return amount;
+    // The Sovereign's Mantle is a guard: its damage never moves the phases.
+    if (target.def?.archetype !== 'boss' || target.phase >= 3 || target.def.boss?.role === 'mantle') return amount;
     const threshold = target.maxHp * (target.phase === 1 ? 0.66 : 0.33);
     if (target.hp - amount <= threshold) {
       this.pendingPhase = target;

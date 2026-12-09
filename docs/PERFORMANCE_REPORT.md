@@ -262,3 +262,22 @@ Reading:
   - stress ruins 60: p99 0.248–0.460 ms;
   - 1,500 projectiles: p99 0.456–4.456 ms. The 4.456 ms run was inside the full `npm test`, with 26 test workers sharing the CPU.
   - Every case stays inside the 4 ms average and 10 ms p99 budgets.
+
+### 7.11 Content expansion C7b (Prison Heart, the Hollow Sovereign) — measured
+
+`node e2e/renderstats.mjs --biome biome.prison_heart` on the C7b build (Kaizz, seed 8919). The Heart has no combat room, so its scenes differ from the other biomes: the empty antechamber, the Sovereign in phase 1 under a held twin multishot, and phase 3 with all five rings of the hand closed and a reel running (`stage.sovereign`).
+
+| Preset | Heart: antechamber / boss p1 + multishot / boss p3 (5 rings, reel) | Programs | Triangles (same scenes) |
+|---|---|---|---|
+| Low | 44 / 79 / 83 | 36 | 37,465 / 42,959 / 67,837 |
+| Medium | 57 / 92 / 96 | 36 | 37,478 / 42,972 / 67,850 |
+| High | 82 / 131 / 143 | 51 | 40,900 / 47,348 / 99,858 |
+
+- The Heart is the lightest floor in triangles: two rooms, so its spool ring has far fewer cells than a full floor's ring (37k against 180k–200k for the five-room biomes). The closed rings add about 25k triangles on Low (the woven wall blocks, instanced) and 52k on High, where they also cast shadows.
+- The phase-3 boss scene costs 83 draw calls on Low and 143 on High: the two boss actors, the throne (7 meshes), the two reel rings, the wall mesh and the particles. That stays below the busy scene of every other biome on High (178–243).
+- The Forest render scene was re-measured on the same build: 42/110/62 draw calls on Low, 83/178/108 on High, the same as at C7a.
+- `npm run bench`, three runs with the final reel (steering) code:
+  - new "reel 1500 (heart)" case: the throne arena in phase 3 with the hand closing, a reel kept running, and 1,500 player bolts kept alive inside the reel ring (each respawned when absorbed or expired). avg 0.265–0.273 ms, p99 0.862–1.194 ms, max 1.7–3.5 ms; 21,169 bolts absorbed in 900 ticks; 3 rings closed. Its 8–9 GCs (5.7–8.3 ms in total) come from the benchmark's own respawns, which build a new packet object per bolt (inferred from the code: `reelProjectile` is arithmetic on the pooled projectile and allocates nothing);
+  - the first reel build (a central pull) ran at avg 0.409 ms but absorbed 1 bolt: the bolts orbited the throne. That result led to the steering change (spec, "As built in C7b");
+  - the other cases, from the two of those runs whose full output was kept: stress 60 enemies p99 0.537–0.571 ms; stress void 60 p99 0.403–0.454 ms; 1,500 projectiles p99 0.497–0.738 ms.
+  - Every case stays inside the 4 ms average and 10 ms p99 budgets (the reel case is held to 6 ms and 12 ms, like the projectile case).

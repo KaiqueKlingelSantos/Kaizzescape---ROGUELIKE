@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { biomeLook, POST, VFX, type BiomeLook, type RoomMood } from '../data/artDirection';
 import { ELEMENTS, STATUS_INDEX } from '../data/elements';
+import { BOSS_RULES } from '../data/balance';
 import type { Unsubscribe } from '../core/events';
 import { RAW_WEAVE_COLOR } from '../sim/spells';
 import { TEAM_ENEMY } from '../sim/types';
@@ -338,6 +339,42 @@ export class WorldView {
         this.r.iso.addTrauma(0.35);
         this.r.kickAberration(POST.aberration.reaction);
       }
+    }));
+    // ---- C7b: the Prison's Heart
+    s.push(ev.on('mantle', (e) => {
+      const a = w.actorById(e.actorId);
+      const color = a?.def?.accent ?? 0xb8ffc8;
+      if (e.open) {
+        // The robe tears open: loose threads spill outward and drift down.
+        this.particles.burst(e.x, e.y, 1.8, color, { count: 36, speed: 4, life: 0.8, size: 0.16, drag: 2.5, gravity: 3, up: 1.5 }, 1.8);
+        this.r.iso.addTrauma(0.3);
+      } else {
+        // Re-knit: threads are drawn back into the robe.
+        for (let i = 0; i < 14; i++) {
+          const ang = (i / 14) * Math.PI * 2;
+          this.particles.emit(e.x + Math.cos(ang) * 2.2, e.y + Math.sin(ang) * 2.2, 1.6, -Math.cos(ang) * 4.5, -Math.sin(ang) * 4.5, 0, color, 0.45, 0.14, 0.04, 0, 0, 1.6);
+        }
+      }
+    }));
+    s.push(ev.on('throne', (e) => {
+      if (e.lowered) {
+        this.particles.burst(e.x, e.y, 0.3, 0x5a4a58, { count: 40, speed: 5, life: 0.9, size: 0.3, drag: 2.5, up: 1 }, 1);
+        this.r.iso.addTrauma(0.45);
+      } else {
+        // The strands snap: glowing threads fall from where the seat hung.
+        this.particles.burst(e.x, e.y, BOSS_RULES.sovereign.throne.height, 0xb8ffc8, { count: 30, speed: 2, life: 1.1, size: 0.14, drag: 1.5, gravity: 6 }, 1.8);
+      }
+    }));
+    s.push(ev.on('reelAbsorb', (e) => {
+      this.particles.burst(e.x, e.y, BOSS_RULES.sovereign.throne.height * 0.5, 0xb8ffc8, { count: 8, speed: 1.6, life: 0.35, size: 0.14, drag: 3, up: 1 }, 1.8);
+    }));
+    s.push(ev.on('handClose', (e) => {
+      if (!e.landed) return;
+      this.r.iso.addTrauma(0.35);
+      this.r.kickAberration(POST.aberration.reaction);
+    }));
+    s.push(ev.on('shoved', (e) => {
+      this.particles.burst(e.x, e.y, 0.5, 0xd8d0c4, { count: 10, speed: 2.2, life: 0.4, size: 0.18, drag: 3 }, 1.2);
     }));
     s.push(ev.on('bossPhase', () => {
       this.r.iso.addTrauma(0.7);

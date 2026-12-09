@@ -21,7 +21,7 @@
 - **The Weave** is the living fabric of reality; magic is the act of pulling threads from it.
 - **The Loomkeepers** were an order of mages who wove spells as physical artifacts called **sigils**. Fearing the Weavers' power, the **Hollow Sovereign** folded reality and sealed every Weaver inside **the Unwoven**, a prison-dimension built out of discarded spells.
 - **Kaizz, the Last Weaver**, wakes in the Unwoven with a cracked Loom and a stolen name. Each floor is a layer of the prison; each boss is a **Warden** bound to keep the Weavers in.
-- Biomes (layers of the prison): **The Forgotten Forest**, **The Abyssal Catacombs**, **The Crimson Citadel**, **The Arcane Ruins** and **The Void Dimension** (implemented, in that run order). The Prison Heart, where the Hollow Sovereign waits, is a design target (content step C7b, see ROADMAP and `docs/specs/CONTENT_EXPANSION.md`).
+- Biomes (layers of the prison): **The Forgotten Forest**, **The Abyssal Catacombs**, **The Crimson Citadel**, **The Arcane Ruins** and **The Void Dimension**, then **The Prison Heart**, where the Hollow Sovereign waits (all implemented, in that run order; the Heart is a boss-only sixth floor, content step C7b, see `docs/specs/CONTENT_EXPANSION.md`).
 - **Echoes** are fragments of escaped memories. Weavers carry them back to **the Sanctum**, a pocket of the Weave between runs, to rebuild the **Weaver's Constellation** (meta progression).
 - Characters: **Kaizz** (The Last Weaver, balanced), **Vessa** (The Bloodbinder, durable, lifesteal), **Orin** (The Starwright, glass cannon, extra Loom slot).
 

@@ -83,9 +83,8 @@ describe('Void Dimension: data', () => {
     expect(voidBiome.bossId).toBe('enemy.unraveler');
     expect(voidBiome.hazard).toEqual({ name: 'Null Rift', dps: 15, slow: 0.1 });
     for (const e of voidBiome.encounters) expect(getEnemy(e.enemyId).archetype).not.toBe('boss');
-    expect(activeRunPlan().map((f) => f.biomeId)).toEqual([
-      'biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins', 'biome.void_dimension',
-    ]);
+    // The Void is the fifth floor; since C7b the Prison's Heart follows it as the sixth.
+    expect(activeRunPlan().map((f) => f.biomeId)[4]).toBe('biome.void_dimension');
   });
 
   it('every damaging void attack is telegraphed (0.35 s; 0.5 s for area and boss hits)', () => {
@@ -598,7 +597,7 @@ describe('The Unraveler', () => {
 });
 
 describe('Four floors lead into the Void', () => {
-  it('god-mode autopilot clears all five floors and wins against the Unraveler', () => {
+  it('god-mode autopilot clears all five floors and beats the Unraveler (its portal leads on to the Heart)', () => {
     const run = new RunState(8919, 'char.kaizz', [], []);
     let w = worldForRun(run);
     let seconds = 0;
@@ -612,13 +611,13 @@ describe('Four floors lead into the Void', () => {
         for (const a of w.actors) if (a.alive && !Number.isFinite(a.x + a.y + a.hp)) throw new Error(`non-finite ${a.def?.id}`);
       }
       seconds += t / 60;
-      if (floor < 4) {
-        expect(w.floorComplete, `floor ${floor + 1}`).toBe(true);
-        w = nextFloorWorld(w)!;
-      } else victory = w.victory || ev.victory.length > 0;
+      victory ||= w.victory || ev.victory.length > 0;
+      expect(w.floorComplete, `floor ${floor + 1}`).toBe(true);
+      if (floor < 4) w = nextFloorWorld(w)!;
     }
     expect(w.biome.id).toBe('biome.void_dimension');
-    expect(victory).toBe(true);
+    expect(victory).toBe(false);
+    expect(w.run.isLastFloor).toBe(false);
     expect(run.bossesDefeated).toEqual(['enemy.warden', 'enemy.morvane', 'enemy.hemora', 'enemy.archivist', 'enemy.unraveler']);
     expect(run.severedSlot).toBe(null);
     expect(seconds).toBeLessThan(1500);

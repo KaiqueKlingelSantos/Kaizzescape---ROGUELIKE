@@ -4,7 +4,7 @@ import type { AttackDef, EnemyDef } from '../data/enemies';
 import { applyDamage, canAct, hasStatus, inFront, inflictStatus, makePacket, speedFactor } from '../combat/damage';
 import { ELEMENTS } from '../data/elements';
 import { addBubble, drawGlyphs, raiseWax, segmentDistance, startRingWaves, tilesAlong, tracePrism } from './arena';
-import { landCut, landSever, onArchivistRead, recordMark, severAvailable, startEchoReplay, startSever } from './bossRules';
+import { landCut, landSever, onArchivistRead, recordMark, severAvailable, startEchoReplay, startReel, startSever } from './bossRules';
 import { explode } from './deliveries';
 import { adoptedElement, damageMulOf, isFleeing, playerHeld, ruleState, spendCharges, startLatch, stealEchoes } from './enemyRules';
 import { hasLineOfSight, moveActor } from './motion';
@@ -269,6 +269,8 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
       ai.extraTelegraphs = 1;
       break;
     case 'bubble': world.events.emit('telegraph', { ...base, actorId: 0, kind: 'circle', x: p.x, y: p.y, radius: atk.radius }); break;
+    // The Sovereign's reel: a ring around the throne (fixed, not on the Crown) for the pull radius.
+    case 'reel': world.events.emit('telegraph', { ...base, actorId: 0, kind: 'ring', x: world.heart.x, y: world.heart.y, radius: atk.radius }); break;
     case 'cut': {
       // The cut runs from the Unraveler through the player's position up to its length or the first wall.
       ai.reach = rayReach(world, a.x, a.y, ang, atk.radius);
@@ -400,6 +402,7 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       break;
     }
     case 'bubble': addBubble(world, a, ai.aimX, ai.aimY, atk.radius); break;
+    case 'reel': startReel(world, atk.active); break;
     case 'cut': {
       const x1 = a.x + ai.dirX * ai.reach;
       const y1 = a.y + ai.dirY * ai.reach;

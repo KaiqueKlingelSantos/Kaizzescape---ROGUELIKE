@@ -113,6 +113,12 @@ export const ROOMS = {
  * Multi-floor run tuning (docs/specs/CONTENT_EXPANSION.md §3.2). Floor index is 0-based. Regular enemies
  * scale with the floor; bosses carry their own per-floor stats in data and are not scaled again.
  */
+/** The Prison Heart, the boss-only final floor (docs/specs/CONTENT_EXPANSION.md, "Design for C7b"). */
+export const HEART = {
+  /** The antechamber's healing thread restores this fraction of max HP. */
+  healFraction: 0.35,
+} as const;
+
 export const FLOORS = {
   /** Enemy max HP: × (1 + hpPerFloor × floorIndex). */
   hpPerFloor: 0.45,
@@ -241,5 +247,17 @@ export const BOSS_RULES = {
     dashCarry: 3,
     /** Phase 3 sever: the marked Loom slot is cut for `duration` s; skipped while fewer than `minFilled` slots hold a sigil. */
     sever: { duration: 10, minFilled: 2 },
+  },
+  sovereign: {
+    /** The Mantle at 0 guard falls open for `openTime` s (inert, immune; the Crown is open with its core exposed), then re-knits. */
+    openTime: 5,
+    /**
+     * Phase 2 throne (hangs `height` m over the arena center, blocks nothing). Reel: player projectiles within
+     * `reelRadius` m turn toward it at `reelTurn` per second (speed kept, capped at `reelMaxSpeed` m/s) and are absorbed
+     * within `absorbRadius` m.
+     */
+    throne: { height: 2.6, reelRadius: 7, reelTurn: 5, reelMaxSpeed: 16, absorbRadius: 1.0 },
+    /** Phase 3 hand: the outermost open ring closes `first` s into the phase, then every `interval` s, warned `warn` s; at most `max` rings. */
+    close: { first: 1, interval: 6, warn: 1.5, max: 5 },
   },
 } as const;

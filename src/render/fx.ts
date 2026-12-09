@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hdrFor } from '../data/artDirection';
-import { ENEMY_RULES } from '../data/balance';
+import { BOSS_RULES, ENEMY_RULES } from '../data/balance';
 import { ISO } from './isoCamera';
 import { TEAM_ENEMY, type BeamSegment } from '../sim/types';
 import type { World } from '../sim/world';
@@ -102,6 +102,13 @@ export class FxView {
   private readonly bubbleRimPool: THREE.Mesh[] = [];
   /** Weaver links: one sagging thread line per linked enemy. */
   private readonly threadPool: THREE.Line[] = [];
+  /**
+   * The Hollow Sovereign's throne (phase 2+): a dark seat hung on four glowing strands, built once and shown while
+   * `world.heart` has an owner; the reel ring and absorb ring are additive floor rings around its foot.
+   */
+  private throne: THREE.Group | null = null;
+  private reelRing: THREE.Mesh | null = null;
+  private absorbRing: THREE.Mesh | null = null;
   private time = 0;
   private trailToggle = false;
   lightScale = 1;
@@ -139,7 +146,9 @@ export class FxView {
   shaderSamples(): THREE.Object3D[] {
     const g = new THREE.PlaneGeometry(0.01, 0.01);
     const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0.01, 0, 0)]);
-    return [new THREE.Mesh(g, additiveMaterial()), new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide)), new THREE.Mesh(g, hostileCoreMaterial()), new THREE.Line(lineGeo, arcMaterial())];
+    // The throne's plain flat-shaded standard material (built lazily at the Sovereign's phase 2).
+    const throne = new THREE.MeshStandardMaterial({ flatShading: true });
+    return [new THREE.Mesh(g, additiveMaterial()), new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide)), new THREE.Mesh(g, hostileCoreMaterial()), new THREE.Line(lineGeo, arcMaterial()), new THREE.Mesh(g, throne)];
   }
 
   // ------------------------------------------------------------------ transients
@@ -392,6 +401,7 @@ export class FxView {
     this.updateGlyphs(world);
     this.updateBubbles(world);
     this.updateThreads(world);
+    this.updateThrone(world);
 
     this.orbitals.begin();
     for (const o of world.orbitals) {
@@ -484,6 +494,76 @@ export class FxView {
       }
     });
     for (let i = world.bubbles.length; i < this.bubbleDomePool.length; i++) this.bubbleDomePool[i].visible = this.bubbleRimPool[i].visible = false;
+  }
+
+  private buildThrone(accent: number): void {
+    const T = BOSS_RULES.sovereign.throne;
+    const wood = new THREE.MeshStandardMaterial({ color: 0x2a1e2c, roughness: 0.7, flatShading: true });
+    // The strands stay dim (C7b capture review: at full glow they cut bright vertical lines across the arena and
+    // competed with telegraphs); the crest is the throne's one bright point.
+    const strandMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(accent), emissiveIntensity: 0.55, roughness: 0.4, flatShading: true });
+    const glow = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(accent), emissiveIntensity: 1.8, roughness: 0.4, flatShading: true });
+    const g = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.22, 1.1), wood);
+    seat.position.y = T.height;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.5, 0.16), wood);
+    back.position.set(0, T.height + 0.85, -0.5);
+    const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), glow);
+    crest.position.set(0, T.height + 1.75, -0.5);
+    g.add(seat, back, crest);
+    // Four strands rise from the seat's corners out of view: it hangs from the dark above the arena.
+    for (const [x, z] of [[-0.6, -0.5], [0.6, -0.5], [-0.6, 0.5], [0.6, 0.5]]) {
+      const strand = new THREE.Mesh(new THREE.BoxGeometry(0.03, 6, 0.03), strandMat);
+      strand.position.set(x, T.height + 3, z);
+      g.add(strand);
+    }
+    for (const c of g.children) c.castShadow = true;
+    this.throne = g;
+    const ring = (inner: number) => {
+      const rg = new THREE.RingGeometry(inner, 1, 64);
+      rg.rotateX(-Math.PI / 2);
+      return new THREE.Mesh(rg, additiveMaterial(THREE.DoubleSide));
+    };
+    this.reelRing = ring(0.97);
+    this.absorbRing = ring(0.8);
+    this.group.add(g, this.reelRing, this.absorbRing);
+  }
+
+  /**
+   * Throne and reel: the throne sways slowly while lowered. During the reel a weave-green ring marks how far the
+   * pull reaches (breathing well under 1 Hz) and threads of light run inward to the absorb ring under the seat.
+   */
+  private updateThrone(world: World): void {
+    const h = world.heart;
+    if (!h.ownerId) {
+      if (this.throne) this.throne.visible = this.reelRing!.visible = this.absorbRing!.visible = false;
+      return;
+    }
+    const owner = world.actorById(h.ownerId);
+    const accent = owner?.def?.accent ?? 0xb8ffc8;
+    if (!this.throne) this.buildThrone(accent);
+    const T = BOSS_RULES.sovereign.throne;
+    const throne = this.throne!;
+    throne.visible = true;
+    throne.position.set(h.x, 0, h.y);
+    throne.rotation.set(0, 0, Math.sin(this.time * 0.6) * 0.03);
+    const reeling = h.reel > 0;
+    const reel = this.reelRing!;
+    const absorb = this.absorbRing!;
+    reel.visible = absorb.visible = reeling;
+    if (!reeling) return;
+    reel.position.set(h.x, 0.05, h.y);
+    reel.scale.setScalar(T.reelRadius);
+    (reel.material as THREE.MeshBasicMaterial).color.copy(hdr(accent, 1.1)).multiplyScalar(0.7 + Math.sin(this.time * 2) * 0.15);
+    absorb.position.set(h.x, 0.06, h.y);
+    absorb.scale.setScalar(T.absorbRadius);
+    (absorb.material as THREE.MeshBasicMaterial).color.copy(hdr(accent, 1.6));
+    for (let i = 0; i < 2; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const r = T.reelRadius * (0.7 + Math.random() * 0.3);
+      const sp = 5 + Math.random() * 2;
+      this.particles.emit(h.x + Math.cos(ang) * r, h.y + Math.sin(ang) * r, 0.5 + Math.random(), -Math.cos(ang) * sp, -Math.sin(ang) * sp, 0.6, accent, r / sp, 0.12, 0.04, 0, 0, 1.6);
+    }
   }
 
   /** Weaver links: a pale thread sags from each weaver to every enemy it shields (lines reuse one material variant). */

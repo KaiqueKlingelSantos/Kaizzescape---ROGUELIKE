@@ -79,6 +79,11 @@ export class AudioBinder {
         else if (e.state === 'cut') a.voidCue('severCut');
         else if (e.state === 'restore') a.voidCue('severRestore');
       }),
+      ev.on('mantle', (e) => a.heartCue(e.open ? 'mantleOpen' : 'mantleKnit')),
+      ev.on('throne', (e) => a.heartCue(e.lowered ? 'throneDown' : 'throneFall')),
+      ev.on('reel', () => a.heartCue('reel')),
+      ev.on('reelAbsorb', () => a.heartCue('absorb')),
+      ev.on('handClose', (e) => a.heartCue(e.landed ? 'handLand' : 'handWarn')),
       ev.on('loot', (e) => {
         if (e.kind === 'sigil' && e.id) a.loot(RARITIES.indexOf(getSigil(e.id).rarity));
         else if (e.kind === 'relic' && e.id) a.loot(RARITIES.indexOf(getRelic(e.id).rarity));

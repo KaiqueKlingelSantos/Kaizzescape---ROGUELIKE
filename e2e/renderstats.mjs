@@ -16,6 +16,7 @@ const outArg = process.argv.indexOf('--out');
 const OUT = outArg >= 0 ? process.argv[outArg + 1] : path.join(root, 'e2e', 'artifacts', 'renderstats.json');
 const biomeArg = process.argv.indexOf('--biome');
 const BIOME = biomeArg >= 0 ? process.argv[biomeArg + 1] : null;
+const HEART = BIOME === 'biome.prison_heart';
 /** The 10-enemy scene per biome (the Forest list is the historical baseline; keep it unchanged). */
 const CHAOS = {
   default: ['enemy.thornling', 'enemy.thornling', 'enemy.sporecaster', 'enemy.shaman', 'enemy.gloomwing', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.bramblebomb', 'enemy.thornling', 'enemy.sporecaster'],
@@ -46,22 +47,33 @@ for (const q of PRESETS) {
   await stage(page, 'start');
   await stage(page, 'freeze', true);
   await stage(page, 'setGod', true);
-  await stage(page, 'teleport', 'combat', { quiet: true });
+  // The Prison Heart is boss-only (antechamber + throne arena): its "busy" scene is the boss fight itself.
+  await stage(page, 'teleport', HEART ? 'start' : 'combat', { quiet: true });
   await frame(page);
-  results.push({ preset: q, scene: 'empty combat room', ...(await stats(page)) });
+  results.push({ preset: q, scene: HEART ? 'empty antechamber' : 'empty combat room', ...(await stats(page)) });
   await stage(page, 'loom', ['sigil.twin_cast', 'sigil.multishot', 'sigil.element.fire', 'sigil.spark_bolt', 'sigil.element.lightning', 'sigil.orbit_shards']);
-  const chaos = CHAOS[BIOME] ?? CHAOS.default;
-  for (let i = 0; i < chaos.length; i++) await stage(page, 'spawn', chaos[i], Math.cos(i * 0.628) * 7, Math.sin(i * 0.628) * 6, false);
-  await stage(page, 'seconds', 1.4);
-  await stage(page, 'script', { castHeld: true, aimDx: 6, aimDy: 0 });
+  if (HEART) {
+    await stage(page, 'boss', 1);
+    await stage(page, 'seconds', 1.4);
+  } else {
+    const chaos = CHAOS[BIOME] ?? CHAOS.default;
+    for (let i = 0; i < chaos.length; i++) await stage(page, 'spawn', chaos[i], Math.cos(i * 0.628) * 7, Math.sin(i * 0.628) * 6, false);
+    await stage(page, 'seconds', 1.4);
+  }
+  await stage(page, 'script', { castHeld: true, aimDx: HEART ? 0 : 6, aimDy: HEART ? -6 : 0 });
   await stage(page, 'seconds', 2);
   await frame(page);
-  results.push({ preset: q, scene: '10 enemies + twin multishot', ...(await stats(page)) });
+  results.push({ preset: q, scene: HEART ? 'boss phase 1 + twin multishot' : '10 enemies + twin multishot', ...(await stats(page)) });
   await stage(page, 'script', null);
   await stage(page, 'boss', 3);
+  if (HEART) {
+    // Worst case: every ring of the hand closed and a reel running.
+    await stage(page, 'sovereign', 'close', 5);
+    await stage(page, 'sovereign', 'reel');
+  }
   await stage(page, 'seconds', 1.5);
   await frame(page);
-  results.push({ preset: q, scene: 'boss phase 3', ...(await stats(page)) });
+  results.push({ preset: q, scene: HEART ? 'boss phase 3 (5 rings, reel)' : 'boss phase 3', ...(await stats(page)) });
   await page.close();
 }
 await browser.close();

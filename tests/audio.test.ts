@@ -22,6 +22,7 @@ describe('AudioEngine before unlock', () => {
       a.stinger(true);
       a.setMusic('boss', 50, 92);
       for (const k of ['implode', 'swallow', 'spit', 'link', 'bubble', 'bubblePop', 'cut', 'riftClose', 'severMark', 'severCut', 'severRestore'] as const) a.voidCue(k);
+      for (const k of ['mantleOpen', 'mantleKnit', 'throneDown', 'throneFall', 'reel', 'absorb', 'handWarn', 'handLand'] as const) a.heartCue(k);
     }).not.toThrow();
   });
 });

@@ -1,4 +1,4 @@
-import { CHEST_REWARDS, ECONOMY, FEEL, ROOMS, type ChestReward } from '../data/balance';
+import { CHEST_REWARDS, ECONOMY, FEEL, HEART, ROOMS, type ChestReward } from '../data/balance';
 import { bossTitleOf, getEnemy, type EnemyDef } from '../data/enemies';
 import { onBossPhase, pairPartner } from './bossRules';
 import type { Room } from '../world/dungeon';
@@ -233,6 +233,16 @@ export class RoomDirector {
         this.addInteractable('shrine', room, s.x, s.y, { price: ROOMS.shrineHpCost });
         break;
       }
+      case 'start':
+        // The Prison Heart's antechamber: a healing thread on the way to the throne (it does not expire).
+        if (room.reward === 'heal') {
+          const door = room.doors[0]?.tiles[1];
+          const tx = door ? cx + Math.sign(door.x + 0.5 - cx) * Math.min(3, Math.abs(door.x + 0.5 - cx)) : cx;
+          const ty = door ? cy + Math.sign(door.y + 0.5 - cy) * Math.min(3, Math.abs(door.y + 0.5 - cy)) : cy;
+          const s = this.freeSpotNear(tx, ty);
+          w.pickups.push({ id: w.nextId(), kind: 'heal', x: s.x, y: s.y, vx: 0, vy: 0, amount: w.player.maxHp * HEART.healFraction, life: Infinity });
+        }
+        break;
       case 'shop': {
         const sigils = w.run.rollSigilChoices(room.depth + 1, 3);
         const offsets = [-3, -1.5, 0, 1.5, 3];

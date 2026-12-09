@@ -7,7 +7,7 @@ import {
   type Actor, type DamagePacket, type Projectile, type RuleState,
 } from './types';
 import type { World } from './world';
-import { meltRoomWax, onArchivistKilled, onUnravelerKilled } from './bossRules';
+import { meltRoomWax, onArchivistKilled, onSovereignKilled, onUnravelerKilled } from './bossRules';
 
 /**
  * Rules of regular enemies that go beyond an attack timeline:
@@ -50,6 +50,7 @@ export function onEnemyKilled(world: World, a: Actor): void {
   if (def.boss?.rules === 'hemora') meltRoomWax(world, a);
   if (def.boss?.rules === 'archivist') onArchivistKilled(world, a);
   if (def.boss?.rules === 'unraveler') onUnravelerKilled(world, a);
+  if (def.boss?.rules === 'sovereign' && def.boss.role !== 'mantle') onSovereignKilled(world, a);
   if (def.weaves) unlinkAll(world, a);
   if (def.swarmBound) {
     // The swarm is bound to its book: every summon of this enemy falls on the same tick.

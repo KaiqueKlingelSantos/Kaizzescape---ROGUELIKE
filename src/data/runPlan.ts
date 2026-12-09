@@ -21,6 +21,11 @@ export const RUN_PLAN: readonly FloorPlan[] = [
   { biomeId: 'biome.prison_heart', kind: 'heart' },
 ];
 
+/** The layout kind a biome is generated with: its run-plan entry's kind (a biome outside the plan is a normal floor). */
+export function floorKindOf(biomeId: string, plan: readonly FloorPlan[] = RUN_PLAN): FloorKind {
+  return plan.find((f) => f.biomeId === biomeId)?.kind ?? 'floor';
+}
+
 /** The floors a run actually visits, in order. */
 export function activeRunPlan(plan: readonly FloorPlan[] = RUN_PLAN): FloorPlan[] {
   return plan.filter((f) => BIOME_BY_ID.get(f.biomeId)?.implemented === true);

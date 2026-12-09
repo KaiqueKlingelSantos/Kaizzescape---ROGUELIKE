@@ -38,6 +38,8 @@ export type CitadelCue = 'clang' | 'wallSlam' | 'latch' | 'unlatch' | 'drain' | 
 export type RuinsCue = 'adopt' | 'prism' | 'swarm' | 'glyphDraw' | 'glyphFuse' | 'glyphStrike' | 'read' | 'interrupt' | 'mimic' | 'shelves' | 'shelfStep' | 'shelfFall';
 
 /** Void Dimension sound cues (see AudioEngine.voidCue). */
+/** The Prison's Heart: the Mantle tearing open and re-knitting, the throne, the reel and the closing hand. */
+export type HeartCue = 'mantleOpen' | 'mantleKnit' | 'throneDown' | 'throneFall' | 'reel' | 'absorb' | 'handWarn' | 'handLand';
 export type VoidCue = 'implode' | 'swallow' | 'spit' | 'link' | 'bubble' | 'bubblePop' | 'cut' | 'riftClose' | 'severMark' | 'severCut' | 'severRestore';
 
 export class AudioEngine {
@@ -546,6 +548,55 @@ export class AudioEngine {
       case 'severRestore':
         if (!this.allow('severrestore', 1, 1, 0.8)) return;
         for (const [i, n] of [0, 4, 7].entries()) this.tone(this.uiBus, 392 * Math.pow(2, n / 12), 0.35, { wave: 'sine', gain: 0.045, delay: i * 0.07 });
+        break;
+    }
+  }
+
+  /**
+   * Prison's Heart cues. The Mantle opening is the fight's reward beat (a bright tear and a rising chord), the
+   * re-knit a dry stitch run; the reel a low whirring pull for its whole window; the hand a creak that rises over
+   * its warning and a muffled thud when the threads stand. Absorb is frequent, so it stays short and quiet.
+   */
+  heartCue(kind: HeartCue): void {
+    if (!this.ready) return;
+    switch (kind) {
+      case 'mantleOpen':
+        if (!this.allow('mantleopen', 1, 0.5, 1.0)) return;
+        this.hiss(this.sfxBus, 0.45, { gain: 0.1, type: 'highpass', freq: 1800, endFreq: 700, attack: 0.003 });
+        for (const [i, n] of [0, 7, 12].entries()) this.tone(this.sfxBus, 330 * Math.pow(2, n / 12), 0.5, { wave: 'triangle', gain: 0.045, delay: 0.05 + i * 0.07 });
+        break;
+      case 'mantleKnit':
+        if (!this.allow('mantleknit', 1, 0.5, 0.6)) return;
+        for (let i = 0; i < 5; i++) this.tone(this.sfxBus, 1100 + i * 90, 0.05, { wave: 'square', gain: 0.018, filter: 2600, delay: i * 0.06 });
+        break;
+      case 'throneDown':
+        if (!this.allow('thronedown', 1, 1, 1.0)) return;
+        // Ropes creak, then the seat stops hard on its strands.
+        this.tone(this.sfxBus, 140, 0.7, { wave: 'sawtooth', gain: 0.03, endFreq: 90, filter: 600, attack: 0.2 });
+        this.tone(this.sfxBus, 55, 0.6, { wave: 'sine', gain: 0.14, endFreq: 38, attack: 0.005, delay: 0.6 });
+        break;
+      case 'throneFall':
+        if (!this.allow('thronefall', 1, 1, 1.0)) return;
+        // The strands snap one after another.
+        for (let i = 0; i < 4; i++) this.tone(this.sfxBus, 1760 - i * 180, 0.12, { wave: 'triangle', gain: 0.04, endFreq: 600, delay: i * 0.09 });
+        break;
+      case 'reel':
+        if (!this.allow('reel', 1, 1, 0.8)) return;
+        this.tone(this.sfxBus, 98, 2.4, { wave: 'sawtooth', gain: 0.035, endFreq: 147, filter: 500, attack: 0.3 });
+        this.hiss(this.sfxBus, 2.4, { gain: 0.035, type: 'bandpass', freq: 500, endFreq: 900, q: 3, attack: 0.3 });
+        break;
+      case 'absorb':
+        if (!this.allow('absorb', 2, 0.08, 0.25)) return;
+        this.tone(this.sfxBus, 660, 0.15, { wave: 'sine', gain: 0.03, endFreq: 330, attack: 0.004 });
+        break;
+      case 'handWarn':
+        if (!this.allow('handwarn', 1, 1, 0.8)) return;
+        this.tone(this.sfxBus, 110, 1.4, { wave: 'sawtooth', gain: 0.03, endFreq: 220, filter: 700, attack: 0.4 });
+        break;
+      case 'handLand':
+        if (!this.allow('handland', 1, 1, 0.9)) return;
+        this.tone(this.sfxBus, 60, 0.6, { wave: 'sine', gain: 0.15, endFreq: 42, attack: 0.004 });
+        this.hiss(this.sfxBus, 0.3, { gain: 0.06, type: 'lowpass', freq: 800, endFreq: 300, attack: 0.004 });
         break;
     }
   }

@@ -1,4 +1,5 @@
 import { hasLineOfSight } from '../sim/motion';
+import { crownGuarded } from '../sim/bossRules';
 import { FlowField } from '../sim/flowField';
 import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
 import { EMPTY_INPUT, type SimInput, type World } from '../sim/world';
@@ -82,8 +83,8 @@ export class Autopilot {
     for (const a of w.actors) {
       if (!a.alive || a.team !== TEAM_ENEMY) continue;
       if (a.roomIndex !== w.rooms.current && Math.hypot(a.x - p.x, a.y - p.y) > 10) continue;
-      // A dormant (snuffed) Wax Twin is immune: go for its partner while the snuff window is open.
-      const d = Math.hypot(a.x - p.x, a.y - p.y) + (a.ai?.state === 'dormant' ? 1000 : 0);
+      // A dormant (snuffed) Wax Twin or open Mantle, or a guarded Crown, is immune: go for its partner instead.
+      const d = Math.hypot(a.x - p.x, a.y - p.y) + (a.ai?.state === 'dormant' || crownGuarded(w, a) ? 1000 : 0);
       if (d < bestD) {
         bestD = d;
         best = a;

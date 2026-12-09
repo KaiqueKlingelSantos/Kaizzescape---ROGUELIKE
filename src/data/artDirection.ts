@@ -243,7 +243,7 @@ export interface BiomeLook {
 
 export interface EnvironmentKit {
   /** Silhouettes on the wall cells around the rooms. */
-  ring: 'trees' | 'pillars' | 'spires' | 'shards' | 'shelves';
+  ring: 'trees' | 'pillars' | 'spires' | 'shards' | 'shelves' | 'spools';
   /** Small scatter on open floor. */
   scatter: 'grass' | 'bones' | 'rubble' | 'pages';
   /** Glowing decor along the walls. */
@@ -253,7 +253,7 @@ export interface EnvironmentKit {
   /** Dressing of hazard tiles. */
   hazard: 'spikes' | 'pool' | 'glyph' | 'rift';
   /** Look of temporary boss walls (Tile.Wax): wax pillars by default, coagulated blood in the Citadel, bookshelves in the Ruins. */
-  raised?: 'wax' | 'blood' | 'shelf';
+  raised?: 'wax' | 'blood' | 'shelf' | 'threads';
 }
 
 const NEUTRAL_MOOD: MoodShift = { saturation: 1, exposure: 1, tint: 0xffffff, tintAmount: 0, vignette: 1 };
@@ -551,6 +551,65 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       bossPhase3: { saturation: 0.9, exposure: 0.92, tint: 0xe8e0ff, tintAmount: 0.08, vignette: 1.38 },
     },
     kit: { ring: 'shards', scatter: 'rubble', glow: 'crystals', obstacle: 'crystal', hazard: 'rift' },
+  },
+  'biome.prison_heart': {
+    // Dark plum woven floor under a warm key, wound-thread spools on the ring, and the Weave's stolen threads glowing a
+    // pale weave-green: far from the hero's cyan, the gold of pickups and the magenta rim of hostile projectiles.
+    scheme: { dominant: 0x4a3a46, support: 0x2a1c2a, accent: 0xb8ffc8 },
+    light: {
+      exposure: 1.0,
+      sky: 0xe0c8d8,
+      ground: 0x140a12,
+      hemiIntensity: 1.25,
+      key: 0xffe2b0,
+      keyIntensity: 2.5,
+      keyOffset: [-12, 30, 10],
+      rim: 0xb8ffc8,
+      rimIntensity: 1.0,
+      rimOffset: [16, 14, -18],
+    },
+    fog: { color: 0x0a0610, near: 46, far: 92, height: 0x1c0e1c, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.4, ground: 0x0c070c, groundVariation: 0.18, treeScale: 1.0, cliffShade: 0.3, wallOcclusion: 0.05 },
+    grade: {
+      contrast: 1.07,
+      saturation: 0.9,
+      lift: [0.018, 0.012, 0.016],
+      gamma: [1.0, 1.0, 1.0],
+      gain: [1.03, 0.99, 1.0],
+      vignette: 0.36,
+      vignetteSoftness: 0.55,
+    },
+    bloom: { strength: 0.7, strengthReduced: 0.46, radius: 0.5, threshold: 1.0 },
+    ambient: { interval: 0.16, color: 0xb8ffc8, hdr: 1.2, size: 0.05 },
+    materials: {
+      // Spool flanges: dark plum lacquer (the thread bands carry the green).
+      canopy: { hue: [0.76, 0.84], sat: 0.18, light: [0.12, 0.2] }, // violet-plum spools: kept ≥ 38° off the hostile magenta
+      trunk: 0x24161f,
+      rock: 0x4a3a4a,
+      stump: 0x4c3a48,
+      grass: 0x5a4a58,
+      // Thread dust on the floor leans grey-green and olive, well apart from the plum hazard and its coral edge.
+      moss: 0x34423a,
+      dirt: 0x3c4036,
+      leafLitter: 0x44402e,
+      paving: 0x5e4c5a,
+      decorGlow: 0xb8ffc8,
+      decorGlowIntensity: 0.42,
+      doorBody: 0x120a10,
+      doorGlow: 0xc8ffd8,
+      doorGlowIntensity: 0.7,
+      hazardTile: 0x2a1830,
+      hazardEdge: 0xff5a4a,
+      hazardSpike: 0x3a2040,
+    },
+    moods: {
+      explore: NEUTRAL_MOOD,
+      combat: { saturation: 1.02, exposure: 0.97, tint: 0xffe8f0, tintAmount: 0.05, vignette: 1.2 },
+      cleared: { saturation: 1.05, exposure: 1.04, tint: 0xf0fff4, tintAmount: 0.05, vignette: 0.8 },
+      boss: { saturation: 0.95, exposure: 0.94, tint: 0xffe0ec, tintAmount: 0.06, vignette: 1.3 },
+      bossPhase3: { saturation: 0.9, exposure: 0.92, tint: 0xffd8e8, tintAmount: 0.08, vignette: 1.38 },
+    },
+    kit: { ring: 'spools', scatter: 'rubble', glow: 'crystals', obstacle: 'block', hazard: 'pool', raised: 'threads' },
   },
 };
 

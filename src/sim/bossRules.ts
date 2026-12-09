@@ -24,6 +24,9 @@ import type { World } from './world';
  *   the player's most-used delivery; phase 3 raises walking shelves that block movement and line of sight.
  * - unraveler: cuts leave a chasm for a while; phase 2 opens a cross of chasm that splits the arena into islands
  *   (the dash crosses it); phase 3 severs the Loom slot the player marks for a while.
+ * - sovereign (the Hollow Sovereign, two actors): the Crown takes damage only while its Mantle is open; the Mantle
+ *   falls open at 0 guard and re-knits. Phase 2 lowers a throne whose reel steers the player's projectiles in; phase 3
+ *   a hand of threads closes the arena ring by ring.
  */
 
 function bossRoom(world: World, boss: Actor): Room | null {
@@ -55,6 +58,11 @@ export function onBossPhase(world: World, boss: Actor): void {
       else if (boss.phase === 3) raiseShelves(world, room, boss);
       break;
     case 'unraveler': if (boss.phase === 2) openCross(world, room, boss); break;
+    case 'sovereign':
+      // The throne belongs to the Crown even if a phase is ever started from the Mantle (dev staging).
+      if (boss.phase === 2) lowerThrone(world, room, isMantle(boss) ? pairPartner(world, boss) ?? boss : boss);
+      else if (boss.phase === 3) world.heart.closeTimer = BOSS_RULES.sovereign.close.first;
+      break;
     case 'waxTwins':
       if (boss.phase === 2) {
         ruleState(boss).puddleTimer = 0.5;
@@ -505,6 +513,7 @@ function isTwin(a: Actor): boolean {
  * snuff window, unless its partner is already out, in which case both are extinguished for good.
  */
 export function rulePreventsDeath(world: World, a: Actor): boolean {
+  if (isMantle(a)) return mantleFallsOpen(world, a);
   if (!isTwin(a) || !a.ai) return false;
   const st = ruleState(a);
   if (st.extinguished) return false;
@@ -568,17 +577,205 @@ function updateTwin(world: World, a: Actor, dt: number): void {
 
 export function updateBossRules(world: World, dt: number): void {
   for (const a of world.actors) {
-    if (!a.alive || a.team !== TEAM_ENEMY || !a.ai || !isTwin(a)) continue;
-    updateTwin(world, a, dt);
+    if (!a.alive || a.team !== TEAM_ENEMY || !a.ai) continue;
+    if (isTwin(a)) updateTwin(world, a, dt);
+    else if (a.ai.state === 'dormant' && isMantle(a)) updateOpenMantle(world, a, dt);
   }
   if (world.sever.ownerId) updateSever(world, dt);
+  if (world.heart.ownerId) updateHeart(world, dt);
+}
+
+// ------------------------------------------------------------------ The Hollow Sovereign
+function isSovereign(a: Actor): boolean {
+  return a.def?.boss?.rules === 'sovereign';
+}
+
+/** The Hollow Sovereign's Mantle: a guard, not a life (its damage never moves the phases). */
+export function isMantle(a: Actor): boolean {
+  return a.def?.boss?.role === 'mantle';
+}
+
+/** The Mantle is open when it has fallen open (dormant) or while its sweep throws it open (exposed core). */
+export function mantleOpen(mantle: Actor): boolean {
+  return mantle.ai?.state === 'dormant' || mantle.coreExposed > 0;
+}
+
+/** The Crown takes nothing while its Mantle stands closed (a lone Crown, as in a debug spawn, is never guarded). */
+export function crownGuarded(world: World, a: Actor): boolean {
+  if (!isSovereign(a) || isMantle(a)) return false;
+  const mantle = pairPartner(world, a);
+  return !!mantle && !mantleOpen(mantle);
+}
+
+/**
+ * The Mantle at 0 guard falls open instead of dying: inert and immune for `openTime` s, while the Crown's core is
+ * exposed. Once the Crown has fallen there is nothing left to guard, and the Mantle collapses for good.
+ */
+function mantleFallsOpen(world: World, a: Actor): boolean {
+  if (!a.ai) return false;
+  const crown = pairPartner(world, a);
+  if (!crown) return false;
+  if (a.ai.state === 'windup' || a.ai.state === 'active') cancelTelegraphs(world, a.ai);
+  releaseToken(world, a);
+  const open = BOSS_RULES.sovereign.openTime;
+  a.hp = 1;
+  a.coreExposed = 0;
+  a.vx = 0;
+  a.vy = 0;
+  a.ai.attack = null;
+  a.ai.state = 'dormant';
+  a.ai.timer = open;
+  crown.coreExposed = open;
+  world.events.emit('mantle', { actorId: a.id, x: a.x, y: a.y, open: true });
+  world.events.emit('bossCore', { exposed: true });
+  return true;
+}
+
+function updateOpenMantle(world: World, a: Actor, dt: number): void {
+  const ai = a.ai!;
+  a.vx = 0;
+  a.vy = 0;
+  ai.timer -= dt;
+  if (ai.timer > 0) return;
+  a.hp = a.maxHp;
+  ai.state = 'chase';
+  world.events.emit('mantle', { actorId: a.id, x: a.x, y: a.y, open: false });
+}
+
+/** Phase 2: the throne of threads lowers over the arena center (it hangs overhead and blocks nothing). */
+function lowerThrone(world: World, room: Room, crown: Actor): void {
+  const h = world.heart;
+  h.ownerId = crown.id;
+  h.x = room.cx + 0.5;
+  h.y = room.cy + 0.5;
+  h.reel = 0;
+  world.events.emit('throne', { x: h.x, y: h.y, lowered: true });
+}
+
+/** The Crown's reel (attack `reel`): the throne reels the player's projectiles in for `duration` s. */
+export function startReel(world: World, duration: number): void {
+  const h = world.heart;
+  if (!h.ownerId) return;
+  h.reel = duration;
+  world.events.emit('reel', { x: h.x, y: h.y, radius: BOSS_RULES.sovereign.throne.reelRadius, duration });
+}
+
+function updateHeart(world: World, dt: number): void {
+  const h = world.heart;
+  const crown = world.actorById(h.ownerId);
+  if (!crown || !crown.alive) return;
+  if (h.reel > 0) h.reel = Math.max(0, h.reel - dt);
+  if (h.inset > 0) keepInside(world, crown, h.inset);
+  if (h.closeTimer < 0) return;
+  h.closeTimer -= dt;
+  if (h.closeTimer > 0) return;
+  const C = BOSS_RULES.sovereign.close;
+  const room = bossRoom(world, crown);
+  if (!room || h.closes >= C.max) {
+    h.closeTimer = -1;
+    return;
+  }
+  h.closeTimer = C.interval;
+  const ring = h.closes++;
+  const tiles = ringTiles(world, room, ring);
+  world.events.emit('handClose', { ring, x: room.cx + 0.5, y: room.cy + 0.5, landed: false });
+  world.events.emit('arenaWarning', { room: room.index, tiles, duration: C.warn });
+  world.addTimer(C.warn, () => {
+    if (!crown.alive || world.heart.ownerId !== crown.id) return;
+    shoveInside(world, room, ring + 1);
+    world.heart.inset = ring + 1;
+    const raised = raiseWax(world, tiles, Infinity);
+    for (const idx of raised) world.heart.walls.push(idx);
+    world.events.emit('handClose', { ring, x: room.cx + 0.5, y: room.cy + 0.5, landed: true });
+  });
+}
+
+/** Clamps a flyer to the open arena `inset` tiles in from the edge (ground actors are stopped by the walls). */
+function keepInside(world: World, a: Actor, inset: number): void {
+  const room = bossRoom(world, a);
+  if (!room) return;
+  const r = a.radius;
+  const x0 = room.x + inset + r;
+  const y0 = room.y + inset + r;
+  const x1 = room.x + room.w - inset - r;
+  const y1 = room.y + room.h - inset - r;
+  if (a.x < x0) a.x = x0; else if (a.x > x1) a.x = x1;
+  if (a.y < y0) a.y = y0; else if (a.y > y1) a.y = y1;
+}
+
+/** Plain floor tiles exactly `ring` tiles in from the arena edge. */
+function ringTiles(world: World, room: Room, ring: number): number[] {
+  const map = world.map;
+  const tiles: number[] = [];
+  for (let y = room.y; y < room.y + room.h; y++) {
+    for (let x = room.x; x < room.x + room.w; x++) {
+      const edge = Math.min(x - room.x, room.x + room.w - 1 - x, y - room.y, room.y + room.h - 1 - y);
+      if (edge === ring && map.get(x, y) === Tile.Floor) tiles.push(y * map.width + x);
+    }
+  }
+  return tiles;
+}
+
+/**
+ * Before a ring closes, every living actor on it or outside it is moved to the nearest open floor at least `inset`
+ * tiles in from the edge, so the walls never trap anyone outside the shrinking arena or inside a wall.
+ */
+function shoveInside(world: World, room: Room, inset: number): void {
+  const x0 = room.x + inset;
+  const y0 = room.y + inset;
+  const x1 = room.x + room.w - inset;
+  const y1 = room.y + room.h - inset;
+  for (const a of world.actors) {
+    if (!a.alive) continue;
+    if (a.x < room.x || a.y < room.y || a.x > room.x + room.w || a.y > room.y + room.h) continue;
+    const r = a.radius + 0.05;
+    if (a.x - r >= x0 && a.x + r <= x1 && a.y - r >= y0 && a.y + r <= y1) continue;
+    const tx = Math.min(Math.max(a.x, x0 + r), x1 - r);
+    const ty = Math.min(Math.max(a.y, y0 + r), y1 - r);
+    const spot = freeSpotInside(world, tx, ty, r, x0, y0, x1, y1);
+    a.x = spot.x;
+    a.y = spot.y;
+    a.vx = 0;
+    a.vy = 0;
+    world.events.emit('shoved', { actorId: a.id, x: a.x, y: a.y });
+  }
+}
+
+/** Nearest point to (x, y) inside the rectangle where a circle of radius r stands on walkable floor. */
+function freeSpotInside(world: World, x: number, y: number, r: number, x0: number, y0: number, x1: number, y1: number): { x: number; y: number } {
+  const map = world.map;
+  for (let ring = 0; ring <= 8; ring++) {
+    for (let dy = -ring; dy <= ring; dy++) {
+      for (let dx = -ring; dx <= ring; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+        const px = Math.min(Math.max(x + dx * 0.5, x0 + r), x1 - r);
+        const py = Math.min(Math.max(y + dy * 0.5, y0 + r), y1 - r);
+        if (map.circleFree(px, py, r, map.walkablePredicate)) return { x: px, y: py };
+      }
+    }
+  }
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+}
+
+/** The Crown has fallen: the walls drop, the throne rises away (the Mantle collapses through rulePreventsDeath). */
+export function onSovereignKilled(world: World, crown: Actor): void {
+  const h = world.heart;
+  if (h.ownerId !== crown.id && h.ownerId !== 0) return;
+  if (h.walls.length) lowerWax(world, h.walls);
+  h.walls.length = 0;
+  h.closeTimer = -1;
+  h.reel = 0;
+  h.inset = 0;
+  if (h.ownerId) world.events.emit('throne', { x: h.x, y: h.y, lowered: false });
+  h.ownerId = 0;
 }
 
 // ------------------------------------------------------------------ boss bar
 /** HP shown on the boss bar: the sum of both halves for a two-actor boss. */
 export function bossBarHp(world: World, boss: Actor): { hp: number; maxHp: number } {
   const partner = pairPartner(world, boss);
-  if (!partner) return { hp: boss.hp, maxHp: boss.maxHp };
+  // The Sovereign's bar is the Crown alone: the Mantle is a guard that re-knits, not a life.
+  if (!partner || isMantle(partner) || isMantle(boss)) return { hp: boss.hp, maxHp: boss.maxHp };
   const dormantHp = (a: Actor) => (a.ai?.state === 'dormant' ? 0 : a.hp);
   return { hp: dormantHp(boss) + dormantHp(partner), maxHp: boss.maxHp + partner.maxHp };
 }

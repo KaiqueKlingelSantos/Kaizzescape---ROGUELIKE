@@ -297,6 +297,7 @@ export class LevelView {
     else if (this.look.kit.ring === 'spires') this.buildSpires(trees);
     else if (this.look.kit.ring === 'shelves') this.buildShelves(trees);
     else if (this.look.kit.ring === 'shards') this.buildShards(trees);
+    else if (this.look.kit.ring === 'spools') this.buildSpools(trees);
     else this.buildPillars(trees);
   }
 
@@ -481,6 +482,44 @@ export class LevelView {
     const seamMesh = new THREE.InstancedMesh(seamGeo, this.mushroomMat, seams.length);
     seams.forEach((m, i) => seamMesh.setMatrixAt(i, m));
     this.group.add(seamMesh);
+  }
+
+  /**
+   * Prison's Heart wall ring: giant upright spools (two flanges on a spindle, tinted from the canopy band) wound
+   * with dull thread in a second instanced mesh; one in three trails a loose glowing strand down its front. About
+   * 74 triangles per cell, so the ~1000-cell ring stays far below the shelves' old per-book cost (§7.9).
+   */
+  private buildSpools(cells: Array<[number, number]>): void {
+    const frame = mergeGeometries([
+      new THREE.CylinderGeometry(0.5, 0.5, 0.18, 6).translate(0, 0.09, 0),
+      new THREE.CylinderGeometry(0.16, 0.16, 3.2, 6, 1, true).translate(0, 1.7, 0),
+      new THREE.CylinderGeometry(0.5, 0.46, 0.18, 6).translate(0, 3.39, 0),
+    ]);
+    const threadGeo = new THREE.CylinderGeometry(0.4, 0.42, 2.5, 7, 1, true).translate(0, 1.7, 0);
+    const terrain = this.look.terrain;
+    const c = this.look.materials.canopy;
+    const frameMesh = new THREE.InstancedMesh(frame, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, flatShading: true }), Math.max(1, cells.length));
+    const threadMesh = new THREE.InstancedMesh(threadGeo, new THREE.MeshStandardMaterial({ color: this.look.scheme.support, roughness: 0.95, flatShading: true }), Math.max(1, cells.length));
+    frameMesh.count = threadMesh.count = cells.length;
+    const strands: THREE.Matrix4[] = [];
+    cells.forEach(([x, y], i) => {
+      this.dummy.position.set(x + 0.5, terrain.groundY, y + 0.5);
+      this.dummy.rotation.set((hash2(x, y, 7) - 0.5) * 0.12, hash2(x, y, 10) * Math.PI * 2, (hash2(x, y, 8) - 0.5) * 0.12);
+      this.dummy.scale.set(1, (0.85 + hash2(x, y, 6) * 0.3) * terrain.treeScale, 1);
+      this.dummy.updateMatrix();
+      frameMesh.setMatrixAt(i, this.dummy.matrix);
+      threadMesh.setMatrixAt(i, this.dummy.matrix);
+      frameMesh.setColorAt(i, this.tmpColor.setHSL(c.hue[0] + hash2(x, y, 11) * (c.hue[1] - c.hue[0]), c.sat, c.light[0] + hash2(x, y, 12) * (c.light[1] - c.light[0])));
+      threadMesh.setColorAt(i, this.tmpColor.setScalar(0.85 + hash2(x, y, 13) * 0.3));
+      if (hash2(x, y, 17) < 0.33) strands.push(this.dummy.matrix.clone());
+    });
+    this.group.add(frameMesh, threadMesh);
+    if (strands.length === 0) return;
+    // The loose strand leaves the winding and hangs past the lower flange (in the spool's local space).
+    const strandGeo = new THREE.BoxGeometry(0.03, 2.6, 0.03).translate(0, 1.2, 0.44);
+    const strandMesh = new THREE.InstancedMesh(strandGeo, this.mushroomMat, strands.length);
+    strands.forEach((m, i) => strandMesh.setMatrixAt(i, m));
+    this.group.add(strandMesh);
   }
 
   /**
@@ -823,10 +862,21 @@ export class LevelView {
     if (cells.length === 0) return;
     const blood = this.look.kit.raised === 'blood';
     const shelf = this.look.kit.raised === 'shelf';
+    const threads = this.look.kit.raised === 'threads';
     // Wax: pale pillars with a drip. Blood (Hemora's maze): glossy coagulated blocks with a crusted lip. They are
     // dark like the room walls (a clear value step below the granite floor, also for colorblind players) and only
     // faintly crimson, so telegraphs and hostile projectiles stay the strongest reds on screen (C5 capture review).
-    this.waxGeo ??= shelf
+    this.waxGeo ??= threads
+      // The Sovereign's closing hand: woven blocks bound by three bands of thread with a knot on top, dark like the
+      // room walls so the shrinking ring reads as wall, not as hazard.
+      // Tall enough (1.9 m) that the camera sees their sides and shadows: at 1.3 m a closed ring read as a darker
+      // floor, not as wall (C7b capture review).
+      ? mergeGeometries([
+        new THREE.BoxGeometry(0.9, 1.9, 0.9).translate(0, 0.95, 0),
+        ...[0.35, 0.95, 1.55].map((y) => new THREE.BoxGeometry(0.98, 0.1, 0.98).translate(0, y, 0)),
+        new THREE.DodecahedronGeometry(0.15, 0).translate(-0.2, 1.97, 0.16),
+      ].map((g) => (g.index ? g.toNonIndexed() : g)))
+      : shelf
       // The Archivist's walking shelves: squat bookcases (books on both faces), dark like the room walls.
       ? mergeGeometries([
         new THREE.BoxGeometry(0.96, 1.4, 0.96).translate(0, 0.7, 0),
@@ -843,7 +893,9 @@ export class LevelView {
         new THREE.CylinderGeometry(0.42, 0.48, 1.1, 8).translate(0, 0.55, 0),
         new THREE.CylinderGeometry(0.12, 0.09, 0.4, 5).translate(0.3, 0.9, 0.2),
       ].map((g) => g.toNonIndexed()));
-    this.waxMat ??= shelf
+    this.waxMat ??= threads
+      ? new THREE.MeshStandardMaterial({ color: 0x2e2030, roughness: 0.9, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.012, flatShading: true })
+      : shelf
       ? new THREE.MeshStandardMaterial({ color: 0x2a2434, roughness: 0.85, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.025, flatShading: true })
       : blood
       ? new THREE.MeshStandardMaterial({ color: 0x3a1018, roughness: 0.28, metalness: 0.15, emissive: new THREE.Color(0xff4a5a), emissiveIntensity: 0.03, flatShading: true })
@@ -854,8 +906,10 @@ export class LevelView {
       const x = idx % map.width;
       const y = (idx / map.width) | 0;
       this.dummy.position.set(x + 0.5, 0, y + 0.5);
-      this.dummy.rotation.set(0, shelf ? 0 : hash2(x, y, 150) * Math.PI * 2, 0);
-      this.dummy.scale.set(1, shelf ? 1 : 0.85 + hash2(x, y, 151) * 0.3, 1);
+      // Square blocks (shelves, woven blocks) stay grid-aligned so a closed ring reads as one wall.
+      const square = shelf || threads;
+      this.dummy.rotation.set(0, square ? 0 : hash2(x, y, 150) * Math.PI * 2, 0);
+      this.dummy.scale.set(1, square ? 1 : 0.85 + hash2(x, y, 151) * 0.3, 1);
       this.dummy.updateMatrix();
       this.waxMesh!.setMatrixAt(i, this.dummy.matrix);
     });

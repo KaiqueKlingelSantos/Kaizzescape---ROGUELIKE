@@ -106,6 +106,9 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'enemy.unthreaded_weaver': { name: 'Tecelã Desfiada' },
   'enemy.broken_hourglass': { name: 'Ampulheta Partida' },
   'enemy.unraveler': { name: 'O Desfiador' },
+  'enemy.sovereign': { name: 'A Coroa Oca' },
+  'enemy.sovereign_mantle': { name: 'O Manto Oco' },
+  'boss.hollow_sovereign': { name: 'O Soberano Oco' },
 
   // Sigils
   'sigil.spark_bolt': { name: 'Raio de Faísca', description: 'Um disparo veloz de Trama pura.' },

@@ -14,14 +14,16 @@ export type Archetype = 'melee' | 'ranged' | 'assassin' | 'tank' | 'summoner' | 
  */
 export type AttackKind =
   | 'swipe' | 'lunge' | 'volley' | 'slam' | 'summon' | 'dive' | 'explode' | 'radial' | 'spiral' | 'rootSlam' | 'vineSweep'
-  | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay' | 'charge' | 'prism' | 'glyph' | 'implode' | 'bubble' | 'cut' | 'sever';
+  | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay' | 'charge' | 'prism' | 'glyph' | 'implode' | 'bubble' | 'cut' | 'sever'
+  | 'reel';
 export type TokenType = 'melee' | 'ranged' | 'none';
 export type EnemyShape =
   | 'thornling' | 'sporecaster' | 'duskstalker' | 'barkhide' | 'shaman' | 'gloomwing' | 'bramblebomb' | 'warden'
   | 'lamplighter' | 'carillon' | 'crawler' | 'crawlerHalf' | 'echoThief' | 'morvane' | 'waxTwin'
   | 'standardBearer' | 'shieldbearer' | 'executioner' | 'gargoyle' | 'bloodHound' | 'hemora'
   | 'wanderingGlyph' | 'prismSentinel' | 'bibliophage' | 'paperBird' | 'scribe' | 'archivist'
-  | 'inverseShard' | 'lightDevourer' | 'unthreadedWeaver' | 'brokenHourglass' | 'unraveler';
+  | 'inverseShard' | 'lightDevourer' | 'unthreadedWeaver' | 'brokenHourglass' | 'unraveler'
+  | 'sovereignCrown' | 'sovereignMantle';
 
 /** Expanding ring wave (bell tolls): `gaps` safe openings of `gapDeg` each, at a random rotation per ring. */
 export interface RingWaveSpec {
@@ -39,7 +41,7 @@ export interface RingWaveSpec {
 }
 
 /** Boss rule modules (sim/bossRules.ts): arena changes per phase and boss-specific rules. */
-export type BossRuleId = 'warden' | 'morvane' | 'waxTwins' | 'hemora' | 'archivist' | 'unraveler';
+export type BossRuleId = 'warden' | 'morvane' | 'waxTwins' | 'hemora' | 'archivist' | 'unraveler' | 'sovereign';
 
 export interface BossConfig {
   rules: BossRuleId;
@@ -47,8 +49,13 @@ export interface BossConfig {
   title?: string;
   /** Content-text id of `title` (PT-BR name lookup). */
   titleId?: string;
-  /** The other half of a two-actor boss: phases advance together and the bar shows both. */
+  /** The other half of a two-actor boss: phases advance together and the bar shows both (unless `role` says otherwise). */
   pair?: string;
+  /**
+   * 'mantle' (the Hollow Sovereign's Mantle): a guard, not a life. Its damage never moves the phases, it is left
+   * off the boss bar, and at 0 HP it falls open instead of dying (bossRules.ts).
+   */
+  role?: 'mantle';
 }
 
 export interface ProjectileSpec {
@@ -470,6 +477,36 @@ export const ENEMIES: EnemyDef[] = [
       { id: 'atk.twin_cut', kind: 'cut', minRange: 0, maxRange: 18, telegraph: 0.75, active: 0.15, recovery: 0.35, cooldown: 5, damage: 16, radius: 16, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], riftLife: 6, chain: 2, finalRecovery: 0.9 },
       // Phase 3: cuts the Loom slot the player marks (BOSS_RULES.unraveler.sever); no damage.
       { id: 'atk.sever', kind: 'sever', minRange: 0, maxRange: 30, telegraph: 2.5, active: 0.1, recovery: 0.6, cooldown: 16, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 4, phases: [3] },
+    ],
+  },
+  // ---------------------------------------------------------------- The Prison Heart (C7b)
+  {
+    // The Hollow Sovereign's Crown: the boss. It takes damage only while its Mantle is open (BOSS_RULES.sovereign).
+    id: 'enemy.sovereign', name: 'The Hollow Crown', archetype: 'boss', shape: 'sovereignCrown',
+    hp: 4200, speed: 2.6, radius: 0.9, height: 3.4, poise: 400, armor: 0, resist: { arcane: 0.25, shadow: 0.25 },
+    cost: 0, gold: 220, color: 0x2a1e2c, accent: 0xb8ffc8, flying: true, preferredRange: [6, 10], knockbackResist: 1,
+    boss: { rules: 'sovereign', title: 'The Hollow Sovereign', titleId: 'boss.hollow_sovereign', pair: 'enemy.sovereign_mantle' },
+    attacks: [
+      { id: 'atk.decree', kind: 'volley', minRange: 0, maxRange: 18, telegraph: 0.7, active: 0.1, recovery: 0.6, cooldown: 2.6, damage: 12, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3],
+        projectile: { speed: 9, radius: 0.32, count: 5, spreadDeg: 44, life: 2.6, color: 0xb8ffc8 } },
+      { id: 'atk.halo', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.1, recovery: 0.8, cooldown: 4.4, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3],
+        projectile: { speed: 4.6, radius: 0.34, count: 16, spreadDeg: 360, life: 4.6, color: 0xb8ffc8 } },
+      // Phase 2: the throne reels the player's projectiles in for the active window (no damage).
+      { id: 'atk.reel', kind: 'reel', minRange: 0, maxRange: 30, telegraph: 1.0, active: 2.5, recovery: 0.5, cooldown: 8, damage: 0, radius: 7, arcDeg: 0, token: 'none', weight: 5, phases: [2, 3] },
+      // Phase 3: the hand of threads strikes where the player stands.
+      { id: 'atk.grasp', kind: 'rootSlam', minRange: 0, maxRange: 30, telegraph: 1.0, active: 0.12, recovery: 0.9, cooldown: 5, damage: 26, radius: 3.2, arcDeg: 0, token: 'none', weight: 3, repeats: 1, phases: [3], strikeElement: null },
+    ],
+  },
+  {
+    // The Mantle: an 800-HP guard that chases. At 0 it falls open for a while and re-knits; it never dies from damage.
+    id: 'enemy.sovereign_mantle', name: 'The Hollow Mantle', archetype: 'boss', shape: 'sovereignMantle',
+    hp: 800, speed: 2.4, radius: 1.3, height: 3.8, poise: 300, armor: 0.1, resist: { fire: -0.2, nature: 0.2 },
+    cost: 0, gold: 0, color: 0x241a28, accent: 0xb8ffc8, flying: false, preferredRange: [0, 2.6], knockbackResist: 1,
+    boss: { rules: 'sovereign', title: 'The Hollow Sovereign', titleId: 'boss.hollow_sovereign', pair: 'enemy.sovereign', role: 'mantle' },
+    attacks: [
+      // The sweep throws the Mantle open for its recovery: the Crown can be hit then.
+      { id: 'atk.mantle_sweep', kind: 'swipe', minRange: 0, maxRange: 3.6, telegraph: 0.8, active: 0.15, recovery: 1.2, cooldown: 3.2, damage: 20, radius: 4, arcDeg: 140, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true },
+      { id: 'atk.threadfall', kind: 'slam', minRange: 0, maxRange: 3, telegraph: 0.9, active: 0.1, recovery: 0.9, cooldown: 4, damage: 18, radius: 3, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3] },
     ],
   },
 ];

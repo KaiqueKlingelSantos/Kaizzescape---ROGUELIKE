@@ -1,6 +1,6 @@
 import { BOSS_RULES, FEEL, ROOMS } from '../data/balance';
 import { bossTitleOf, getEnemy } from '../data/enemies';
-import { bossBarHp } from '../sim/bossRules';
+import { bossBarHp, crownGuarded } from '../sim/bossRules';
 import { ELEMENTS, STATUS_IDS, type StatusId } from '../data/elements';
 import { getSigil } from '../data/sigils';
 import type { Unsubscribe } from '../core/events';
@@ -77,6 +77,7 @@ export class Hud {
   private adoptHinted = false;
   private readHinted = false;
   /** Void one-time hints (per floor): swallowing, weaver links, time bubbles, the chasm. */
+  /** Once-per-floor rule hints (bit flags): Void 1–8, Prison's Heart 16–64. */
   private voidHints = 0;
   /** Loom slot elements by slot index (the sever mark and the cut slot are classes on them). */
   private slotEls: HTMLElement[] = [];
@@ -273,6 +274,18 @@ export class Hud {
         else if (e.state === 'cut') this.toast(t('toast.severCut', { n: e.slot + 1, s: BOSS_RULES.unraveler.sever.duration }), 'warn');
         else if (e.state === 'restore') this.toast(t('toast.severRestored'), 'good');
       }),
+      // Prison's Heart: the guard and the arena rules explain themselves once per floor; the Mantle's opening and
+      // re-knitting always speak (they flip whether the Crown can be hurt).
+      ev.on('immune', (e) => {
+        const target = world.actorById(e.targetId);
+        if (target && crownGuarded(world, target)) this.voidHint(16, 'toast.crownGuarded');
+      }),
+      ev.on('mantle', (e) => {
+        if (e.open) this.toast(t('toast.mantleOpen', { s: BOSS_RULES.sovereign.openTime }), 'good big');
+        else this.toast(t('toast.mantleKnit'), 'warn');
+      }),
+      ev.on('reel', () => this.voidHint(32, 'toast.reel')),
+      ev.on('handClose', (e) => { if (!e.landed) this.voidHint(64, 'toast.handClose'); }),
     );
     this.bossPhase.textContent = t('hud.phase', { n: 1 });
   }
@@ -345,7 +358,9 @@ export class Hud {
       const a = world.actorById(this.bossId);
       if (a && a.alive) return a;
     }
-    const b = world.actors.find((a) => a.alive && a.def?.archetype === 'boss');
+    // The Hollow Sovereign's Mantle is a guard, not the boss: the bar follows the Crown.
+    const b = world.actors.find((a) => a.alive && a.def?.archetype === 'boss' && a.def.boss?.role !== 'mantle')
+      ?? world.actors.find((a) => a.alive && a.def?.archetype === 'boss');
     this.bossId = b ? b.id : -1;
     return b ?? null;
   }
@@ -481,7 +496,7 @@ export class Hud {
         // A boss pair shares one bar (a snuffed twin counts as empty until it relights).
         const bar = bossBarHp(world, b);
         this.bossBar.set(bar.hp, bar.maxHp, dt);
-        this.boss.classList.toggle('immune', b.ai?.state === 'transition');
+        this.boss.classList.toggle('immune', b.ai?.state === 'transition' || crownGuarded(world, b));
       }
     }
 

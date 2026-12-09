@@ -3,7 +3,7 @@ import { applyDamage } from '../combat/damage';
 import { LOOM_LIMITS } from '../magic/compiler';
 import { explode, scheduleDetonation } from './deliveries';
 import { TEAM_ENEMY, TEAM_PLAYER, type Actor, type Projectile } from './types';
-import { inBubble } from './arena';
+import { inBubble, reelProjectile } from './arena';
 import { trySwallow } from './enemyRules';
 import type { World } from './world';
 import { length } from '../core/math';
@@ -31,6 +31,8 @@ export function updateProjectiles(world: World, frameDt: number): void {
     // A Light Devourer swallows matching player projectiles within its reach (body + ENEMY_RULES.swallow.reach). The
     // check runs before the move: no projectile covers that margin in one tick, so none reaches the body unswallowed.
     if (world.swallowerCount > 0 && p.team === TEAM_PLAYER && trySwallow(world, p)) continue;
+    // The Sovereign's throne reels the player's projectiles in (and absorbs those that reach it).
+    if (world.heart.reel > 0 && p.team === TEAM_PLAYER && reelProjectile(world, p, dt)) continue;
     stepProjectile(world, p, dt);
   }
 }

@@ -4,7 +4,7 @@ import { BOSS_RULES, ENEMY_RULES } from '../data/balance';
 import type { AttackDef, RingWaveSpec } from '../data/enemies';
 import type { Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
-import { TEAM_ENEMY, type Actor, type DamagePacket, type TimeBubble } from './types';
+import { TEAM_ENEMY, type Actor, type DamagePacket, type Projectile, type TimeBubble } from './types';
 import type { World } from './world';
 import { damageMulOf } from './enemyRules';
 
@@ -453,6 +453,33 @@ export function settleAfterDash(world: World, a: Actor, dirX: number, dirY: numb
   a.y = fallbackY;
   a.vx = 0;
   a.vy = 0;
+}
+
+// ------------------------------------------------------------------ the Sovereign's throne
+/**
+ * During a reel, a player projectile within the throne's radius is pulled toward it (speed capped) and absorbed once
+ * it reaches the throne. Returns true when it was absorbed. Allocation-free (runs per projectile per tick).
+ */
+export function reelProjectile(world: World, p: Projectile, dt: number): boolean {
+  const T = BOSS_RULES.sovereign.throne;
+  const h = world.heart;
+  const dx = h.x - p.x;
+  const dy = h.y - p.y;
+  const d = length(dx, dy);
+  if (d > T.reelRadius) return false;
+  if (d <= T.absorbRadius) {
+    world.events.emit('reelAbsorb', { x: p.x, y: p.y });
+    world.killProjectile(p);
+    return true;
+  }
+  // Steer, don't pull: the velocity turns toward the throne at `reelTurn` per second (speed kept, capped). A plain
+  // central pull conserves the projectile's angular momentum, so bolts passing to the side would orbit the throne
+  // until they expired instead of being reeled in (seen in the reel benchmark).
+  const sp = Math.min(length(p.vx, p.vy), T.reelMaxSpeed);
+  const k = Math.min(1, T.reelTurn * dt);
+  p.vx += ((dx / d) * sp - p.vx) * k;
+  p.vy += ((dy / d) * sp - p.vy) * k;
+  return false;
 }
 
 // ------------------------------------------------------------------ time bubbles

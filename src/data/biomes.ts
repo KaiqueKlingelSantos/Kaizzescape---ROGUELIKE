@@ -127,9 +127,10 @@ export const BIOMES: BiomeDef[] = [
     lore: 'The space between spells, where the Hollow Sovereign waits for the Loom to be rewoven.',
   },
   {
-    id: 'biome.prison_heart', name: 'The Prison Heart', implemented: false,
-    palette: { floorA: 0x14121c, floorB: 0x1a1726, wall: 0x0a0910, wallTop: 0x4a3a6a, fog: 0x05040a, ambient: 0x5a4a8a, key: 0xffe2b0, accent: 0xffd27a },
-    encounters: [], bossId: 'enemy.warden', hazard: { name: 'Fraying Threads', dps: 12, slow: 0.15 }, music: { root: 41, bpm: 88 },
+    id: 'biome.prison_heart', name: 'The Prison Heart', implemented: true,
+    // Art bible §3 bands: woven plum floor, dark wound-thread walls (BIOME_LOOK). A boss-only floor (runPlan kind 'heart').
+    palette: { floorA: 0x4a3a46, floorB: 0x52414e, wall: 0x1c141c, wallTop: 0x3a2a38, fog: 0x0a0610, ambient: 0x6a4a6a, key: 0xffe2b0, accent: 0xb8ffc8 },
+    encounters: [], bossId: 'enemy.sovereign', hazard: { name: 'Fraying Threads', dps: 12, slow: 0.15 }, music: { root: 41, bpm: 88 },
     lore: 'The knot at the center of the Unwoven, where every stolen thread is wound around an empty throne.',
   },
 ];

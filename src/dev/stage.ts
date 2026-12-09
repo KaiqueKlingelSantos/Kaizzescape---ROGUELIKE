@@ -1,6 +1,7 @@
-import { ROOMS } from '../data/balance';
+import { BOSS_RULES, ROOMS } from '../data/balance';
 import type { QualityPreset } from '../data/quality';
 import { getSigil } from '../data/sigils';
+import { isMantle, startReel } from '../sim/bossRules';
 import { EMPTY_INPUT, type SimInput, type World } from '../sim/world';
 import type { Actor } from '../sim/types';
 import type { RoomType } from '../world/dungeon';
@@ -233,6 +234,34 @@ export class Stage {
     return { id: boss.id, phase: boss.phase, hp: boss.hp, maxHp: boss.maxHp };
   }
 
+  /**
+   * Hollow Sovereign staging (captures, render-cost scenes): `open` breaks the Mantle open through the regular
+   * kill path (it falls open instead of dying), `reel` starts a reel now, `warn` starts the hand's next ring now and
+   * stops inside its warning, `close` closes `n` rings now (each warned and raised by the real rule). Call after
+   * `boss(...)`.
+   */
+  sovereign(action: 'open' | 'reel' | 'warn' | 'close', n = 1): void {
+    const w = this.world();
+    if (action === 'open') {
+      const mantle = w.actors.find((a) => a.alive && isMantle(a));
+      if (!mantle) throw new Error('stage: no Mantle');
+      w.killActor(mantle);
+    } else if (action === 'reel') {
+      if (!w.heart.ownerId) throw new Error('stage: no throne (reel needs phase 2+)');
+      startReel(w, 2.5);
+    } else if (action === 'warn') {
+      if (!w.heart.ownerId) throw new Error('stage: no throne (the hand needs phase 3)');
+      w.heart.closeTimer = 1e-3;
+      this.seconds(BOSS_RULES.sovereign.close.warn * 0.5);
+    } else {
+      if (!w.heart.ownerId) throw new Error('stage: no throne (the hand needs phase 3)');
+      for (let i = 0; i < n && w.heart.closes < BOSS_RULES.sovereign.close.max; i++) {
+        w.heart.closeTimer = 1e-3;
+        this.seconds(BOSS_RULES.sovereign.close.warn + 0.1);
+      }
+    }
+  }
+
   /** Ends the run with a win (boss killed by the regular kill path) or a loss. */
   finish(victory: boolean): void {
     const w = this.world();
@@ -260,9 +289,15 @@ export class Stage {
     this.host.setQuality(q);
   }
 
+  /** The floor's boss (the Sovereign's Crown, not its Mantle), else any living boss. */
   private findBoss(w: World): Actor | null {
-    for (const a of w.actors) if (a.alive && a.def?.archetype === 'boss') return a;
-    return null;
+    let any: Actor | null = null;
+    for (const a of w.actors) {
+      if (!a.alive || a.def?.archetype !== 'boss') continue;
+      if (a.def.id === w.biome.bossId) return a;
+      any ??= a;
+    }
+    return any;
   }
 
   /** The world the stage counters are bound to (null between sessions). */

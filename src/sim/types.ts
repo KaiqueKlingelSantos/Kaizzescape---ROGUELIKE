@@ -113,6 +113,27 @@ export interface SeverState {
   timer: number;
 }
 
+/**
+ * The Hollow Sovereign's arena (Prison Heart): the throne that lowers in phase 2 (ownerId is the Crown's actor id,
+ * 0 before) and its reel, and the phase-3 hand that closes the arena ring by ring.
+ */
+export interface HeartState {
+  ownerId: number;
+  x: number;
+  y: number;
+  /** Seconds left on the current reel (0: not reeling). */
+  reel: number;
+  /** Rings closed so far, time to the next close (-1: not closing) and the thread wall tiles raised. */
+  closes: number;
+  closeTimer: number;
+  walls: number[];
+  /**
+   * Rings that have risen (the open arena starts this many tiles in from its edge). The flying Crown is kept
+   * inside it, so it can never hover over a thread wall where the walls would block every spell aimed at it.
+   */
+  inset: number;
+}
+
 /** One of the Archivist's walking shelves: a line of wall tiles that steps sideways between two offsets. */
 export interface Shelf {
   /** Axis the shelf moves along ('y': a horizontal line moving north–south; 'x': a vertical line moving east–west). */
@@ -529,4 +550,16 @@ export interface SimEvents {
    * the telegraph was cancelled (`cancel`).
    */
   sever: { slot: number; state: 'mark' | 'cut' | 'restore' | 'cancel' };
+  /** The Hollow Sovereign's Mantle fell open (`open`) or re-knit. */
+  mantle: { actorId: number; x: number; y: number; open: boolean };
+  /** The throne of threads lowered over (x, y) in phase 2, or rose away on the Sovereign's death. */
+  throne: { x: number; y: number; lowered: boolean };
+  /** The throne started reeling the player's projectiles in for `duration` s. */
+  reel: { x: number; y: number; radius: number; duration: number };
+  /** The throne absorbed a reeled player projectile at (x, y). */
+  reelAbsorb: { x: number; y: number };
+  /** Phase 3: the hand of threads warned ring `ring` (`landed` false) or closed it. */
+  handClose: { ring: number; x: number; y: number; landed: boolean };
+  /** An actor was moved inside the closing ring before its walls rose. */
+  shoved: { actorId: number; x: number; y: number };
 }
