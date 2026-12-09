@@ -128,18 +128,23 @@ function buildGraph(rng: Rng): GNode[] | null {
 }
 
 // ---------------------------------------------------------------- stage 2: carving
-function roomSize(type: RoomType, rng: Rng): [number, number] {
+/** `secretArena`: the biome hides a boss in its secret room, which then needs space to fight in. */
+function roomSize(type: RoomType, rng: Rng, secretArena: boolean): [number, number] {
   switch (type) {
     case 'boss': return [22, 22];
     case 'start': return [11, 11];
     case 'combat': return [rng.int(13, 20), rng.int(13, 20)];
     case 'elite': return [rng.int(15, 20), rng.int(15, 20)];
-    case 'secret': return [rng.int(7, 10), rng.int(7, 10)];
+    case 'secret': {
+      // Draw the same numbers either way, so the rest of the layout does not depend on the secret boss.
+      const size: [number, number] = [rng.int(7, 10), rng.int(7, 10)];
+      return secretArena ? [16, 16] : size;
+    }
     default: return [rng.int(9, 12), rng.int(9, 12)];
   }
 }
 
-function carveRooms(nodes: GNode[], rng: Rng): { map: TileMap; rooms: Room[] } {
+function carveRooms(nodes: GNode[], rng: Rng, secretArena: boolean): { map: TileMap; rooms: Room[] } {
   const minGx = Math.min(...nodes.map((n) => n.gx));
   const minGy = Math.min(...nodes.map((n) => n.gy));
   const spanX = Math.max(...nodes.map((n) => n.gx)) - minGx + 1;
@@ -148,7 +153,7 @@ function carveRooms(nodes: GNode[], rng: Rng): { map: TileMap; rooms: Room[] } {
   const rooms: Room[] = nodes.map((n, index) => {
     const gx = n.gx - minGx;
     const gy = n.gy - minGy;
-    const [w, h] = roomSize(n.type, rng);
+    const [w, h] = roomSize(n.type, rng, secretArena);
     const x = 1 + gx * GEN.cell + 2 + rng.int(0, GEN.cell - 4 - w + 1);
     const y = 1 + gy * GEN.cell + 2 + rng.int(0, GEN.cell - 4 - h + 1);
     for (let ty = y; ty < y + h; ty++) {
@@ -326,7 +331,7 @@ function rollWave(biome: BiomeDef, depth: number, budget: number, rng: Rng): str
     picked.push(choice.enemyId);
     remaining -= def.cost;
   }
-  if (picked.length === 0) picked.push('enemy.thornling');
+  if (picked.length === 0) picked.push(pool[0]?.enemyId ?? biome.encounters[0].enemyId);
   return picked;
 }
 
@@ -355,12 +360,17 @@ function populate(map: TileMap, rooms: Room[], biome: BiomeDef, seed: number): v
       room.reward = (['sigil', 'sigil', 'gold', 'gold', 'heal'] as RewardType[])[rewardRng.int(0, 5)];
     } else if (room.type === 'elite') {
       const elites = biome.encounters.filter((e) => getEnemy(e.enemyId).cost >= 3 && e.minDepth <= room.depth + 1);
-      const eliteId = elites.length ? encounterRng.pick(elites).enemyId : 'enemy.thornling';
+      const eliteId = elites.length ? encounterRng.pick(elites).enemyId : biome.encounters[0].enemyId;
       room.waves = [assignSpawns(room, [eliteId, ...rollWave(biome, room.depth, budget * 0.7, encounterRng)], true, encounterRng)];
       room.reward = 'relic';
     } else if (room.type === 'boss') {
       room.waves = [[{ enemyId: biome.bossId, elite: false, x: room.cx + 0.5, y: room.y + 6.5 }]];
       room.reward = 'victory';
+    } else if (room.type === 'secret' && biome.secretBoss?.length) {
+      // The secret boss waits in the secret room and guards its chest and cursed relics.
+      const ids = biome.secretBoss;
+      room.waves = [ids.map((enemyId, i) => ({ enemyId, elite: false, x: room.cx + 0.5 + (i - (ids.length - 1) / 2) * 6, y: room.cy + 0.5 - 2 }))];
+      room.reward = 'chest';
     } else {
       room.reward = ({ start: 'none', treasure: 'chest', shop: 'shop', event: 'shrine', secret: 'chest' } as Record<string, RewardType>)[room.type] ?? 'none';
     }
@@ -414,7 +424,7 @@ export function generateFloor(seed: number, biome: BiomeDef): Floor {
   for (let attempt = 1; attempt <= GEN.maxAttempts; attempt++) {
     const nodes = buildGraph(graphRng);
     if (!nodes) continue;
-    const { map, rooms } = carveRooms(nodes, graphRng);
+    const { map, rooms } = carveRooms(nodes, graphRng, !!biome.secretBoss?.length);
     const attemptSeed = (seed + attempt * 7919) >>> 0;
     populate(map, rooms, biome, attemptSeed);
     const floor: Floor = {

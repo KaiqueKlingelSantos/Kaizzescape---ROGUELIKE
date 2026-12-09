@@ -22,6 +22,10 @@ const tmpObj = new THREE.Object3D();
 function additiveMaterial(side: THREE.Side = THREE.FrontSide): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side });
 }
+/** Dark, normally blended core of hostile beams (drawn over their additive magenta rim). */
+function hostileCoreMaterial(): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({ color: 0x12030a, transparent: true, opacity: 0.9, depthWrite: false });
+}
 function arcMaterial(): THREE.LineBasicMaterial {
   return new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
 }
@@ -81,6 +85,7 @@ export class FxView {
   private readonly trapPool: THREE.Mesh[] = [];
   private readonly transients: Transient[] = [];
   private readonly beamPool: THREE.Mesh[] = [];
+  private readonly hostileBeamPool: THREE.Mesh[] = [];
   private readonly arcPool: THREE.Line[] = [];
   private readonly ringPool: THREE.Mesh[] = [];
   private readonly flashPool: THREE.Mesh[] = [];
@@ -123,7 +128,7 @@ export class FxView {
   shaderSamples(): THREE.Object3D[] {
     const g = new THREE.PlaneGeometry(0.01, 0.01);
     const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0.01, 0, 0)]);
-    return [new THREE.Mesh(g, additiveMaterial()), new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide)), new THREE.Line(lineGeo, arcMaterial())];
+    return [new THREE.Mesh(g, additiveMaterial()), new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide)), new THREE.Mesh(g, hostileCoreMaterial()), new THREE.Line(lineGeo, arcMaterial())];
   }
 
   // ------------------------------------------------------------------ transients
@@ -151,6 +156,32 @@ export class FxView {
         this.transients.push({ obj: m, life: 0.16, maxLife: 0.16, kind: 'beam', radius: w });
       }
       this.particles.burst(s.x1, s.y1, 0.9, color, { count: 5, speed: 4, life: 0.25, size: 0.2, drag: 3 });
+    }
+  }
+
+  /**
+   * Hostile beam (lantern sweep, vine lash): the enemy threat language, a dark core drawn over a hot
+   * magenta rim, whatever the attack's element. Re-emitted every other sim tick while the beam lives,
+   * so each piece is very short-lived and the beam follows the sweep without trailing copies.
+   */
+  hostileBeam(x0: number, y0: number, x1: number, y1: number, width: number): void {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    if (len < 0.05) return;
+    for (const layer of [0, 1]) {
+      const core = layer === 1;
+      const m = this.take(core ? this.hostileBeamPool : this.beamPool, () => {
+        const g = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+        g.rotateZ(Math.PI / 2);
+        const mesh = new THREE.Mesh(g, core ? hostileCoreMaterial() : additiveMaterial());
+        if (core) mesh.renderOrder = 1;
+        return mesh;
+      });
+      const w = core ? width * 0.42 : width;
+      m.position.set((x0 + x1) / 2, 0.75, (y0 + y1) / 2);
+      m.rotation.set(0, -Math.atan2(y1 - y0, x1 - x0), 0);
+      m.scale.set(len, w, w);
+      if (!core) (m.material as THREE.MeshBasicMaterial).color.copy(HOSTILE_RIM);
+      this.transients.push({ obj: m, life: 0.07, maxLife: 0.07, kind: 'beam', radius: w });
     }
   }
 

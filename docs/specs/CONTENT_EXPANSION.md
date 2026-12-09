@@ -80,6 +80,41 @@ All bosses have three phases with a new rule per phase and a weak point readable
 | The Wax Twins | alternate fire jets and wax walls | melt the floor into slowing puddles | fuse into one giant candle | both must be put out within 5 s of each other |
 | Your Echo | uses the player's current Loom | uses the Loom of the previous run | alternates both and copies the dash | hesitates briefly after each dash |
 
+**As built in C4 (Abyssal Catacombs; differences from the tables above, decided during implementation):**
+- **Hazard.** The catacomb hazard is "Black Water" (5 dps, 35% slow) instead of a mist. It reads as a flat dark pool with a cold edge, and the same tiles serve Morvane's flood and the twins' puddles.
+- **Drowned Lamplighter.** Its beam sweep inflicts Chilled (2 stacks, 2.5 s). Status inflicted by enemies is capped at 4 Chilled stacks, so a sweep slows but never freezes the player. The sweep is cut short by walls.
+- **Bone Carillon.** Each toll is one ring wave (2 gaps of 50°, 0.6 s stun). A ring resolves once when its band reaches the player: in a gap it misses, on a dash it is dodged. Morvane's toll is three rings 0.75 s apart with 3 gaps of 36°.
+- **Vertebra Crawler.** It splits into two halves on death, with 0.75 s of spawn grace. Halves never split again.
+- **Echo Thief.** A connecting lunge steals 5 Echoes from the run payout and makes it flee for 9 s. Killing it returns twice what it took, as a bonus. If it escapes, the Echoes are lost and it gives no kill credit. The run payout never goes below 0.
+- **Morvane.** Phase 1: toll rings, clapper swing, bell drop (ground strikes, repeated twice). Phase 2 adds the flood of the west or east half (never within 3 tiles of a door), Drowned Lamplighters and a 16-shot tide ring. Phase 3 adds the echo knell, which replays her last 6 recorded impacts, 0.3 s apart. Each replay has a 1 s telegraph. A replayed ring has one more gap than the original. The weak point is her exposed core (+60% damage taken) in the recovery after the toll and the clapper swing.
+- **Wax Twins.** Ember (fire jet sweep, ember volley) and Tallow (wax wall, slam) are two actors with 900 HP each. The fire jet and the slam expose the core. They share one boss bar, where a snuffed twin counts as 0, and they change phase together.
+  - Phase 2: Ember melts a 3×3 Black Water puddle near the player every 4.5 s, with a 1.1 s warning. Puddles stop at 30% of the room.
+  - Phase 3: "fuse into one giant candle" is built as the two twins anchored back to back at the room center.
+  - The phase clamps keep HP above 0 until phase 3, so the snuff rule only matters there. A twin at 0 HP goes out (dormant and immune) for 5 s, then relights at 35% HP. If the other twin goes out within that window, both are extinguished.
+  - The wax wall telegraph is a line across the player. Wax never forms on a tile under an actor, and it melts back after 6 s.
+- **Secret room.** In the Catacombs the secret room is a 16×16 arena that holds the twins. Its reward is the usual chest plus two cursed relics, granted when the room clears. A secret boss never ends the floor or opens an exit.
+- **Thornveil side effect.** Thornveil's vine sweep now draws the same hostile beam as the lantern sweep.
+
+**Design for C5 (Crimson Citadel; written before the code, with its acceptance criteria):**
+- **Look.** Rose-grey granite floor, black-iron and oxblood walls, crimson banners on the wall ring, cold blue ward-fire braziers along the walls and a warm torch key light. Crimson stays on banners and the boss, so telegraphs (orange-red) and hostile projectiles (dark core, magenta rim) keep the strongest reds on screen.
+- **Hazard.** "Bloodfont": glossy blood pools with the coral hazard edge, 10 dps and 15% slow (the placeholder said 12 dps and no slow).
+- **Standard-Bearer** (support): keeps its distance and plants its banner. Allies within 5 m are rallied: +25% damage and +15% speed. The bearer never rallies itself, and the aura ends on its death. It has a short banner thrust when cornered.
+  - *Accept:* a rallied ally's hit deals 1.25× the base damage; an ally at 6 m is not rallied; the rally ends within 0.3 s of the bearer's death.
+- **Bolt Shieldbearer** (tank): its tower shield blocks every non-DoT hit whose source lies in its front 120°. The block shows a spark and a clang, and the hit deals 0. It turns at 1.6 rad/s, attacks only once the player is in its front arc, and lowers the shield while it reloads (the recovery of its crossbow bolt) or is staggered.
+  - *Accept:* a hit from the front deals 0 and emits `guarded`; the same hit from behind deals damage; DoT ticks always land; a hit during recovery lands.
+- **Gear Executioner** (heavy melee): its charge runs in a straight line to the first wall, with the whole path telegraphed. If it reaches a wall it is stunned for 2 s and Vulnerable (+40% damage taken). A charge hits the player at most once.
+  - *Accept:* the telegraph length equals the reach to the wall; hitting a wall stuns it and makes it Vulnerable; a charge that ends in open space does not.
+- **Bloodletter Gargoyle** (flyer): its dive latches onto the player. While latched it rides the player and drains 4 HP/s (no element, no status), healing itself by the same amount, for at most 4 s. A dash shakes it off at once, and so do 12 damage taken while latched. After a latch it flies off and cannot dive again for 3 s.
+  - *Accept:* a latch drains and heals; a dash detaches it on the same tick; 12 damage detaches it; the latch ends by itself at 4 s.
+- **Lady Hemora, the Crimson Castellan** (3200 HP):
+  - Phase 1: a duel of rapier lunges with short, clear telegraphs (0.6 s), chained three times; the last lunge's recovery exposes her core. She also throws a fan of blood blades.
+  - Phase 2: her cape becomes three Blood Hounds (fast melee, 70 HP). She can call them back to three every 14 s.
+  - Phase 3: her cape raises a shrinking maze. Two square rings of coagulated blood walls rise around the arena center, each with two 2-tile openings on opposite sides (the inner openings turned 90° from the outer ones). Walls never rise on an actor. After 8 s the floor outside the outer ring turns to Bloodfont, after a 2.5 s warning. After 16 s the inner ring falls, and the floor beyond 5 tiles from the center turns to Bloodfont, after the same warning. Doors keep their clearance. She adds a sanguine rain (three telegraphed blood strikes on the player) that needs no line of sight.
+  - Weak point: ice coagulates her cape. Every hit carrying Ice adds a charge; 5 charges within 4 s of each other break her guard: she staggers for 1.4 s and her core is exposed for 3.5 s. Breaks are at least 8 s apart. The cape shows the charges as frost. Builds without Ice still open her core after the lunge chain.
+  - *Accept:* three phases are always seen (clamps); 3 hounds spawn on phase 2; the maze leaves both openings of each ring walkable and no wall on an actor; the two shrink steps happen in order and never cover a door's clearance; 5 Ice hits break her guard and expose her core, 4 do not.
+- **Run plan.** A normal run becomes Forest → Catacombs → Citadel (3 floors). The e2e autopilot keeps its `floors=2` limit (SwiftShader time), and a unit test runs the full three-floor plan in god mode.
+- **Presentation.** Procedural models for the four enemies, the hounds and Hemora, distinct in grayscale; banner aura ring, shield spark, charge path, latch tether, cape frost, raised blood walls; procedural audio for the clang, wall slam, latch, rally, guard break, hounds and the maze; EN and PT-BR names; capture sheets in `docs/visual/c5/`.
+
 ### 3.4 Loot variety
 
 - **New sigils (+16, 32 → 48):** cover every component kind on the pillar list at least twice. Proposed: boomerang (trajectory), spiral (trajectory), chain lightning carrier, frost wall (area), meteor (explosion), thread snare (trap), mirror shard (split), bramble totem (summon), gravity well (area), blood tithe (modifier: HP for damage), overcharge (modifier: last slot doubles), long fuse (modifier), quick hands (cast delay), magnet (pull pickups and threads), lingering (area duration), crown of sparks (orbit).

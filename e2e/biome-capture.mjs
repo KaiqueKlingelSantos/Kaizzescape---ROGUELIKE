@@ -1,0 +1,204 @@
+// KAIZZESCAPE biome capture: fixed scenes of one biome (environment kit, enemy lineup, a live fight, the boss
+// in every phase and, when the biome has one, the secret boss), in color and grayscale.
+// Usage: npm run build && node e2e/biome-capture.mjs --biome biome.abyssal_catacombs [--label c4]
+// Drives the production bundle with ?debug=1&biome=<id> through window.__kzs.stage (src/dev/stage.ts).
+// Output: e2e/artifacts/capture/<label>/*.png and contact sheets (JPEG) in docs/visual/<label>/.
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import path from 'node:path';
+
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require('playwright')); } catch {
+  console.error('Playwright is not installed. Run: npm i -D playwright && npx playwright install chromium');
+  process.exit(2);
+}
+
+const arg = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
+};
+const BIOME = arg('biome', 'biome.abyssal_catacombs');
+const LABEL = arg('label', BIOME.replace('biome.', ''));
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const outDir = path.join(root, 'e2e', 'artifacts', 'capture', LABEL);
+const sheetDir = path.join(root, 'docs', 'visual', LABEL);
+mkdirSync(outDir, { recursive: true });
+mkdirSync(sheetDir, { recursive: true });
+const PORT = 4183;
+const BASE = `http://localhost:${PORT}/`;
+const SEED = Number(arg('seed', '8919'));
+const VIEW = { width: 1280, height: 720 };
+
+/** Per-biome cast: the regular enemies for the lineup and fight, in encounter order. */
+const CAST = {
+  'biome.abyssal_catacombs': ['enemy.lamplighter', 'enemy.carillon', 'enemy.crawler', 'enemy.echo_thief', 'enemy.crawler_half'],
+};
+
+async function waitForServer(url, ms = 20000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try { const r = await fetch(url); if (r.ok) return true; } catch { /* retry */ }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
+}
+
+const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
+let serverErr = '';
+server.stderr.on('data', (d) => { serverErr += d; });
+const cleanup = () => { try { server.kill(); } catch { /* already gone */ } };
+process.on('exit', cleanup);
+
+const gl = process.env.E2E_GPU ? [] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+const captures = [];
+const errors = [];
+
+async function openGame(browser) {
+  const page = await browser.newPage({ viewport: VIEW, deviceScaleFactor: 2 });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(`${e.message}\n${e.stack ?? ''}`));
+  await page.goto(`${BASE}?debug=1&seed=${SEED}&biome=${BIOME}`, { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
+  return page;
+}
+
+async function settle(page) {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
+async function shot(page, name, title) {
+  await settle(page);
+  const file = path.join(outDir, `${name}.png`);
+  await page.screenshot({ path: file });
+  captures.push({ name, title, file });
+  console.log(`captured ${name}`);
+}
+
+const stage = (page, fn, ...args) => page.evaluate(([f, a]) => window.__kzs.stage[f](...a), [fn, args]);
+
+async function castAtNearest(page) {
+  return page.evaluate(() => {
+    const s = window.__kzs.stage;
+    const st = window.__kzs.state();
+    let best = null; let bd = Infinity;
+    for (const e of s.enemies()) { const d = Math.hypot(e.x - st.px, e.y - st.py); if (d < bd) { bd = d; best = e; } }
+    s.script({ castHeld: true, ...(best ? { aimDx: best.x - st.px, aimDy: best.y - st.py } : { aimDx: 0, aimDy: 6 }) });
+  });
+}
+
+async function begin(browser) {
+  const page = await openGame(browser);
+  await stage(page, 'start');
+  await stage(page, 'freeze', true);
+  await stage(page, 'setGod', true);
+  const biome = (await page.evaluate(() => window.__kzs.state())).biome;
+  if (biome && biome !== BIOME) throw new Error(`run started in ${biome}, expected ${BIOME}`);
+  return page;
+}
+
+async function scenes(browser) {
+  const cast = CAST[BIOME] ?? [];
+
+  // Environment kit: a cleared combat room, HUD off.
+  let page = await begin(browser);
+  await stage(page, 'teleport', 'combat', { quiet: true });
+  await stage(page, 'hud', false);
+  await stage(page, 'seconds', 0.6);
+  await shot(page, '01-environment', 'Environment kit (combat room, cleared)');
+  await page.close();
+
+  // Lineup, held in place.
+  page = await begin(browser);
+  await stage(page, 'teleport', 'combat', { quiet: true });
+  await stage(page, 'hud', false);
+  for (let i = 0; i < cast.length; i++) await stage(page, 'spawn', cast[i], -6 + i * 3, 4, false);
+  await stage(page, 'seconds', 1.3);
+  await stage(page, 'holdEnemies');
+  await shot(page, '02-lineup', `Enemy lineup: ${cast.map((c) => c.replace('enemy.', '')).join(', ')}`);
+  await page.close();
+
+  // A live fight with the HUD: attacks, telegraphs, beams and ring waves.
+  page = await begin(browser);
+  const rooms = await stage(page, 'rooms');
+  const combat = rooms.find((r) => r.type === 'combat');
+  await stage(page, 'teleport', combat.index, { dx: 0, dy: -Math.floor(combat.h / 2) + 4 });
+  for (let i = 0; i < cast.length; i++) await stage(page, 'spawn', cast[i], -4 + i * 2, 5, false);
+  await stage(page, 'seconds', 1.6);
+  for (let k = 0; k < 4; k++) {
+    await castAtNearest(page);
+    await stage(page, 'seconds', 0.8);
+    await shot(page, `10-fight-${k}`, `Live fight, HUD on (t+${(k * 0.8).toFixed(1)} s)`);
+  }
+  await page.close();
+
+  // The floor boss in each phase.
+  for (const phase of [1, 2, 3]) {
+    page = await begin(browser);
+    await stage(page, 'boss', phase);
+    await stage(page, 'seconds', phase === 1 ? 1.2 : 2.4);
+    await castAtNearest(page);
+    await stage(page, 'seconds', 0.7);
+    await shot(page, `2${phase}-boss-phase${phase}`, `Boss, phase ${phase}`);
+    await page.close();
+  }
+
+  // The secret boss, if the biome has one: walk into the secret room so it seals and spawns.
+  page = await begin(browser);
+  const secret = (await stage(page, 'rooms')).find((r) => r.type === 'secret');
+  if (secret) {
+    await stage(page, 'teleport', secret.index, { dy: 4 });
+    await stage(page, 'seconds', 2.6);
+    await castAtNearest(page);
+    await stage(page, 'seconds', 1.2);
+    await shot(page, '30-secret-boss', 'Secret boss room');
+  } else console.log('no secret room on this seed');
+  await page.close();
+}
+
+function sheetHtml(title, cells, cols) {
+  const items = cells.map((c) => `<figure><img src="${pathToFileURL(c.file).href}" style="filter:${c.filter ?? 'none'}"><figcaption>${c.caption}</figcaption></figure>`).join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+    body{margin:0;padding:24px;background:#101216;color:#e8e6e1;font:14px/1.35 system-ui,sans-serif}
+    h1{font-size:20px;margin:0 0 16px;font-weight:600}
+    .grid{display:grid;grid-template-columns:repeat(${cols},1fr);gap:14px}
+    figure{margin:0;background:#1a1d23;border-radius:6px;overflow:hidden}
+    img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+    figcaption{padding:6px 10px;font-size:12px;color:#c9c6bf}
+  </style></head><body><h1>${title}</h1><div class="grid">${items}</div></body></html>`;
+}
+
+async function renderSheet(browser, name, title, cells, cols) {
+  const html = path.join(outDir, `${name}.html`);
+  writeFileSync(html, sheetHtml(title, cells, cols));
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 });
+  await page.goto(pathToFileURL(html).href, { waitUntil: 'load' });
+  const out = path.join(sheetDir, `${name}.jpg`);
+  await page.screenshot({ path: out, fullPage: true, type: 'jpeg', quality: 82 });
+  await page.close();
+  console.log(`sheet ${path.relative(root, out)}`);
+}
+
+(async () => {
+  if (!(await waitForServer(BASE))) {
+    console.error('vite preview did not start (did you run npm run build?)\n' + serverErr);
+    process.exit(1);
+  }
+  const browser = await chromium.launch({ args: gl });
+  try {
+    await scenes(browser);
+    const cap = (c) => `${c.name} — ${c.title}`;
+    await renderSheet(browser, 'sheet-color', `KAIZZESCAPE — ${BIOME} — color`, captures.map((c) => ({ file: c.file, caption: cap(c) })), 3);
+    await renderSheet(browser, 'sheet-grayscale', `KAIZZESCAPE — ${BIOME} — grayscale (value structure)`, captures.map((c) => ({ file: c.file, caption: cap(c), filter: 'grayscale(1)' })), 3);
+  } finally {
+    await browser.close();
+    cleanup();
+  }
+  if (errors.length) {
+    console.error(`console errors during capture (${errors.length}):\n${errors.slice(0, 5).join('\n---\n')}`);
+    process.exit(1);
+  }
+  console.log(`${captures.length} captures, no console errors`);
+})();

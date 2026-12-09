@@ -142,10 +142,22 @@ export function applyStatus(world: World, target: Actor, element: ElementId, p: 
   }
 }
 
+/**
+ * Puts a status on a target directly, without an element (an enemy attack's slow or stun). Chilled stacks
+ * stop one short of freezing: only Ice hits can freeze.
+ */
+export function inflictStatus(world: World, target: Actor, status: StatusId, duration: number, stacks = 0): void {
+  if (!target.alive) return;
+  const i = S[status];
+  if (stacks > 0) target.status.stacks[i] = Math.min(status === 'chilled' ? 4 : 10, target.status.stacks[i] + stacks);
+  setTime(target, status, duration);
+  world.events.emit('status', { targetId: target.id, status });
+}
+
 /** Applies a damage packet; returns damage dealt. */
 export function applyDamage(world: World, target: Actor, p: DamagePacket): number {
   if (!target.alive) return 0;
-  if (target.invuln > 0 || target.ai?.state === 'spawning' || target.ai?.state === 'transition') {
+  if (target.invuln > 0 || target.ai?.state === 'spawning' || target.ai?.state === 'transition' || target.ai?.state === 'dormant') {
     if (!(p.flags & DMG_DOT)) world.events.emit('immune', { x: target.x, y: target.y, targetId: target.id });
     return 0;
   }

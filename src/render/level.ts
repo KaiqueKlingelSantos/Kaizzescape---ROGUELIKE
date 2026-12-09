@@ -26,7 +26,7 @@ function hash2(x: number, y: number, salt = 0): number {
 }
 
 function isWalkable(t: number): boolean {
-  return t === Tile.Floor || t === Tile.DoorOpen || t === Tile.Hazard || t === Tile.DoorClosed || t === Tile.Obstacle;
+  return t === Tile.Floor || t === Tile.DoorOpen || t === Tile.Hazard || t === Tile.DoorClosed || t === Tile.Obstacle || t === Tile.Wax;
 }
 
 function colorBoxGeometry(w: number, h: number, d: number, top: THREE.Color, side: THREE.Color, bottomShade = 0.55): THREE.BufferGeometry {
@@ -89,9 +89,12 @@ export class LevelView {
   private secretMesh: THREE.InstancedMesh | null = null;
   private spikeMesh: THREE.InstancedMesh | null = null;
   /** Built once per floor and reused by every arena change (was re-created and leaked per change). */
-  private readonly spikeGeo: THREE.ConeGeometry;
+  private readonly spikeGeo: THREE.BufferGeometry;
   private readonly spikeMat: THREE.MeshStandardMaterial;
   private warnMesh: THREE.InstancedMesh | null = null;
+  private waxMesh: THREE.InstancedMesh | null = null;
+  private waxGeo: THREE.BufferGeometry | null = null;
+  private waxMat: THREE.MeshStandardMaterial | null = null;
   private readonly doorMat: THREE.MeshStandardMaterial;
   private readonly warnMat: THREE.MeshBasicMaterial;
   private readonly secretMat: THREE.MeshStandardMaterial;
@@ -116,9 +119,13 @@ export class LevelView {
     this.doorMat = new THREE.MeshStandardMaterial({ color: mats.doorBody, emissive: new THREE.Color(mats.doorGlow), emissiveIntensity: door.bodyEmissive, transparent: true, opacity: door.bodyOpacity, roughness: 0.4 });
     this.doorFrameMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(mats.doorGlow), emissiveIntensity: mats.doorGlowIntensity, roughness: 0.5 });
     this.hazardEdgeMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: ENVIRONMENT.hazardEdge.intensity, roughness: 0.6 });
-    this.spikeGeo = new THREE.ConeGeometry(0.09, 0.55, 4);
-    this.spikeGeo.translate(0, 0.27, 0);
-    this.spikeMat = new THREE.MeshStandardMaterial({ color: mats.hazardSpike, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.35, roughness: 0.7, flatShading: true });
+    if (this.look.kit.hazard === 'spikes') {
+      this.spikeGeo = new THREE.ConeGeometry(0.09, 0.55, 4).translate(0, 0.27, 0);
+      this.spikeMat = new THREE.MeshStandardMaterial({ color: mats.hazardSpike, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.35, roughness: 0.7, flatShading: true });
+    } else {
+      this.spikeGeo = new THREE.PlaneGeometry(0.98, 0.98).rotateX(-Math.PI / 2);
+      this.spikeMat = new THREE.MeshStandardMaterial({ color: mats.hazardTile, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.06, roughness: 0.12, metalness: 0.25 });
+    }
     const warn = ROLE_COLORS.arenaWarning;
     this.warnMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(warn[0], warn[1], warn[2]), transparent: true, opacity: WARN_OPACITY, depthWrite: false, toneMapped: false });
     this.secretMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: accent, emissiveIntensity: 0.12, roughness: 0.95 });
@@ -254,7 +261,8 @@ export class LevelView {
     mk(high, WALL_HIGH);
     mk(low, WALL_LOW);
     this.buildCliffs([...high, ...low]);
-    this.buildTrees(trees);
+    if (this.look.kit.ring === 'trees') this.buildTrees(trees);
+    else this.buildPillars(trees);
   }
 
   /**
@@ -331,6 +339,43 @@ export class LevelView {
     this.group.add(trunks, canopies);
   }
 
+  /**
+   * Catacomb pillars on the ring around the rooms: whole columns with a capital and broken stumps, rising
+   * from the abyss floor like the forest's trees. Color per instance from the `canopy` tokens.
+   */
+  private buildPillars(cells: Array<[number, number]>): void {
+    const whole = mergeGeometries([
+      new THREE.CylinderGeometry(0.3, 0.36, 3.4, 8).translate(0, 1.7, 0),
+      new THREE.BoxGeometry(0.86, 0.26, 0.86).translate(0, 3.5, 0),
+      new THREE.BoxGeometry(0.8, 0.2, 0.8).translate(0, 0.1, 0),
+    ]);
+    // DodecahedronGeometry is non-indexed: every part is converted so the merge has matching attributes.
+    const broken = mergeGeometries([
+      new THREE.CylinderGeometry(0.3, 0.36, 2.1, 8).translate(0, 1.05, 0),
+      new THREE.BoxGeometry(0.8, 0.2, 0.8).translate(0, 0.1, 0),
+      new THREE.DodecahedronGeometry(0.3, 0).translate(0.2, 2.1, 0.05),
+    ].map((g) => g.index ? g.toNonIndexed() : g));
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, flatShading: true });
+    const terrain = this.look.terrain;
+    const c = this.look.materials.canopy;
+    const sets: Array<Array<[number, number]>> = [[], []];
+    for (const cell of cells) sets[hash2(cell[0], cell[1], 17) < 0.6 ? 0 : 1].push(cell);
+    [whole, broken].forEach((geo, k) => {
+      const list = sets[k];
+      const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
+      mesh.count = list.length;
+      list.forEach(([x, y], i) => {
+        this.dummy.position.set(x + 0.3 + hash2(x, y, 7) * 0.4, terrain.groundY, y + 0.3 + hash2(x, y, 8) * 0.4);
+        this.dummy.rotation.set(0, hash2(x, y, 10) * Math.PI * 2, 0);
+        this.dummy.scale.setScalar((0.8 + hash2(x, y, 6) * 0.4) * terrain.treeScale);
+        this.dummy.updateMatrix();
+        mesh.setMatrixAt(i, this.dummy.matrix);
+        mesh.setColorAt(i, this.tmpColor.setHSL(c.hue[0] + hash2(x, y, 11) * (c.hue[1] - c.hue[0]), c.sat, c.light[0] + hash2(x, y, 12) * (c.light[1] - c.light[0])));
+      });
+      this.group.add(mesh);
+    });
+  }
+
   private buildObstacles(): void {
     const { map } = this;
     const rocks: Array<[number, number]> = [];
@@ -344,15 +389,16 @@ export class LevelView {
     const rockGeo = new THREE.DodecahedronGeometry(0.62, 0);
     rockGeo.scale(1, 0.85, 1);
     rockGeo.translate(0, 0.42, 0);
-    const stumpGeo = new THREE.CylinderGeometry(0.42, 0.52, 0.9, 8);
-    stumpGeo.translate(0, 0.45, 0);
+    const stumpGeo = this.obstacleGeometry();
     const place = (cells: Array<[number, number]>, geo: THREE.BufferGeometry, mat: THREE.Material) => {
       const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, cells.length));
       mesh.count = cells.length;
       mesh.castShadow = true;
+      // Coffins and blocks keep to the grid (quarter turns); rocks and stumps turn freely.
+      const gridded = geo === stumpGeo && this.look.kit.obstacle !== 'stump';
       cells.forEach(([x, y], i) => {
         this.dummy.position.set(x + 0.5, 0, y + 0.5);
-        this.dummy.rotation.set(0, hash2(x, y, 14) * Math.PI * 2, 0);
+        this.dummy.rotation.set(0, gridded ? Math.floor(hash2(x, y, 14) * 4) * (Math.PI / 2) : hash2(x, y, 14) * Math.PI * 2, 0);
         this.dummy.scale.setScalar(0.85 + hash2(x, y, 15) * 0.3);
         this.dummy.updateMatrix();
         mesh.setMatrixAt(i, this.dummy.matrix);
@@ -361,6 +407,25 @@ export class LevelView {
     };
     place(rocks, rockGeo, new THREE.MeshStandardMaterial({ color: this.look.materials.rock, roughness: 0.95, flatShading: true }));
     place(stumps, stumpGeo, new THREE.MeshStandardMaterial({ color: this.look.materials.stump, roughness: 1, flatShading: true }));
+  }
+
+  /** Second obstacle of the kit: tree stump, stone coffin or masonry block (origin at floor level). */
+  private obstacleGeometry(): THREE.BufferGeometry {
+    switch (this.look.kit.obstacle) {
+      case 'coffin':
+        return mergeGeometries([
+          new THREE.BoxGeometry(0.6, 0.46, 0.96).translate(0, 0.23, 0),
+          new THREE.BoxGeometry(0.68, 0.1, 1.04).translate(0, 0.5, 0),
+          new THREE.BoxGeometry(0.16, 0.04, 0.5).translate(0, 0.57, 0),
+        ]);
+      case 'block':
+        return new THREE.BoxGeometry(0.84, 0.8, 0.84).translate(0, 0.4, 0);
+      default: {
+        const g = new THREE.CylinderGeometry(0.42, 0.52, 0.9, 8);
+        g.translate(0, 0.45, 0);
+        return g;
+      }
+    }
   }
 
   private buildDecor(): void {
@@ -378,34 +443,57 @@ export class LevelView {
       if (walls > 0 && r < 0.12) shrooms.push([x, y]);
       else if (r < 0.16 * this.plan.grassScale[i]) grass.push([x, y]);
     }
-    const grassGeo = new THREE.ConeGeometry(0.07, 0.34, 4);
-    grassGeo.translate(0, 0.17, 0);
-    const grassMat = new THREE.MeshStandardMaterial({ color: this.look.materials.grass, roughness: 1 });
-    applyWind(grassMat, ENVIRONMENT.wind.grassAmplitude, 0.34);
-    const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, Math.max(1, grass.length * 3));
+    const kit = this.look.kit;
+    // Floor scatter: wind-bent grass in the forest, bones in the catacombs, rubble elsewhere.
+    let grassGeo: THREE.BufferGeometry;
+    if (kit.scatter === 'grass') grassGeo = new THREE.ConeGeometry(0.07, 0.34, 4).translate(0, 0.17, 0);
+    else if (kit.scatter === 'bones') {
+      grassGeo = mergeGeometries([
+        new THREE.CylinderGeometry(0.022, 0.022, 0.3, 4).rotateZ(Math.PI / 2),
+        new THREE.SphereGeometry(0.036, 4, 3).translate(0.15, 0, 0),
+        new THREE.SphereGeometry(0.036, 4, 3).translate(-0.15, 0, 0),
+      ].map((g) => g.toNonIndexed())).translate(0, 0.03, 0);
+    } else grassGeo = new THREE.DodecahedronGeometry(0.08, 0).translate(0, 0.05, 0);
+    const grassMat = new THREE.MeshStandardMaterial({ color: this.look.materials.grass, roughness: 1, flatShading: kit.scatter !== 'grass' });
+    if (kit.scatter === 'grass') applyWind(grassMat, ENVIRONMENT.wind.grassAmplitude, 0.34);
+    const lying = kit.scatter !== 'grass';
+    const perCell = lying ? 2 : 3;
+    const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, Math.max(1, grass.length * perCell));
     let n = 0;
     for (const [x, y] of grass) {
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < perCell; k++) {
         this.dummy.position.set(x + 0.2 + hash2(x, y, 20 + k) * 0.6, 0, y + 0.2 + hash2(x, y, 30 + k) * 0.6);
-        this.dummy.rotation.set((hash2(x, y, 40 + k) - 0.5) * 0.5, 0, (hash2(x, y, 50 + k) - 0.5) * 0.5);
+        if (lying) this.dummy.rotation.set(0, hash2(x, y, 40 + k) * Math.PI * 2, 0);
+        else this.dummy.rotation.set((hash2(x, y, 40 + k) - 0.5) * 0.5, 0, (hash2(x, y, 50 + k) - 0.5) * 0.5);
         this.dummy.scale.setScalar(0.7 + hash2(x, y, 60 + k) * 0.8);
         this.dummy.updateMatrix();
         grassMesh.setMatrixAt(n++, this.dummy.matrix);
       }
     }
     grassMesh.count = n;
-    const capGeo = new THREE.SphereGeometry(0.11, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2);
-    capGeo.translate(0, 0.14, 0);
-    const shroomMesh = new THREE.InstancedMesh(capGeo, this.mushroomMat, Math.max(1, shrooms.length));
+    this.group.add(grassMesh);
+    // Glowing decor along walls: mushroom caps, or candles whose flames carry the glow.
+    const glowGeo = kit.glow === 'candles'
+      ? new THREE.ConeGeometry(0.045, 0.12, 5).translate(0, 0.36, 0)
+      : kit.glow === 'crystals'
+        ? new THREE.OctahedronGeometry(0.1, 0).scale(0.7, 1.6, 0.7).translate(0, 0.16, 0)
+        : new THREE.SphereGeometry(0.11, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.14, 0);
+    const shroomMesh = new THREE.InstancedMesh(glowGeo, this.mushroomMat, Math.max(1, shrooms.length));
+    const candleMesh = kit.glow === 'candles'
+      ? new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.06, 0.3, 6).translate(0, 0.15, 0), new THREE.MeshStandardMaterial({ color: 0x8c8474, roughness: 0.6 }), Math.max(1, shrooms.length))
+      : null;
     shroomMesh.count = shrooms.length;
+    if (candleMesh) candleMesh.count = shrooms.length;
     shrooms.forEach(([x, y], i) => {
       this.dummy.position.set(x + 0.25 + hash2(x, y, 70) * 0.5, 0, y + 0.25 + hash2(x, y, 71) * 0.5);
       this.dummy.rotation.set(0, 0, 0);
       this.dummy.scale.setScalar(0.8 + hash2(x, y, 72) * 0.9);
       this.dummy.updateMatrix();
       shroomMesh.setMatrixAt(i, this.dummy.matrix);
+      candleMesh?.setMatrixAt(i, this.dummy.matrix);
     });
-    this.group.add(grassMesh, shroomMesh);
+    this.group.add(shroomMesh);
+    if (candleMesh) this.group.add(candleMesh);
   }
 
   /**
@@ -479,15 +567,24 @@ export class LevelView {
     }
     if (this.floorMesh.instanceColor) this.floorMesh.instanceColor.needsUpdate = true;
     if (this.spikeMesh) { this.group.remove(this.spikeMesh); this.spikeMesh.dispose(); }
-    this.spikeMesh = new THREE.InstancedMesh(this.spikeGeo, this.spikeMat, Math.max(1, hazards.length * 3));
+    const spikes = this.look.kit.hazard === 'spikes';
+    const perTile = spikes ? 3 : 1;
+    this.spikeMesh = new THREE.InstancedMesh(this.spikeGeo, this.spikeMat, Math.max(1, hazards.length * perTile));
     let n = 0;
     for (const idx of hazards) {
       const x = idx % map.width;
       const y = (idx / map.width) | 0;
-      for (let k = 0; k < 3; k++) {
-        this.dummy.position.set(x + 0.2 + hash2(x, y, 80 + k) * 0.6, 0, y + 0.2 + hash2(x, y, 90 + k) * 0.6);
-        this.dummy.rotation.set((hash2(x, y, 100 + k) - 0.5) * 0.8, 0, (hash2(x, y, 110 + k) - 0.5) * 0.8);
-        this.dummy.scale.setScalar(0.7 + hash2(x, y, 120 + k) * 0.7);
+      for (let k = 0; k < perTile; k++) {
+        if (spikes) {
+          this.dummy.position.set(x + 0.2 + hash2(x, y, 80 + k) * 0.6, 0, y + 0.2 + hash2(x, y, 90 + k) * 0.6);
+          this.dummy.rotation.set((hash2(x, y, 100 + k) - 0.5) * 0.8, 0, (hash2(x, y, 110 + k) - 0.5) * 0.8);
+          this.dummy.scale.setScalar(0.7 + hash2(x, y, 120 + k) * 0.7);
+        } else {
+          // Pools: one flat, glossy surface per tile, just above the slab (catches the key light).
+          this.dummy.position.set(x + 0.5, 0.006, y + 0.5);
+          this.dummy.rotation.set(0, 0, 0);
+          this.dummy.scale.set(1, 1, 1);
+        }
         this.dummy.updateMatrix();
         this.spikeMesh.setMatrixAt(n++, this.dummy.matrix);
       }
@@ -495,6 +592,33 @@ export class LevelView {
     this.spikeMesh.count = n;
     this.group.add(this.spikeMesh);
     this.buildHazardEdges(hazards);
+    this.buildWax();
+  }
+
+  /** Temporary wax walls (boss attack): pale wax pillars on Tile.Wax, rebuilt on every arena change. */
+  private buildWax(): void {
+    const { map } = this;
+    const cells: number[] = [];
+    for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === Tile.Wax) cells.push(i);
+    if (this.waxMesh) { this.group.remove(this.waxMesh); this.waxMesh.dispose(); this.waxMesh = null; }
+    if (cells.length === 0) return;
+    this.waxGeo ??= mergeGeometries([
+      new THREE.CylinderGeometry(0.42, 0.48, 1.1, 8).translate(0, 0.55, 0),
+      new THREE.CylinderGeometry(0.12, 0.09, 0.4, 5).translate(0.3, 0.9, 0.2),
+    ].map((g) => g.toNonIndexed()));
+    this.waxMat ??= new THREE.MeshStandardMaterial({ color: 0xb8a882, roughness: 0.45, emissive: new THREE.Color(0xff9a4a), emissiveIntensity: 0.08 });
+    this.waxMesh = new THREE.InstancedMesh(this.waxGeo, this.waxMat, cells.length);
+    this.waxMesh.castShadow = true;
+    cells.forEach((idx, i) => {
+      const x = idx % map.width;
+      const y = (idx / map.width) | 0;
+      this.dummy.position.set(x + 0.5, 0, y + 0.5);
+      this.dummy.rotation.set(0, hash2(x, y, 150) * Math.PI * 2, 0);
+      this.dummy.scale.set(1, 0.85 + hash2(x, y, 151) * 0.3, 1);
+      this.dummy.updateMatrix();
+      this.waxMesh!.setMatrixAt(i, this.dummy.matrix);
+    });
+    this.group.add(this.waxMesh);
   }
 
   /** Thin emissive strips where hazards meet safe floor (audit R6: a value step, not only a hue). */
@@ -592,5 +716,7 @@ export class LevelView {
     }
     this.spikeGeo.dispose();
     this.spikeMat.dispose();
+    this.waxGeo?.dispose();
+    this.waxMat?.dispose();
   }
 }

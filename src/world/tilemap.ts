@@ -7,6 +7,8 @@ export const Tile = {
   DoorClosed: 4,
   SecretWall: 5,
   Hazard: 6,
+  /** Temporary wax wall raised by a boss on a floor tile: blocks walking and projectiles, then melts back. */
+  Wax: 7,
 } as const;
 export type TileType = (typeof Tile)[keyof typeof Tile];
 
@@ -51,12 +53,12 @@ export class TileMap {
 
   /** Passable for flyers (they hover over obstacles and hazards, never through walls/doors). */
   isFlyableTile(t: number): boolean {
-    return t === Tile.Floor || t === Tile.DoorOpen || t === Tile.Hazard || t === Tile.Obstacle;
+    return t === Tile.Floor || t === Tile.DoorOpen || t === Tile.Hazard || t === Tile.Obstacle || t === Tile.Wax;
   }
 
   /** Blocks projectiles and beams. */
   isSolidTile(t: number): boolean {
-    return t === Tile.Wall || t === Tile.Obstacle || t === Tile.DoorClosed || t === Tile.SecretWall;
+    return t === Tile.Wall || t === Tile.Obstacle || t === Tile.DoorClosed || t === Tile.SecretWall || t === Tile.Wax;
   }
 
   walkableAt(x: number, y: number): boolean {

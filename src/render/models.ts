@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { EnemyShape } from '../data/enemies';
+import { mergeStaticOutlined } from './meshMerge';
 
 /**
  * Procedural low-poly models built from primitives (no third-party assets). Each model exposes named
@@ -50,35 +51,30 @@ export function track(r: ModelRig, ...mats: THREE.MeshStandardMaterial[]): void 
 const ENEMY_OUTLINE = new THREE.MeshBasicMaterial({ color: 0x07060c, side: THREE.BackSide });
 
 /**
- * Inverted-hull outline: a dark back-face shell on every sizeable mesh, parented to the mesh so it
- * follows animated parts. Gives enemies a crisp silhouette against any floor color.
+ * Inverted-hull outline: a dark back-face shell on every sizeable piece gives enemies a crisp silhouette
+ * against any floor color. Returns the shell scale for a piece, or 0 when it gets none.
  */
-function addOutline(r: ModelRig, mat: THREE.Material, thickness = 0.07): ModelRig {
-  const meshes: THREE.Mesh[] = [];
-  r.body.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
-  for (const m of meshes) {
-    const geo = m.geometry;
-    // Flat or double-sided meshes (wings, capes) have no "inside": a back-face shell would show as a solid black copy.
-    const mat0 = Array.isArray(m.material) ? m.material[0] : m.material;
-    if (geo.type === 'PlaneGeometry' || geo.type === 'ShapeGeometry' || mat0.side === THREE.DoubleSide) continue;
-    if (!geo.boundingSphere) geo.computeBoundingSphere();
-    const radius = geo.boundingSphere!.radius;
-    if (radius < 0.07) continue;
-    // Thin pieces (glow edges, trims, rune rings): a uniformly scaled shell would hide them and overshoot their ends.
-    if (!geo.boundingBox) geo.computeBoundingBox();
-    const size = geo.boundingBox!.getSize(new THREE.Vector3());
-    if (Math.min(size.x, size.y, size.z) < 0.05) continue;
-    const shell = new THREE.Mesh(geo, mat);
-    shell.scale.setScalar(1 + thickness / radius);
-    shell.castShadow = false;
-    m.add(shell);
-    r.outlines.push(shell);
-  }
-  return r;
+function outlineScale(m: THREE.Mesh, thickness = 0.07): number {
+  const geo = m.geometry;
+  // Flat or double-sided meshes (wings, capes) have no "inside": a back-face shell would show as a solid black copy.
+  const mat0 = Array.isArray(m.material) ? m.material[0] : m.material;
+  if (geo.type === 'PlaneGeometry' || geo.type === 'ShapeGeometry' || mat0.side === THREE.DoubleSide) return 0;
+  if (!geo.boundingSphere) geo.computeBoundingSphere();
+  const radius = geo.boundingSphere!.radius;
+  if (radius < 0.07) return 0;
+  // Thin pieces (glow edges, trims, rune rings): a uniformly scaled shell would hide them and overshoot their ends.
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const size = geo.boundingBox!.getSize(new THREE.Vector3());
+  if (Math.min(size.x, size.y, size.z) < 0.05) return 0;
+  return 1 + thickness / radius;
 }
 
+/**
+ * Enemy models: outlines, then static pieces merged per container (one mesh per material, one outline mesh),
+ * which keeps per-enemy draw calls low (docs/PERFORMANCE_REPORT.md §7.7). Animated parts stay separate.
+ */
 export function buildEnemy(shape: EnemyShape, color: number, accent: number): ModelRig {
-  return addOutline(buildEnemyBody(shape, color, accent), ENEMY_OUTLINE);
+  return mergeStaticOutlined(buildEnemyBody(shape, color, accent), ENEMY_OUTLINE, (m) => outlineScale(m));
 }
 
 function buildEnemyBody(shape: EnemyShape, color: number, accent: number): ModelRig {
@@ -91,6 +87,13 @@ function buildEnemyBody(shape: EnemyShape, color: number, accent: number): Model
     case 'gloomwing': return gloomwing(color, accent);
     case 'bramblebomb': return bramblebomb(color, accent);
     case 'warden': return warden(color, accent);
+    case 'lamplighter': return lamplighter(color, accent);
+    case 'carillon': return carillon(color, accent);
+    case 'crawler': return crawler(color, accent, 6);
+    case 'crawlerHalf': return crawler(color, accent, 3);
+    case 'echoThief': return echoThief(color, accent);
+    case 'morvane': return morvane(color, accent);
+    case 'waxTwin': return waxTwin(color, accent);
   }
 }
 
@@ -411,5 +414,226 @@ export function buildProp(kind: string, color: number): ModelRig {
       r.parts.float = crystal;
     }
   }
+  return r;
+}
+
+
+// ---------------------------------------------------------------- Abyssal Catacombs (content step C4)
+
+/** Drowned Lamplighter: a hunched, dripping coat and a tall crook pole whose lantern casts the sweeping beam. */
+function lamplighter(color: number, accent: number): ModelRig {
+  const r = rig(2.1);
+  const coat = std(color, { roughness: 0.55 });
+  const skin = std(0x9aa8a0, { roughness: 0.7 });
+  const iron = std(0x1d2226, { metalness: 0.5, roughness: 0.45 });
+  const weed = std(0x2f4a3a, { roughness: 0.9 });
+  const glow = glowMat(accent, 2.6);
+  track(r, coat, skin, iron, weed, glow);
+  r.glow.push(glow);
+  const body = mesh(new THREE.ConeGeometry(0.46, 1.35, 7), coat, 0, 0.68, 0);
+  body.rotation.x = 0.18;
+  r.body.add(body);
+  // Drooping hood over a pale drowned face, strands of weed hanging from the brim.
+  const hood = mesh(new THREE.ConeGeometry(0.28, 0.5, 6), coat, 0, 1.45, 0.12);
+  hood.rotation.x = 0.55;
+  r.body.add(hood);
+  r.body.add(mesh(new THREE.SphereGeometry(0.15, 7, 5), skin, 0, 1.33, 0.26));
+  eyes(r, glow, 1.35, 0.39, 0.06, 0.03);
+  for (const s of [-1, 0, 1]) r.body.add(mesh(new THREE.CylinderGeometry(0.018, 0.01, 0.42, 4), weed, 0.12 * s, 1.08, 0.3));
+  const pole = new THREE.Group();
+  pole.add(mesh(new THREE.CylinderGeometry(0.03, 0.035, 2.0, 5), iron, 0, 1.0, 0));
+  const crook = mesh(new THREE.TorusGeometry(0.16, 0.025, 4, 10, Math.PI), iron, 0.16, 2.0, 0);
+  pole.add(crook);
+  // Caged lantern hanging from the crook: the brightest point of the silhouette.
+  const lantern = new THREE.Group();
+  lantern.position.set(0.32, 1.72, 0);
+  lantern.add(mesh(new THREE.SphereGeometry(0.11, 8, 6), glow, 0, 0, 0));
+  lantern.add(mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.04, 6), iron, 0, 0.14, 0));
+  lantern.add(mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.04, 6), iron, 0, -0.14, 0));
+  pole.add(lantern);
+  pole.position.set(0.42, 0, 0.22);
+  r.body.add(pole);
+  r.parts.staff = pole;
+  return r;
+}
+
+/** Bone Carillon: a three-legged bone frame carrying three hanging bells under a skull. */
+function carillon(color: number, accent: number): ModelRig {
+  const r = rig(2.3);
+  const bone = std(color, { roughness: 0.7 });
+  const bronze = std(0x4a3d2a, { metalness: 0.55, roughness: 0.4, side: THREE.DoubleSide });
+  const glow = glowMat(accent, 2.4);
+  track(r, bone, bronze, glow);
+  r.glow.push(glow);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 2;
+    const leg = mesh(new THREE.CylinderGeometry(0.05, 0.08, 1.9, 5), bone, Math.cos(a) * 0.42, 0.9, Math.sin(a) * 0.42);
+    leg.rotation.set(Math.sin(a) * 0.24, 0, -Math.cos(a) * 0.24);
+    r.body.add(leg);
+  }
+  r.body.add(mesh(new THREE.TorusGeometry(0.34, 0.05, 5, 12), bone, 0, 1.8, 0).rotateX(Math.PI / 2));
+  const skull = mesh(new THREE.DodecahedronGeometry(0.22, 0), bone, 0, 2.05, 0.05);
+  r.body.add(skull);
+  eyes(r, glow, 2.07, 0.24, 0.08, 0.04);
+  // The bells swing as one group (anticipation before a toll).
+  const swing = new THREE.Group();
+  swing.position.y = 1.72;
+  const sizes: Array<[number, number, number]> = [[0, 0.26, 0.5], [0.24, 0.17, 0.36], [-0.24, 0.17, 0.36]];
+  for (const [x, rad, h] of sizes) {
+    const bell = mesh(new THREE.CylinderGeometry(rad * 0.45, rad, h, 9, 1, true), bronze, x, -0.18 - h / 2, x === 0 ? 0 : -0.06);
+    swing.add(bell);
+    swing.add(mesh(new THREE.SphereGeometry(rad * 0.3, 6, 4), glow, x, -0.2 - h, x === 0 ? 0 : -0.06));
+  }
+  r.body.add(swing);
+  r.parts.swing = swing;
+  return r;
+}
+
+/** Vertebra Crawler: a long, low spine of vertebrae on rib legs; the half keeps three segments and no skull. */
+function crawler(color: number, accent: number, segments: number): ModelRig {
+  const full = segments >= 5;
+  const r = rig(full ? 0.8 : 0.6);
+  const bone = std(color, { roughness: 0.75 });
+  const dark = std(0x2a241c, { roughness: 0.9 });
+  const glow = glowMat(accent, 2.2);
+  track(r, bone, dark, glow);
+  r.glow.push(glow);
+  const spacing = 0.26;
+  for (let i = 0; i < segments; i++) {
+    const z = (segments / 2 - i) * spacing;
+    const scale = 1 - i * (full ? 0.08 : 0.12);
+    r.body.add(mesh(new THREE.CylinderGeometry(0.17 * scale, 0.19 * scale, 0.16, 6), bone, 0, 0.32, z).rotateX(Math.PI / 2));
+    r.body.add(mesh(new THREE.ConeGeometry(0.05, 0.22 * scale, 4), dark, 0, 0.5, z));
+    for (const s of [-1, 1]) {
+      const rib = mesh(new THREE.CylinderGeometry(0.025, 0.018, 0.5 * scale, 4), bone, 0.22 * s, 0.2, z);
+      rib.rotation.z = 1.0 * s;
+      r.body.add(rib);
+    }
+  }
+  const front = (segments / 2) * spacing + 0.2;
+  if (full) {
+    r.body.add(mesh(new THREE.DodecahedronGeometry(0.22, 0), bone, 0, 0.36, front));
+    eyes(r, glow, 0.4, front + 0.17, 0.08, 0.04);
+  } else {
+    // The broken end glows where it tore apart.
+    r.body.add(mesh(new THREE.SphereGeometry(0.11, 6, 4), glow, 0, 0.32, front - 0.1));
+  }
+  return r;
+}
+
+/** Echo Thief: a slim hooded runner with a white slit mask and a glowing sack of stolen echoes on its back. */
+function echoThief(color: number, accent: number): ModelRig {
+  const r = rig(1.3);
+  const cloth = std(color, { roughness: 0.6 });
+  const mask = std(0xd8d4e8, { roughness: 0.5 });
+  const sackMat = std(0x3a2f52, { roughness: 0.9 });
+  const scarfMat = std(0x4a3a6e, { side: THREE.DoubleSide, roughness: 0.8 });
+  const glow = glowMat(accent, 2.8);
+  track(r, cloth, mask, sackMat, scarfMat, glow);
+  r.glow.push(glow);
+  const torso = mesh(new THREE.ConeGeometry(0.26, 0.95, 6), cloth, 0, 0.55, 0);
+  torso.rotation.x = 0.4;
+  r.body.add(torso);
+  r.body.add(mesh(new THREE.ConeGeometry(0.2, 0.42, 6), cloth, 0, 1.08, 0.12).rotateX(0.5));
+  const face = mesh(new THREE.BoxGeometry(0.2, 0.22, 0.06), mask, 0, 1.02, 0.3);
+  r.body.add(face);
+  r.body.add(mesh(new THREE.BoxGeometry(0.15, 0.022, 0.02), glow, 0, 1.04, 0.335));
+  // The sack: dark cloth with the stolen glow showing through its mouth.
+  r.body.add(mesh(new THREE.SphereGeometry(0.24, 7, 5), sackMat, 0, 0.8, -0.3));
+  r.body.add(mesh(new THREE.SphereGeometry(0.1, 6, 4), glow, 0, 1.0, -0.34));
+  const claw = mesh(new THREE.ConeGeometry(0.05, 0.55, 4), mask, 0.3, 0.62, 0.3);
+  claw.rotation.x = Math.PI / 2 + 0.3;
+  r.body.add(claw);
+  const scarf = mesh(new THREE.PlaneGeometry(0.18, 0.75), scarfMat, 0, 0.95, -0.2);
+  scarf.rotation.x = 0.9;
+  r.body.add(scarf);
+  r.parts.cape = scarf;
+  return r;
+}
+
+/**
+ * Morvane, the Drowned Bellringer: a hunched, weed-hung giant carrying a cracked bronze bell on a yoke.
+ * The clapper inside the bell is the weak point (`core`): it swings into view and glows while exposed.
+ */
+function morvane(color: number, accent: number): ModelRig {
+  const r = rig(4.8);
+  const robe = std(color, { roughness: 0.5 });
+  const skin = std(0x8c9a94, { roughness: 0.7 });
+  const bronze = std(0x5a4a2e, { metalness: 0.6, roughness: 0.35, side: THREE.DoubleSide });
+  const weed = std(0x2c4636, { roughness: 0.9 });
+  const glow = glowMat(accent, 2.4);
+  const core = glowMat(accent, 3.5);
+  track(r, robe, skin, bronze, weed, glow, core);
+  r.glow.push(glow, core);
+  r.body.add(mesh(new THREE.CylinderGeometry(0.9, 1.5, 2.6, 9), robe, 0, 1.3, 0));
+  const hunch = mesh(new THREE.SphereGeometry(1.0, 9, 7), robe, 0, 2.7, -0.15);
+  hunch.scale.set(1, 0.8, 0.9);
+  r.body.add(hunch);
+  // Pale drowned face under a deep hood, and weed hanging off the shoulders.
+  r.body.add(mesh(new THREE.ConeGeometry(0.62, 0.9, 7), robe, 0, 3.1, 0.55).rotateX(0.9));
+  r.body.add(mesh(new THREE.SphereGeometry(0.34, 8, 6), skin, 0, 2.95, 0.85));
+  eyes(r, glow, 3.0, 1.15, 0.14, 0.07);
+  for (let i = 0; i < 5; i++) {
+    const a = -0.9 + i * 0.45;
+    r.body.add(mesh(new THREE.CylinderGeometry(0.05, 0.02, 1.2, 4), weed, Math.sin(a) * 1.0, 2.2, Math.cos(a) * 0.55));
+  }
+  // Yoke and the great bell over the back, cracked down one side (a glowing seam).
+  const bell = new THREE.Group();
+  bell.position.set(0, 3.55, -0.55);
+  bell.add(mesh(new THREE.BoxGeometry(2.4, 0.16, 0.2), bronze, 0, 0.75, 0));
+  const shell = mesh(new THREE.CylinderGeometry(0.55, 1.05, 1.3, 12, 1, true), bronze, 0, 0, 0);
+  bell.add(shell);
+  bell.add(mesh(new THREE.SphereGeometry(0.55, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), bronze, 0, 0.62, 0));
+  bell.add(mesh(new THREE.BoxGeometry(0.05, 1.0, 0.03), glow, 0.62, -0.05, 0.62).rotateY(-0.8));
+  const clapper = mesh(new THREE.IcosahedronGeometry(0.3, 1), core, 0, -0.45, 0);
+  bell.add(clapper);
+  r.body.add(bell);
+  r.parts.core = clapper;
+  r.parts.swing = bell;
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(1.15 * s, 2.7, 0.2);
+    arm.add(mesh(new THREE.CylinderGeometry(0.24, 0.3, 2.0, 6), robe, 0, -0.9, 0.2));
+    arm.add(mesh(new THREE.SphereGeometry(0.3, 7, 5), skin, 0, -1.95, 0.35));
+    r.body.add(arm);
+    r.parts[s < 0 ? 'armL' : 'armR'] = arm;
+  }
+  return r;
+}
+
+/**
+ * Wax Twin: a giant living candle with dripping shoulders, a carved face and a wick flame. The flame is the
+ * weak point (`core`) and goes out while the twin is snuffed.
+ */
+function waxTwin(color: number, accent: number): ModelRig {
+  const r = rig(3.0);
+  const wax = std(color, { roughness: 0.45 });
+  const dark = std(0x1a120c, { roughness: 0.9 });
+  const glow = glowMat(accent, 2.2);
+  const core = glowMat(accent, 3.5);
+  track(r, wax, dark, glow, core);
+  r.glow.push(glow, core);
+  r.body.add(mesh(new THREE.CylinderGeometry(0.62, 0.78, 2.1, 10), wax, 0, 1.05, 0));
+  // Drips over the rim and down the sides.
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const len = 0.35 + (i % 3) * 0.2;
+    r.body.add(mesh(new THREE.CylinderGeometry(0.08, 0.05, len, 5), wax, Math.cos(a) * 0.64, 2.05 - len / 2, Math.sin(a) * 0.64));
+  }
+  r.body.add(mesh(new THREE.CylinderGeometry(0.66, 0.62, 0.14, 10), wax, 0, 2.12, 0));
+  // Carved face: two dark eye holes and a mouth glowing from inside.
+  for (const s of [-1, 1]) r.body.add(mesh(new THREE.BoxGeometry(0.14, 0.18, 0.05), dark, 0.2 * s, 1.55, 0.66));
+  r.body.add(mesh(new THREE.BoxGeometry(0.34, 0.08, 0.05), glow, 0, 1.25, 0.68));
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(0.72 * s, 1.5, 0);
+    arm.add(mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.9, 6), wax, 0, -0.4, 0.15));
+    r.body.add(arm);
+    r.parts[s < 0 ? 'armL' : 'armR'] = arm;
+  }
+  r.body.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 4), dark, 0, 2.32, 0));
+  const flame = mesh(new THREE.ConeGeometry(0.2, 0.62, 7), core, 0, 2.72, 0);
+  r.body.add(flame);
+  r.parts.core = flame;
   return r;
 }

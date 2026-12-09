@@ -80,6 +80,15 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'enemy.gloomwing': { name: 'Asa-Sombria' },
   'enemy.bramblebomb': { name: 'Bomba-Sarça' },
   'enemy.warden': { name: 'Thornveil, o Guardião Enraizado' },
+  'enemy.lamplighter': { name: 'Acendedor Afogado' },
+  'enemy.carillon': { name: 'Carrilhão de Ossos' },
+  'enemy.crawler': { name: 'Rastejante de Vértebras' },
+  'enemy.crawler_half': { name: 'Metade de Rastejante' },
+  'enemy.echo_thief': { name: 'Ladrão de Ecos' },
+  'enemy.morvane': { name: 'Morvane, o Sineiro Afogado' },
+  'enemy.wax_ember': { name: 'Brasa, o Pavio Rubro' },
+  'enemy.wax_tallow': { name: 'Sebo, o Pavio Pálido' },
+  'boss.wax_twins': { name: 'As Gêmeas de Cera' },
 
   // Sigils
   'sigil.spark_bolt': { name: 'Raio de Faísca', description: 'Um disparo veloz de Trama pura.' },

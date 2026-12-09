@@ -1,0 +1,92 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { BIOMES } from '../src/data/biomes';
+import { biomeLook } from '../src/data/artDirection';
+import { ENEMIES, getEnemy } from '../src/data/enemies';
+import { buildEnemy } from '../src/render/models';
+import { LevelView } from '../src/render/level';
+import { WaveView } from '../src/render/waves';
+import { generateFloor } from '../src/world/dungeon';
+import { Tile } from '../src/world/tilemap';
+
+/** Every mesh of a built group has a real geometry with positions (a failed merge returns null). */
+function expectSoundMeshes(root: THREE.Object3D, label: string): number {
+  let n = 0;
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    n++;
+    expect(m.geometry, `${label}: ${m.name || m.type} geometry`).toBeTruthy();
+    expect(m.geometry.getAttribute('position'), `${label}: ${m.name || m.type} positions`).toBeTruthy();
+  });
+  return n;
+}
+
+describe('Level view builds for every implemented biome (environment kit)', () => {
+  for (const biome of BIOMES.filter((b) => b.implemented)) {
+    it(`${biome.id}: ring, scatter, glow, obstacle and hazard dressing build with valid geometry`, () => {
+      for (const seed of [8919, 16838]) {
+        const floor = generateFloor(seed, biome);
+        const view = new LevelView(floor, biome);
+        expect(expectSoundMeshes(view.group, `${biome.id} ${seed}`)).toBeGreaterThan(5);
+        view.dispose();
+      }
+    });
+  }
+
+  it('wax tiles get pillars on refresh and lose them when they melt', () => {
+    const catacombs = BIOMES.find((b) => b.id === 'biome.abyssal_catacombs')!;
+    expect(biomeLook(catacombs.id).kit.hazard).toBe('pool');
+    const floor = generateFloor(8919, catacombs);
+    const view = new LevelView(floor, catacombs);
+    const room = floor.rooms[floor.startRoom];
+    const idx = room.cy * floor.map.width + room.cx;
+    expect(floor.map.tiles[idx]).toBe(Tile.Floor);
+    const count = () => { let n = 0; view.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.Mesh).material === (view as unknown as { waxMat: THREE.Material }).waxMat) n += (o as THREE.InstancedMesh).count; }); return n; };
+    floor.map.tiles[idx] = Tile.Wax;
+    view.refreshDynamic();
+    expect(count()).toBe(1);
+    floor.map.tiles[idx] = Tile.Floor;
+    view.refreshDynamic();
+    expect(count()).toBe(0);
+    view.dispose();
+  });
+});
+
+describe('Catacomb presentation pieces', () => {
+  it('every catacomb enemy model builds with valid geometry', () => {
+    for (const id of ['enemy.lamplighter', 'enemy.carillon', 'enemy.crawler', 'enemy.crawler_half', 'enemy.echo_thief', 'enemy.morvane', 'enemy.wax_ember', 'enemy.wax_tallow']) {
+      const def = getEnemy(id);
+      const rig = buildEnemy(def.shape, def.color, def.accent);
+      expect(expectSoundMeshes(rig.root, id)).toBeGreaterThan(2);
+    }
+  });
+
+  it('every enemy model stays within the draw-call budget: static pieces merged, one outline mesh per group', () => {
+    // PERFORMANCE_REPORT §7.7: the Vertebra Crawler had 52 meshes before merging; bosses may use more parts.
+    for (const def of ENEMIES) {
+      const rig = buildEnemy(def.shape, def.color, def.accent);
+      let meshes = 0;
+      rig.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes++; });
+      expect(meshes, def.id).toBeLessThanOrEqual(def.archetype === 'boss' ? 16 : 12);
+      expect(rig.outlines.length, `${def.id} keeps an outline`).toBeGreaterThan(0);
+      for (const o of rig.outlines) expect((o.material as THREE.Material).side, def.id).toBe(THREE.BackSide);
+    }
+  });
+
+  it('the ring wave view keeps one quad per live wave and hides the rest', () => {
+    const view = new WaveView();
+    const waves = [
+      { id: 1, x: 2, y: 3, radius: 1, speed: 5, width: 0.6, maxRadius: 7, gapAngles: [0, Math.PI], gapHalf: 0.4, stun: 0, packet: null as never, hit: false, color: 0 },
+    ];
+    view.update({ waves } as never);
+    const visible = () => view.group.children.filter((c) => c.visible).length;
+    expect(visible()).toBe(1);
+    const quad = view.group.children[0] as THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+    expect(quad.material.uniforms.uGapCount.value).toBe(2);
+    expect(quad.material.uniforms.uRadius.value * quad.scale.x).toBeCloseTo(1, 6);
+    view.update({ waves: [] } as never);
+    expect(visible()).toBe(0);
+    view.dispose();
+  });
+});

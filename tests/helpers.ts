@@ -1,5 +1,6 @@
 import { BIOMES } from '../src/data/biomes';
 import type { StatModifier } from '../src/data/relics';
+import type { FloorPlan } from '../src/data/runPlan';
 import { RunState } from '../src/sim/run';
 import type { Actor } from '../src/sim/types';
 import { EMPTY_INPUT, World, type SimInput } from '../src/sim/world';
@@ -8,8 +9,15 @@ import { generateFloor } from '../src/world/dungeon';
 export const forest = BIOMES.find((b) => b.id === 'biome.forgotten_forest')!;
 export const DT = 1 / 60;
 
+/** A run plan of one Forest floor: the floor's exit portal wins the run (single-floor tests). */
+export const SINGLE_FOREST: FloorPlan[] = [{ biomeId: 'biome.forgotten_forest', kind: 'floor' }];
+
+/**
+ * One Forest floor as a whole run (its exit portal is the victory). Multi-floor behaviour, including the
+ * real run plan, is covered by `floor-flow.test.ts` and `catacombs.test.ts`.
+ */
 export function makeWorld(seed = 4242, opts: { character?: string; meta?: StatModifier[] } = {}): World {
-  return new World(generateFloor(seed, forest), new RunState(seed, opts.character ?? 'char.kaizz', opts.meta ?? [], []));
+  return new World(generateFloor(seed, forest), new RunState(seed, opts.character ?? 'char.kaizz', opts.meta ?? [], [], 0, SINGLE_FOREST));
 }
 
 /** Spawns an enemy next to the player and skips its spawn portal so it can be hit immediately. */

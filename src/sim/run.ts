@@ -40,6 +40,8 @@ export class RunState {
   readonly fusionsMade: string[] = [];
   /** Extra Echoes found in Echo caches this run (paid out with the run's Echoes). */
   bonusEchoes = 0;
+  /** Echoes carried off by Echo Thieves (subtracted from the payout; a killed thief gives them back doubled). */
+  echoesLost = 0;
   time = 0;
   compiled: CompileResult;
   private stats: PlayerStats;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CHARACTER_BY_ID } from '../data/characters';
+import { mergeStatic } from './meshMerge';
 import { glowMat, mesh, rig, std, track, type ModelRig } from './models';
 
 /**
@@ -23,53 +23,6 @@ export function buildHero(characterId: string): ModelRig {
     default: r = buildKaizz(c.color, c.accent);
   }
   return mergeStatic(r);
-}
-
-/**
- * Draw-call budget: the body's static pieces (direct children that are plain meshes, not animated parts)
- * are merged into one mesh per material and shadow flag. Animated parts and their children stay separate.
- * A hero goes from ~45 meshes to ~15 (docs/PERFORMANCE_REPORT.md §7.6).
- */
-export function mergeStatic(r: ModelRig): ModelRig {
-  const animated = new Set(Object.values(r.parts));
-  // The body and every group under it (staff, loom frame, lantern, rings...): a group moves as one.
-  const groups: THREE.Object3D[] = [];
-  r.body.traverse((o) => { if (o === r.body || (o as THREE.Group).isGroup) groups.push(o); });
-  for (const g of groups) mergeChildren(g, animated);
-  return r;
-}
-
-function mergeChildren(container: THREE.Object3D, animated: ReadonlySet<THREE.Object3D>): void {
-  const buckets = new Map<string, THREE.Mesh[]>();
-  for (const child of container.children) {
-    const m = child as THREE.Mesh;
-    if (!m.isMesh || animated.has(m) || m.children.length > 0 || Array.isArray(m.material)) continue;
-    const key = `${(m.material as THREE.Material).uuid}|${m.castShadow ? 1 : 0}`;
-    const list = buckets.get(key);
-    if (list) list.push(m);
-    else buckets.set(key, [m]);
-  }
-  for (const list of buckets.values()) {
-    if (list.length < 2) continue;
-    const geos: THREE.BufferGeometry[] = [];
-    for (const m of list) {
-      m.updateMatrix();
-      const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
-      // Keep only the attributes every primitive has, so the merge never fails on a missing uv.
-      for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
-      geos.push(g);
-    }
-    const merged = mergeGeometries(geos, false);
-    for (const g of geos) g.dispose();
-    if (!merged) continue;
-    const out = new THREE.Mesh(merged, list[0].material);
-    out.castShadow = list[0].castShadow;
-    for (const m of list) {
-      container.remove(m);
-      m.geometry.dispose();
-    }
-    container.add(out);
-  }
 }
 
 function rimMaterial(accent: number): THREE.MeshBasicMaterial {

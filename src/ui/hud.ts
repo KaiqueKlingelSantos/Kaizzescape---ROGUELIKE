@@ -1,4 +1,6 @@
-import { FEEL, ROOMS } from '../data/balance';
+import { BOSS_RULES, FEEL, ROOMS } from '../data/balance';
+import { bossTitleOf, getEnemy } from '../data/enemies';
+import { bossBarHp } from '../sim/bossRules';
 import { ELEMENTS, STATUS_IDS, type StatusId } from '../data/elements';
 import { getSigil } from '../data/sigils';
 import type { Unsubscribe } from '../core/events';
@@ -207,10 +209,21 @@ export class Hud {
       }),
       ev.on('interactPrompt', (e) => { this.promptId = e.id; this.lastPromptText = ''; }),
       ev.on('kill', (e) => {
-        if (e.boss) {
-          this.boss.classList.remove('visible');
-          this.toast(t('toast.portal'), 'gold big');
+        if (!e.boss) return;
+        this.boss.classList.remove('visible');
+        // Only the floor boss opens the exit; a secret boss (the Wax Twins) just falls.
+        if (e.enemyId === world.biome.bossId) this.toast(t('toast.portal'), 'gold big');
+        else {
+          const title = bossTitleOf(getEnemy(e.enemyId));
+          this.toast(t('toast.bossDown', { name: contentName(title.id, title.name) }), 'good big');
         }
+      }),
+      ev.on('echoStolen', (e) => this.toast(t('toast.echoStolen', { n: e.amount }), 'warn')),
+      ev.on('echoReturned', (e) => this.toast(t('toast.echoReturned', { n: e.amount }), 'good')),
+      ev.on('thiefEscaped', (e) => { if (e.amount > 0) this.toast(t('toast.thiefEscaped', { n: e.amount }), 'warn'); }),
+      ev.on('twinFlame', (e) => {
+        if (e.relit) this.toast(t('toast.twinRelit'), 'warn');
+        else this.toast(t('toast.twinSnuffed', { s: BOSS_RULES.waxTwins.snuffWindow }), 'warn big');
       }),
     );
     this.bossPhase.textContent = t('hud.phase', { n: 1 });
@@ -390,7 +403,9 @@ export class Hud {
     if (this.boss.classList.contains('visible')) {
       const b = this.bossActor(world);
       if (b) {
-        this.bossBar.set(b.hp, b.maxHp, dt);
+        // A boss pair shares one bar (a snuffed twin counts as empty until it relights).
+        const bar = bossBarHp(world, b);
+        this.bossBar.set(bar.hp, bar.maxHp, dt);
         this.boss.classList.toggle('immune', b.ai?.state === 'transition');
       }
     }

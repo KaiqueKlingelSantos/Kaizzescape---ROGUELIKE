@@ -36,6 +36,12 @@ export class AudioBinder {
       ev.on('secretRevealed', () => a.secret()),
       ev.on('purchaseFailed', () => a.ui('error')),
       ev.on('trait', (e) => a.trait(e.kind, e.value)),
+      ev.on('ringWave', (e) => a.bellToll(e.heavy)),
+      ev.on('echoStolen', () => a.echoes('stolen')),
+      ev.on('echoReturned', () => a.echoes('returned')),
+      ev.on('thiefEscaped', () => a.echoes('escaped')),
+      ev.on('twinFlame', (e) => a.twinFlame(e.relit)),
+      ev.on('waxChanged', (e) => { if (e.raised) a.wax(); }),
       ev.on('loot', (e) => {
         if (e.kind === 'sigil' && e.id) a.loot(RARITIES.indexOf(getSigil(e.id).rarity));
         else if (e.kind === 'relic' && e.id) a.loot(RARITIES.indexOf(getRelic(e.id).rarity));
@@ -52,7 +58,10 @@ export class AudioBinder {
     else if (w.gameOver) state = 'defeat';
     else {
       const cur = w.rooms.current;
-      if (cur >= 0 && w.rooms.state[cur].phase === 'active') state = cur === w.floor.bossRoom ? 'boss' : 'combat';
+      // Boss music in the floor's boss room and in any room holding a boss (the Wax Twins' secret arena).
+      if (cur >= 0 && w.rooms.state[cur].phase === 'active') {
+        state = cur === w.floor.bossRoom || w.actors.some((x) => x.alive && x.def?.archetype === 'boss') ? 'boss' : 'combat';
+      }
     }
     if (state !== this.music) {
       this.music = state;

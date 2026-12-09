@@ -16,11 +16,14 @@ import { createPlayerState, updatePlayer, type PlayerState } from './player';
 import { updateProjectiles } from './projectiles';
 import { RoomDirector } from './rooms';
 import { createTraitState, updateTraits, type TraitState } from './traits';
+import { updateArena } from './arena';
+import { rulePreventsDeath, updateBossRules } from './bossRules';
+import { onEnemyKilled, updateEnemyRules } from './enemyRules';
 import type { RunState } from './run';
 import {
   StatusSet, TEAM_ENEMY, TEAM_PLAYER,
   type Actor, type AIState, type AreaZone, type DamagePacket, type GroundStrike, type Interactable, type Orbital,
-  type Pickup, type Projectile, type SimEvents, type Summon, type Trap,
+  type Pickup, type Projectile, type RingWave, type SimEvents, type Summon, type Trap,
 } from './types';
 
 export interface SimInput {
@@ -66,6 +69,10 @@ export class World {
   readonly orbitals: Orbital[] = [];
   readonly summons: Summon[] = [];
   readonly strikes: GroundStrike[] = [];
+  /** Expanding ring waves (bell tolls). */
+  readonly waves: RingWave[] = [];
+  /** Temporary wax tiles (map index) and the time before each melts. */
+  readonly waxTiles: Array<{ idx: number; timer: number }> = [];
   readonly pickups: Pickup[] = [];
   readonly interactables: Interactable[] = [];
   readonly reactionQueue: QueuedReaction[] = [];
@@ -136,14 +143,18 @@ export class World {
       id: this.nextId(), team, def: null, alive: true, x, y, vx: 0, vy: 0, kx: 0, ky: 0, radius, height: 1,
       facing: Math.PI / 2, hp: 1, maxHp: 1, poise: 1, maxPoise: 1, armor: 0, status: new StatusSet(), flash: 0,
       invuln: 0, reactionCd: 0, elite: false, damageMul: 1, speedMul: 1, roomIndex: -1, summonerId: 0, summonCount: 0,
-      ai: null, phase: 1, coreExposed: 0,
+      ai: null, phase: 1, coreExposed: 0, rule: null, splitChild: false,
     };
     this.actors.push(a);
     this.byId.set(a.id, a);
     return a;
   }
 
-  spawnEnemy(defId: string, x: number, y: number, opts: { elite?: boolean; room?: number; summonerId?: number } = {}): Actor {
+  /**
+   * `grace`: spawn without a portal and act after this many seconds (death splits); otherwise the portal
+   * time is the grace period.
+   */
+  spawnEnemy(defId: string, x: number, y: number, opts: { elite?: boolean; room?: number; summonerId?: number; grace?: number } = {}): Actor {
     const def = getEnemy(defId);
     const elite = !!opts.elite;
     const a = this.createActor(TEAM_ENEMY, x, y, def.radius * (elite ? ELITE_AFFIX.sizeMul : 1));
@@ -158,7 +169,8 @@ export class World {
     a.roomIndex = opts.room ?? this.map.roomAt(x, y);
     a.summonerId = opts.summonerId ?? 0;
     a.ai = createAI(this.rngAi.next());
-    this.events.emit('spawnPortal', { x, y, duration: COMBAT.spawnPortalTime, elite });
+    if (opts.grace !== undefined) a.ai.timer = opts.grace;
+    else this.events.emit('spawnPortal', { x, y, duration: COMBAT.spawnPortalTime, elite });
     return a;
   }
 
@@ -306,6 +318,7 @@ export class World {
       this.events.emit('playerDeath', { revived: false });
       return;
     }
+    if (rulePreventsDeath(this, a)) return;
     a.alive = false;
     a.hp = 0;
     releaseToken(this, a);
@@ -324,7 +337,20 @@ export class World {
     this.events.emit('kill', { x: a.x, y: a.y, enemyId: def.id, elite: a.elite, boss, actorId: a.id, color: def.accent });
     this.dropGold(a.x, a.y, def.gold * (a.elite ? ELITE_AFFIX.goldMul : 1) * this.stats.goldMul * this.run.floorGoldMul());
     if (this.rngCombat.next() < (a.elite ? 0.6 : 0.06)) this.dropPickup('heal', a.x, a.y, 12);
+    onEnemyKilled(this, a);
     if (boss) this.rooms.onBossKilled(a);
+  }
+
+  /** Removes an enemy without a kill (an Echo Thief escaping): no reward, no kill count. */
+  despawnActor(a: Actor): void {
+    if (!a.alive || a.team === TEAM_PLAYER) return;
+    a.alive = false;
+    releaseToken(this, a);
+    if (a.ai && (a.ai.state === 'windup' || a.ai.state === 'active')) this.events.emit('telegraphCancel', { id: a.ai.telegraphId });
+    if (a.summonerId) {
+      const summoner = this.byId.get(a.summonerId);
+      if (summoner) summoner.summonCount = Math.max(0, summoner.summonCount - 1);
+    }
   }
 
   dropGold(x: number, y: number, total: number): void {
@@ -365,6 +391,9 @@ export class World {
     if (this.player.alive) updatePlayer(this, input, dt);
     updateTraits(this, dt);
     updateEnemies(this, dt);
+    updateEnemyRules(this, dt);
+    updateBossRules(this, dt);
+    updateArena(this, dt);
     updateProjectiles(this, dt);
     updateDeliveries(this, dt);
     for (const a of this.actors) if (a.alive) tickStatuses(this, a, dt);
@@ -411,6 +440,6 @@ function createAI(phase: number): AIState {
   return {
     state: 'spawning', timer: COMBAT.spawnPortalTime, brainTimer: phase * 0.1, attack: null, cooldowns: new Map(),
     aimX: 0, aimY: 0, dirX: 0, dirY: 1, strafeSign: phase > 0.5 ? 1 : -1, strafeTimer: 1 + phase, hitDone: false,
-    tokenHeld: false, telegraphId: 0, repeatsLeft: 0, emitTimer: 0, emitAngle: 0,
+    tokenHeld: false, telegraphId: 0, repeatsLeft: 0, emitTimer: 0, emitAngle: 0, anchored: false, anchorX: 0, anchorY: 0,
   };
 }

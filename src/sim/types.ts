@@ -20,7 +20,8 @@ export class StatusSet {
   }
 }
 
-export type AIStateId = 'spawning' | 'chase' | 'windup' | 'active' | 'recover' | 'stagger' | 'transition' | 'dead';
+/** `dormant`: inert and immune (a snuffed Wax Twin waiting to relight). */
+export type AIStateId = 'spawning' | 'chase' | 'windup' | 'active' | 'recover' | 'stagger' | 'transition' | 'dormant' | 'dead';
 
 export interface AIState {
   state: AIStateId;
@@ -40,6 +41,41 @@ export interface AIState {
   repeatsLeft: number;
   emitTimer: number;
   emitAngle: number;
+  /** When set, locomotion walks to (anchorX, anchorY) and holds there instead of keeping a range band. */
+  anchored: boolean;
+  anchorX: number;
+  anchorY: number;
+}
+
+/** Boss and special-enemy rule state (sim/bossRules.ts), created on demand. */
+export interface RuleState {
+  /** Morvane: recent impacts (ring wave origins and ground strikes) for the echo replay. */
+  marks: Array<{ kind: 'strike' | 'ring'; x: number; y: number; radius: number }>;
+  /** Echo Thief: Echoes held, and the time left before it escapes with them. */
+  held: number;
+  escapeTimer: number;
+  /** Wax Twins: world time the twin was snuffed (-1 when lit), puddle timer, set once both are out. */
+  snuffedAt: number;
+  puddleTimer: number;
+  extinguished: boolean;
+}
+
+/** Expanding ring of a bell toll: hits the player once where the band overlaps them, except inside a gap. */
+export interface RingWave {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  speed: number;
+  width: number;
+  maxRadius: number;
+  /** Gap centers (rad) and half-width (rad). */
+  gapAngles: number[];
+  gapHalf: number;
+  stun: number;
+  packet: DamagePacket;
+  hit: boolean;
+  color: number;
 }
 
 export interface Actor {
@@ -76,6 +112,10 @@ export interface Actor {
   /** Boss-only: current phase (1-based) and weak-point window. */
   phase: number;
   coreExposed: number;
+  /** Rule state of bosses and special enemies (null for ordinary enemies and the player). */
+  rule: RuleState | null;
+  /** Spawned by a death split: never splits again. */
+  splitChild: boolean;
 }
 
 export interface DamagePacket {
@@ -341,4 +381,16 @@ export interface SimEvents {
   trait: { kind: TraitEventKind; x: number; y: number; value: number };
   /** Tiles (map indices) about to turn into hazards: rendered as a pulsing warning. */
   arenaWarning: { room: number; tiles: number[]; duration: number };
+  /** A ring wave started (presentation reads the live wave from `world.waves`). */
+  ringWave: { id: number; x: number; y: number; color: number; heavy: boolean };
+  /** An enemy beam segment this tick (sweeping lantern light, fire jets, vine sweeps). */
+  enemyBeam: { x0: number; y0: number; x1: number; y1: number; color: number; width: number };
+  /** Echo Thief: Echoes taken from the run, returned (doubled) on its death, or lost when it escapes. */
+  echoStolen: { x: number; y: number; amount: number };
+  echoReturned: { x: number; y: number; amount: number };
+  thiefEscaped: { x: number; y: number; amount: number };
+  /** A Wax Twin was put out (`relit` false) or lit again (`relit` true). */
+  twinFlame: { actorId: number; x: number; y: number; relit: boolean };
+  /** Temporary wax tiles rose or melted (map indices). */
+  waxChanged: { tiles: number[]; raised: boolean };
 }

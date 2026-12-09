@@ -224,6 +224,8 @@ export class AudioEngine {
 
   kill(elite: boolean, boss: boolean): void {
     if (boss) {
+      // A boss pair falls on the same tick: one death knell, not two stacked.
+      if (!this.allow('bossKill', 1, 0.5, 2.2)) return;
       this.hiss(this.sfxBus, 2.2, { gain: 0.25, type: 'lowpass', freq: 2000, endFreq: 80 });
       for (let i = 0; i < 4; i++) this.tone(this.sfxBus, 55 * (i + 1), 2, { wave: 'sawtooth', gain: 0.06, filter: 600, delay: i * 0.05 });
       return;
@@ -279,6 +281,49 @@ export class AudioEngine {
   bossPhase(): void {
     this.hiss(this.sfxBus, 1.2, { gain: 0.22, type: 'bandpass', freq: 300, endFreq: 1200, q: 0.8, attack: 0.05 });
     this.tone(this.sfxBus, 73, 1.2, { wave: 'sawtooth', gain: 0.14, filter: 700, endFreq: 49 });
+  }
+
+  /**
+   * Bell toll for each expanding ring wave: a struck bell (inharmonic partials, long decay). The boss
+   * bell is a fifth lower and louder. Voice-limited so overlapping peals never stack into noise.
+   */
+  bellToll(boss: boolean): void {
+    if (!this.allow('bell', 2, 0.25, 1.6)) return;
+    const f = boss ? 98 : 147;
+    for (const [i, r] of [1, 2.01, 2.76, 4.07].entries()) {
+      this.tone(this.sfxBus, f * r, (boss ? 2.2 : 1.4) / (1 + i * 0.5), { wave: 'sine', gain: (boss ? 0.09 : 0.06) / (1 + i), attack: 0.004 });
+    }
+    this.hiss(this.sfxBus, 0.08, { gain: 0.06, type: 'bandpass', freq: 2600, q: 2 });
+  }
+
+  /** Echo theft: a falling glissando when echoes are taken, a rising chime when they come back. */
+  echoes(kind: 'stolen' | 'returned' | 'escaped'): void {
+    if (!this.allow(`echo-${kind}`, 1, 0.15, 0.5)) return;
+    if (kind === 'stolen') {
+      for (let i = 0; i < 4; i++) this.tone(this.sfxBus, 880 * Math.pow(2, -i / 6), 0.14, { wave: 'triangle', gain: 0.05, delay: i * 0.04 });
+    } else if (kind === 'returned') {
+      for (const [i, n] of [0, 4, 7, 12, 16].entries()) this.tone(this.uiBus, 660 * Math.pow(2, n / 12), 0.3, { wave: 'sine', gain: 0.05, delay: i * 0.05 });
+    } else {
+      this.hiss(this.sfxBus, 0.5, { gain: 0.08, type: 'bandpass', freq: 1800, endFreq: 400, q: 1.2 });
+    }
+  }
+
+  /** Wax Twins: a snuffed flame (soft breath) and a relit one (whoomph). */
+  twinFlame(relit: boolean): void {
+    if (!this.allow('twin', 2, 0.2, 0.6)) return;
+    if (relit) {
+      this.hiss(this.sfxBus, 0.5, { gain: 0.16, type: 'lowpass', freq: 400, endFreq: 2400, attack: 0.08 });
+      this.tone(this.sfxBus, 110, 0.4, { wave: 'sine', gain: 0.12, endFreq: 165 });
+    } else {
+      this.hiss(this.sfxBus, 0.35, { gain: 0.12, type: 'bandpass', freq: 1200, endFreq: 300, q: 0.8 });
+    }
+  }
+
+  /** Wax walls rising from the floor: a dull, short grind. */
+  wax(): void {
+    if (!this.allow('wax', 1, 0.3, 0.4)) return;
+    this.hiss(this.sfxBus, 0.3, { gain: 0.1, type: 'lowpass', freq: 500, endFreq: 180 });
+    this.tone(this.sfxBus, 70, 0.3, { wave: 'triangle', gain: 0.08, endFreq: 50 });
   }
 
   noMana(): void {

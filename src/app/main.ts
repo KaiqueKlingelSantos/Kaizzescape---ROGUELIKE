@@ -7,6 +7,7 @@ import '../ui/styles.css';
 import { AudioEngine } from '../audio/audio';
 import { ECONOMY, ROOMS } from '../data/balance';
 import { CHARACTER_BY_ID } from '../data/characters';
+import { bossTitleOf, getEnemy } from '../data/enemies';
 import { Autopilot } from '../dev/autopilot';
 import { Stage } from '../dev/stage';
 import { cloneBindings, InputManager } from '../input/input';
@@ -298,7 +299,9 @@ class App implements UiContext {
         world.events.on('victory', () => { session.endTimer = 1.4; }),
         world.events.on('floorComplete', () => { session.floorTimer = 1.0; }),
         world.events.on('kill', (e) => {
-          if (e.boss) this.platform.setPresence(t('presence.bossDefeated', { name: contentName(world.biome.bossId, world.biome.name) }));
+          if (!e.boss) return;
+          const title = bossTitleOf(getEnemy(e.enemyId));
+          this.platform.setPresence(t('presence.bossDefeated', { name: contentName(title.id, title.name) }));
         }),
       );
     }
@@ -628,7 +631,7 @@ class App implements UiContext {
       state: this.state, demo: this.session?.demo ?? null, screens: this.stack.size, top: this.stack.top?.constructor.name ?? null,
       fps: Math.round(this.fps), hp: w?.player.hp, maxHp: w?.player.maxHp, px: w?.player.x, py: w?.player.y, mana: w?.ps.mana, kills: w?.run.kills, rooms: w?.run.roomsCleared,
       room: w?.rooms.current, gold: w?.run.gold, loom: w?.run.loom, bag: w?.run.bag, casts: w?.run.compiled.casts.length,
-      victory: w?.victory, gameOver: w?.gameOver, floor: w?.run.floorIndex, floors: w?.run.plan.length, echoes: this.profile.echoes, runs: this.profile.runs, time: w?.run.time,
+      victory: w?.victory, gameOver: w?.gameOver, floor: w?.run.floorIndex, floors: w?.run.plan.length, biome: w?.biome.id, echoes: this.profile.echoes, runs: this.profile.runs, time: w?.run.time,
       achievements: this.profile.achievements.length, platformAchievements: this.platform instanceof NullPlatform ? this.platform.unlocked.length : null,
       enemies: w ? w.actors.filter((a) => a.alive && a.team !== w.player.team).length : 0, projectiles: w ? w.projectiles.filter((p) => p.active).length : 0,
     };
@@ -637,10 +640,14 @@ class App implements UiContext {
 
 /**
  * Debug (?debug=1&floors=N): a run of N floors cycling through the implemented biomes, so the floor
- * transition can be tested in the real build before every biome exists. Otherwise the normal plan.
+ * transition can be tested in the real build before every biome exists. Debug `&biome=<id>` starts the
+ * plan at that implemented biome (captures and checks of a later floor). Otherwise the normal plan.
  */
 function debugRunPlan(): FloorPlan[] {
-  const active = activeRunPlan();
+  let active = activeRunPlan();
+  const from = DEBUG ? params.get('biome') : null;
+  const at = from ? active.findIndex((f) => f.biomeId === from) : -1;
+  if (at > 0) active = active.slice(at);
   const n = DEBUG && params.has('floors') ? Math.max(1, Math.min(12, Number(params.get('floors')) | 0)) : 0;
   return n ? Array.from({ length: n }, (_, i) => active[i % active.length]) : active;
 }

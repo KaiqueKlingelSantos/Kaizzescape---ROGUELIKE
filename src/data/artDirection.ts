@@ -233,6 +233,25 @@ export interface BiomeLook {
     hazardSpike: Hex;
   };
   moods: Record<RoomMood, MoodShift>;
+  /**
+   * Environment kit: which procedural set dresses the floor (render/level.ts). Material tokens keep their
+   * names across kits: `trunk`/`canopy` color the ring silhouettes, `grass` the floor scatter, `stump` the
+   * second obstacle and `decorGlow` the glowing decor.
+   */
+  kit: EnvironmentKit;
+}
+
+export interface EnvironmentKit {
+  /** Silhouettes on the wall cells around the rooms. */
+  ring: 'trees' | 'pillars' | 'spires' | 'shards';
+  /** Small scatter on open floor. */
+  scatter: 'grass' | 'bones' | 'rubble';
+  /** Glowing decor along the walls. */
+  glow: 'mushrooms' | 'candles' | 'crystals';
+  /** Second obstacle type (the first is always a rock). */
+  obstacle: 'stump' | 'coffin' | 'block';
+  /** Dressing of hazard tiles. */
+  hazard: 'spikes' | 'pool' | 'glyph' | 'rift';
 }
 
 const NEUTRAL_MOOD: MoodShift = { saturation: 1, exposure: 1, tint: 0xffffff, tintAmount: 0, vignette: 1 };
@@ -291,6 +310,63 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       boss: { saturation: 1.0, exposure: 0.95, tint: 0xd8e6ff, tintAmount: 0.05, vignette: 1.35 },
       bossPhase3: { saturation: 1.1, exposure: 0.93, tint: 0xffb0a0, tintAmount: 0.08, vignette: 1.5 },
     },
+    kit: { ring: 'trees', scatter: 'grass', glow: 'mushrooms', obstacle: 'stump', hazard: 'spikes' },
+  },
+  // Drowned ossuary: cold blue-violet stone over a deep black abyss, ghost-candle light, black water.
+  'biome.abyssal_catacombs': {
+    scheme: { dominant: 0x3d4152, support: 0x5a5546, accent: 0xb7a8ff },
+    light: {
+      exposure: 1.0,
+      sky: 0x8a90c0,
+      ground: 0x1a1826,
+      hemiIntensity: 1.3,
+      key: 0xc8d4ff,
+      keyIntensity: 2.6,
+      keyOffset: [-12, 30, 10],
+      rim: 0xb7a8ff,
+      rimIntensity: 1.15,
+      rimOffset: [16, 14, -18],
+    },
+    fog: { color: 0x07060d, near: 46, far: 92, height: 0x1a1830, heightDensity: 0.7, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.2, ground: 0x0b0a12, groundVariation: 0.2, treeScale: 1.25, cliffShade: 0.3, wallOcclusion: 0.05 },
+    grade: {
+      contrast: 1.1,
+      saturation: 0.86,
+      lift: [0.014, 0.012, 0.03],
+      gamma: [1.0, 1.0, 1.03],
+      gain: [0.98, 1.0, 1.05],
+      vignette: 0.36,
+      vignetteSoftness: 0.55,
+    },
+    bloom: { strength: 0.75, strengthReduced: 0.5, radius: 0.5, threshold: 1.0 },
+    ambient: { interval: 0.14, color: 0xb7a8ff, hdr: 1.4, size: 0.06 },
+    materials: {
+      canopy: { hue: [0.68, 0.74], sat: 0.12, light: [0.26, 0.34] },
+      trunk: 0x3a3846,
+      rock: 0x4a4a52,
+      stump: 0x5a5546,
+      grass: 0x8e8670,
+      moss: 0x3b3a2e, // grey-olive grave lichen (kept well away from the cold Black Water hues)
+      dirt: 0x3a3646,
+      leafLitter: 0x4a4436,
+      paving: 0x4a4e5e,
+      decorGlow: 0xb7a8ff,
+      decorGlowIntensity: 0.45,
+      doorBody: 0x0c0b14,
+      doorGlow: 0xb7a8ff,
+      doorGlowIntensity: 0.72,
+      hazardTile: 0x101a22,
+      hazardEdge: 0x6bffb0,
+      hazardSpike: 0x1f2c36,
+    },
+    moods: {
+      explore: NEUTRAL_MOOD,
+      combat: { saturation: 1.0, exposure: 0.97, tint: 0xd8d0ff, tintAmount: 0.05, vignette: 1.2 },
+      cleared: { saturation: 1.05, exposure: 1.04, tint: 0xe8e4ff, tintAmount: 0.05, vignette: 0.8 },
+      boss: { saturation: 0.95, exposure: 0.94, tint: 0xc8e8ff, tintAmount: 0.06, vignette: 1.35 },
+      bossPhase3: { saturation: 1.05, exposure: 0.92, tint: 0xa0fff0, tintAmount: 0.08, vignette: 1.38 },
+    },
+    kit: { ring: 'pillars', scatter: 'bones', glow: 'candles', obstacle: 'coffin', hazard: 'pool' },
   },
 };
 

@@ -316,6 +316,8 @@ export class EntityView {
     // windup still reads by growth (anticipation) when flashing is reduced.
     if (rig.parts.fuse) rig.parts.fuse.scale.setScalar(1 + anticipation * 0.35 + (anticipation > 0 ? pulse(this.time, 'fuseWindup', this.reduceFlashing) : pulse(this.time, 'fuseIdle', this.reduceFlashing, a.id * 0.13)));
     if (rig.parts.staff && ai?.state === 'windup') rig.parts.staff.rotation.z = -0.4 * anticipation;
+    // Hanging bells sway; before a toll they are drawn back (motion read, no flashing).
+    if (rig.parts.swing) rig.parts.swing.rotation.z = Math.sin(t * 2.2 + a.id) * 0.1 - anticipation * 0.45;
     if (rig.parts.cape) rig.parts.cape.rotation.x = 0.18 + moving * 0.5 + Math.sin(this.time * 8) * 0.05 * moving;
     if (rig.parts.handL) {
       // Cast pose: the casting hand rises and reaches toward the aim; the other follows a little.
@@ -349,11 +351,13 @@ export class EntityView {
         m.emissiveIntensity = 0.3 * (1 + pulse(this.time, 'playerIframes', this.reduceFlashing));
       } else {
         m.emissive.copy(baseE);
-        m.emissiveIntensity = baseI * (1 + anticipation * 1.5);
+        // A snuffed Wax Twin keeps only a faint ember of its glow.
+        m.emissiveIntensity = baseI * (1 + anticipation * 1.5) * (ai?.state === 'dormant' ? 0.15 : 1);
       }
     }
     // Boss phase/core.
     if (rig.parts.core) {
+      rig.parts.core.visible = ai?.state !== 'dormant';
       const exposed = a.coreExposed > 0;
       const s = exposed ? 1.35 * (1 + pulse(this.time, 'bossCoreExposed', this.reduceFlashing)) : 1;
       rig.parts.core.scale.setScalar(s);

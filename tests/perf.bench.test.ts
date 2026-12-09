@@ -38,12 +38,15 @@ function stats(samples: number[]): { avg: number; p50: number; p99: number; max:
 const fmt = (n: number) => n.toFixed(3);
 
 /** Puts the player in the first combat room and surrounds it with immortal enemies of every archetype. */
-function stressWorld(enemyCount: number): World {
+const FOREST_KINDS = ['enemy.thornling', 'enemy.sporecaster', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.shaman', 'enemy.gloomwing'];
+/** Catacomb mechanics under load: lantern beams, toll ring waves, split-capable crawlers and echo thieves. */
+const CATACOMB_KINDS = ['enemy.lamplighter', 'enemy.carillon', 'enemy.crawler', 'enemy.echo_thief', 'enemy.lamplighter', 'enemy.crawler_half'];
+
+function stressWorld(enemyCount: number, kinds = FOREST_KINDS): World {
   const w = makeWorld(8919);
   const room = w.floor.rooms.find((r) => r.type === 'combat' && r.spawnPoints.length > 0)!;
   const p = w.player;
   p.x = room.cx; p.y = room.cy;
-  const kinds = ['enemy.thornling', 'enemy.sporecaster', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.shaman', 'enemy.gloomwing'];
   for (let i = 0; i < enemyCount; i++) {
     const sp = room.spawnPoints[i % room.spawnPoints.length];
     const ang = (i / enemyCount) * Math.PI * 2;
@@ -118,6 +121,29 @@ describe('Simulation performance benchmark', () => {
     report.push(`stress 60 enemies     avg ${fmt(s.avg)} ms  p50 ${fmt(s.p50)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  ` +
       `(1800 ticks, peak ${peakEnemies} enemies / ${peakProjectiles} projectiles, ${gcCount - gc0} GCs = ${fmt(gcMs - gcMs0)} ms)`);
     expect(peakEnemies).toBeGreaterThanOrEqual(60);
+    expect(s.avg).toBeLessThan(4);
+    expect(s.p99).toBeLessThan(10);
+  });
+
+  it('holds the budget with 60 catacomb enemies (beams, ring waves, thieves)', async () => {
+    const w = stressWorld(60, CATACOMB_KINDS);
+    const inp: SimInput = { ...EMPTY_INPUT, castHeld: true };
+    const input = (t: number): SimInput => {
+      const ang = t * 0.05;
+      inp.moveX = Math.cos(ang * 0.3) * 0.5; inp.moveY = Math.sin(ang * 0.3) * 0.5;
+      inp.aimX = w.player.x + Math.cos(ang) * 6; inp.aimY = w.player.y + Math.sin(ang) * 6;
+      return inp;
+    };
+    runTicks(w, 240, input);
+    await flushGc();
+    const gc0 = gcCount; const gcMs0 = gcMs;
+    let peakWaves = 0;
+    const samples = runTicks(w, 1800, (t) => { peakWaves = Math.max(peakWaves, w.waves.length); return input(t); });
+    await flushGc();
+    const s = stats(samples);
+    report.push(`stress catacombs 60  avg ${fmt(s.avg)} ms  p50 ${fmt(s.p50)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  ` +
+      `(1800 ticks, peak ${peakWaves} ring waves, ${gcCount - gc0} GCs = ${fmt(gcMs - gcMs0)} ms)`);
+    expect(peakWaves).toBeGreaterThan(0);
     expect(s.avg).toBeLessThan(4);
     expect(s.p99).toBeLessThan(10);
   });

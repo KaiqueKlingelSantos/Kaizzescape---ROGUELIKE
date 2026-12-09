@@ -29,6 +29,8 @@ export interface BiomeDef {
   };
   encounters: EncounterEntry[];
   bossId: string;
+  /** Boss actors waiting in the floor's secret room (spec §3.2 "Secret"), if the biome has one. */
+  secretBoss?: string[];
   hazard: { name: string; dps: number; slow: number };
   music: { root: number; bpm: number };
   lore: string;
@@ -56,10 +58,22 @@ export const BIOMES: BiomeDef[] = [
     lore: 'A forest that remembers every traveler it swallowed. Its trees grow from the bones of the first prison wardens.',
   },
   {
-    id: 'biome.abyssal_catacombs', name: 'The Abyssal Catacombs', implemented: false,
-    palette: { floorA: 0x1c1b24, floorB: 0x24222e, wall: 0x121118, wallTop: 0x3a3550, fog: 0x07060c, ambient: 0x4b4a7a, key: 0x9ab8ff, accent: 0x7c6bff },
-    encounters: [], bossId: 'enemy.warden', hazard: { name: 'Grave Mist', dps: 6, slow: 0.2 }, music: { root: 45, bpm: 84 },
-    lore: 'Ossuaries of the Sundered Choir, where echoes of dead spells still walk.',
+    id: 'biome.abyssal_catacombs',
+    name: 'The Abyssal Catacombs',
+    implemented: true,
+    // Art bible §3 bands: cold flagstone floor, wall tops a band darker, a black abyss below (BIOME_LOOK).
+    palette: { floorA: 0x3d4152, floorB: 0x454a5c, wall: 0x1c1a26, wallTop: 0x353247, fog: 0x07060d, ambient: 0x4b4a7a, key: 0xc8d4ff, accent: 0xb7a8ff },
+    encounters: [
+      { enemyId: 'enemy.crawler', weight: 5, minDepth: 0 },
+      { enemyId: 'enemy.lamplighter', weight: 3, minDepth: 1 },
+      { enemyId: 'enemy.echo_thief', weight: 2, minDepth: 1 },
+      { enemyId: 'enemy.carillon', weight: 1.6, minDepth: 2 },
+    ],
+    bossId: 'enemy.morvane',
+    secretBoss: ['enemy.wax_ember', 'enemy.wax_tallow'],
+    hazard: { name: 'Black Water', dps: 5, slow: 0.35 },
+    music: { root: 45, bpm: 84 },
+    lore: 'Ossuaries of the Sundered Choir, where echoes of dead spells still walk and the bells still answer.',
   },
   {
     id: 'biome.crimson_citadel', name: 'The Crimson Citadel', implemented: false,

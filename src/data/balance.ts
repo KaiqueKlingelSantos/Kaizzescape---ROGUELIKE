@@ -127,3 +127,43 @@ export const FLOORS = {
   /** Echoes for every floor completed (on top of rooms, elites and bosses). */
   echoesPerFloor: 12,
 } as const;
+
+/**
+ * Enemy and boss rule tuning for the biome content steps (docs/specs/CONTENT_EXPANSION.md §3.2–3.3).
+ * Attack timelines live in `data/enemies.ts`; these are the numbers of the rules around them.
+ */
+export const ENEMY_RULES = {
+  /** Enemies spawned by a death split (Vertebra Crawler) skip the portal but keep a short grace. */
+  splitGrace: 0.75,
+  splitSpread: 0.7,
+  /** Echo Thief: flees once it holds Echoes, vanishes after `escapeTime`; killing it returns `refundMul` ×. */
+  thiefEscapeTime: 9,
+  thiefFleeRange: [9, 14] as readonly [number, number],
+  thiefFleeSpeedMul: 1.15,
+  thiefRefundMul: 2,
+} as const;
+
+export const BOSS_RULES = {
+  morvane: {
+    /** Impacts remembered for the phase-3 echo (oldest dropped first). */
+    echoMarks: 6,
+    /** Delay between replayed strikes, and the telegraph of each replayed strike. */
+    echoStagger: 0.3,
+    echoTelegraph: 1.0,
+  },
+  waxTwins: {
+    /** Both twins must be put out within this many seconds of each other. */
+    snuffWindow: 5,
+    /** A twin left alone relights with this fraction of its max HP. */
+    relightFraction: 0.35,
+    /** Wax wall: tiles per wall and how long they stand. */
+    wallLength: 7,
+    wallLife: 6,
+    /** Phase 2+: a slowing wax puddle forms near the player every `puddleInterval` s, warned for `puddleWarn` s. */
+    puddleInterval: 4.5,
+    puddleWarn: 1.1,
+    puddleMaxFraction: 0.3,
+    /** Phase 3: the twins stand back to back this far from the room center. */
+    fuseOffset: 0.95,
+  },
+} as const;

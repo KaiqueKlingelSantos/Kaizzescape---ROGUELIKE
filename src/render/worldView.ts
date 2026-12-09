@@ -17,11 +17,15 @@ import { SpellVfx } from './spellVfx';
 import type { GameRenderer } from './renderer';
 import { TelegraphView } from './telegraphs';
 import { TraitView } from './traitView';
+import { WaveView } from './waves';
 
 /**
  * Presentation of one floor: subscribes to simulation events and drives level, entities, VFX,
  * telegraphs, damage numbers and camera feedback. Disposed when the floor ends. Reads sim state only.
  */
+/** Echo (meta currency) motes: the catacomb accent violet, shared with the HUD echo counter. */
+const ECHO_COLOR = 0xb7a8ff;
+
 export interface FeelSettings {
   shake: number;
   damageNumbers: boolean;
@@ -34,6 +38,7 @@ export class WorldView {
   readonly entities: EntityView;
   readonly fx: FxView;
   readonly telegraphs = new TelegraphView();
+  readonly waves = new WaveView();
   readonly particles: ParticleSystem;
   readonly vfx: SpellVfx;
   readonly traits: TraitView;
@@ -57,7 +62,7 @@ export class WorldView {
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent);
     r.setBiomeLook(this.look);
-    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.particles.points, this.traits.group);
+    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group);
     this.applyFeel(feel);
     r.iso.snap(world.player.x, world.player.y);
     this.bind();
@@ -65,7 +70,10 @@ export class WorldView {
     this.shaderSamples = this.entities.shaderSamples();
     this.fxSamples = this.fx.shaderSamples();
     this.telegraphs.beginPrewarm();
-    r.precompile([...this.shaderSamples.map((s) => s.root), ...this.fxSamples]);
+    const wave = this.waves.shaderSample();
+    wave.visible = true;
+    r.precompile([...this.shaderSamples.map((s) => s.root), ...this.fxSamples, wave]);
+    wave.visible = false;
     this.telegraphs.endPrewarm();
   }
 
@@ -152,6 +160,41 @@ export class WorldView {
       this.vfx.cast(c.x, c.y, c.dirX, c.dirY, c.elements, RAW_WEAVE_COLOR);
     }));
     s.push(ev.on('trait', (e) => this.traits.onTrait(e)));
+    // ---- C4: catacomb threats and rules
+    s.push(ev.on('enemyBeam', (b) => this.fx.hostileBeam(b.x0, b.y0, b.x1, b.y1, b.width)));
+    s.push(ev.on('ringWave', (e) => {
+      this.fx.shockwave(e.x, e.y, 1.4, e.color, true, false, false);
+      this.r.iso.addTrauma(0.12);
+    }));
+    s.push(ev.on('echoStolen', (e) => {
+      // Motes leave the player and stream to the thief (where the echoes now are).
+      const p = w.player;
+      for (let i = 0; i < 10; i++) {
+        const k = i / 10;
+        this.particles.emit(p.x + (e.x - p.x) * k, p.y + (e.y - p.y) * k, 0.9, (e.x - p.x) * 1.5, (e.y - p.y) * 1.5, 0.4, ECHO_COLOR, 0.45, 0.16, 0.05, 0, 0.2, 2);
+      }
+    }));
+    s.push(ev.on('echoReturned', (e) => {
+      this.particles.burst(e.x, e.y, 0.9, ECHO_COLOR, { count: 22, speed: 3.5, life: 0.6, size: 0.2, drag: 2.5 }, 2.2);
+      this.numbers.spawn(e.x, e.y, e.amount, { color: '#c9bfff', text: `+${e.amount}` });
+    }));
+    s.push(ev.on('thiefEscaped', (e) => this.particles.burst(e.x, e.y, 0.6, 0x2a2633, { count: 16, speed: 1.6, life: 0.8, size: 0.4, drag: 2 }, 0.8)));
+    s.push(ev.on('twinFlame', (e) => {
+      if (e.relit) {
+        this.particles.burst(e.x, e.y, 2.1, 0xff8a3a, { count: 26, speed: 3, life: 0.5, size: 0.24, drag: 2.5 }, 2.4);
+        this.r.iso.addTrauma(0.25);
+      } else {
+        for (let i = 0; i < 12; i++) this.particles.emit(e.x + (Math.random() - 0.5) * 0.4, e.y + (Math.random() - 0.5) * 0.4, 2, 0, 0, 0.9 + Math.random() * 0.6, 0x4a4652, 1.4, 0.32, 0.6, -0.3, 0.4, 0.6);
+      }
+    }));
+    s.push(ev.on('waxChanged', (e) => {
+      if (!e.raised) return;
+      const width = w.map.width;
+      for (let i = 0; i < e.tiles.length; i += 2) {
+        const idx = e.tiles[i];
+        this.particles.burst((idx % width) + 0.5, ((idx / width) | 0) + 0.5, 0.3, 0xb8a882, { count: 4, speed: 1.4, life: 0.4, size: 0.2, drag: 3 }, 0.9);
+      }
+    }));
     s.push(ev.on('bossPhase', () => {
       this.r.iso.addTrauma(0.7);
       this.r.kickAberration(POST.aberration.bossPhase);
@@ -169,6 +212,7 @@ export class WorldView {
     this.fx.update(dt, w);
     this.vfx.update(dt, w);
     this.telegraphs.update(dt, w);
+    this.waves.update(w);
     this.traits.update(dt);
     this.clearedTimer = Math.max(0, this.clearedTimer - dt);
     this.r.setMood(this.currentMood());
@@ -214,7 +258,8 @@ export class WorldView {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }
-    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.particles.points, this.traits.group);
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group);
+    this.waves.dispose();
     this.traits.dispose();
     this.level.dispose();
     this.entities.clear();

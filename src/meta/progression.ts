@@ -123,11 +123,14 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'ach.cursed', name: 'Willing Burden', description: 'Carry a cursed relic.', echoes: 5, test: (f) => f.run.relics.some((id) => getRelic(id).category === 'cursed') },
 ];
 
-/** Echoes from a run: rooms, elites, every boss and every floor (defeat still pays, so every run is meaningful). */
+/**
+ * Echoes from a run: rooms, elites, every boss and every floor (defeat still pays, so every run is meaningful),
+ * minus what Echo Thieves escaped with. Never negative.
+ */
 export function runEchoes(run: RunState): number {
-  return run.roomsCleared * ECONOMY.echoesPerRoom + run.elitesKilled * ECONOMY.echoesPerElite
+  return Math.max(0, run.roomsCleared * ECONOMY.echoesPerRoom + run.elitesKilled * ECONOMY.echoesPerElite
     + run.bossesDefeated.length * ECONOMY.echoesForBoss + run.floorsCleared * FLOORS.echoesPerFloor + Math.floor(run.kills / 10)
-    + run.bonusEchoes;
+    + run.bonusEchoes - run.echoesLost);
 }
 
 export interface RunOutcome {

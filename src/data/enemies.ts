@@ -1,9 +1,46 @@
-import type { ElementId } from './elements';
+import type { ElementId, StatusId } from './elements';
 
 export type Archetype = 'melee' | 'ranged' | 'assassin' | 'tank' | 'summoner' | 'flyer' | 'exploder' | 'boss';
-export type AttackKind = 'swipe' | 'lunge' | 'volley' | 'slam' | 'summon' | 'dive' | 'explode' | 'radial' | 'spiral' | 'rootSlam' | 'vineSweep';
+/**
+ * Attack timelines. `rootSlam` drops telegraphed ground strikes on the player's position; `vineSweep` and
+ * `beamSweep` sweep a line across the telegraphed arc; `ringWave` launches expanding rings with safe gaps;
+ * `wall` raises a line of temporary wax tiles; `echoReplay` re-strikes the boss's recorded impacts.
+ */
+export type AttackKind =
+  | 'swipe' | 'lunge' | 'volley' | 'slam' | 'summon' | 'dive' | 'explode' | 'radial' | 'spiral' | 'rootSlam' | 'vineSweep'
+  | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay';
 export type TokenType = 'melee' | 'ranged' | 'none';
-export type EnemyShape = 'thornling' | 'sporecaster' | 'duskstalker' | 'barkhide' | 'shaman' | 'gloomwing' | 'bramblebomb' | 'warden';
+export type EnemyShape =
+  | 'thornling' | 'sporecaster' | 'duskstalker' | 'barkhide' | 'shaman' | 'gloomwing' | 'bramblebomb' | 'warden'
+  | 'lamplighter' | 'carillon' | 'crawler' | 'crawlerHalf' | 'echoThief' | 'morvane' | 'waxTwin';
+
+/** Expanding ring wave (bell tolls): `gaps` safe openings of `gapDeg` each, at a random rotation per ring. */
+export interface RingWaveSpec {
+  speed: number;
+  /** Band thickness (m): the ring hits while the player's circle overlaps it. */
+  width: number;
+  maxRadius: number;
+  gaps: number;
+  gapDeg: number;
+  /** Rings per attack, launched `interval` seconds apart. */
+  count: number;
+  interval: number;
+  /** Stun applied to the player on hit (s), 0 for none. */
+  stun: number;
+}
+
+/** Boss rule modules (sim/bossRules.ts): arena changes per phase and boss-specific rules. */
+export type BossRuleId = 'warden' | 'morvane' | 'waxTwins';
+
+export interface BossConfig {
+  rules: BossRuleId;
+  /** Name shown on the boss bar when it differs from the actor's name (a pair of bosses). */
+  title?: string;
+  /** Content-text id of `title` (PT-BR name lookup). */
+  titleId?: string;
+  /** The other half of a two-actor boss: phases advance together and the bar shows both. */
+  pair?: string;
+}
 
 export interface ProjectileSpec {
   speed: number;
@@ -38,6 +75,18 @@ export interface AttackDef {
   phases?: number[];
   /** Number of repeated strikes (root slams). */
   repeats?: number;
+  /** Ring wave launched by `ringWave` attacks. */
+  wave?: RingWaveSpec;
+  /** Status put on the player by a hit (the Lamplighter's slowing light, a stun). */
+  inflict?: { status: StatusId; duration: number; stacks?: number };
+  /** Echoes taken from the run when this attack connects (Echo Thief). */
+  steal?: number;
+  /** The boss's weak point opens during this attack's recovery. */
+  exposesCore?: boolean;
+  /** Element of `rootSlam` strikes and sweep hits (strikes default to nature, sweeps to none); null for physical. */
+  strikeElement?: ElementId | null;
+  /** The boss records where this attack landed, for an `echoReplay` attack to strike there again. */
+  echo?: boolean;
 }
 
 export interface EnemyDef {
@@ -63,6 +112,10 @@ export interface EnemyDef {
   /** Distance band the AI tries to keep from the player. */
   preferredRange: [number, number];
   knockbackResist: number;
+  /** Spawned where the enemy dies (the Vertebra Crawler splits in two). Spawned enemies never split again. */
+  onDeath?: { spawnId: string; count: number };
+  /** Boss-only configuration. */
+  boss?: BossConfig;
 }
 
 export const ENEMIES: EnemyDef[] = [
@@ -117,20 +170,97 @@ export const ENEMIES: EnemyDef[] = [
     id: 'enemy.warden', name: 'Thornveil, the Rootbound Warden', archetype: 'boss', shape: 'warden',
     hp: 2400, speed: 1.7, radius: 1.7, height: 4.2, poise: 420, armor: 0.1, resist: { nature: 0.6, poison: 0.4, fire: -0.4 },
     cost: 0, gold: 120, color: 0x3b2a1c, accent: 0x9dff5c, flying: false, preferredRange: [3, 8], knockbackResist: 1,
+    boss: { rules: 'warden' },
     attacks: [
-      { id: 'atk.root_slam', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 4.5, damage: 20, radius: 2.2, arcDeg: 0, token: 'none', weight: 3, repeats: 3, phases: [1, 2, 3] },
+      { id: 'atk.root_slam', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 4.5, damage: 20, radius: 2.2, arcDeg: 0, token: 'none', weight: 3, repeats: 3, phases: [1, 2, 3], exposesCore: true },
       { id: 'atk.thorn_ring', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 0.8, active: 0.1, recovery: 1.0, cooldown: 5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3],
         projectile: { speed: 6.5, radius: 0.38, count: 18, spreadDeg: 360, life: 4, color: 0xb6ff4a, element: 'nature' } },
-      { id: 'atk.warden_swipe', kind: 'swipe', minRange: 0, maxRange: 4.2, telegraph: 0.7, active: 0.15, recovery: 0.8, cooldown: 2.5, damage: 22, radius: 4.4, arcDeg: 140, token: 'none', weight: 3, phases: [1, 2, 3] },
+      { id: 'atk.warden_swipe', kind: 'swipe', minRange: 0, maxRange: 4.2, telegraph: 0.7, active: 0.15, recovery: 0.8, cooldown: 2.5, damage: 22, radius: 4.4, arcDeg: 140, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true },
       { id: 'atk.call_brood', kind: 'summon', minRange: 0, maxRange: 22, telegraph: 1.1, active: 0.1, recovery: 1.0, cooldown: 11, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2, summonId: 'enemy.bramblebomb', summonCount: 3, phases: [2, 3] },
       { id: 'atk.vine_sweep', kind: 'vineSweep', minRange: 0, maxRange: 22, telegraph: 1.0, active: 1.6, recovery: 1.0, cooldown: 8, damage: 16, radius: 13, arcDeg: 180, token: 'none', weight: 2, phases: [2, 3] },
-      { id: 'atk.bloom_spiral', kind: 'spiral', minRange: 0, maxRange: 22, telegraph: 0.9, active: 2.6, recovery: 1.0, cooldown: 9, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [3],
+      { id: 'atk.bloom_spiral', kind: 'spiral', minRange: 0, maxRange: 22, telegraph: 0.9, active: 2.6, recovery: 1.0, cooldown: 9, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [3], exposesCore: true,
         projectile: { speed: 6, radius: 0.34, count: 3, spreadDeg: 120, life: 4.5, color: 0xff9d3a, element: 'fire' } },
+    ],
+  },
+  // ---------------------------------------------------------------- Abyssal Catacombs (content step C4)
+  {
+    id: 'enemy.lamplighter', name: 'Drowned Lamplighter', archetype: 'ranged', shape: 'lamplighter',
+    hp: 30, speed: 2.4, radius: 0.48, height: 1.8, poise: 16, armor: 0, resist: { ice: 0.4, lightning: -0.35 },
+    cost: 3, gold: 4, color: 0x2e4650, accent: 0x9fffe0, flying: false, preferredRange: [4.5, 7], knockbackResist: 0,
+    attacks: [{ id: 'atk.lantern_sweep', kind: 'beamSweep', minRange: 1.5, maxRange: 7.5, telegraph: 0.7, active: 1.1, recovery: 0.8, cooldown: 3.4, damage: 7, radius: 7.5, arcDeg: 90, token: 'ranged', weight: 1,
+      inflict: { status: 'chilled', duration: 2.5, stacks: 2 } }],
+  },
+  {
+    id: 'enemy.carillon', name: 'Bone Carillon', archetype: 'tank', shape: 'carillon',
+    hp: 80, speed: 1.5, radius: 0.7, height: 2.0, poise: 60, armor: 0.15, resist: { shadow: 0.3, gravity: -0.4, light: -0.25 },
+    cost: 5, gold: 7, color: 0x7d745f, accent: 0xc7b8ff, flying: false, preferredRange: [2.5, 5.5], knockbackResist: 0.7,
+    attacks: [{ id: 'atk.carillon_toll', kind: 'ringWave', minRange: 0, maxRange: 6.5, telegraph: 0.9, active: 0.1, recovery: 1.0, cooldown: 4.2, damage: 6, radius: 7, arcDeg: 0, token: 'ranged', weight: 1,
+      wave: { speed: 5.5, width: 0.6, maxRadius: 7, gaps: 2, gapDeg: 50, count: 1, interval: 0, stun: 0.6 } }],
+  },
+  {
+    id: 'enemy.crawler', name: 'Vertebra Crawler', archetype: 'melee', shape: 'crawler',
+    hp: 40, speed: 3.2, radius: 0.5, height: 0.7, poise: 22, armor: 0, resist: { poison: 0.3, fire: -0.25 },
+    cost: 3, gold: 3, color: 0x6d6352, accent: 0xffb070, flying: false, preferredRange: [0, 1.3], knockbackResist: 0.2,
+    onDeath: { spawnId: 'enemy.crawler_half', count: 2 },
+    attacks: [{ id: 'atk.vertebra_lash', kind: 'swipe', minRange: 0, maxRange: 1.8, telegraph: 0.45, active: 0.12, recovery: 0.55, cooldown: 1.2, damage: 9, radius: 1.8, arcDeg: 90, token: 'melee', weight: 1 }],
+  },
+  {
+    id: 'enemy.crawler_half', name: 'Crawler Half', archetype: 'melee', shape: 'crawlerHalf',
+    hp: 14, speed: 4.0, radius: 0.34, height: 0.5, poise: 8, armor: 0, resist: { poison: 0.3, fire: -0.25 },
+    cost: 1, gold: 1, color: 0x6d6352, accent: 0xffb070, flying: false, preferredRange: [0, 1.1], knockbackResist: 0,
+    attacks: [{ id: 'atk.half_nip', kind: 'swipe', minRange: 0, maxRange: 1.3, telegraph: 0.4, active: 0.1, recovery: 0.5, cooldown: 1.1, damage: 5, radius: 1.3, arcDeg: 80, token: 'melee', weight: 1 }],
+  },
+  {
+    id: 'enemy.echo_thief', name: 'Echo Thief', archetype: 'assassin', shape: 'echoThief',
+    hp: 26, speed: 5.6, radius: 0.4, height: 1.1, poise: 12, armor: 0, resist: { shadow: 0.5, light: -0.5 },
+    cost: 3, gold: 2, color: 0x2a2440, accent: 0xb98cff, flying: false, preferredRange: [3, 6], knockbackResist: 0,
+    attacks: [{ id: 'atk.echo_snatch', kind: 'lunge', minRange: 1.8, maxRange: 6.5, telegraph: 0.5, active: 0.3, recovery: 0.7, cooldown: 3, damage: 5, radius: 6, arcDeg: 0, token: 'melee', weight: 1, steal: 5 }],
+  },
+  {
+    id: 'enemy.morvane', name: 'Morvane, the Drowned Bellringer', archetype: 'boss', shape: 'morvane',
+    hp: 3000, speed: 1.6, radius: 1.6, height: 4.4, poise: 450, armor: 0.1, resist: { ice: 0.5, fire: 0.2, lightning: -0.3 },
+    cost: 0, gold: 140, color: 0x2a3640, accent: 0x9fffe0, flying: false, preferredRange: [3, 9], knockbackResist: 1,
+    boss: { rules: 'morvane' },
+    attacks: [
+      { id: 'atk.bell_toll', kind: 'ringWave', minRange: 0, maxRange: 22, telegraph: 1.0, active: 1.6, recovery: 1.2, cooldown: 5, damage: 14, radius: 21, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true, echo: true,
+        wave: { speed: 6.5, width: 0.75, maxRadius: 21, gaps: 3, gapDeg: 36, count: 3, interval: 0.75, stun: 0 } },
+      { id: 'atk.clapper_swing', kind: 'swipe', minRange: 0, maxRange: 4.2, telegraph: 0.75, active: 0.15, recovery: 0.9, cooldown: 2.8, damage: 20, radius: 4.3, arcDeg: 150, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true },
+      { id: 'atk.bell_drop', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 4.8, damage: 18, radius: 2.4, arcDeg: 0, token: 'none', weight: 2, repeats: 2, phases: [1, 2, 3], strikeElement: null, echo: true },
+      { id: 'atk.drowned_chorus', kind: 'summon', minRange: 0, maxRange: 22, telegraph: 1.1, active: 0.1, recovery: 1.0, cooldown: 12, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2, summonId: 'enemy.lamplighter', summonCount: 2, phases: [2, 3] },
+      { id: 'atk.tide_ring', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 0.8, active: 0.1, recovery: 1.0, cooldown: 6, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [2, 3],
+        projectile: { speed: 6, radius: 0.36, count: 16, spreadDeg: 360, life: 4, color: 0x9fffe0 } },
+      { id: 'atk.echo_knell', kind: 'echoReplay', minRange: 0, maxRange: 22, telegraph: 0.8, active: 0.1, recovery: 1.0, cooldown: 7, damage: 16, radius: 2.4, arcDeg: 0, token: 'none', weight: 3, phases: [3] },
+    ],
+  },
+  {
+    id: 'enemy.wax_ember', name: 'Ember, the Red Wick', archetype: 'boss', shape: 'waxTwin',
+    hp: 900, speed: 2.2, radius: 0.9, height: 2.7, poise: 200, armor: 0, resist: { fire: 0.7, ice: -0.4 },
+    cost: 0, gold: 60, color: 0x8a3b22, accent: 0xff8a3a, flying: false, preferredRange: [3, 6.5], knockbackResist: 0.9,
+    boss: { rules: 'waxTwins', title: 'The Wax Twins', titleId: 'boss.wax_twins', pair: 'enemy.wax_tallow' },
+    attacks: [
+      { id: 'atk.fire_jet', kind: 'beamSweep', minRange: 0, maxRange: 6.5, telegraph: 0.75, active: 1.0, recovery: 0.9, cooldown: 3.6, damage: 12, radius: 6.5, arcDeg: 80, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true, strikeElement: 'fire' },
+      { id: 'atk.ember_spit', kind: 'volley', minRange: 2, maxRange: 12, telegraph: 0.6, active: 0.1, recovery: 0.6, cooldown: 2.8, damage: 8, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3],
+        projectile: { speed: 8, radius: 0.3, count: 3, spreadDeg: 14, life: 2.2, color: 0xff8a3a, element: 'fire' } },
+    ],
+  },
+  {
+    id: 'enemy.wax_tallow', name: 'Tallow, the Pale Wick', archetype: 'boss', shape: 'waxTwin',
+    hp: 900, speed: 2.0, radius: 0.9, height: 2.7, poise: 200, armor: 0.05, resist: { fire: 0.4, ice: -0.4 },
+    cost: 0, gold: 60, color: 0x9a8a68, accent: 0xfff0c0, flying: false, preferredRange: [3, 7], knockbackResist: 0.9,
+    boss: { rules: 'waxTwins', title: 'The Wax Twins', titleId: 'boss.wax_twins', pair: 'enemy.wax_ember' },
+    attacks: [
+      { id: 'atk.wax_wall', kind: 'wall', minRange: 1.5, maxRange: 10, telegraph: 0.9, active: 0.1, recovery: 1.0, cooldown: 6, damage: 0, radius: 7, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3] },
+      { id: 'atk.tallow_slam', kind: 'slam', minRange: 0, maxRange: 2.6, telegraph: 0.85, active: 0.1, recovery: 1.0, cooldown: 3, damage: 16, radius: 2.6, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3], exposesCore: true },
     ],
   },
 ];
 
 export const ENEMY_BY_ID: ReadonlyMap<string, EnemyDef> = new Map(ENEMIES.map((e) => [e.id, e]));
+/** Display title of a boss: a pair's shared title (and its text id) or the enemy's own name. */
+export function bossTitleOf(def: EnemyDef): { name: string; id: string } {
+  return { name: def.boss?.title ?? def.name, id: def.boss?.titleId ?? def.id };
+}
+
 export function getEnemy(id: string): EnemyDef {
   const e = ENEMY_BY_ID.get(id);
   if (!e) throw new Error(`Unknown enemy id: ${id}`);

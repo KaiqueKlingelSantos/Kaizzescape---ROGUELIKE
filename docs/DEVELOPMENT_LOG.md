@@ -2,6 +2,54 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-09 — Content expansion C4: the Abyssal Catacombs (biome 2, Morvane, the Wax Twins)
+
+Spec: `docs/specs/CONTENT_EXPANSION.md` §3.2 and §3.3. Differences from the proposal are written in the spec under "As built in C4".
+
+**Built**
+- **Biome.** `biome.abyssal_catacombs` is now implemented, so a normal run has two floors: Forest, then Catacombs.
+  - Palette inside the luminance bands; hazard "Black Water" (5 dps, 35% slow); music key and tempo; encounter table (Crawler, Lamplighter, Echo Thief, Carillon by depth).
+  - `BIOME_LOOK` with a cold key light, violet accent, moods per room state.
+  - New `EnvironmentKit` per look, read by `render/level.ts`. The Forest keeps trees, grass, mushrooms, stumps and spikes. The Catacombs get pillars (whole and broken), bone scatter (no wind), candles, stone coffins and glossy Black Water pools.
+- **Four enemies** (data in `data/enemies.ts`, rules in `sim/enemyAI.ts` and `sim/enemyRules.ts`, procedural models in `render/models.ts`):
+  - Drowned Lamplighter: lantern beam sweep, cut by walls, inflicts Chilled (2 stacks, 2.5 s, capped below a freeze);
+  - Bone Carillon: toll ring wave with 2 safe gaps, 0.6 s stun;
+  - Vertebra Crawler: splits into two halves on death (0.75 s spawn grace), halves never split;
+  - Echo Thief: steals 5 Echoes from the run payout, flees for 9 s, escapes with them (no kill credit) or returns twice the amount when killed.
+- **Arena mechanics** (`sim/arena.ts`, shared by enemies and bosses): ring waves with gaps (resolve once per wave: gap, dash or hit), temporary wax walls (`Tile.Wax`, never placed on an actor, melt after 6 s), warned hazard tiles, door clearance and a hazard-coverage cap.
+- **Boss rule modules** (`sim/bossRules.ts`, chosen by `def.boss.rules`): the shared phase machine stays in `rooms.ts`. Thornveil's bramble ring moved here unchanged.
+  - **Morvane, the Drowned Bellringer** (3000 HP): toll rings, clapper swing, bell drop; phase 2 floods the west or east half (never near a door), calls Lamplighters and fires a tide ring; phase 3 replays her last 6 recorded impacts as telegraphed echoes. Core exposed after the toll and the swing.
+  - **The Wax Twins** (secret boss, 900 HP each): two actors, one shared boss bar and synced phases. Ember sweeps fire jets and spits embers; Tallow raises wax walls and slams. Phase 2 melts slowing puddles near the player; phase 3 anchors them back to back at the center. A twin at 0 HP goes out for 5 s and relights at 35% unless the other also goes out in that window.
+- **Secret arena.** In the Catacombs the secret room is a 16×16 arena with the twins. Clearing it grants the chest and two cursed relics. A secret boss never ends the floor (`onBossKilled` only acts for the biome's floor boss).
+- **Presentation:**
+  - `render/waves.ts`: one pooled ground quad per live ring wave; the shader draws the band and cuts the gaps from the same data as the hit test, in the hostile language (dark core, magenta edges). Fades only in the last 20% of travel.
+  - Hostile beams in `render/fx.ts` (dark core over a magenta rim), whatever the attack's element.
+  - Bell sway before a toll, a snuffed twin dims and hides its flame, wax pillars on wax tiles, particles for echo theft and return, thief escape, snuff and relight, and rising wax.
+  - Procedural audio: bell toll (deeper for bosses), echo stolen / returned / escaped, snuff and relight, wax grind. Boss music now plays in any room holding a boss. A boss pair falling on the same tick plays one knell.
+  - HUD: combined twin bar, toasts for theft, refund, escape, snuff (with the window) and relight; a secret boss shows "defeated" instead of the exit-portal toast. Rich presence names the boss that was actually killed (it used the biome name before).
+  - EN and PT-BR names for the eight enemies, the twins' title and the toasts.
+- **Dev:** `?debug=1&biome=<id>` starts a debug run at that biome; `e2e/biome-capture.mjs` captures a biome's scenes in color and grayscale; `e2e/renderstats.mjs --biome <id>` measures a biome's fight. The autopilot ignores a snuffed twin while its partner stands.
+- **Draw calls (KZS-027, first part).** Enemy models now merge their static pieces per material and bake their outline shells into one mesh per group (`render/meshMerge.ts`). The Vertebra Crawler went from 52 meshes to 4. The 10-enemy Forest scene fell from 196 to 110 draw calls on Low.
+
+**Verified**
+- `npm run typecheck` is clean.
+- `npm test` gives 237 passed and 1 skipped:
+  - `tests/catacombs.test.ts` holds 18 tests: biome data, the Lamplighter's chill cap, ring gaps and stuns, the Carillon's toll, crawler splits, theft, escape and refund, wax placement and melting, Morvane's three phases (flood side and door clearance, echo replay, mark cap, exposed core), the twins (secret arena, synced phases, relight, both put out, cursed relics, no exit portal), and a full two-floor god-mode autopilot run with the real plan (seed 8919, bosses Thornveil then Morvane);
+  - `tests/level-view.test.ts` holds 6 tests: the level view builds for each implemented biome, wax pillars follow the tiles, every catacomb model builds, the ring wave view, and the per-enemy mesh budget;
+  - the existing tests that expected a one-floor run now build a one-floor Forest plan explicitly.
+- `npm run bench`: stress 60 enemies p99 0.40 ms; stress catacombs 60 p99 0.20 ms; 1500 projectiles p99 0.72 ms.
+- `npm run build && npm run e2e` passes 41/41, including the two-floor autopilot run (Forest, then Catacombs: 12 rooms, 62 kills, 243 s of game time). The first run of this step failed 8 checks: the broken pillar's merge returned null in the browser (a non-indexed dodecahedron merged with indexed parts). The fix converts every part, and a unit test now builds the level view for each biome.
+- `node e2e/renderstats.mjs`, with and without `--biome biome.abyssal_catacombs` (`PERFORMANCE_REPORT.md` §7.7).
+- `node e2e/biome-capture.mjs --biome biome.abyssal_catacombs --label c4`: environment, enemy lineup, four fight frames and the three Morvane phases, in color and grayscale (`docs/visual/c4/`), with no console error. A second capture with seed 8901 adds the Wax Twins in their secret arena (`docs/visual/c4-seed8901/`). In grayscale the player stays the brightest figure and every telegraph reads.
+
+**Not done in C4 (honest list)**
+- The Wax Twins are captured once (seed 8901, `docs/visual/c4-seed8901/`: shared bar, wax wall, both flames) but have no e2e check; their rules are covered by unit tests. Seed 8919 has no secret room on the Catacombs floor.
+- In grayscale the Black Water fill almost disappears; only its edge line marks it. The hazard relies on hue for its fill.
+- The sealed-door barriers (generic, from before C4) read as a lavender lattice in the Catacombs palette. To revisit in visual phase 6.
+- Enemies in the Catacombs read darker against the floor than in the Forest. They stay legible through their rim and outline, but the lineup frame shows them small and low in contrast.
+- No new recorded audio: every new sound is procedural.
+- The build cost of a merged enemy model before and after the merge was not compared.
+
 ## 2026-12-09 — Content expansion C3: six heroes (models, traits, unlocks)
 
 Spec: `docs/specs/CONTENT_EXPANSION.md` §3.1. Differences from the proposal are written in the spec under "As built in C3".

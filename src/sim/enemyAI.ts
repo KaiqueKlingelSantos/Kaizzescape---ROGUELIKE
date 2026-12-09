@@ -1,8 +1,11 @@
 import { QueryBuffer } from '../core/spatialHash';
-import { COMBAT } from '../data/balance';
+import { BOSS_RULES, COMBAT, ENEMY_RULES } from '../data/balance';
 import type { AttackDef, EnemyDef } from '../data/enemies';
-import { applyDamage, canAct, hasStatus, makePacket, speedFactor } from '../combat/damage';
+import { applyDamage, canAct, hasStatus, inflictStatus, makePacket, speedFactor } from '../combat/damage';
+import { raiseWax, startRingWaves, tilesAlong } from './arena';
+import { recordMark, startEchoReplay } from './bossRules';
 import { explode } from './deliveries';
+import { isFleeing, stealEchoes } from './enemyRules';
 import { hasLineOfSight, moveActor } from './motion';
 import { TEAM_ENEMY, type Actor, type AIState } from './types';
 import type { World } from './world';
@@ -73,6 +76,8 @@ function updateEnemy(world: World, a: Actor, ai: AIState, dt: number): void {
     if (a.coreExposed <= 0) world.events.emit('bossCore', { exposed: false });
   }
 
+  if (ai.state === 'dormant') return; // snuffed Wax Twin: bossRules owns its timer
+
   if (ai.state === 'spawning' || ai.state === 'transition') {
     ai.timer -= dt;
     if (ai.timer <= 0) {
@@ -141,7 +146,7 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
   if (ai.brainTimer > 0) return;
   ai.brainTimer = 0.1 + world.rngAi.next() * 0.06;
   const p = world.player;
-  if (!p.alive) return;
+  if (!p.alive || isFleeing(a)) return;
   const d = length(p.x - a.x, p.y - a.y);
   const def = a.def!;
   // Fixed scratch arrays indexed by an explicit count (no `length = 0`, which drops V8's backing store).
@@ -151,7 +156,7 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
     if (d < atk.minRange || d > atk.maxRange) continue;
     if (atk.phases && !atk.phases.includes(a.phase)) continue;
     if (atk.kind === 'summon' && a.summonCount >= (isBoss(a) ? 6 : 4)) continue;
-    if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
+    if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive' || atk.kind === 'beamSweep') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
     OPTIONS[n] = atk;
     WEIGHTS[n] = atk.weight;
     n++;
@@ -186,8 +191,17 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef): void 
     case 'dive': world.events.emit('telegraph', { ...base, kind: 'line', radius: atk.radius, width: a.radius * 2.2 }); break;
     case 'slam':
     case 'explode': world.events.emit('telegraph', { ...base, kind: 'circle', radius: atk.radius }); break;
-    case 'vineSweep': world.events.emit('telegraph', { ...base, kind: 'cone', radius: atk.radius, arcDeg: atk.arcDeg, actorId: 0 }); break;
+    case 'vineSweep':
+    case 'beamSweep': world.events.emit('telegraph', { ...base, kind: 'cone', radius: atk.radius, arcDeg: atk.arcDeg, actorId: 0 }); break;
     case 'rootSlam': scheduleRootSlams(world, a, atk, ai.timer); world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 0.8 }); break;
+    case 'ringWave': world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 1.1 }); break;
+    case 'wall': {
+      // The wall rises across the player's position, perpendicular to the twin's line of sight.
+      const len = BOSS_RULES.waxTwins.wallLength;
+      const perp = ang + Math.PI / 2;
+      world.events.emit('telegraph', { ...base, actorId: 0, kind: 'line', x: p.x - Math.cos(perp) * len / 2, y: p.y - Math.sin(perp) * len / 2, angle: perp, radius: len, width: 1 });
+      break;
+    }
     default: world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 0.7 }); break;
   }
   world.events.emit('enemyAttack', { actorId: a.id, kind: atk.kind, x: a.x, y: a.y });
@@ -199,15 +213,18 @@ function scheduleRootSlams(world: World, a: Actor, atk: AttackDef, telegraph: nu
     if (!a.alive) return;
     const p = world.player;
     const id = world.nextId();
-    world.strikes.push({ id, x: p.x, y: p.y, radius: atk.radius, timer: telegraph, damage: atk.damage * a.damageMul, team: TEAM_ENEMY, element: 'nature', telegraphId: id });
+    const element = atk.strikeElement === undefined ? 'nature' : atk.strikeElement;
+    world.strikes.push({ id, x: p.x, y: p.y, radius: atk.radius, timer: telegraph, damage: atk.damage * a.damageMul, team: TEAM_ENEMY, element, telegraphId: id });
     world.events.emit('telegraph', { id, kind: 'circle', x: p.x, y: p.y, radius: atk.radius, angle: 0, arcDeg: 360, width: 0, duration: telegraph, actorId: 0 });
+    if (atk.echo) recordMark(a, 'strike', p.x, p.y, atk.radius);
   };
   strike();
   for (let k = 1; k < repeats; k++) world.addTimer(k * 0.5, strike);
 }
 
 function enemyPacket(a: Actor, atk: AttackDef, x = a.x, y = a.y) {
-  return makePacket({ amount: atk.damage * a.damageMul, sourceTeam: TEAM_ENEMY, elements: atk.projectile?.element ? [atk.projectile.element] : [], sourceX: x, sourceY: y, knockback: 5, flags: 0 });
+  const element = atk.projectile?.element ?? (atk.kind === 'rootSlam' ? null : atk.strikeElement) ?? null;
+  return makePacket({ amount: atk.damage * a.damageMul, sourceTeam: TEAM_ENEMY, elements: element ? [element] : [], sourceX: x, sourceY: y, knockback: 5, flags: 0 });
 }
 
 function hitPlayerIfInCone(world: World, a: Actor, atk: AttackDef): void {
@@ -256,8 +273,29 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
     case 'volley': spawnEnemyProjectiles(world, a, atk, baseAngle, atk.projectile!.spreadDeg * (atk.projectile!.count - 1)); break;
     case 'radial': spawnEnemyProjectiles(world, a, atk, baseAngle, 360); break;
     case 'summon': summonMinions(world, a, atk); break;
+    case 'ringWave':
+      startRingWaves(world, a, atk, enemyPacket(a, atk));
+      if (atk.echo) recordMark(a, 'ring', a.x, a.y, 1.4);
+      break;
+    case 'wall': {
+      const len = BOSS_RULES.waxTwins.wallLength;
+      const perp = Math.atan2(ai.dirY, ai.dirX) + Math.PI / 2;
+      const hx = Math.cos(perp) * len / 2;
+      const hy = Math.sin(perp) * len / 2;
+      raiseWax(world, tilesAlong(world, ai.aimX - hx, ai.aimY - hy, ai.aimX + hx, ai.aimY + hy), BOSS_RULES.waxTwins.wallLife);
+      break;
+    }
+    case 'echoReplay': startEchoReplay(world, a, atk); break;
     default: break;
   }
+}
+
+/** Distance along a ray from the actor before a solid tile (beams stop at walls). */
+function rayReach(world: World, x: number, y: number, ang: number, max: number): number {
+  const cx = Math.cos(ang);
+  const cy = Math.sin(ang);
+  for (let d = 0.3; d < max; d += 0.3) if (world.map.solidAt(x + cx * d, y + cy * d)) return d;
+  return max;
 }
 
 function summonMinions(world: World, a: Actor, atk: AttackDef): void {
@@ -288,7 +326,8 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       a.vy = ai.dirY * speed;
       if (!ai.hitDone && length(p.x - a.x, p.y - a.y) <= a.radius + p.radius + 0.25) {
         ai.hitDone = true;
-        applyDamage(world, p, enemyPacket(a, atk));
+        const dealt = applyDamage(world, p, enemyPacket(a, atk));
+        if (dealt > 0 && atk.steal) stealEchoes(world, a, atk.steal);
       }
       break;
     }
@@ -300,17 +339,24 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
         spawnEnemyProjectiles(world, a, atk, ai.emitAngle, 360);
       }
       break;
-    case 'vineSweep': {
+    case 'vineSweep':
+    case 'beamSweep': {
       const progress = 1 - Math.max(0, ai.timer) / atk.active;
       const start = Math.atan2(ai.dirY, ai.dirX) - (atk.arcDeg * Math.PI) / 360;
       ai.emitAngle = start + progress * ((atk.arcDeg * Math.PI) / 180);
+      // Beams stop at walls and obstacles; vines sweep over them (unchanged Thornveil rule).
+      const reach = atk.kind === 'beamSweep' ? rayReach(world, a.x, a.y, ai.emitAngle, atk.radius) : atk.radius;
+      if ((world.tick & 1) === 0) {
+        world.events.emit('enemyBeam', { x0: a.x, y0: a.y, x1: a.x + Math.cos(ai.emitAngle) * reach, y1: a.y + Math.sin(ai.emitAngle) * reach, color: a.def!.accent, width: atk.kind === 'beamSweep' ? 0.32 : 0.5 });
+      }
       const d = length(p.x - a.x, p.y - a.y);
-      if (!ai.hitDone && d <= atk.radius) {
+      if (!ai.hitDone && d <= reach) {
         let diff = Math.abs(Math.atan2(p.y - a.y, p.x - a.x) - ai.emitAngle) % (Math.PI * 2);
         if (diff > Math.PI) diff = Math.PI * 2 - diff;
         if (diff < 0.12 + p.radius / Math.max(1, d)) {
           ai.hitDone = true;
-          applyDamage(world, p, enemyPacket(a, atk));
+          const dealt = applyDamage(world, p, enemyPacket(a, atk));
+          if (dealt > 0 && atk.inflict) inflictStatus(world, p, atk.inflict.status, atk.inflict.duration, atk.inflict.stacks ?? 0);
         }
       }
       break;
@@ -328,7 +374,7 @@ function beginRecover(world: World, a: Actor, ai: AIState): void {
   ai.state = 'recover';
   ai.timer = atk.recovery;
   setCooldown(world, ai, atk.id, atk.cooldown * (isBoss(a) && a.phase >= 3 ? 0.75 : 1));
-  if (isBoss(a) && (atk.kind === 'rootSlam' || atk.kind === 'swipe' || atk.kind === 'spiral')) {
+  if (isBoss(a) && atk.exposesCore) {
     a.coreExposed = atk.recovery + 0.4;
     world.events.emit('bossCore', { exposed: true });
   }
@@ -340,10 +386,16 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
   const dx = p.x - a.x;
   const dy = p.y - a.y;
   const d = length(dx, dy) || 1;
+  if (ai.anchored) {
+    holdAnchor(world, a, ai, dt);
+    return;
+  }
   let minR = def.preferredRange[0];
   let maxR = def.preferredRange[1];
-  const meleeNoToken = meleeOnly(def) && world.tokens.melee >= COMBAT.enemyMeleeTokens;
+  const fleeing = isFleeing(a);
+  const meleeNoToken = !fleeing && meleeOnly(def) && world.tokens.melee >= COMBAT.enemyMeleeTokens;
   if (meleeNoToken) { minR = 2.4; maxR = 3.4; }
+  if (fleeing) { minR = ENEMY_RULES.thiefFleeRange[0]; maxR = ENEMY_RULES.thiefFleeRange[1]; }
   let mx = 0;
   let my = 0;
   if (d > maxR) {
@@ -375,9 +427,22 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
   }
   const len = length(mx, my);
   if (len > 1) { mx /= len; my /= len; }
-  const speed = def.speed * a.speedMul * speedFactor(a) * (isBoss(a) && a.phase >= 3 ? 1.25 : 1);
+  const speed = def.speed * a.speedMul * speedFactor(a) * (isBoss(a) && a.phase >= 3 ? 1.25 : 1) * (fleeing ? ENEMY_RULES.thiefFleeSpeedMul : 1);
   const k = Math.min(1, dt * 8);
   a.vx += (mx * speed - a.vx) * k;
   a.vy += (my * speed - a.vy) * k;
-  a.facing = Math.atan2(dy, dx);
+  a.facing = fleeing ? Math.atan2(-dy, -dx) : Math.atan2(dy, dx);
+}
+
+/** Anchored actors walk to their anchor point and hold there, still facing the player. */
+function holdAnchor(world: World, a: Actor, ai: AIState, dt: number): void {
+  const p = world.player;
+  const ax = ai.anchorX - a.x;
+  const ay = ai.anchorY - a.y;
+  const d = length(ax, ay);
+  const k = Math.min(1, dt * 8);
+  const speed = d < 0.2 ? 0 : a.def!.speed * a.speedMul * speedFactor(a) * Math.min(1, d);
+  a.vx += ((d > 0 ? ax / d : 0) * speed - a.vx) * k;
+  a.vy += ((d > 0 ? ay / d : 0) * speed - a.vy) * k;
+  a.facing = Math.atan2(p.y - a.y, p.x - a.x);
 }

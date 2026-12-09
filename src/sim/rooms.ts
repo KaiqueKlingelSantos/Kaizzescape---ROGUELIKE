@@ -1,5 +1,6 @@
 import { CHEST_REWARDS, ECONOMY, FEEL, ROOMS, type ChestReward } from '../data/balance';
-import { getEnemy } from '../data/enemies';
+import { bossTitleOf, getEnemy, type EnemyDef } from '../data/enemies';
+import { onBossPhase, pairPartner } from './bossRules';
 import type { Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
 import { releaseToken, setCooldown } from './enemyAI';
@@ -23,9 +24,21 @@ export interface RoomRuntime {
   visited: boolean;
 }
 
+/** Combat rooms seal and spawn waves; a secret room with waves holds a secret boss. */
 function isCombatRoom(room: Room): boolean {
-  return room.type === 'combat' || room.type === 'elite' || room.type === 'boss';
+  return room.type === 'combat' || room.type === 'elite' || room.type === 'boss' || (room.type === 'secret' && room.waves.length > 0);
 }
+
+/** The first boss in a room's waves (secret boss rooms), if any. */
+function waveBoss(room: Room): EnemyDef | null {
+  for (const wave of room.waves) for (const slot of wave) {
+    const def = getEnemy(slot.enemyId);
+    if (def.archetype === 'boss') return def;
+  }
+  return null;
+}
+
+const introOf = bossTitleOf;
 
 export class RoomDirector {
   readonly state: RoomRuntime[];
@@ -107,9 +120,11 @@ export class RoomDirector {
     this.setDoors(room, Tile.DoorClosed);
     w.events.emit('roomLocked', { room: room.index });
     if (room.type === 'boss') {
-      w.events.emit('bossIntro', { name: getEnemy(w.biome.bossId).name, id: w.biome.bossId });
+      w.events.emit('bossIntro', introOf(getEnemy(w.biome.bossId)));
       st.waveDelay = ROOMS.bossIntroDelay;
     } else {
+      const secretBoss = waveBoss(room);
+      if (secretBoss) w.events.emit('bossIntro', introOf(secretBoss));
       st.wave = 1;
       st.waveDelay = ROOMS.waveDelay;
       this.spawnWave(room, 0);
@@ -174,8 +189,26 @@ export class RoomDirector {
         else w.dropGold(spot.x, spot.y, ECONOMY.relicPrice * 0.5);
         break;
       }
+      case 'chest':
+        // A secret boss guards the secret room's usual chest and cursed relics.
+        this.placeSecretReward(room);
+        break;
       default:
         break;
+    }
+  }
+
+  /** The secret room's chest, plus two cursed relics: one may be taken (or none). */
+  private placeSecretReward(room: Room): void {
+    const w = this.world;
+    const cx = room.cx + 0.5;
+    const cy = room.cy + 0.5;
+    const s = this.freeSpotNear(cx, cy);
+    this.addInteractable('chest', room, s.x, s.y);
+    const cursed = w.run.rollRelicChoices(2, 'cursed');
+    if (cursed.length) {
+      const c = this.freeSpotNear(cx + 1.6, cy);
+      this.addInteractable('relicChoice', room, c.x, c.y, { choices: cursed });
     }
   }
 
@@ -185,20 +218,15 @@ export class RoomDirector {
     const cx = room.cx + 0.5;
     const cy = room.cy + 0.5;
     switch (room.type) {
-      case 'treasure':
-      case 'secret': {
+      case 'treasure': {
         const s = this.freeSpotNear(cx, cy);
         this.addInteractable('chest', room, s.x, s.y);
-        if (room.type === 'secret') {
-          // Cursed relics live only behind secret walls: two offered, one may be taken (or none).
-          const cursed = w.run.rollRelicChoices(2, 'cursed');
-          if (cursed.length) {
-            const c = this.freeSpotNear(cx + 1.6, cy);
-            this.addInteractable('relicChoice', room, c.x, c.y, { choices: cursed });
-          }
-        }
         break;
       }
+      case 'secret':
+        // Cursed relics live only behind secret walls: two offered, one may be taken (or none).
+        this.placeSecretReward(room);
+        break;
       case 'event': {
         const s = this.freeSpotNear(cx, cy);
         this.addInteractable('shrine', room, s.x, s.y, { price: ROOMS.shrineHpCost });
@@ -536,57 +564,51 @@ export class RoomDirector {
   /** Called by the world when damage reaches a phase threshold (the boss never skips a phase). */
   beginBossPhase(boss: Actor): void {
     const w = this.world;
-    const ai = boss.ai;
-    if (!boss.alive || !ai || boss.phase >= 3) return;
+    if (!boss.alive || !boss.ai || boss.phase >= 3) return;
     boss.phase++;
-    if (ai.state === 'windup' || ai.state === 'active') w.events.emit('telegraphCancel', { id: ai.telegraphId });
-    releaseToken(w, boss);
-    ai.attack = null;
-    ai.state = 'transition';
-    ai.timer = ROOMS.bossTransition;
-    boss.coreExposed = 0;
-    for (const id of ai.cooldowns.keys()) setCooldown(w, ai, id, 0.6 + w.rngAi.next() * 1.2);
+    this.enterTransition(boss);
+    // A two-actor boss changes phase together.
+    const partner = pairPartner(w, boss);
+    if (partner && partner.phase < boss.phase) {
+      partner.phase = boss.phase;
+      this.enterTransition(partner);
+    }
     this.clearEnemyThreats();
     w.requestHitStop(FEEL.hitStopBossPhase);
     w.events.emit('shake', { trauma: 0.6 });
     w.events.emit('bossPhase', { phase: boss.phase });
-    this.reshapeArena(boss.phase);
+    onBossPhase(w, boss);
   }
 
-  /** Removes hostile projectiles and pending ground strikes (phase changes and boss death). */
+  /** Invulnerable phase transition: the current attack is cancelled and cooldowns are re-rolled. */
+  private enterTransition(boss: Actor): void {
+    const w = this.world;
+    const ai = boss.ai!;
+    if (ai.state === 'windup' || ai.state === 'active') w.events.emit('telegraphCancel', { id: ai.telegraphId });
+    releaseToken(w, boss);
+    ai.attack = null;
+    if (ai.state !== 'dormant') {
+      ai.state = 'transition';
+      ai.timer = ROOMS.bossTransition;
+    }
+    boss.coreExposed = 0;
+    for (const id of ai.cooldowns.keys()) setCooldown(w, ai, id, 0.6 + w.rngAi.next() * 1.2);
+  }
+
+  /** Removes hostile projectiles, ring waves and pending ground strikes (phase changes and boss death). */
   private clearEnemyThreats(): void {
     const w = this.world;
     for (const pr of w.projectiles) if (pr.active && pr.team === TEAM_ENEMY) w.killProjectile(pr);
     for (const s of w.strikes) w.events.emit('telegraphCancel', { id: s.telegraphId });
     w.strikes.length = 0;
-  }
-
-  /** Phase 2 and 3 grow a ring of thornbramble along the arena edge, warned before it lands. */
-  private reshapeArena(phase: number): void {
-    const w = this.world;
-    const room = this.bossRoom;
-    const width = phase === 2 ? 2 : 3;
-    const map = w.map;
-    const tiles: number[] = [];
-    for (let y = room.y; y < room.y + room.h; y++) {
-      for (let x = room.x; x < room.x + room.w; x++) {
-        const edge = Math.min(x - room.x, room.x + room.w - 1 - x, y - room.y, room.y + room.h - 1 - y);
-        if (edge >= width || map.get(x, y) !== Tile.Floor) continue;
-        if (room.doors.some((d) => d.tiles.some((t) => length(t.x - x, t.y - y) < 3))) continue;
-        tiles.push(y * map.width + x);
-      }
-    }
-    const delay = ROOMS.bossTransition * 0.85;
-    w.events.emit('arenaWarning', { room: room.index, tiles, duration: delay });
-    w.addTimer(delay, () => {
-      for (const idx of tiles) if (map.tiles[idx] === Tile.Floor) map.tiles[idx] = Tile.Hazard;
-      w.flow.invalidate();
-      w.events.emit('arenaChanged', { room: room.index });
-    });
+    w.waves.length = 0;
   }
 
   onBossKilled(boss: Actor): void {
     const w = this.world;
+    // Only the biome's floor boss ends the floor. Secret bosses (the Wax Twins) are cleared like any
+    // combat room: their room opens when every enemy in it is gone.
+    if (boss.def?.id !== w.biome.bossId) return;
     const room = this.bossRoom;
     for (const a of w.actors) if (a.alive && a.team === TEAM_ENEMY && a !== boss) w.killActor(a);
     this.clearEnemyThreats();

@@ -177,3 +177,26 @@ Reading:
 - **Programs: 35/35/50, +1, constant across scenes.** The new program is the instanced basic material of the trait view (threads, links, stars). Those meshes start visible so the floor's shader prewarm compiles them, and are hidden while empty.
 - Triangles changed by under 1%.
 - `npm run bench`: stress 60 enemies p99 0.35 ms, 1,500 projectiles p99 1.17 ms. The trait hooks cost one comparison for heroes they do not apply to. The dash contact test reuses a query buffer, so there is no per-tick allocation.
+
+### 7.7 Content expansion C4 (Abyssal Catacombs) — re-measured
+
+`node e2e/renderstats.mjs` on the C4 build (Kaizz, seed 8919). The Forest scenes are the same as in §7.1. The Catacombs run uses `--biome biome.abyssal_catacombs`: its busy scene holds ten catacomb enemies (crawlers, halves, lamplighters, carillons, thieves) and its boss scene is Morvane in phase 3.
+
+| Preset | Forest: empty / 10 enemies / boss p3 | Catacombs: empty / 10 enemies / boss p3 | Programs (Forest / Catacombs) |
+|---|---|---|---|
+| Low | 42 / 110 / 62 | 43 / 141 / 81 | 36 / 35 |
+| Medium | 55 / 123 / 75 | 56 / 154 / 94 | 36 / 35 |
+| High | 83 / 178 / 108 | 84 / 227 / 144 | 51 / 50 |
+
+- **Enemy models are now merged (KZS-027, first part).** `render/meshMerge.ts` holds `mergeStatic` (moved out of `render/heroes.ts`, unchanged) and a new `mergeStaticOutlined` for enemies. Static pieces merge per material inside the body and every group. Their inverted-hull shells are baked, piece by piece, into one outline mesh per group, so the outline looks the same as before. Animated parts keep their own child shell.
+  - The Vertebra Crawler went from 52 meshes to 4, Morvane from 36 to 15, Thornveil from 34 to 12.
+  - A unit test holds every enemy at 12 meshes or fewer and every boss at 16 or fewer.
+  - Building one merged enemy model takes 0.2–0.9 ms in Node (50 builds per model). The build cost before the merge was not measured, so the spawn-time cost of the merge itself is not known yet.
+- **Effect on the busy scenes.** Before the merge, the same build gave 196/209/315 draw calls in the Forest and 329/342/536 in the Catacombs. The merge brings the Forest 10-enemy scene 86 draws below the C3 baseline (§7.6) on Low and 137 below on High.
+- **The Catacombs cost more than the Forest:** +31 draws on Low and +49 on High with ten enemies. The lamplighter and the bosses keep more animated parts (lantern, bell, clapper, candle flames), and each animated part is a mesh with its own shell.
+- **Programs.** The Forest has 36/36/51 (+1 against §7.6) because of the hostile beam core material, which the prewarm now compiles. The Catacombs have 35/35/50: their kit has no instanced grass and no wind, which saves one program and adds none.
+- **Triangles.** The Catacombs empty room has 230,685 triangles against 179,813 in the Forest. The pillar ring and the bone and candle scatter account for the difference. The merge does not change triangle counts.
+- `npm run bench`:
+  - stress 60 enemies: avg 0.14 ms, p99 0.40 ms;
+  - new "stress catacombs 60" case (beams, ring waves, thieves, splits): avg 0.073 ms, p99 0.20 ms, peak 3 live ring waves;
+  - 1,500 projectiles: p99 0.72 ms.
