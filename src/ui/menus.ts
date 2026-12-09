@@ -13,7 +13,7 @@ import { clear, confirmDialog, focusFirst, h, navButton, type Screen } from './d
 import { contentDescription, contentName, contentTitle, formatNumber, formatTime, t, type StringKey } from './i18n';
 import { icon, sigilIcon } from './icons';
 import type { UiContext } from './context';
-import { kbd, rarityClass, sigilChip, sigilTint } from './widgets';
+import { kbd, rarityClass, relicDesc, relicName, setName, sigilChip, sigilDesc, sigilName, sigilTint } from './widgets';
 
 /** Menu screens: main menu, character select, pause, settings, run results, choices and shrine. */
 
@@ -333,7 +333,7 @@ export class ResultScreen implements Screen {
     const total = outcome.echoes + outcome.achievementEchoes;
     const achievements = outcome.newAchievements.length
       ? h('div', { class: 'col', style: { alignItems: 'center' } }, h('div', { class: 'section-title', text: t('result.achievements') }),
-        h('div', { class: 'ach-list' }, ...outcome.newAchievements.map((a) => h('span', { class: 'ach-pill' }, icon('star'), `${a.name} · +${a.echoes}`))))
+        h('div', { class: 'ach-list' }, ...outcome.newAchievements.map((a) => h('span', { class: 'ach-pill' }, icon('star'), `${contentName(a.id, a.name)} · +${a.echoes}`))))
       : null;
     const unlocks = outcome.newCharacters.length
       ? h('div', { class: 'col', style: { alignItems: 'center' } }, h('div', { class: 'section-title', text: t('result.unlocks') }),
@@ -372,15 +372,17 @@ export class ChoiceScreen implements Screen {
 
   constructor(it: Interactable, pick: (id: string) => void, later: () => void) {
     const relic = it.kind !== 'sigilChoice';
+    const category = relic && it.choices.length ? getRelic(it.choices[0]).category : undefined;
     const cards = it.choices.map((id, i) => {
       let card: HTMLElement;
       if (relic) {
         const r = getRelic(id);
         card = h('button', { class: `choice-card ${rarityClass(r.rarity)}`, type: 'button', 'data-nav': true, 'data-choice': id, 'data-autofocus': i === 0 ? true : undefined },
           h('span', { class: 'glyph', text: r.glyph, style: { color: r.color } }),
-          h('span', { class: 'name', text: r.name }),
+          h('span', { class: 'name', text: relicName(id) }),
           h('span', { class: `rlabel rl-${r.rarity}`, text: t(`rarity.${r.rarity}` as StringKey) }),
-          h('p', { class: 'desc', text: r.description }),
+          r.category === 'cursed' ? h('span', { class: 'small cursed-tag', text: t('relic.cursed') }) : r.set ? h('span', { class: 'small muted', text: setName(r.set) }) : null,
+          h('p', { class: 'desc', text: relicDesc(id) }),
         );
       } else {
         const s = getSigil(id);
@@ -389,10 +391,10 @@ export class ChoiceScreen implements Screen {
         if (tint) ic.style.color = tint;
         card = h('button', { class: `choice-card ${rarityClass(s.rarity)}`, type: 'button', 'data-nav': true, 'data-choice': id, 'data-autofocus': i === 0 ? true : undefined },
           ic,
-          h('span', { class: 'name', text: s.name }),
+          h('span', { class: 'name', text: sigilName(id) }),
           h('span', { class: `rlabel rl-${s.rarity}`, text: t(`rarity.${s.rarity}` as StringKey) }),
           h('span', { class: 'small muted', text: t(`kind.${s.kind}` as StringKey) }),
-          h('p', { class: 'desc', text: s.description }),
+          h('p', { class: 'desc', text: sigilDesc(id) }),
           h('span', { class: 'meta', text: `${t('stat.mana')} ${s.mana}${s.stats?.damage ? ` · ${t('stat.damage')} ${s.stats.damage}` : ''}` }),
         );
       }
@@ -400,7 +402,7 @@ export class ChoiceScreen implements Screen {
       return card;
     });
     this.root = h('div', { class: 'choice-screen dim' },
-      h('h2', { class: 'title-l', text: relic ? t('choice.relicTitle') : t('choice.sigilTitle') }),
+      h('h2', { class: 'title-l', text: !relic ? t('choice.sigilTitle') : category === 'cursed' ? t('choice.cursedTitle') : category === 'boss' ? t('choice.bossTitle') : t('choice.relicTitle') }),
       h('div', { class: 'choice-row' }, ...cards),
       navButton(t('common.leaveForLater'), later, 'btn ghost'),
     );

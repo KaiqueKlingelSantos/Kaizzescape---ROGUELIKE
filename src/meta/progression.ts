@@ -1,6 +1,6 @@
 import { ECONOMY, FLOORS } from '../data/balance';
 import { CHARACTERS } from '../data/characters';
-import type { StatModifier } from '../data/relics';
+import { getRelic, setProgress, type StatModifier } from '../data/relics';
 import type { RunState } from '../sim/run';
 import type { Profile, RunRecord } from '../save/save';
 
@@ -38,6 +38,9 @@ export const CONSTELLATION: ConstellationNode[] = [
   { id: 'node.sanguine', name: 'Sanguine Thread', description: 'Unlocks the Sanguine (Blood) sigil.', cost: 45, requires: ['node.umbral'], unlockSigils: ['sigil.element.blood'], x: 88, y: 36 },
   { id: 'node.gravity', name: 'Gravity Thread', description: 'Unlocks the Gravity sigil.', cost: 45, requires: ['node.radiant', 'node.orbit'], unlockSigils: ['sigil.element.gravity'], x: 64, y: 30 },
   { id: 'node.triple', name: 'Threefold Weave', description: 'Unlocks the Triple Cast sigil.', cost: 70, requires: ['node.echo'], unlockSigils: ['sigil.triple_cast'], x: 44, y: 14 },
+  { id: 'node.totem', name: 'Rooted Ward', description: 'Unlocks the Bramble Totem sigil.', cost: 40, requires: ['node.wisp'], unlockSigils: ['sigil.bramble_totem'], x: 24, y: 44 },
+  { id: 'node.meteor', name: 'Falling Stars', description: 'Unlocks Meteor Rune, Gravity Well and Inward Pull.', cost: 60, requires: ['node.gravity'], unlockSigils: ['sigil.meteor_rune', 'sigil.gravity_well', 'sigil.inward_pull'], x: 76, y: 16 },
+  { id: 'node.tithe', name: 'Crimson Tithe', description: 'Unlocks the Blood Tithe sigil.', cost: 50, requires: ['node.sanguine'], unlockSigils: ['sigil.blood_tithe'], x: 94, y: 22 },
   { id: 'node.second', name: 'Second Weave', description: 'Once per run, return from death with half health.', cost: 120, requires: ['node.triple', 'node.gravity'], modifiers: [{ stat: 'revives', op: 'add', value: 1 }], x: 56, y: 4 },
 ];
 
@@ -113,12 +116,16 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'ach.blood_price', name: 'Blood Price', description: 'Accept a shrine offering.', echoes: 5, test: (f) => f.shrinesAccepted >= 1 },
   { id: 'ach.centurion', name: 'Centurion', description: 'Defeat 300 enemies across all runs.', echoes: 15, test: (_f, p) => p.totalKills >= 300 },
   { id: 'ach.collector', name: 'Collector', description: 'Discover 20 different sigils.', echoes: 15, test: (_f, p) => p.discoveredSigils.length >= 20 },
+  { id: 'ach.first_fusion', name: 'Two Threads, One Knot', description: 'Make a fusion at a Fusion Loom.', echoes: 10, test: (f) => f.run.fusionsMade.length >= 1 },
+  { id: 'ach.full_set', name: 'Matched Set', description: 'Own all three relics of a set in one run.', echoes: 15, test: (f) => setProgress(f.run.relics).some((s) => s.owned >= 3) },
+  { id: 'ach.cursed', name: 'Willing Burden', description: 'Carry a cursed relic.', echoes: 5, test: (f) => f.run.relics.some((id) => getRelic(id).category === 'cursed') },
 ];
 
 /** Echoes from a run: rooms, elites, every boss and every floor (defeat still pays, so every run is meaningful). */
 export function runEchoes(run: RunState): number {
   return run.roomsCleared * ECONOMY.echoesPerRoom + run.elitesKilled * ECONOMY.echoesPerElite
-    + run.bossesDefeated.length * ECONOMY.echoesForBoss + run.floorsCleared * FLOORS.echoesPerFloor + Math.floor(run.kills / 10);
+    + run.bossesDefeated.length * ECONOMY.echoesForBoss + run.floorsCleared * FLOORS.echoesPerFloor + Math.floor(run.kills / 10)
+    + run.bonusEchoes;
 }
 
 export interface RunOutcome {
@@ -138,7 +145,7 @@ export function applyRun(profile: Profile, facts: RunFacts): RunOutcome {
     profile.wins++;
     if (profile.bestTime === 0 || run.time < profile.bestTime) profile.bestTime = run.time;
   }
-  for (const id of [...run.bag, ...run.loom.filter((x): x is string => !!x)]) if (!profile.discoveredSigils.includes(id)) profile.discoveredSigils.push(id);
+  for (const id of [...run.ownedSigils(), ...run.fusionsMade]) if (!profile.discoveredSigils.includes(id)) profile.discoveredSigils.push(id);
   for (const id of run.relics) if (!profile.discoveredRelics.includes(id)) profile.discoveredRelics.push(id);
   const newAchievements = ACHIEVEMENTS.filter((a) => !profile.achievements.includes(a.id) && a.test(facts, profile));
   for (const a of newAchievements) profile.achievements.push(a.id);

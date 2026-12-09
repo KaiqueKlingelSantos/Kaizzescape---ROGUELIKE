@@ -165,7 +165,7 @@ export class EntityView {
       const u = createActorUniforms(rim.enemyColor, rim.enemyStrength);
       for (const m of r.materials) applyActorShader(m, u);
     }
-    for (const kind of ['chest', 'shrine', 'exitPortal', 'sigilChoice']) rigs.push(buildProp(kind, 0xffffff));
+    for (const kind of ['chest', 'shrine', 'exitPortal', 'sigilChoice', 'fusionLoom']) rigs.push(buildProp(kind, 0xffffff));
     // Enemy health bars: created hidden, so the visible-only compile would miss their program. The sample
     // owns its geometry and borrows the shared bar materials (empty `materials`: disposal leaves them alone).
     const bars = new THREE.Group();
@@ -391,7 +391,11 @@ export class EntityView {
         const best = it.choices.reduce((m, id) => Math.max(m, RARITIES.indexOf(getSigil(id).rarity)), 0);
         return RARITY_HEX[RARITIES[best]];
       }
-      case 'relicChoice': return 0xffd27a;
+      case 'relicChoice': {
+        const cat = it.choices.length ? getRelic(it.choices[0]).category : undefined;
+        return cat === 'cursed' ? 0xc0405f : cat === 'boss' ? 0xffe9a8 : 0xffd27a;
+      }
+      case 'fusionLoom': return 0xd59cff;
       case 'shopSigil': return it.itemId ? sigilColor(it.itemId) : 0xffffff;
       case 'shopRelic': return it.itemId ? parseInt(getRelic(it.itemId).color.slice(1), 16) : 0xffd27a;
       case 'shopHeal': return 0x5cff8a;

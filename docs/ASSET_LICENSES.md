@@ -8,12 +8,12 @@ All of the following is created by this repository's source code at runtime. **N
 
 | Content | Where it is made | Notes |
 |---|---|---|
-| 3D models (Weavers, 7 enemies, boss, props, level geometry) | `src/render/models.ts`, `src/render/level.ts` | Built from three.js primitive geometry in code |
+| 3D models (Weavers, 7 enemies, boss, props including the Fusion Loom, level geometry) | `src/render/models.ts`, `src/render/level.ts` | Built from three.js primitive geometry in code |
 | VFX (projectiles, beams, explosions, areas, particles, telegraphs, outlines) | `src/render/fx.ts`, `particles.ts`, `telegraphs.ts` | Procedural meshes and shaders |
 | Icons (sigils, elements, UI glyphs) | `src/ui/icons.ts` | Hand-written 24×24 SVG paths |
 | UI art (panels, frames, ornaments) | `src/ui/styles.css` | CSS only |
 | Sound effects and music | `src/audio/audio.ts` | WebAudio synthesis at runtime |
-| Names, lore, characters, creatures, sigils, relics | `src/data/*.ts`, `docs/GDD.md` | Original IP. Reference games inspired mechanics only. |
+| Names, lore, characters, creatures, sigils, fusions, relics, relic sets, PT-BR text | `src/data/*.ts`, `docs/GDD.md` | Original IP. Reference games inspired mechanics only. |
 
 ## 2. Third-party components shipped in the game
 

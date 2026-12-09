@@ -3,7 +3,7 @@ import type { ElementId } from '../data/elements';
 import { applyDamage } from '../combat/damage';
 import type { CastNode } from '../magic/compiler';
 import { hasLineOfSight } from './motion';
-import { TEAM_ENEMY, TEAM_PLAYER, type BeamSegment, type DamagePacket } from './types';
+import { TEAM_ENEMY, TEAM_PLAYER, type AreaZone, type BeamSegment, type DamagePacket } from './types';
 import type { World } from './world';
 import { length } from '../core/math';
 
@@ -150,18 +150,18 @@ export function castChain(
 export function spawnArea(world: World, x: number, y: number, node: CastNode, packet: DamagePacket, color: number): void {
   const s = node.delivery.stats!;
   world.areas.push({
-    id: world.nextId(), x, y, radius: s.radius * node.mods.areaMul, life: s.lifetime, maxLife: s.lifetime, tick: s.tick,
+    id: world.nextId(), x, y, radius: s.radius * node.mods.areaMul, life: s.lifetime * node.mods.lifetimeMul, maxLife: s.lifetime * node.mods.lifetimeMul, tick: s.tick,
     tickTimer: 0, growth: node.effects.areaGrowth, homing: node.mods.homing > 0 ? 1.5 : 0, detonate: node.mods.detonate,
-    color, elements: node.elements, packet, team: TEAM_PLAYER, hazard: false,
+    color, elements: node.elements, packet, team: TEAM_PLAYER, hazard: false, pull: s.pull ?? 0,
   });
 }
 
 export function spawnTrap(world: World, x: number, y: number, node: CastNode, packet: DamagePacket, color: number): void {
   const s = node.delivery.stats!;
   world.traps.push({
-    id: world.nextId(), x, y, armTime: s.tick, life: s.lifetime, triggerRadius: 1.6 * node.mods.areaMul,
+    id: world.nextId(), x, y, armTime: s.tick, life: s.lifetime * node.mods.lifetimeMul, triggerRadius: 1.6 * node.mods.areaMul,
     blastRadius: s.radius * node.mods.areaMul, homing: node.mods.homing > 0 ? 1.3 : 0, splits: node.mods.splits,
-    color, packet: { ...packet, knockback: 6 }, rootOnBlast: node.effects.rootOnBlast, chill: node.effects.chillOnHit,
+    color, packet: { ...packet, knockback: 6 }, rootOnBlast: node.effects.rootOnBlast || !!s.root, chill: node.effects.chillOnHit,
   });
 }
 
@@ -169,9 +169,9 @@ export function spawnSummon(world: World, node: CastNode, packet: DamagePacket, 
   const s = node.delivery.stats!;
   if (world.summons.length >= LOOM.maxSummons) world.summons.shift();
   world.summons.push({
-    id: world.nextId(), index: world.summons.length, x: world.player.x, y: world.player.y, life: s.lifetime, fireTimer: 0.3,
+    id: world.nextId(), index: world.summons.length, x: world.player.x, y: world.player.y, life: s.lifetime * node.mods.lifetimeMul, fireTimer: 0.3,
     interval: s.speed / node.mods.speedMul, color, packet, pierce: node.mods.pierce, bounces: node.mods.bounces,
-    homing: node.mods.homing, detonate: node.mods.detonate,
+    homing: node.mods.homing, detonate: node.mods.detonate, anchored: !!s.anchored, volley: Math.max(1, s.count),
   });
   world.summons.forEach((m, i) => (m.index = i));
 }
@@ -183,7 +183,7 @@ export function spawnOrbitals(world: World, node: CastNode, packet: DamagePacket
     world.orbitals.push({
       id: world.nextId(), ownerId: world.player.id, angle: (i / capped) * Math.PI * 2 + world.time * 2,
       angularSpeed: s.speed * node.mods.speedMul, orbitRadius: s.range * (1 + (node.mods.areaMul - 1) * 0.5),
-      radius: s.radius * node.mods.areaMul, life: s.lifetime, rehit: s.tick, lastHit: new Map(), homing: node.mods.homing,
+      radius: s.radius * node.mods.areaMul, life: s.lifetime * node.mods.lifetimeMul, rehit: s.tick, lastHit: new Map(), homing: node.mods.homing,
       splits: node.mods.splits, detonate: node.mods.detonate, color, shape: s.shape, packet, x: world.player.x, y: world.player.y,
     });
   }
@@ -211,6 +211,7 @@ function updateAreas(world: World, dt: number): void {
         if (!world.map.solidAt(nx, ny)) { a.x = nx; a.y = ny; }
       }
     }
+    if (a.pull) pullTowardArea(world, a, dt);
     a.tickTimer -= dt;
     if (a.tickTimer <= 0) {
       a.tickTimer = a.tick;
@@ -220,6 +221,20 @@ function updateAreas(world: World, dt: number): void {
       if (a.detonate) explode(world, a.x, a.y, a.radius * 1.1, { ...a.packet, amount: a.packet.amount * 4 }, a.color);
       world.areas.splice(i, 1);
     }
+  }
+}
+
+/** Gravity Well: enemies inside the zone drift toward its center (knockback-resistant foes less). */
+function pullTowardArea(world: World, a: AreaZone, dt: number): void {
+  for (const e of world.queryEnemiesOfTeam(a.team, a.x, a.y, a.radius)) {
+    const dx = a.x - e.x;
+    const dy = a.y - e.y;
+    const d = length(dx, dy);
+    if (d < 0.25) continue;
+    const k = a.pull! * dt * (1 - (e.def?.knockbackResist ?? 0));
+    const nx = e.x + (dx / d) * Math.min(k, d);
+    const ny = e.y + (dy / d) * Math.min(k, d);
+    if (!world.map.solidAt(nx, ny)) { e.x = nx; e.y = ny; }
   }
 }
 
@@ -286,21 +301,27 @@ function updateSummons(world: World, dt: number): void {
   for (let i = world.summons.length - 1; i >= 0; i--) {
     const s = world.summons[i];
     s.life -= dt;
-    const ang = world.time * 1.6 + (s.index / Math.max(1, world.summons.length)) * Math.PI * 2;
-    const tx = p.x + Math.cos(ang) * 1.5;
-    const ty = p.y + Math.sin(ang) * 1.5;
-    s.x += (tx - s.x) * Math.min(1, dt * 8);
-    s.y += (ty - s.y) * Math.min(1, dt * 8);
+    if (!s.anchored) {
+      const ang = world.time * 1.6 + (s.index / Math.max(1, world.summons.length)) * Math.PI * 2;
+      const tx = p.x + Math.cos(ang) * 1.5;
+      const ty = p.y + Math.sin(ang) * 1.5;
+      s.x += (tx - s.x) * Math.min(1, dt * 8);
+      s.y += (ty - s.y) * Math.min(1, dt * 8);
+    }
     s.fireTimer -= dt;
     if (s.fireTimer <= 0) {
       const target = world.nearestEnemyOf(TEAM_PLAYER, s.x, s.y, 9.5);
       if (target && hasLineOfSight(world.map, s.x, s.y, target.x, target.y)) {
         s.fireTimer = s.interval;
-        const d = length(target.x - s.x, target.y - s.y) || 1;
-        world.spawnProjectile({
-          team: TEAM_PLAYER, x: s.x, y: s.y, vx: ((target.x - s.x) / d) * 17, vy: ((target.y - s.y) / d) * 17, radius: 0.16,
-          life: 0.9, pierce: s.pierce, bounces: s.bounces, homing: s.homing, shape: 'orb', color: s.color, packet: { ...s.packet },
-        });
+        const base = Math.atan2(target.y - s.y, target.x - s.x);
+        const n = s.volley ?? 1;
+        for (let k = 0; k < n; k++) {
+          const a = base + (k - (n - 1) / 2) * 0.21;
+          world.spawnProjectile({
+            team: TEAM_PLAYER, x: s.x, y: s.y, vx: Math.cos(a) * 17, vy: Math.sin(a) * 17, radius: 0.16,
+            life: 0.9, pierce: s.pierce, bounces: s.bounces, homing: s.homing, shape: 'orb', color: s.color, packet: { ...s.packet },
+          });
+        }
       } else s.fireTimer = 0.15;
     }
     if (s.life <= 0) {

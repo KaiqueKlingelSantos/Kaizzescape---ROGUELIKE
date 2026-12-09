@@ -185,15 +185,24 @@ function tryCast(world: World): void {
   if (casts.length === 0) return;
   if (ps.castIndex >= casts.length) ps.castIndex = 0;
   const cast = casts[ps.castIndex];
-  if (ps.mana < cast.mana) {
+  const manaCost = cast.mana * world.stats.manaCostMul;
+  if (ps.mana < manaCost) {
     if (ps.noManaCooldown <= 0) {
-      world.events.emit('noMana', { needed: cast.mana });
+      world.events.emit('noMana', { needed: manaCost });
       ps.noManaCooldown = 0.6;
     }
     ps.castCooldown = 0.1;
     return;
   }
-  ps.mana -= cast.mana;
+  ps.mana -= manaCost;
+  if (cast.hpCost > 0) {
+    // Blood Tithe: paid in health, never lethal, and not counted as being hurt (no i-frames, no flawless break).
+    const paid = Math.min(cast.hpCost, Math.max(0, p.hp - 1));
+    if (paid > 0) {
+      p.hp -= paid;
+      world.events.emit('hpPaid', { x: p.x, y: p.y, amount: paid });
+    }
+  }
   const ox = p.x + ps.aimDirX * 0.6;
   const oy = p.y + ps.aimDirY * 0.6;
   spawnCast(world, cast, ox, oy, ps.aimDirX, ps.aimDirY, 1);

@@ -376,3 +376,28 @@ p { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .screen, .choice-card, .toast, .result-stat, .logo, .logo-thread { animation: none !important; transition: none !important; }
 }
+
+/* ---- Fusion Loom (content expansion C2) */
+.fusion-screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: auto; }
+.fusion-panel { width: min(64rem, 94vw); max-height: 92vh; overflow-y: auto; display: flex; flex-direction: column; gap: 0.7rem; padding: 1.4rem 1.6rem; }
+.fusion-wallet { gap: 1.4rem; font-weight: 600; }
+.fusion-wallet .good { color: var(--good, #5fd38d); }
+.fusion-row { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; }
+.fusion-card { min-height: 0; width: 15rem; }
+.fusion-card.unaffordable { filter: saturate(0.4) brightness(0.8); }
+.fusion-card.unaffordable .meta { color: var(--danger, #ff6b6b); }
+.fusion-inputs { gap: 0.4rem; align-items: center; }
+.fusion-inputs .sigil-chip, .fusion-hint .sigil-chip { width: 2.4rem; height: 2.4rem; display: inline-flex; align-items: center; justify-content: center; }
+.fusion-inputs .sigil-chip .icon, .fusion-hint .sigil-chip .icon { width: 1.4rem; height: 1.4rem; }
+.fusion-hints { display: flex; flex-direction: column; gap: 0.4rem; }
+.fusion-hint { gap: 0.5rem; align-items: center; padding: 0.3rem 0.5rem; border-radius: 0.35rem; outline: none; }
+.fusion-hint:focus { outline: 2px solid var(--accent); }
+.sigil-chip.missing { opacity: 0.45; border-style: dashed; }
+.sigil-chip.unknown { font-weight: 700; color: var(--faint); border: 1px dashed rgba(255, 255, 255, 0.25); border-radius: 0.35rem; }
+/* Relic categories and sets */
+.cursed-tag { color: #ff8aa3; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.relic-chip.cursed { box-shadow: inset 0 0 0 1px #c0405f; }
+.tip-set { margin-top: 0.4rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.set-card { display: flex; flex-direction: column; gap: 0.2rem; margin-top: 0.6rem; padding: 0.6rem 0.7rem; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line); border-radius: 0.4rem; outline: none; }
+.set-card:focus { border-color: var(--accent); }
+.set-on { color: var(--text, #eef3f7); font-weight: 600; }

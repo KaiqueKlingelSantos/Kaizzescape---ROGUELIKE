@@ -1,4 +1,4 @@
-import { ECONOMY, FEEL, ROOMS } from '../data/balance';
+import { CHEST_REWARDS, ECONOMY, FEEL, ROOMS, type ChestReward } from '../data/balance';
 import { getEnemy } from '../data/enemies';
 import type { Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
@@ -9,7 +9,7 @@ import { length } from '../core/math';
 
 /**
  * Room flow for one floor: arming and sealing doors, encounter waves, clearing, rewards,
- * interactables (choices, chests, shop, shrine, exit portal), pickups, secret walls and the boss fight.
+ * interactables (choices, chests, shop, shrine, Fusion Loom, exit portal), pickups, secret walls and the boss fight.
  *
  * Lifecycle per combat room: idle → armed (player crossed the threshold) → active (doors sealed,
  * waves spawning) → cleared (doors open, reward placed). Non-combat rooms start cleared.
@@ -189,6 +189,14 @@ export class RoomDirector {
       case 'secret': {
         const s = this.freeSpotNear(cx, cy);
         this.addInteractable('chest', room, s.x, s.y);
+        if (room.type === 'secret') {
+          // Cursed relics live only behind secret walls: two offered, one may be taken (or none).
+          const cursed = w.run.rollRelicChoices(2, 'cursed');
+          if (cursed.length) {
+            const c = this.freeSpotNear(cx + 1.6, cy);
+            this.addInteractable('relicChoice', room, c.x, c.y, { choices: cursed });
+          }
+        }
         break;
       }
       case 'event': {
@@ -207,6 +215,8 @@ export class RoomDirector {
           const s = this.freeSpotNear(cx + offsets[i % offsets.length], cy + (i >= offsets.length ? 1.5 : 0));
           this.addInteractable(item.kind, room, s.x, s.y, { itemId: item.itemId, price: item.price });
         });
+        const loom = this.freeSpotNear(cx, cy - 2.2);
+        this.addInteractable('fusionLoom', room, loom.x, loom.y, { price: ECONOMY.fusionPrice });
         break;
       }
       default:
@@ -289,6 +299,10 @@ export class RoomDirector {
       case 'shopHeal':
         this.buy(it);
         break;
+      case 'fusionLoom':
+        // The presentation layer opens the Fusion Loom screen and calls fuse().
+        w.events.emit('interact', { interactable: it });
+        break;
       case 'exitPortal':
         it.used = true;
         w.events.emit('interact', { interactable: it });
@@ -339,17 +353,82 @@ export class RoomDirector {
     return true;
   }
 
+  /**
+   * Fuses two held sigils at a Fusion Loom. Costs `it.price` gold unless a fusion catalyst is held (the
+   * catalyst is spent first). One fusion per Loom.
+   */
+  fuse(id: number, a: string, b: string): boolean {
+    const w = this.world;
+    const it = this.interactableById(id);
+    if (!it || it.kind !== 'fusionLoom' || it.used) return false;
+    if (!w.run.fusionOptions().some((r) => (r.a === a && r.b === b) || (r.a === b && r.b === a))) {
+      w.events.emit('fusionFailed', { id, reason: 'recipe' });
+      return false;
+    }
+    const free = w.run.fusionCatalysts > 0;
+    if (!free && w.run.gold < it.price) {
+      w.events.emit('fusionFailed', { id, reason: 'gold' });
+      return false;
+    }
+    const result = w.run.fuse(a, b);
+    if (!result) return false;
+    if (free) w.run.fusionCatalysts--;
+    else w.run.spend(it.price);
+    it.used = true;
+    w.events.emit('fusion', { a, b, result, free, x: it.x, y: it.y });
+    w.events.emit('loot', { kind: 'sigil', id: result, amount: 1, x: it.x, y: it.y });
+    return true;
+  }
+
+  /** Chest contents roll on CHEST_REWARDS for the current floor; every chest also spills a little gold. */
   private openChest(it: Interactable): void {
     const w = this.world;
     const room = w.floor.rooms[it.room];
+    const secret = room.type === 'secret';
     it.used = true;
-    const sigil = w.run.rollSigilChoices(room.depth + 1, 1, room.type === 'secret' ? 'rare' : 'uncommon')[0];
     w.events.emit('interact', { interactable: it });
-    if (sigil) {
-      w.run.addSigil(sigil);
-      w.events.emit('loot', { kind: 'sigil', id: sigil, amount: 1, x: it.x, y: it.y });
+    const reward = this.rollChestReward(secret);
+    const floor = w.run.floorIndex;
+    switch (reward) {
+      case 'sigil': {
+        const sigil = w.run.rollSigilChoices(room.depth + 1, 1, secret ? 'rare' : 'uncommon')[0];
+        if (sigil) {
+          w.run.addSigil(sigil);
+          w.events.emit('loot', { kind: 'sigil', id: sigil, amount: 1, x: it.x, y: it.y });
+        }
+        break;
+      }
+      case 'relic': {
+        const relic = w.run.rollRelicChoices(1)[0];
+        if (relic) {
+          w.run.addRelic(relic);
+          w.events.emit('loot', { kind: 'relic', id: relic, amount: 1, x: it.x, y: it.y });
+        } else w.dropGold(it.x, it.y, CHEST_REWARDS.purseGold * w.stats.goldMul);
+        break;
+      }
+      case 'gold':
+        w.dropGold(it.x, it.y, CHEST_REWARDS.purseGold * w.stats.goldMul);
+        w.events.emit('loot', { kind: 'gold', id: null, amount: CHEST_REWARDS.purseGold, x: it.x, y: it.y });
+        break;
+      case 'catalyst':
+        w.run.fusionCatalysts++;
+        w.events.emit('loot', { kind: 'catalyst', id: null, amount: 1, x: it.x, y: it.y });
+        break;
+      case 'echoCache': {
+        const amount = CHEST_REWARDS.echoCacheBase + CHEST_REWARDS.echoCachePerFloor * floor;
+        w.run.bonusEchoes += amount;
+        w.events.emit('loot', { kind: 'echoes', id: null, amount, x: it.x, y: it.y });
+        break;
+      }
     }
     w.dropGold(it.x, it.y, ROOMS.chestGold * w.stats.goldMul);
+  }
+
+  private rollChestReward(secret: boolean): ChestReward {
+    const weights = CHEST_REWARDS.weightsByFloor(this.world.run.floorIndex);
+    if (secret) weights.gold = 0;
+    const keys = Object.keys(weights) as ChestReward[];
+    return keys[this.world.run.lootRng.weightedIndex(keys.map((k) => weights[k]))];
   }
 
   private buy(it: Interactable): void {
@@ -518,8 +597,18 @@ export class RoomDirector {
     w.events.emit('shake', { trauma: 0.8 });
     w.events.emit('roomCleared', { room: room.index, reward: 'victory' });
     w.addTimer(ROOMS.bossPortalDelay, () => {
-      const s = this.freeSpotNear(room.cx + 0.5, room.cy + 0.5);
+      const cx = room.cx + 0.5;
+      const cy = room.cy + 0.5;
+      const s = this.freeSpotNear(cx, cy);
       this.addInteractable('exitPortal', room, s.x, s.y);
+      // The boss leaves two of its legendary relics (keep one) and a Fusion Loom before the next floor.
+      const bossRelics = w.run.rollRelicChoices(2, 'boss');
+      if (bossRelics.length) {
+        const r = this.freeSpotNear(cx - 2.4, cy);
+        this.addInteractable('relicChoice', room, r.x, r.y, { choices: bossRelics });
+      }
+      const loom = this.freeSpotNear(cx + 2.4, cy);
+      this.addInteractable('fusionLoom', room, loom.x, loom.y, { price: ECONOMY.fusionPrice });
     });
   }
 }

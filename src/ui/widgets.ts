@@ -1,9 +1,25 @@
 import { ELEMENTS } from '../data/elements';
-import { getRelic } from '../data/relics';
+import { FUSION_RECIPES } from '../data/fusions';
+import { getRelic, RELIC_SET_BY_ID } from '../data/relics';
 import { getSigil, type SigilDef } from '../data/sigils';
 import { h, setTip } from './dom';
-import { t, type StringKey } from './i18n';
+import { contentDescription, contentName, t, type StringKey } from './i18n';
 import { sigilIcon } from './icons';
+
+/** Localized sigil / relic / relic-set text (English from the catalogs, PT-BR from CONTENT_PT). */
+export const sigilName = (id: string): string => contentName(id, getSigil(id).name);
+export const sigilDesc = (id: string): string => contentDescription(id, getSigil(id).description);
+export const relicName = (id: string): string => contentName(id, getRelic(id).name);
+export const relicDesc = (id: string): string => contentDescription(id, getRelic(id).description);
+export function setName(setId: string): string {
+  return contentName(setId, RELIC_SET_BY_ID.get(setId)?.name ?? setId);
+}
+/** Bonus text of a relic set; PT-BR keys are `<set id>.2` and `<set id>.3`. */
+export function setBonusText(setId: string, pieces: 2 | 3): string {
+  const set = RELIC_SET_BY_ID.get(setId);
+  if (!set) return '';
+  return contentDescription(`${setId}.${pieces}`, pieces === 2 ? set.bonus2.description : set.bonus3.description);
+}
 
 /** Shared widgets: sigil chips (rarity frame + pip letter + icon), relic chips and their tooltips. */
 const PIP: Record<string, string> = { common: 'C', uncommon: 'U', rare: 'R', epic: 'E', legendary: 'L' };
@@ -47,29 +63,51 @@ export function sigilTip(id: string): HTMLElement {
   for (const [k, v] of stats) grid.append(h('span', { text: k }), h('span', { text: v }));
   const tint = sigilTint(s);
   return h('div', null,
-    h('div', { class: 'tip-title', text: s.name, style: tint ? { color: tint } : undefined }),
+    h('div', { class: 'tip-title', text: sigilName(id), style: tint ? { color: tint } : undefined }),
     h('div', { class: 'tip-sub' },
       h('span', { class: `rlabel rl-${s.rarity}`, text: t(`rarity.${s.rarity}` as StringKey) }),
-      h('span', { class: 'small muted', text: t(kindKey) }),
+      h('span', { class: 'small muted', text: s.fusion ? t('fusion.badge') : t(kindKey) }),
     ),
-    h('p', { class: 'tip-desc', text: s.description }),
+    h('p', { class: 'tip-desc', text: sigilDesc(id) }),
     grid,
+    fusionLine(id),
   );
 }
 
-export function relicChip(id: string, cls: string, attrs: Record<string, unknown> = {}): HTMLElement {
+export function relicChip(id: string, cls: string, attrs: Record<string, unknown> = {}, owned: readonly string[] = []): HTMLElement {
   const r = getRelic(id);
-  const el = h('div', { class: `${cls} ${rarityClass(r.rarity)}`, 'data-relic': id, ...attrs }, h('span', { text: r.glyph, style: { color: r.color } }));
-  setTip(el, () => relicTip(id));
+  const el = h('div', { class: `${cls} ${rarityClass(r.rarity)}${r.category === 'cursed' ? ' cursed' : ''}`, 'data-relic': id, ...attrs }, h('span', { text: r.glyph, style: { color: r.color } }));
+  setTip(el, () => relicTip(id, owned));
   return el;
 }
 
-export function relicTip(id: string): HTMLElement {
+function fusionLine(id: string): HTMLElement | null {
+  const recipe = FUSION_RECIPES.find((r) => r.result === id);
+  return recipe ? h('p', { class: 'small muted', text: t('fusion.recipe', { a: sigilName(recipe.a), b: sigilName(recipe.b) }) }) : null;
+}
+
+/** Relic tooltip; `owned` (the run's relics) shows set progress. */
+export function relicTip(id: string, owned: readonly string[] = []): HTMLElement {
   const r = getRelic(id);
+  const tag = r.category === 'cursed' ? t('relic.cursed') : r.category === 'boss' ? t('relic.boss') : null;
+  let setInfo: HTMLElement | null = null;
+  if (r.set) {
+    const set = RELIC_SET_BY_ID.get(r.set);
+    const n = set ? set.pieces.filter((p) => owned.includes(p)).length : 0;
+    setInfo = h('div', { class: 'tip-set' },
+      h('b', { class: 'small', text: t('relic.set', { name: setName(r.set), n }), style: set ? { color: set.color } : undefined }),
+      h('p', { class: `small ${n >= 2 ? '' : 'muted'}`, text: t('relic.setBonus2', { text: setBonusText(r.set, 2) }) }),
+      h('p', { class: `small ${n >= 3 ? '' : 'muted'}`, text: t('relic.setBonus3', { text: setBonusText(r.set, 3) }) }),
+    );
+  }
   return h('div', null,
-    h('div', { class: 'tip-title', text: r.name, style: { color: r.color } }),
-    h('div', { class: 'tip-sub' }, h('span', { class: `rlabel rl-${r.rarity}`, text: t(`rarity.${r.rarity}` as StringKey) })),
-    h('p', { class: 'tip-desc', text: r.description }),
+    h('div', { class: 'tip-title', text: relicName(id), style: { color: r.color } }),
+    h('div', { class: 'tip-sub' },
+      h('span', { class: `rlabel rl-${r.rarity}`, text: t(`rarity.${r.rarity}` as StringKey) }),
+      tag ? h('span', { class: `small ${r.category === 'cursed' ? 'cursed-tag' : 'muted'}`, text: tag }) : null,
+    ),
+    h('p', { class: 'tip-desc', text: relicDesc(id) }),
+    setInfo,
   );
 }
 

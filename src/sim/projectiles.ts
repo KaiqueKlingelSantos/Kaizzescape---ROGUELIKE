@@ -19,10 +19,46 @@ export function updateProjectiles(world: World, dt: number): void {
       world.killProjectile(p);
       continue;
     }
+    if (p.boomerang && steerBoomerang(world, p)) continue;
     if (p.homing > 0) steerHoming(world, p, dt);
     if (p.pullRadius > 0) pullEnemies(world, p, dt);
+    if (p.wave > 0) weave(world, p, dt);
     stepProjectile(world, p, dt);
   }
+}
+
+/**
+ * Boomerang path: past half its life the projectile turns back toward the player and may hit the same foes
+ * again. Returns true when it was caught (removed without an expire burst).
+ */
+function steerBoomerang(world: World, p: Projectile): boolean {
+  if (!p.returning && p.life <= p.maxLife * 0.5) {
+    p.returning = true;
+    p.hitIds.length = 0;
+    p.life = p.maxLife; // the return leg gets a fresh timer so it can always reach the caster
+  }
+  if (!p.returning) return false;
+  const owner = world.player;
+  const dx = owner.x - p.x;
+  const dy = owner.y - p.y;
+  const d = length(dx, dy);
+  if (d < 0.6 || !owner.alive) {
+    world.killProjectile(p);
+    return true;
+  }
+  p.vx = (dx / d) * p.speed;
+  p.vy = (dy / d) * p.speed;
+  return false;
+}
+
+/** Sideways weave: displaces the projectile across its heading without changing the heading itself. */
+function weave(world: World, p: Projectile, dt: number): void {
+  const before = Math.sin(p.wavePhase);
+  p.wavePhase += dt * 11;
+  const off = (Math.sin(p.wavePhase) - before) * p.wave;
+  const nx = p.x - (p.vy / p.speed) * off;
+  const ny = p.y + (p.vx / p.speed) * off;
+  if (!world.map.solidAt(nx, ny)) { p.x = nx; p.y = ny; }
 }
 
 function steerHoming(world: World, p: Projectile, dt: number): void {
@@ -91,6 +127,16 @@ function stepProjectile(world: World, p: Projectile, dt: number): void {
 /** Returns true if the projectile died. */
 function handleWall(world: World, p: Projectile, nx: number, ny: number): boolean {
   if (p.team !== TEAM_ENEMY) world.rooms.tryRevealSecret(nx, ny, 0.6);
+  if (p.boomerang && !p.returning) {
+    // A boomerang that meets a wall on the way out turns back early instead of breaking.
+    p.returning = true;
+    p.hitIds.length = 0;
+    p.life = p.maxLife;
+    p.vx = -p.vx;
+    p.vy = -p.vy;
+    world.events.emit('explosion', { x: p.x, y: p.y, radius: 0.35, color: p.color, element: null, enemy: false });
+    return false;
+  }
   if (p.bounces > 0) {
     p.bounces--;
     const blockX = world.map.solidAt(nx, p.y);

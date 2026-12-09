@@ -1,5 +1,5 @@
 import { LOOM } from '../data/balance';
-import { getRelic } from '../data/relics';
+import { getRelic, setProgress } from '../data/relics';
 import { getSigil, RARITIES, type SigilKind } from '../data/sigils';
 import type { SynergyDef } from '../data/synergies';
 import type { CompiledCast } from '../magic/compiler';
@@ -8,7 +8,7 @@ import type { RunState } from '../sim/run';
 import { clear, focusFirst, h, navButton, setTip, type Screen, type UiSound } from './dom';
 import { t, type StringKey } from './i18n';
 import { icon } from './icons';
-import { rarityClass, sigilChip } from './widgets';
+import { rarityClass, relicDesc, relicName, setBonusText, setName, sigilChip, sigilName } from './widgets';
 
 /**
  * The Loom: spell crafting + inventory. Slots in cast order grouped by compiled cast (with per-cast
@@ -182,7 +182,7 @@ export class LoomScreen implements Screen {
       const held = this.held?.from === 'slot' && this.held.index === s;
       let el: HTMLElement;
       if (id) {
-        el = sigilChip(id, `slot${held ? ' held' : ''}${diagSlots.has(s) ? ' diag' : ''}`, 'button', { type: 'button', 'data-nav': true, 'data-slot': s, 'aria-label': `${s + 1}: ${getSigil(id).name}`, 'data-autofocus': s === 0 && !this.held ? true : undefined });
+        el = sigilChip(id, `slot${held ? ' held' : ''}${diagSlots.has(s) ? ' diag' : ''}`, 'button', { type: 'button', 'data-nav': true, 'data-slot': s, 'aria-label': `${s + 1}: ${sigilName(id)}`, 'data-autofocus': s === 0 && !this.held ? true : undefined });
         this.draggable(el, { from: 'slot', index: s });
       } else {
         el = h('button', { class: 'slot empty', type: 'button', 'data-nav': true, 'data-slot': s, 'aria-label': `${s + 1}: ${t('loom.empty')}`, 'data-autofocus': s === 0 && !this.held ? true : undefined }, icon('mana'));
@@ -206,7 +206,7 @@ export class LoomScreen implements Screen {
     if (run.bag.length === 0) bag.append(h('p', { class: 'small muted', text: t('loom.bagEmpty') }));
     for (const e of entries) {
       const held = this.held?.from === 'bag' && this.held.index === e.index;
-      const el = sigilChip(e.id, `slot${held ? ' held' : ''}`, 'button', { type: 'button', 'data-nav': true, 'data-bag': e.index, 'aria-label': e.def.name });
+      const el = sigilChip(e.id, `slot${held ? ' held' : ''}`, 'button', { type: 'button', 'data-nav': true, 'data-bag': e.index, 'aria-label': sigilName(e.id) });
       el.addEventListener('click', () => this.clickBag(e.index));
       this.draggable(el, { from: 'bag', index: e.index });
       bag.append(el);
@@ -232,7 +232,7 @@ export class LoomScreen implements Screen {
     const filled = run.loom.filter(Boolean).length;
     const recharge = (LOOM.baseRecharge + 0.03 * filled) * run.getStats().rechargeMul;
     const holding = this.held
-      ? t('loom.selected', { name: getSigil(this.held.from === 'bag' ? run.bag[this.held.index] : run.loom[this.held.index]!).name })
+      ? t('loom.selected', { name: sigilName(this.held.from === 'bag' ? run.bag[this.held.index] : run.loom[this.held.index]!) })
       : '';
 
     this.body.append(
@@ -259,12 +259,21 @@ export class LoomScreen implements Screen {
       grid.append(h('div', { class: 'relic-card', tabindex: 0, 'data-nav': true },
         h('div', { class: `relic-icon ${rarityClass(r.rarity)}` }, h('span', { text: r.glyph, style: { color: r.color } })),
         h('div', { class: 'col', style: { gap: '0.15rem' } },
-          h('b', { text: r.name, style: { fontFamily: 'var(--title)' } }),
+          h('b', { text: relicName(id), style: { fontFamily: 'var(--title)' } }),
           h('span', { class: `rlabel rl-${r.rarity}`, text: t(`rarity.${r.rarity}` as StringKey) }),
-          h('span', { class: 'small muted', text: r.description }),
+          r.category === 'cursed' ? h('span', { class: 'small cursed-tag', text: t('relic.cursed') }) : r.category === 'boss' ? h('span', { class: 'small muted', text: t('relic.boss') }) : null,
+          h('span', { class: 'small muted', text: relicDesc(id) }),
         ),
       ));
     }
     this.body.append(grid);
+    // Relic sets: pieces owned and which bonuses are active.
+    for (const p of setProgress(this.run.relics)) {
+      this.body.append(h('div', { class: 'set-card', 'data-set': p.set.id, tabindex: 0, 'data-nav': true },
+        h('b', { text: t('relic.set', { name: setName(p.set.id), n: p.owned }), style: { color: p.set.color } }),
+        h('span', { class: `small ${p.owned >= 2 ? 'set-on' : 'muted'}`, text: t('relic.setBonus2', { text: setBonusText(p.set.id, 2) }) }),
+        h('span', { class: `small ${p.owned >= 3 ? 'set-on' : 'muted'}`, text: t('relic.setBonus3', { text: setBonusText(p.set.id, 3) }) }),
+      ));
+    }
   }
 }

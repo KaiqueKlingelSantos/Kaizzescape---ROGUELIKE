@@ -2,6 +2,70 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-09 — Content expansion C2: loot variety (sigils, fusions, Fusion Loom, relics, chest table)
+
+Spec: `docs/specs/CONTENT_EXPANSION.md` §3.4. Differences from the proposal are written in the spec under "As built in C2".
+
+**Built**
+- **16 new sigils (32 → 48 loot sigils):**
+  - 8 deliveries: Boomerang Blade, Coil Bolt, Meteor Rune, Gravity Well, Thread Snare, Bramble Totem, Crown of Sparks, Weave Lash.
+  - 8 modifiers: Blood Tithe, Overcharge, Long Fuse, Quick Hands, Mirror Shard, Wave Path, Keen Weave, Inward Pull.
+  - New engine rules, each data-driven:
+    - boomerang path: it returns at half life, or early when it meets a wall, and is caught by the player;
+    - sideways weave;
+    - backward mirror copies;
+    - HP cost per cast, never lethal;
+    - area pull toward the center;
+    - anchored summons with volleys;
+    - lifetime multiplier;
+    - crit bonus per cast.
+  - 3 new Constellation nodes unlock the 5 non-starter sigils.
+- **16 fusions** (`data/fusions.ts`): unordered recipe pairs → fusion sigils with node-local built-in modifiers and elements. An element merge keeps at most 2 elements. Fusions never drop.
+- **Fusion Loom:**
+  - It stands in every shop room and beside the exit portal after a boss.
+  - One fusion per Loom. It costs 50 gold or one catalyst.
+  - A woven ingredient hands its Loom slot to the fusion.
+  - Screen (`ui/fusion.ts`): ready recipes, price and catalysts, and "threads you could follow" with undiscovered partners and results shown as "???".
+  - The Sanctum shows undiscovered fusions as "???".
+- **24 new relics (16 → 40):**
+  - 4 sets of 3, with 2- and 3-piece bonuses shown in tooltips and on the Loom relic page.
+  - 6 cursed relics, offered two at a time in secret rooms.
+  - 8 boss relics: a defeated boss offers 2 and the player keeps 1.
+  - New stats `damageTakenMul`, `healMul` and `manaCostMul` make the drawbacks real. They are clamped so the hero keeps at least 1 dash, 10 HP and 1 m/s.
+- **Chest table** (`CHEST_REWARDS`): sigil, relic, gold purse, fusion catalyst or Echo cache, weighted per floor. Echo caches pay out with the run's Echoes.
+- **Achievements:** Two Threads, One Knot; Matched Set; Willing Burden.
+- **Text and art:**
+  - PT-BR names and descriptions for all 64 sigils, 40 relics, 4 sets (with bonus text) and 15 achievements. The UI now reads sigil, relic and achievement text through the localized helpers.
+  - 17 new hand-drawn SVG icons.
+  - A Fusion Loom prop: two posts, a beam, spools and a floating knot, all from primitive geometry.
+- **Debug tooling:** `__kzs.debugLoot({ sigils, relics, catalysts })` (debug builds only) places a Fusion Loom next to the player, for e2e and manual checks.
+
+**Verified**
+- `npm run typecheck` is clean.
+- `npm test` gives 174 passed and 1 skipped. The new `tests/loot.test.ts` holds 30 tests:
+  - catalog counts and pillar coverage;
+  - recipe validity, symmetry and no duplicates;
+  - fusions never drop;
+  - `RunState.fuse` from the bag and from the Loom;
+  - Loom gold and catalyst pricing, and one use;
+  - a Loom in every shop;
+  - the Coil built-in stays node-local, and fusion elements are capped at 2;
+  - boomerang return (wall and open space);
+  - mirror copies, Blood Tithe never lethal, Gravity Well pull, totem anchored, Grove Warden volley, snare root;
+  - set bonuses at 2 and 3 pieces, relic pools and cursed drawbacks;
+  - the boss relic choice with a Loom beside the portal;
+  - the chest table across seeds, Echo caches and catalysts;
+  - PT-BR coverage.
+- `npm run bench`: stress 60 enemies p99 0.54 ms; 1500 projectiles p99 0.76 ms.
+- `npm run build && npm run e2e` passes 33/33. Two new checks run in the real build: the Fusion Loom screen opens with ready recipes and hints, and a catalyst fusion turns the pair into Spark Volley and closes the screen. The two-floor autopilot run still wins (207 s wall).
+- `node e2e/renderstats.mjs` is identical to Phase 5 on every preset and scene (`PERFORMANCE_REPORT.md` §7.5).
+- Manual captures in the real build: the Fusion Loom prop in the start room, the Loom relic page with a 2/3 set bonus and a cursed relic, and the fusion screen.
+
+**Not done in C2 (honest list)**
+- The Loom crafting screen still shows a cast's base mana cost. `manaCostMul` relics change the cost when you cast, but the screen does not reflect it yet.
+- Synergy and Constellation node text is still English only (it was before C2 too).
+- No new audio presets for fusion; the existing rarity loot sound is used.
+
 ## 2026-12-08 — Content expansion C1: multi-floor runs and PT-BR content names
 
 Spec: `docs/specs/CONTENT_EXPANSION.md` (written before code). Owner decisions taken there: 6 heroes (Lume & Cinza cut), 5 floors plus the Prison Heart.

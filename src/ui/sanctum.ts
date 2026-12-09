@@ -1,13 +1,13 @@
 import { CHARACTER_BY_ID } from '../data/characters';
 import { RELICS } from '../data/relics';
-import { getSigil, SIGILS } from '../data/sigils';
+import { SIGILS } from '../data/sigils';
 import type { UiNav } from '../input/input';
 import { ACHIEVEMENTS, buyNode, CONSTELLATION, NODE_BY_ID, nodeState, type ConstellationNode } from '../meta/progression';
 import { clear, focusFirst, h, navButton, setTip, type Screen } from './dom';
-import { formatNumber, formatTime, t, type StringKey } from './i18n';
+import { contentDescription, contentName, formatNumber, formatTime, t, type StringKey } from './i18n';
 import { icon, sigilIcon } from './icons';
 import type { UiContext } from './context';
-import { rarityClass, relicTip, sigilTint, sigilTip } from './widgets';
+import { rarityClass, relicName, relicTip, sigilName, sigilTint, sigilTip } from './widgets';
 
 /** Sanctum: the Weaver's Constellation (skill tree), collection codex, achievements and run history. */
 export type SanctumTab = 'constellation' | 'collection' | 'achievements' | 'history';
@@ -100,7 +100,7 @@ export class SanctumScreen implements Screen {
       h('span', { class: 'small', style: { color: state === 'owned' ? 'var(--gold)' : state === 'available' ? 'var(--accent)' : 'var(--faint)' }, text: state === 'owned' ? t('common.owned') : state === 'locked' ? t('common.locked') : `${t('common.cost')}: ${n.cost}` }),
       h('p', { class: 'muted', text: n.description }),
     );
-    if (n.unlockSigils?.length) el.append(h('p', { class: 'small muted', text: t('sanctum.unlocksSigils', { list: n.unlockSigils.map((id) => getSigil(id).name).join(', ') }) }));
+    if (n.unlockSigils?.length) el.append(h('p', { class: 'small muted', text: t('sanctum.unlocksSigils', { list: n.unlockSigils.map((id) => sigilName(id)).join(', ') }) }));
     if (state === 'available') {
       const btn = navButton([icon('echoes'), t('sanctum.buy', { cost: n.cost })], () => this.buy(n), 'btn primary', { id: 'btn-buy-node' });
       if (p.echoes < n.cost) { btn.disabled = true; el.append(btn, h('p', { class: 'small', style: { color: 'var(--danger)' }, text: t('sanctum.needEchoes') })); }
@@ -122,18 +122,23 @@ export class SanctumScreen implements Screen {
     const sigils = h('div', { class: 'collection-grid' });
     for (const s of SIGILS) {
       const found = p.discoveredSigils.includes(s.id);
-      const el = h('div', { class: `coll-item ${found ? rarityClass(s.rarity) : 'rframe silhouette'}`, tabindex: 0, 'data-nav': true, 'aria-label': found ? s.name : t('sanctum.undiscovered') });
-      const ic = sigilIcon(s.id);
-      const tint = sigilTint(s);
-      if (found && tint) ic.style.color = tint;
-      el.append(ic);
+      const el = h('div', { class: `coll-item ${found ? rarityClass(s.rarity) : 'rframe silhouette'}${s.fusion ? ' fusion' : ''}`, tabindex: 0, 'data-nav': true, 'data-sigil': s.id, 'aria-label': found ? sigilName(s.id) : t('sanctum.undiscovered') });
+      if (s.fusion && !found) {
+        // An undiscovered fusion keeps its recipe and shape secret: "???" until it is made once.
+        el.append(h('span', { text: '???' }));
+      } else {
+        const ic = sigilIcon(s.id);
+        const tint = sigilTint(s);
+        if (found && tint) ic.style.color = tint;
+        el.append(ic);
+      }
       setTip(el, () => (found ? sigilTip(s.id) : t('sanctum.undiscovered')));
       sigils.append(el);
     }
     const relics = h('div', { class: 'collection-grid' });
     for (const r of RELICS) {
       const found = p.discoveredRelics.includes(r.id);
-      const el = h('div', { class: `coll-item ${found ? rarityClass(r.rarity) : 'rframe silhouette'}`, tabindex: 0, 'data-nav': true, 'aria-label': found ? r.name : t('sanctum.undiscovered') },
+      const el = h('div', { class: `coll-item ${found ? rarityClass(r.rarity) : 'rframe silhouette'}`, tabindex: 0, 'data-nav': true, 'aria-label': found ? relicName(r.id) : t('sanctum.undiscovered') },
         h('span', { text: found ? r.glyph : '?', style: found ? { color: r.color } : undefined }));
       setTip(el, () => (found ? relicTip(r.id) : t('sanctum.undiscovered')));
       relics.append(el);
@@ -157,8 +162,8 @@ export class SanctumScreen implements Screen {
       grid.append(h('div', { class: `ach-card${done ? ' done' : ''}`, tabindex: 0, 'data-nav': true },
         icon(done ? 'star' : 'lock'),
         h('div', { class: 'col', style: { gap: '0.1rem' } },
-          h('b', { text: a.name }),
-          h('span', { class: 'small muted', text: a.description }),
+          h('b', { text: contentName(a.id, a.name) }),
+          h('span', { class: 'small muted', text: contentDescription(a.id, a.description) }),
           h('span', { class: 'small', style: { color: 'var(--accent)' }, text: t('sanctum.achievementReward', { n: a.echoes }) }),
         ),
       ));

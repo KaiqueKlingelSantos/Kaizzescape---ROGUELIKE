@@ -169,6 +169,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   if (hasStatus(target, 'vulnerable')) taken += 0.4;
   if (fromPlayer && (hasStatus(target, 'chilled') || hasStatus(target, 'frozen'))) taken += world.stats.chilledBonus;
   if (target.coreExposed > 0) taken += 0.6;
+  if (target === world.player) taken *= world.stats.damageTakenMul;
   let amount = p.amount * (crit ? p.critMul : 1) * resistMul * taken * (1 - target.armor);
   if (target.team === TEAM_PLAYER) amount = Math.round(amount);
   amount = Math.max(target.team === TEAM_PLAYER ? 1 : 0.5, amount);

@@ -82,6 +82,14 @@ All bosses have three phases with a new rule per phase and a weak point readable
 - **Reward variety per room:** chest rewards may roll a sigil, relic, gold, a fusion catalyst (makes the next fusion free) or an Echo cache, with weights per floor in `data/balance.ts`.
 - **Content text table:** EN and PT-BR names and descriptions for every hero, enemy, boss, sigil, fusion and relic.
 
+**As built in C2 (differences from the proposal above, decided during implementation):**
+- **Sigil list.** Spiral became Coil Bolt (a weaving bolt) plus the Wave Path modifier. The chain carrier is Weave Lash. Lingering is Long Fuse. Magnet became Inward Pull (projectiles drag foes; pickups already have a magnet). Frost wall was dropped for Keen Weave (crit) and Mirror Shard (backward copies), which need no new collision system. The 16 additions are: Boomerang Blade, Coil Bolt, Meteor Rune, Gravity Well, Thread Snare, Bramble Totem, Crown of Sparks, Weave Lash, Blood Tithe, Overcharge, Long Fuse, Quick Hands, Mirror Shard, Wave Path, Keen Weave and Inward Pull.
+- **Fusion Loom placement.** A Loom stands in every shop room and beside the exit portal after each boss, not "one room per floor from floor 2". Until biomes 2–5 exist a run has one floor, so the original rule would have hidden fusions from every normal run. One fusion per Loom; it costs `ECONOMY.fusionPrice` gold or one fusion catalyst.
+- **Recipe hints.** Instead of a hint bought in the shop, the Loom screen lists "threads you could follow": every recipe that uses a sigil you hold, with the missing partner and the result shown as "???" until discovered. The Sanctum collection shows undiscovered fusions as "???".
+- **Boss relics.** The 8 boss relics form one pool. A defeated boss offers two of them that the player does not own; the player keeps one.
+- **Cursed relics.** A secret room offers two cursed relics next to its chest; the player may take one or neither.
+- **New stats for drawbacks.** `damageTakenMul`, `healMul` and `manaCostMul` were added to `PlayerStats` so curses and boss relics change real rules. Drawbacks are clamped: at least 1 dash charge, 10 max HP and 1 m/s of speed.
+
 ## 4. Out of scope (this spec)
 
 - Lume & Cinza (cut, see §2).

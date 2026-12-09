@@ -63,6 +63,30 @@ export const ECONOMY = {
   echoesPerRoom: 2,
   echoesPerElite: 6,
   echoesForBoss: 35,
+  /** Gold a fusion costs at a Fusion Loom (a fusion catalyst pays it instead). */
+  fusionPrice: 50,
+} as const;
+
+export type ChestReward = 'sigil' | 'relic' | 'gold' | 'catalyst' | 'echoCache';
+
+/**
+ * What a treasure chest holds, weighted per floor (docs/specs/CONTENT_EXPANSION.md §3.4). Every chest
+ * also spills `ROOMS.chestGold`; the `gold` outcome adds a bigger purse on top. Secret-room chests never
+ * roll `gold` and draw sigils at rare or better.
+ */
+export const CHEST_REWARDS = {
+  weightsByFloor: (floorIndex: number): Record<ChestReward, number> => ({
+    sigil: 46,
+    relic: 10 + floorIndex * 3,
+    gold: Math.max(8, 20 - floorIndex * 3),
+    catalyst: floorIndex >= 1 ? 12 : 8,
+    echoCache: 10 + floorIndex * 2,
+  }),
+  /** Extra gold of the `gold` outcome (× gold multiplier). */
+  purseGold: 70,
+  /** Echoes in an Echo cache: base + per floor. */
+  echoCacheBase: 8,
+  echoCachePerFloor: 4,
 } as const;
 
 /** Room flow tuning (RoomDirector). */

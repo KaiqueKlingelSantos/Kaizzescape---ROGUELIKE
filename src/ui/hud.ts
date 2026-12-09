@@ -1,6 +1,5 @@
 import { FEEL, ROOMS } from '../data/balance';
 import { ELEMENTS, STATUS_IDS, type StatusId } from '../data/elements';
-import { getRelic } from '../data/relics';
 import { getSigil } from '../data/sigils';
 import type { Unsubscribe } from '../core/events';
 import type { InputManager } from '../input/input';
@@ -12,7 +11,7 @@ import { clear, h } from './dom';
 import { contentName, formatNumber, t, type StringKey } from './i18n';
 import { icon } from './icons';
 import { Minimap } from './map';
-import { kbd, relicChip, sigilChip } from './widgets';
+import { kbd, relicChip, relicName, sigilChip, sigilName } from './widgets';
 
 /**
  * Combat HUD. Event-driven where possible; per-frame work only touches values that changed (bar
@@ -183,9 +182,13 @@ export class Hud {
       }),
       ev.on('purchaseFailed', (e) => this.toast(e.reason === 'gold' ? t('toast.noGold') : t('toast.fullHealth'), 'warn')),
       ev.on('loot', (e) => {
-        if (e.kind === 'sigil' && e.id) this.toast(t('toast.newSigil', { name: getSigil(e.id).name }), 'good');
-        else if (e.kind === 'relic' && e.id) this.toast(t('toast.newRelic', { name: getRelic(e.id).name }), 'good');
+        if (e.kind === 'sigil' && e.id) this.toast(t(getSigil(e.id).fusion ? 'toast.fused' : 'toast.newSigil', { name: sigilName(e.id) }), 'good');
+        else if (e.kind === 'relic' && e.id) this.toast(t('toast.newRelic', { name: relicName(e.id) }), 'good');
+        else if (e.kind === 'catalyst') this.toast(t('toast.catalyst'), 'good');
+        else if (e.kind === 'echoes') this.toast(t('toast.echoCache', { n: e.amount }), 'good');
+        else if (e.kind === 'gold') this.toast(t('toast.purse'), 'good');
       }),
+      ev.on('fusionFailed', (e) => { if (e.reason === 'gold') this.toast(t('toast.fusionNoGold'), 'warn'); }),
       ev.on('playerDeath', (e) => { if (e.revived) this.toast(t('toast.revived'), 'good big'); }),
       ev.on('bossIntro', (e) => {
         this.bossName.textContent = contentName(e.id, e.name);
@@ -255,7 +258,7 @@ export class Hud {
   }
 
   private promptText(it: Interactable, world: World): string {
-    const name = it.itemId ? (it.kind === 'shopRelic' ? getRelic(it.itemId).name : it.kind === 'shopSigil' ? getSigil(it.itemId).name : '') : '';
+    const name = it.itemId ? (it.kind === 'shopRelic' ? relicName(it.itemId) : it.kind === 'shopSigil' ? sigilName(it.itemId) : '') : '';
     return t(`prompt.${it.kind}` as StringKey, { name, price: it.price, hp: Math.round(world.player.maxHp * ROOMS.shrineHpCost) });
   }
 
@@ -311,7 +314,7 @@ export class Hud {
     if (run.relics.length !== this.relicCount) {
       this.relicCount = run.relics.length;
       clear(this.relicRow);
-      for (const id of run.relics) this.relicRow.append(relicChip(id, 'relic-chip'));
+      for (const id of run.relics) this.relicRow.append(relicChip(id, 'relic-chip', {}, run.relics));
     }
 
     // Loom bar.

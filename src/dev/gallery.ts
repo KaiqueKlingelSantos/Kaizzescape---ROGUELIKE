@@ -22,7 +22,7 @@ r.scene.add(floor);
 const items = [
   ...CHARACTERS.map((c) => buildWeaver(c.color, c.accent)),
   ...ENEMIES.map((e) => buildEnemy(e.shape, e.color, e.accent)),
-  buildProp('chest', 0xffd36b), buildProp('shrine', 0xff4d6d), buildProp('exitPortal', 0x7cf3ff),
+  buildProp('chest', 0xffd36b), buildProp('shrine', 0xff4d6d), buildProp('exitPortal', 0x7cf3ff), buildProp('fusionLoom', 0xd59cff),
 ];
 const perRow = 6;
 items.forEach((rig, i) => {

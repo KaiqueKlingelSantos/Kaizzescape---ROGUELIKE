@@ -422,6 +422,27 @@ export function buildProp(kind: string, color: number): ModelRig {
       r.top = 2.5;
       break;
     }
+    case 'fusionLoom': {
+      // Fusion Loom: an upright frame of two posts and a beam; two thread spools feed a floating knot,
+      // read as "two threads become one". The knot hangs at the shared float height of 1.0 m.
+      const thread = glowMat(0xffffff, 1.6);
+      track(r, thread);
+      r.glow.push(thread);
+      r.body.add(mesh(new THREE.CylinderGeometry(0.62, 0.72, 0.2, 8), stone, 0, 0.1, 0));
+      for (const s of [-1, 1]) {
+        r.body.add(mesh(new THREE.BoxGeometry(0.14, 1.5, 0.14), stone, 0.5 * s, 0.9, 0));
+        r.body.add(mesh(new THREE.TorusGeometry(0.12, 0.045, 6, 16), gold, 0.5 * s, 1.3, 0.1));
+        const strand = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.5, 4), thread, 0.25 * s, 1.18, 0.06);
+        strand.rotation.z = s * 1.05;
+        r.body.add(strand);
+      }
+      r.body.add(mesh(new THREE.BoxGeometry(1.2, 0.12, 0.16), gold, 0, 1.68, 0));
+      const knot = mesh(new THREE.TorusKnotGeometry(0.16, 0.05, 48, 6, 2, 3), glow, 0, 1.0, 0);
+      r.body.add(knot);
+      r.parts.float = knot;
+      r.top = 2.0;
+      break;
+    }
     default: {
       // Pedestal with a floating crystal (sigil/relic choices, shop items).
       r.body.add(mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.55, 8), stone, 0, 0.27, 0));

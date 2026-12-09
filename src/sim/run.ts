@@ -1,8 +1,9 @@
 import { CHARACTER_BY_ID, type CharacterDef } from '../data/characters';
 import { ECONOMY, FLOORS } from '../data/balance';
 import { activeRunPlan, floorSeed, type FloorPlan } from '../data/runPlan';
-import { applyModifiers, getRelic, RELICS, type PlayerStats, type StatModifier } from '../data/relics';
-import { RARITIES, SIGILS, getSigil, type Rarity, type SigilDef } from '../data/sigils';
+import { applyModifiers, relicCategory, relicModifiers, RELICS, type PlayerStats, type RelicCategory, type StatModifier } from '../data/relics';
+import { LOOT_SIGILS, RARITIES, getSigil, type Rarity, type SigilDef } from '../data/sigils';
+import { availableFusions, fusionOf, type FusionRecipe } from '../data/fusions';
 import { Rng, streamFor } from '../core/rng';
 import { compileLoom, type CompileResult } from '../magic/compiler';
 
@@ -33,6 +34,12 @@ export class RunState {
   floorsCleared = 0;
   /** Player HP carried into the next floor (null on the first floor). */
   carryHp: number | null = null;
+  /** Fusion catalysts held: each makes one fusion at a Fusion Loom free. */
+  fusionCatalysts = 0;
+  /** Fusion sigil ids made this run, in order. */
+  readonly fusionsMade: string[] = [];
+  /** Extra Echoes found in Echo caches this run (paid out with the run's Echoes). */
+  bonusEchoes = 0;
   time = 0;
   compiled: CompileResult;
   private stats: PlayerStats;
@@ -54,7 +61,7 @@ export class RunState {
     this.bag = [...character.startBag];
     this.loom = [...character.startLoom];
     while (this.loom.length < character.loomSlots) this.loom.push(null);
-    this.unlocked = new Set([...SIGILS.filter((s) => s.starter).map((s) => s.id), ...unlockedSigils]);
+    this.unlocked = new Set([...LOOT_SIGILS.filter((s) => s.starter).map((s) => s.id), ...unlockedSigils]);
     this.gold = startGold;
     this.stats = this.recomputeStats();
     this.compiled = this.recompile();
@@ -110,8 +117,13 @@ export class RunState {
   }
 
   recomputeStats(): PlayerStats {
-    const mods = [...this.metaModifiers, ...this.relics.flatMap((id) => getRelic(id).modifiers)];
-    this.stats = applyModifiers(this.character.stats, mods);
+    const mods = [...this.metaModifiers, ...relicModifiers(this.relics)];
+    const s = applyModifiers(this.character.stats, mods);
+    // Drawbacks never break the hero: keep one dash, some health and a positive speed.
+    s.dashCharges = Math.max(1, s.dashCharges);
+    s.maxHp = Math.max(10, s.maxHp);
+    s.moveSpeed = Math.max(1, s.moveSpeed);
+    this.stats = s;
     return this.stats;
   }
 
@@ -177,8 +189,9 @@ export class RunState {
     const picks: string[] = [];
     for (let guard = 0; picks.length < count && guard < 50; guard++) {
       const rarity = this.rollRarity(depth, minRarity);
-      let pool = SIGILS.filter((s) => s.rarity === rarity && this.unlocked.has(s.id) && !picks.includes(s.id));
-      if (pool.length === 0) pool = SIGILS.filter((s) => this.unlocked.has(s.id) && !picks.includes(s.id));
+      // Fusion sigils never drop: they are made at a Fusion Loom.
+      let pool = LOOT_SIGILS.filter((s) => s.rarity === rarity && this.unlocked.has(s.id) && !picks.includes(s.id));
+      if (pool.length === 0) pool = LOOT_SIGILS.filter((s) => this.unlocked.has(s.id) && !picks.includes(s.id));
       if (pool.length === 0) break;
       const weights = pool.map((s: SigilDef) => (s.tags.some((t) => ownedTags.has(t)) ? 1.6 : 1) * (s.kind === 'delivery' && !owned.has(s.id) ? 1.3 : 1));
       picks.push(pool[this.lootRng.weightedIndex(weights)].id);
@@ -186,9 +199,51 @@ export class RunState {
     return picks;
   }
 
-  rollRelicChoices(count = 3): string[] {
-    const pool = RELICS.filter((r) => !this.relics.includes(r.id));
+  /**
+   * Distinct relic choices the player does not own. `standard` draws regular relics and set pieces;
+   * `cursed` and `boss` draw only from their own pools.
+   */
+  rollRelicChoices(count = 3, from: Exclude<RelicCategory, 'set'> = 'standard'): string[] {
+    const pool = RELICS.filter((r) => {
+      if (this.relics.includes(r.id)) return false;
+      const c = relicCategory(r);
+      return from === 'standard' ? c === 'standard' || c === 'set' : c === from;
+    });
     return this.lootRng.shuffle([...pool]).slice(0, count).map((r) => r.id);
+  }
+
+  /** Sigil ids the player holds (bag and Loom). */
+  ownedSigils(): string[] {
+    return [...this.bag, ...this.loom.filter((x): x is string => !!x)];
+  }
+
+  /** Recipes the player can fuse right now (both ingredients held). */
+  fusionOptions(): FusionRecipe[] {
+    return availableFusions(this.ownedSigils());
+  }
+
+  /**
+   * Fuses two held sigils into their fusion sigil. Ingredients come from the bag first; if one was in the
+   * Loom, the fusion takes that slot so the woven spell keeps its shape. Returns the fusion id or null.
+   */
+  fuse(a: string, b: string): string | null {
+    const recipe = fusionOf(a, b);
+    if (!recipe) return null;
+    const owned = this.ownedSigils();
+    if (a === b ? owned.filter((x) => x === a).length < 2 : !owned.includes(a) || !owned.includes(b)) return null;
+    let loomSlot = -1;
+    for (const id of [a, b]) {
+      const bi = this.bag.indexOf(id);
+      if (bi >= 0) { this.bag.splice(bi, 1); continue; }
+      const li = this.loom.indexOf(id);
+      this.loom[li] = null;
+      if (loomSlot < 0) loomSlot = li;
+    }
+    if (loomSlot >= 0) this.loom[loomSlot] = recipe.result;
+    else this.bag.push(recipe.result);
+    this.fusionsMade.push(recipe.result);
+    this.recompile();
+    return recipe.result;
   }
 
   spend(amount: number): boolean {

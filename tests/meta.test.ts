@@ -64,7 +64,8 @@ describe('Constellation', () => {
     const ids = new Set(CONSTELLATION.map((n) => n.id));
     for (const n of CONSTELLATION) for (const r of n.requires) expect(ids.has(r)).toBe(true);
     const unlockable = new Set(CONSTELLATION.flatMap((n) => n.unlockSigils ?? []));
-    for (const s of SIGILS.filter((s) => !s.starter)) expect(unlockable.has(s.id)).toBe(true);
+    // Fusion sigils are made at a Fusion Loom, never unlocked or dropped.
+    for (const s of SIGILS.filter((s) => !s.starter && !s.fusion)) expect(unlockable.has(s.id), s.id).toBe(true);
   });
 
   it('buying respects cost and prerequisites and feeds run stats and the loot pool', () => {

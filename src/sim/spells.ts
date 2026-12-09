@@ -26,11 +26,11 @@ export function buildPacket(world: World, node: CastNode, scale: number): Damage
     sourceTeam: TEAM_PLAYER,
     elements: node.elements,
     potency: (node.mods.conversion ? 2 : 1) * node.effects.potencyMul,
-    critChance: stats.critChance + node.effects.critBonus,
+    critChance: stats.critChance + node.effects.critBonus + node.mods.critBonus,
     critMul: stats.critMul,
     lifesteal: node.effects.lifesteal,
     chillBonus: node.effects.chillOnHit,
-    root: false,
+    root: !!node.delivery.stats!.root,
     knockback: node.delivery.stats!.shape === 'heavyOrb' ? 7 : 1.5,
   });
 }
@@ -67,24 +67,33 @@ export function spawnNode(world: World, node: CastNode, ox: number, oy: number, 
   const spreadRad = ((mods.spreadDeg || 10) * Math.PI) / 180;
   const jitter = ((world.rngCombat.next() - 0.5) * LOOM.spreadDeg * Math.PI) / 180;
   const baseAngle = Math.atan2(dirY, dirX) + jitter;
-  const angleFor = (i: number) => baseAngle + (i - (copies - 1) / 2) * spreadRad;
+  // Mirror Shard: the fan is fired a second time, backwards (projectiles, lances, chains).
+  const directed = node.kind === 'projectile' || node.kind === 'beam' || node.kind === 'chain';
+  const shots = mods.mirror && directed ? copies * 2 : copies;
+  const angleFor = (i: number) => (i >= copies ? Math.PI : 0) + baseAngle + ((i % copies) - (copies - 1) / 2) * spreadRad;
 
   switch (node.kind) {
-    case 'projectile':
-      for (let i = 0; i < copies; i++) {
+    case 'projectile': {
+      const boomerang = stats.trajectory === 'boomerang';
+      for (let i = 0; i < shots; i++) {
         const a = angleFor(i);
         const speed = stats.speed * mods.speedMul;
         world.spawnProjectile({
           team: TEAM_PLAYER, x: ox, y: oy, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-          radius: stats.radius * (mods.areaMul > 1 ? 1 + (mods.areaMul - 1) * 0.6 : 1), life: stats.lifetime * (mods.homing > 0 ? 1.6 : 1),
-          pierce: mods.pierce, bounces: mods.bounces, homing: mods.homing, splits: mods.splits, detonate: mods.detonate,
-          shape: stats.shape, color, pullRadius: node.effects.pullRadius, bounceBurst: node.effects.bounceBurst, areaMul: mods.areaMul,
+          radius: stats.radius * (mods.areaMul > 1 ? 1 + (mods.areaMul - 1) * 0.6 : 1),
+          life: stats.lifetime * (mods.homing > 0 && !boomerang ? 1.6 : 1) * mods.lifetimeMul,
+          // A boomerang passes through foes on both legs of its path.
+          pierce: boomerang ? Math.max(mods.pierce, 99) : mods.pierce, bounces: mods.bounces, homing: boomerang ? 0 : mods.homing,
+          splits: mods.splits, detonate: mods.detonate, shape: stats.shape, color,
+          pullRadius: Math.max(node.effects.pullRadius, mods.pullRadius), bounceBurst: node.effects.bounceBurst, areaMul: mods.areaMul,
+          boomerang, returning: false, wave: mods.wave, wavePhase: (i % copies) * 1.3,
           packet: { ...packet },
         });
       }
       break;
+    }
     case 'beam':
-      for (let i = 0; i < copies; i++) {
+      for (let i = 0; i < shots; i++) {
         const a = angleFor(i);
         castBeam(world, ox, oy, Math.cos(a), Math.sin(a), stats.range * mods.speedMul, stats.radius * mods.areaMul * node.effects.widthMul, mods.bounces, mods.detonate, color, packet);
       }
@@ -123,6 +132,7 @@ export function spawnNode(world: World, node: CastNode, ox: number, oy: number, 
       break;
     case 'chain':
       castChain(world, ox, oy, dirX, dirY, node, packet, color, copies);
+      if (shots > copies) castChain(world, ox, oy, -dirX, -dirY, node, packet, color, copies);
       break;
   }
 }

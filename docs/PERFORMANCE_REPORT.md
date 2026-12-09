@@ -158,3 +158,7 @@ Reading:
 - **Particle budgets are capped by data** (token `VFX`, art bible §8.1): cast ≤ 8, impact ≤ 24, crit star ≤ 12 extra, residue ≤ 4, reaction ≤ 60 per event at density 1. Residue is rate-limited by a token bucket, so a bullet storm can't evict reaction particles from the ring. `tests/spell-vfx.test.ts` checks all of these.
 - **Simulation:** the `hit` event carries three more fields (second element, resist multiplier, source position). `npm run bench` is within budget (stress p99 0.28–0.90 ms, 1,500 projectiles p99 0.59–0.68 ms).
 - **Frame time is not measured** (SwiftShader; see §5).
+
+### 7.5 Content expansion C2 (loot) — re-measured
+
+`node e2e/renderstats.mjs` on the C2 build: identical to §7.4 on every preset and scene (draw calls 31/44/61 in the empty room, 183/196/291 with 10 enemies and multishot, 73/86/117 at boss phase 3; programs 34/34/49, constant across scenes). The Fusion Loom prop is part of the shader prewarm samples, so it adds no program on first sight. `npm run bench`: stress 60 enemies p99 0.54 ms, 1,500 projectiles p99 0.76 ms.

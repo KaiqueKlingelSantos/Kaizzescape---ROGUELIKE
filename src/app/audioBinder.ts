@@ -38,6 +38,7 @@ export class AudioBinder {
       ev.on('loot', (e) => {
         if (e.kind === 'sigil' && e.id) a.loot(RARITIES.indexOf(getSigil(e.id).rarity));
         else if (e.kind === 'relic' && e.id) a.loot(RARITIES.indexOf(getRelic(e.id).rarity));
+        else if (e.kind === 'catalyst' || e.kind === 'echoes') a.loot(RARITIES.indexOf('rare'));
       }),
     );
   }

@@ -127,6 +127,12 @@ export interface Projectile {
   pullRadius: number;
   bounceBurst: number;
   areaMul: number;
+  /** Boomerang path: flies out for half its life, then homes back to the player. */
+  boomerang: boolean;
+  returning: boolean;
+  /** Sideways weave amplitude (m) and its phase. */
+  wave: number;
+  wavePhase: number;
   packet: DamagePacket;
   hitIds: number[];
 }
@@ -148,6 +154,8 @@ export interface AreaZone {
   packet: DamagePacket;
   team: number;
   hazard: boolean;
+  /** Pull toward the center (m/s) for enemies of `team` inside the zone (Gravity Well). */
+  pull?: number;
 }
 
 export interface Trap {
@@ -200,6 +208,10 @@ export interface Summon {
   bounces: number;
   homing: number;
   detonate: boolean;
+  /** Stays where it was placed instead of circling the player (totems). */
+  anchored?: boolean;
+  /** Projectiles per shot, fanned out (default 1). */
+  volley?: number;
 }
 
 export interface GroundStrike {
@@ -214,7 +226,7 @@ export interface GroundStrike {
   telegraphId: number;
 }
 
-export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal';
+export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal' | 'fusionLoom';
 
 export interface Interactable {
   id: number;
@@ -308,8 +320,13 @@ export interface SimEvents {
   victory: Record<string, never>;
   /** The exit portal of floor `floor` (0-based) was taken and another floor follows. */
   floorComplete: { floor: number };
-  loot: { kind: 'sigil' | 'relic' | 'gold' | 'heal'; id: string | null; amount: number; x: number; y: number };
+  /** The player paid health for a cast (Blood Tithe). */
+  hpPaid: { x: number; y: number; amount: number };
+  loot: { kind: 'sigil' | 'relic' | 'gold' | 'heal' | 'catalyst' | 'echoes'; id: string | null; amount: number; x: number; y: number };
+  /** A Fusion Loom turned two sigils into `result`. `free` when a catalyst paid for it. */
+  fusion: { a: string; b: string; result: string; free: boolean; x: number; y: number };
   purchaseFailed: { id: number; reason: 'gold' | 'full' };
+  fusionFailed: { id: number; reason: 'gold' | 'recipe' };
   /** Tiles (map indices) about to turn into hazards: rendered as a pulsing warning. */
   arenaWarning: { room: number; tiles: number[]; duration: number };
 }

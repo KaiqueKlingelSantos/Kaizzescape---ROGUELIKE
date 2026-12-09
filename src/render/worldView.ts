@@ -124,6 +124,7 @@ export class WorldView {
       }
     }));
     s.push(ev.on('playerHurt', () => this.r.kickAberration(POST.aberration.playerHurt)));
+    s.push(ev.on('hpPaid', (e) => this.numbers.spawn(e.x, e.y, e.amount, { color: '#ff4d6d', text: `−${Math.round(e.amount)}`, toPlayer: true })));
     s.push(ev.on('playerHurt', () => this.particles.burst(w.player.x, w.player.y, 1, 0xff3d5a, { count: 12, speed: 4, life: 0.35, size: 0.22, drag: 3 }, 2)));
     s.push(ev.on('heal', (h) => {
       this.particles.burst(h.x, h.y, 0.5, 0x5cff8a, { count: 14, speed: 1.2, life: 0.9, size: 0.22, gravity: -3, drag: 1.5, spread: 0.8 }, 2);

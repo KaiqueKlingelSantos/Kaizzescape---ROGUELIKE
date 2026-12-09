@@ -122,6 +122,24 @@ async function keyboardMouseFlow(browser) {
   await page.waitForTimeout(400);
   check('Tab closes the Loom and resumes play', (await state()).screens === 0);
 
+  // Fusion Loom (content expansion C2): debug hook grants a matching pair, a set pair and a catalyst.
+  await page.evaluate(() => window.__kzs.debugLoot({ sigils: ['sigil.spark_bolt', 'sigil.multishot', 'sigil.coil_bolt'], relics: ['relic.weaver_spindle', 'relic.weaver_shuttle'], catalysts: 1 }));
+  await page.waitForSelector('.fusion-panel');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(artifacts, '04b-fusion.png') });
+  const preFuse = await state();
+  const fusionOpen = (await page.locator('.fusion-panel').count()) === 1 && preFuse.screens === 1; // class names are minified in builds
+  const count = (bag, id) => bag.filter((x) => x === id).length;
+  const readyCount = await page.locator('[data-fusion]').count();
+  const hintCount = await page.locator('[data-hint]').count();
+  await page.locator('[data-fusion="sigil.fusion.spark_volley"]').click();
+  await page.waitForTimeout(400);
+  const fused = await state();
+  check('Fusion Loom screen opens with ready recipes and hints', fusionOpen && readyCount >= 1 && hintCount >= 1, `ready ${readyCount}, hints ${hintCount}`);
+  check('fusing with a catalyst turns the pair into the fusion sigil and closes the screen',
+    fused.screens === 0 && fused.bag.includes('sigil.fusion.spark_volley') && count(fused.bag, 'sigil.multishot') === count(preFuse.bag, 'sigil.multishot') - 1,
+    `bag ${fused.bag.slice(-3).join(', ')}`);
+
   await page.keyboard.press('KeyM');
   await page.waitForSelector('.map-canvas');
   await page.waitForTimeout(300);

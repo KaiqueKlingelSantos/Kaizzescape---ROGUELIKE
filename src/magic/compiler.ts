@@ -1,5 +1,5 @@
 import type { ElementId } from '../data/elements';
-import type { DeliveryKind, SigilDef } from '../data/sigils';
+import type { DeliveryKind, ModifierEffect, SigilDef } from '../data/sigils';
 import { SYNERGIES, type SynergyDef, type SynergyEffects } from '../data/synergies';
 
 /**
@@ -34,19 +34,30 @@ export interface ModifierStack {
   damageMul: number;
   echoes: number;
   conversion: boolean;
+  hpCost: number;
+  lifetimeMul: number;
+  mirror: boolean;
+  wave: number;
+  critBonus: number;
+  pullRadius: number;
   tags: string[];
 }
 
 export function emptyStack(): ModifierStack {
   return {
     extraCopies: 0, spreadDeg: 0, bounces: 0, pierce: 0, homing: 0, splits: 0, detonate: false,
-    speedMul: 1, areaMul: 1, damageMul: 1, echoes: 0, conversion: false, tags: [],
+    speedMul: 1, areaMul: 1, damageMul: 1, echoes: 0, conversion: false,
+    hpCost: 0, lifetimeMul: 1, mirror: false, wave: 0, critBonus: 0, pullRadius: 0, tags: [],
   };
 }
 
 export function addModifier(stack: ModifierStack, sigil: SigilDef): void {
-  const e = sigil.mod;
-  if (!e) return;
+  if (sigil.mod) applyEffect(stack, sigil.mod);
+  for (const t of sigil.tags) if (!stack.tags.includes(t)) stack.tags.push(t);
+}
+
+/** Folds one modifier effect into a stack (modifier sigils and fusion built-ins share these rules). */
+export function applyEffect(stack: ModifierStack, e: ModifierEffect): void {
   stack.extraCopies = Math.min(LOOM_LIMITS.maxExtraCopies, stack.extraCopies + (e.extraCopies ?? 0));
   stack.spreadDeg = Math.max(stack.spreadDeg, e.spreadDeg ?? 0);
   stack.bounces += e.bounces ?? 0;
@@ -59,7 +70,12 @@ export function addModifier(stack: ModifierStack, sigil: SigilDef): void {
   stack.damageMul *= e.damageMul ?? 1;
   stack.echoes = Math.min(LOOM_LIMITS.maxEchoes, stack.echoes + (e.echoes ?? 0));
   stack.conversion ||= !!e.conversion;
-  for (const t of sigil.tags) if (!stack.tags.includes(t)) stack.tags.push(t);
+  stack.hpCost += e.hpCost ?? 0;
+  stack.lifetimeMul *= e.lifetimeMul ?? 1;
+  stack.mirror ||= !!e.mirror;
+  stack.wave = Math.max(stack.wave, e.wave ?? 0);
+  stack.critBonus += e.critBonus ?? 0;
+  stack.pullRadius = Math.max(stack.pullRadius, e.pullRadius ?? 0);
 }
 
 export interface CastNode {
@@ -75,6 +91,8 @@ export interface CastNode {
 export interface CompiledCast {
   nodes: CastNode[];
   mana: number;
+  /** HP paid per cast (Blood Tithe); never lethal. */
+  hpCost: number;
   castDelay: number;
   /** Slot indices consumed by this cast, in order (for UI bracket display). */
   slots: number[];
@@ -133,6 +151,14 @@ export function synergyMatches(syn: SynergyDef, kind: DeliveryKind, elements: re
   return true;
 }
 
+/** Built-in elements first, then the group's, capped at the 2-element limit (the newest group element wins). */
+function mergeElements(builtIn: readonly ElementId[], group: readonly ElementId[]): ElementId[] {
+  const out = [...builtIn];
+  for (const e of group) if (!out.includes(e)) out.push(e);
+  while (out.length > LOOM_LIMITS.maxElements) out.splice(builtIn.length > 0 && out.length - builtIn.length > 0 ? builtIn.length : 0, 1);
+  return out;
+}
+
 function cloneStack(s: ModifierStack): ModifierStack {
   return { ...s, tags: [...s.tags] };
 }
@@ -156,13 +182,14 @@ export function compileLoom(slots: ReadonlyArray<SigilDef | null>): CompileResul
 
   let cursor = 0;
   while (cursor < order.length) {
-    const cast: CompiledCast = { nodes: [], mana: 0, castDelay: 0, slots: [] };
+    const cast: CompiledCast = { nodes: [], mana: 0, hpCost: 0, castDelay: 0, slots: [] };
     cursor = drawGroup(slots, order, cursor, cast, diagnostics);
     if (cast.nodes.length > 0) casts.push(cast);
     else if (casts.length > 0) {
       // Trailing sigils without a delivery: still part of the last cast's mana bill.
       const last = casts[casts.length - 1];
       last.mana += cast.mana;
+      last.hpCost += cast.hpCost;
       last.castDelay += cast.castDelay;
       last.slots.push(...cast.slots);
     }
@@ -245,9 +272,12 @@ function drawGroup(
       diagnostics.push({ code: 'conversionWithoutElement', slot, severity: 'warning', message: 'Elemental Conversion needs an element sigil in the same cast.' });
     }
   }
+  cast.hpCost += g.mods.hpCost;
   for (const node of cast.nodes) {
     node.mods = cloneStack(g.mods);
-    node.elements = [...g.elements];
+    // Fusion built-ins are node-local: they never leak into sibling deliveries of the same group.
+    if (node.delivery.builtIn) applyEffect(node.mods, node.delivery.builtIn);
+    node.elements = mergeElements(node.delivery.builtInElements ?? [], g.elements);
     node.effects = neutralEffects();
     node.synergies = SYNERGIES.filter((s) => synergyMatches(s, node.kind, node.elements, g.mods.tags));
     for (const s of node.synergies) mergeEffects(node.effects, s.effects);

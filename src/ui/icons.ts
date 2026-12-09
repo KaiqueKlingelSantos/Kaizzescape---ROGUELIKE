@@ -29,6 +29,25 @@ const P: Record<string, string> = {
   echo: 'M12 9 A3 3 0 1 1 11.99 9 Z M12 5.5 A6.5 6.5 0 0 1 18.5 12 M12 18.5 A6.5 6.5 0 0 1 5.5 12 M12 2 A10 10 0 0 1 22 12 M12 22 A10 10 0 0 1 2 12',
   conversion: 'M4 8 H17 L13 4 M20 16 H7 L11 20',
   damage: 'M12 3 L12 21 M6 9 L12 3 L18 9 M7 15 L12 10 L17 15',
+  // content expansion C2: deliveries
+  boomerang: 'M5 19 C5 10 10 5 19 5 L17 9 C12 9 9 12 9 17 Z',
+  coil: 'M3 14 C6 6 9 6 12 12 C15 18 18 18 21 10 M18 9 L21 10 L21 13',
+  meteor: 'M15 10 A5 5 0 1 1 14.99 10 Z M3 3 L11 11 M7 3 L12 8 M3 7 L8 12',
+  well: 'M12 4 A8 8 0 1 1 11.99 4 Z M12 12 C12 9 15 9 15 12 C15 16 9 16 9 12 C9 7 16 6 17 11',
+  snare: 'M12 3 L21 12 L12 21 L3 12 Z M8 8 L16 16 M16 8 L8 16',
+  totem: 'M9 21 V8 H15 V21 M7 8 H17 M10 4 H14 V8 M10.5 12 h.01 M13.5 12 h.01 M9 16 H15',
+  sparkCrown: 'M12 9 A3 3 0 1 1 11.99 9 Z M12 3 h.01 M18.5 8 h.01 M16 17 h.01 M8 17 h.01 M5.5 8 h.01',
+  lash: 'M3 20 C8 18 8 12 12 12 C16 12 16 6 21 4 M18 3 L21 4 L20 7',
+  // content expansion C2: modifiers
+  tithe: 'M12 3 C12 3 6 10 6 14 A6 6 0 0 0 18 14 C18 10 12 3 12 3 Z M9 14 H15',
+  overcharge: 'M3 7 H19 V17 H3 Z M19 10 H21 V14 H19 M11 8 L8 12 H12 L10 16',
+  duration: 'M4 20 C8 20 8 14 12 14 C16 14 16 8 18 6 M18 2.5 V4.5 M21.5 6 H19.5 M20.5 3.5 L19.5 4.5',
+  quickHands: 'M13 4 A8 8 0 1 1 12.99 4 Z M13 8 V12 L16 14 M1 8 H5 M1 12 H4 M1 16 H5',
+  mirror: 'M12 3 V21 M4 12 L9 7 V17 Z M20 12 L15 7 V17 Z',
+  wave: 'M3 9 C6 5 9 5 12 9 C15 13 18 13 21 9 M3 15 C6 11 9 11 12 15 C15 19 18 19 21 15',
+  crit: 'M12 5 A7 7 0 1 1 11.99 5 Z M12 1 V7 M12 17 V23 M1 12 H7 M17 12 H23',
+  pull: 'M3 3 L9 9 M9 5 V9 H5 M21 3 L15 9 M15 5 V9 H19 M3 21 L9 15 M5 15 H9 V19 M21 21 L15 15 M19 15 H15 V19',
+  fusion: 'M4 4 C10 4 10 12 12 12 C14 12 14 20 20 20 M20 4 C14 4 14 12 12 12 C10 12 10 20 4 20 M12 9 A3 3 0 1 1 11.99 9 Z',
   // multicast
   twin: 'M8 4 V20 M16 4 V20 M5 7 L8 4 L11 7 M13 7 L16 4 L19 7',
   triple: 'M6 4 V20 M12 4 V20 M18 4 V20 M4 7 L6 4 L8 7 M10 7 L12 4 L14 7 M16 7 L18 4 L20 7',
@@ -64,6 +83,14 @@ const P: Record<string, string> = {
 const DELIVERY_ICON: Record<string, string> = {
   'sigil.spark_bolt': 'projectile', 'sigil.heavy_orb': 'heavyOrb', 'sigil.prism_lance': 'beam', 'sigil.rune_burst': 'explosion',
   'sigil.mire_field': 'area', 'sigil.wisp_familiar': 'summon', 'sigil.glyph_mine': 'trap', 'sigil.orbit_shards': 'orbital', 'sigil.arc_chain': 'chain',
+  'sigil.boomerang_blade': 'boomerang', 'sigil.coil_bolt': 'coil', 'sigil.meteor_rune': 'meteor', 'sigil.gravity_well': 'well',
+  'sigil.thread_snare': 'snare', 'sigil.bramble_totem': 'totem', 'sigil.crown_of_sparks': 'sparkCrown', 'sigil.weave_lash': 'lash',
+};
+
+/** Modifiers whose tags are shared with an older modifier get their own icon by id. */
+const MODIFIER_ICON: Record<string, string> = {
+  'sigil.blood_tithe': 'tithe', 'sigil.overcharge': 'overcharge', 'sigil.long_fuse': 'duration', 'sigil.quick_hands': 'quickHands',
+  'sigil.mirror_shard': 'mirror', 'sigil.wave_path': 'wave', 'sigil.keen_weave': 'crit', 'sigil.inward_pull': 'pull',
 };
 
 const TAG_ICON: Record<string, string> = {
@@ -75,6 +102,7 @@ export function iconKeyForSigil(s: SigilDef): string {
   if (s.kind === 'element' && s.element) return s.element;
   if (s.kind === 'multicast') return (s.draws ?? 2) >= 3 ? 'triple' : 'twin';
   if (s.kind === 'delivery') return DELIVERY_ICON[s.id] ?? s.delivery ?? 'projectile';
+  if (MODIFIER_ICON[s.id]) return MODIFIER_ICON[s.id];
   for (const t of s.tags) if (TAG_ICON[t]) return TAG_ICON[t];
   return 'info';
 }

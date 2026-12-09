@@ -252,6 +252,7 @@ export class World {
 
   healPlayer(amount: number, silent = false): void {
     if (!this.player.alive || amount <= 0) return;
+    amount *= this.stats.healMul;
     const before = this.player.hp;
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount);
     const healed = this.player.hp - before;
@@ -386,14 +387,14 @@ export class World {
 const PROJECTILE_DEFAULTS: Readonly<Omit<Projectile, 'packet' | 'hitIds'>> = {
   active: false, id: 0, team: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 0, radius: 0.2, life: 1, maxLife: 1, pierce: 0,
   bounces: 0, homing: 0, homingTarget: 0, homingTimer: 0, splits: 0, generation: 0, detonate: false, shape: 'orb',
-  color: 0xffffff, pullRadius: 0, bounceBurst: 0, areaMul: 1,
+  color: 0xffffff, pullRadius: 0, bounceBurst: 0, areaMul: 1, boomerang: false, returning: false, wave: 0, wavePhase: 0,
 };
 
 function emptyProjectile(): Projectile {
   return {
     active: false, id: 0, team: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 0, radius: 0.2, life: 1, maxLife: 1, pierce: 0,
     bounces: 0, homing: 0, homingTarget: 0, homingTimer: 0, splits: 0, generation: 0, detonate: false, shape: 'orb',
-    color: 0xffffff, pullRadius: 0, bounceBurst: 0, areaMul: 1,
+    color: 0xffffff, pullRadius: 0, bounceBurst: 0, areaMul: 1, boomerang: false, returning: false, wave: 0, wavePhase: 0,
     packet: { amount: 0, elements: [], potency: 1, critChance: 0, critMul: 2, sourceTeam: 0, sourceX: 0, sourceY: 0, knockback: 0, lifesteal: 0, chillBonus: 0, root: false, flags: 0 },
     hitIds: [],
   };

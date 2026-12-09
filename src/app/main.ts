@@ -5,7 +5,7 @@ import '@fontsource/inter/600.css';
 import '@fontsource/inter/800.css';
 import '../ui/styles.css';
 import { AudioEngine } from '../audio/audio';
-import { ROOMS } from '../data/balance';
+import { ECONOMY, ROOMS } from '../data/balance';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { Autopilot } from '../dev/autopilot';
 import { Stage } from '../dev/stage';
@@ -27,6 +27,7 @@ import { contentName, detectLanguage, setLanguage, t } from '../ui/i18n';
 import { LoomScreen } from '../ui/loom';
 import { MapScreen } from '../ui/map';
 import { CharacterSelect, ChoiceScreen, loomPadHint, MainMenu, PauseScreen, ResultScreen, SettingsScreen, ShrineScreen } from '../ui/menus';
+import { FusionScreen } from '../ui/fusion';
 import { SanctumScreen, type SanctumTab } from '../ui/sanctum';
 import type { UiContext } from '../ui/context';
 import { AudioBinder } from './audioBinder';
@@ -332,6 +333,16 @@ class App implements UiContext {
       this.openModal(screen);
       return;
     }
+    if (it.kind === 'fusionLoom') {
+      const screen = new FusionScreen(s.world.run, it.price, (id) => this.profile.discoveredSigils.includes(id), (a, b) => {
+        if (rooms.fuse(it.id, a, b)) {
+          this.audio.ui('confirm');
+          this.closeModal(screen);
+        } else this.audio.ui('error');
+      }, () => this.closeModal(screen));
+      this.openModal(screen);
+      return;
+    }
     if (it.kind === 'sigilChoice' || it.kind === 'relicChoice' || (it.kind === 'shrine' && it.paid && !it.used)) {
       const screen = new ChoiceScreen(it, (pick) => {
         if (rooms.choose(it.id, pick)) this.audio.ui('confirm');
@@ -397,7 +408,7 @@ class App implements UiContext {
     const reportToPlatform = !s.pilot && !this.stage?.tainted;
     for (const a of outcome.newAchievements) {
       if (reportToPlatform) this.platform.unlockAchievement(a.id);
-      this.hud.toast(t('achievement.unlocked', { name: a.name }), 'gold');
+      this.hud.toast(t('achievement.unlocked', { name: contentName(a.id, a.name) }), 'gold');
     }
     this.saveProfile();
     this.state = 'results';
@@ -594,6 +605,23 @@ class App implements UiContext {
     return this.renderer.frameStats();
   }
 
+  /**
+   * Debug (?debug=1): grants sigils, relics and fusion catalysts and places a Fusion Loom beside the
+   * player, so the fusion flow and its screen can be checked in the real build without playing to a shop.
+   */
+  debugLoot(o: { sigils?: string[]; relics?: string[]; catalysts?: number; open?: boolean }): boolean {
+    const s = this.session;
+    if (!s || s.demo) return false;
+    const w = s.world;
+    for (const id of o.sigils ?? []) w.run.addSigil(id);
+    for (const id of o.relics ?? []) w.run.addRelic(id);
+    w.run.fusionCatalysts += o.catalysts ?? 0;
+    const it: Interactable = { id: w.nextId(), kind: 'fusionLoom', x: w.player.x + 1.4, y: w.player.y, room: w.floor.startRoom, used: false, price: ECONOMY.fusionPrice, itemId: null, choices: [], paid: false };
+    w.interactables.push(it);
+    if (o.open ?? true) this.onInteract(it);
+    return true;
+  }
+
   debugState(): Record<string, unknown> {
     const w = this.session?.world;
     return {
@@ -633,7 +661,7 @@ function boot(): void {
     return;
   }
   if (DEBUG) {
-    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), probe: (x: number, y: number, r: number) => app.probe(x, y, r), programOwners: (h: string) => app.programOwners(h) };
+    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), probe: (x: number, y: number, r: number) => app.probe(x, y, r), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o) };
   }
   if (loading) {
     loading.classList.add('hide');
