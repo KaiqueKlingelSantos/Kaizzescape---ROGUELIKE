@@ -21,7 +21,7 @@ export class StatusSet {
 }
 
 /** `dormant`: inert and immune (a snuffed Wax Twin waiting to relight). */
-export type AIStateId = 'spawning' | 'chase' | 'windup' | 'active' | 'recover' | 'stagger' | 'transition' | 'dormant' | 'dead';
+export type AIStateId = 'spawning' | 'chase' | 'windup' | 'active' | 'recover' | 'stagger' | 'transition' | 'dormant' | 'latched' | 'dead';
 
 export interface AIState {
   state: AIStateId;
@@ -45,6 +45,10 @@ export interface AIState {
   anchored: boolean;
   anchorX: number;
   anchorY: number;
+  /** `charge`: distance to the first wall along the charge, fixed when the windup starts. */
+  reach: number;
+  /** Chained attacks: links left after the current one. */
+  chainLeft: number;
 }
 
 /** Boss and special-enemy rule state (sim/bossRules.ts), created on demand. */
@@ -58,6 +62,14 @@ export interface RuleState {
   snuffedAt: number;
   puddleTimer: number;
   extinguished: boolean;
+  /** Bloodletter Gargoyle: time left on the latch, the drain tick timer, and the HP it may lose before letting go. */
+  latchTimer: number;
+  drainTimer: number;
+  latchHp: number;
+  /** Lady Hemora: Ice charges on her cape, when the last one landed, and when her guard may break again. */
+  coag: number;
+  coagAt: number;
+  breakReadyAt: number;
 }
 
 /** Expanding ring of a bell toll: hits the player once where the band overlaps them, except inside a gap. */
@@ -116,6 +128,8 @@ export interface Actor {
   rule: RuleState | null;
   /** Spawned by a death split: never splits again. */
   splitChild: boolean;
+  /** Seconds left on a Standard-Bearer's rally (refreshed every tick while in its aura). */
+  rally: number;
 }
 
 export interface DamagePacket {
@@ -393,4 +407,18 @@ export interface SimEvents {
   twinFlame: { actorId: number; x: number; y: number; relit: boolean };
   /** Temporary wax tiles rose or melted (map indices). */
   waxChanged: { tiles: number[]; raised: boolean };
+  /** A front guard blocked a hit (Bolt Shieldbearer): spark at the shield. */
+  guarded: { actorId: number; x: number; y: number; angle: number };
+  /** A charge ended against a wall: the charger is stunned. */
+  chargeImpact: { actorId: number; x: number; y: number };
+  /** A gargoyle latched onto the player (attached) or let go; `drain` marks one drain tick. */
+  latch: { actorId: number; x: number; y: number; attached: boolean; drain: number };
+  /** Ice charges on Hemora's cape changed (0 after a guard break or when they fade). */
+  coagulate: { actorId: number; charges: number; max: number };
+  /** Hemora's guard broke: stagger and exposed core. */
+  guardBreak: { actorId: number; x: number; y: number };
+  /** Phase 3 maze rose (raised) or a shrink step was announced. */
+  maze: { room: number; step: number };
+  /** A Standard-Bearer's aura reached an ally that was not rallied a moment ago. */
+  rally: { actorId: number; x: number; y: number };
 }

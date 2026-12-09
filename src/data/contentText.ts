@@ -89,6 +89,12 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'enemy.wax_ember': { name: 'Brasa, o Pavio Rubro' },
   'enemy.wax_tallow': { name: 'Sebo, o Pavio Pálido' },
   'boss.wax_twins': { name: 'As Gêmeas de Cera' },
+  'enemy.standard_bearer': { name: 'Porta-Estandarte' },
+  'enemy.shieldbearer': { name: 'Escudeiro de Virotes' },
+  'enemy.executioner': { name: 'Carrasco de Engrenagens' },
+  'enemy.gargoyle': { name: 'Gárgula Sangradora' },
+  'enemy.blood_hound': { name: 'Cão de Sangue' },
+  'enemy.hemora': { name: 'Lady Hemora, a Castelã Carmesim' },
 
   // Sigils
   'sigil.spark_bolt': { name: 'Raio de Faísca', description: 'Um disparo veloz de Trama pura.' },

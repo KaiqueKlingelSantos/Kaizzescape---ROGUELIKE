@@ -262,6 +262,7 @@ export class LevelView {
     mk(low, WALL_LOW);
     this.buildCliffs([...high, ...low]);
     if (this.look.kit.ring === 'trees') this.buildTrees(trees);
+    else if (this.look.kit.ring === 'spires') this.buildSpires(trees);
     else this.buildPillars(trees);
   }
 
@@ -376,6 +377,43 @@ export class LevelView {
     });
   }
 
+  /**
+   * Citadel towers on the ring around the rooms: square keeps with merlons rising from the black ground, some
+   * of them hung with a crimson banner (scheme `support`). Tower color per instance from the `canopy` tokens.
+   */
+  private buildSpires(cells: Array<[number, number]>): void {
+    const parts: THREE.BufferGeometry[] = [
+      new THREE.BoxGeometry(0.78, 3.6, 0.78).translate(0, 1.8, 0),
+      new THREE.BoxGeometry(0.92, 0.18, 0.92).translate(0, 3.65, 0),
+    ];
+    for (const [mx, mz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push(new THREE.BoxGeometry(0.22, 0.26, 0.22).translate(mx * 0.33, 3.87, mz * 0.33));
+    const tower = mergeGeometries(parts);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+    const terrain = this.look.terrain;
+    const c = this.look.materials.canopy;
+    const mesh = new THREE.InstancedMesh(tower, mat, Math.max(1, cells.length));
+    mesh.count = cells.length;
+    const banners: THREE.Matrix4[] = [];
+    cells.forEach(([x, y], i) => {
+      const turn = Math.floor(hash2(x, y, 10) * 4) * (Math.PI / 2);
+      this.dummy.position.set(x + 0.5, terrain.groundY, y + 0.5);
+      this.dummy.rotation.set(0, turn, 0);
+      this.dummy.scale.set(1, (0.85 + hash2(x, y, 6) * 0.3) * terrain.treeScale, 1);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(i, this.dummy.matrix);
+      mesh.setColorAt(i, this.tmpColor.setHSL(c.hue[0] + hash2(x, y, 11) * (c.hue[1] - c.hue[0]), c.sat, c.light[0] + hash2(x, y, 12) * (c.light[1] - c.light[0])));
+      if (hash2(x, y, 17) < 0.35) banners.push(this.dummy.matrix.clone());
+    });
+    this.group.add(mesh);
+    if (banners.length === 0) return;
+    // A banner hangs on the tower face, just below the merlons (plane in the tower's local space).
+    const bannerGeo = new THREE.PlaneGeometry(0.5, 1.5).translate(0, 2.7, 0.4);
+    const bannerMat = new THREE.MeshStandardMaterial({ color: this.look.scheme.support, roughness: 0.85, side: THREE.DoubleSide });
+    const bannerMesh = new THREE.InstancedMesh(bannerGeo, bannerMat, banners.length);
+    banners.forEach((m, i) => bannerMesh.setMatrixAt(i, m));
+    this.group.add(bannerMesh);
+  }
+
   private buildObstacles(): void {
     const { map } = this;
     const rocks: Array<[number, number]> = [];
@@ -472,15 +510,26 @@ export class LevelView {
     }
     grassMesh.count = n;
     this.group.add(grassMesh);
-    // Glowing decor along walls: mushroom caps, or candles whose flames carry the glow.
+    // Glowing decor along walls: mushroom caps, candles or braziers whose flames carry the glow.
     const glowGeo = kit.glow === 'candles'
       ? new THREE.ConeGeometry(0.045, 0.12, 5).translate(0, 0.36, 0)
-      : kit.glow === 'crystals'
-        ? new THREE.OctahedronGeometry(0.1, 0).scale(0.7, 1.6, 0.7).translate(0, 0.16, 0)
-        : new THREE.SphereGeometry(0.11, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.14, 0);
+      : kit.glow === 'braziers'
+        ? new THREE.ConeGeometry(0.13, 0.26, 6).translate(0, 0.66, 0)
+        : kit.glow === 'crystals'
+          ? new THREE.OctahedronGeometry(0.1, 0).scale(0.7, 1.6, 0.7).translate(0, 0.16, 0)
+          : new THREE.SphereGeometry(0.11, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.14, 0);
     const shroomMesh = new THREE.InstancedMesh(glowGeo, this.mushroomMat, Math.max(1, shrooms.length));
-    const candleMesh = kit.glow === 'candles'
-      ? new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.06, 0.3, 6).translate(0, 0.15, 0), new THREE.MeshStandardMaterial({ color: 0x8c8474, roughness: 0.6 }), Math.max(1, shrooms.length))
+    const baseGeo = kit.glow === 'candles'
+      ? new THREE.CylinderGeometry(0.05, 0.06, 0.3, 6).translate(0, 0.15, 0)
+      : kit.glow === 'braziers'
+        // Iron brazier: a shallow bowl on three splayed legs.
+        ? mergeGeometries([
+          new THREE.CylinderGeometry(0.2, 0.12, 0.14, 8).translate(0, 0.52, 0),
+          ...[0, 1, 2].map((k) => new THREE.CylinderGeometry(0.02, 0.025, 0.5, 4).rotateZ(0.22).translate(0.09, 0.24, 0).rotateY((k / 3) * Math.PI * 2)),
+        ])
+        : null;
+    const candleMesh = baseGeo
+      ? new THREE.InstancedMesh(baseGeo, new THREE.MeshStandardMaterial(kit.glow === 'braziers' ? { color: 0x2a2628, roughness: 0.5, metalness: 0.5 } : { color: 0x8c8474, roughness: 0.6 }), Math.max(1, shrooms.length))
       : null;
     shroomMesh.count = shrooms.length;
     if (candleMesh) candleMesh.count = shrooms.length;
@@ -602,11 +651,23 @@ export class LevelView {
     for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === Tile.Wax) cells.push(i);
     if (this.waxMesh) { this.group.remove(this.waxMesh); this.waxMesh.dispose(); this.waxMesh = null; }
     if (cells.length === 0) return;
-    this.waxGeo ??= mergeGeometries([
-      new THREE.CylinderGeometry(0.42, 0.48, 1.1, 8).translate(0, 0.55, 0),
-      new THREE.CylinderGeometry(0.12, 0.09, 0.4, 5).translate(0.3, 0.9, 0.2),
-    ].map((g) => g.toNonIndexed()));
-    this.waxMat ??= new THREE.MeshStandardMaterial({ color: 0xb8a882, roughness: 0.45, emissive: new THREE.Color(0xff9a4a), emissiveIntensity: 0.08 });
+    const blood = this.look.kit.raised === 'blood';
+    // Wax: pale pillars with a drip. Blood (Hemora's maze): glossy coagulated blocks with a crusted lip. They are
+    // dark like the room walls (a clear value step below the granite floor, also for colorblind players) and only
+    // faintly crimson, so telegraphs and hostile projectiles stay the strongest reds on screen (C5 capture review).
+    this.waxGeo ??= blood
+      ? mergeGeometries([
+        new THREE.BoxGeometry(0.94, 1.15, 0.94).translate(0, 0.575, 0),
+        new THREE.BoxGeometry(1.0, 0.12, 1.0).translate(0, 1.18, 0),
+        new THREE.DodecahedronGeometry(0.16, 0).translate(0.22, 1.28, -0.18),
+      ].map((g) => (g.index ? g.toNonIndexed() : g)))
+      : mergeGeometries([
+        new THREE.CylinderGeometry(0.42, 0.48, 1.1, 8).translate(0, 0.55, 0),
+        new THREE.CylinderGeometry(0.12, 0.09, 0.4, 5).translate(0.3, 0.9, 0.2),
+      ].map((g) => g.toNonIndexed()));
+    this.waxMat ??= blood
+      ? new THREE.MeshStandardMaterial({ color: 0x3a1018, roughness: 0.28, metalness: 0.15, emissive: new THREE.Color(0xff4a5a), emissiveIntensity: 0.03, flatShading: true })
+      : new THREE.MeshStandardMaterial({ color: 0xb8a882, roughness: 0.45, emissive: new THREE.Color(0xff9a4a), emissiveIntensity: 0.08 });
     this.waxMesh = new THREE.InstancedMesh(this.waxGeo, this.waxMat, cells.length);
     this.waxMesh.castShadow = true;
     cells.forEach((idx, i) => {

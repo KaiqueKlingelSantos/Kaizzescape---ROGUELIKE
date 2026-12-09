@@ -94,6 +94,12 @@ function buildEnemyBody(shape: EnemyShape, color: number, accent: number): Model
     case 'echoThief': return echoThief(color, accent);
     case 'morvane': return morvane(color, accent);
     case 'waxTwin': return waxTwin(color, accent);
+    case 'standardBearer': return standardBearer(color, accent);
+    case 'shieldbearer': return shieldbearer(color, accent);
+    case 'executioner': return executioner(color, accent);
+    case 'gargoyle': return gargoyle(color, accent);
+    case 'bloodHound': return bloodHound(color, accent);
+    case 'hemora': return hemora(color, accent);
   }
 }
 
@@ -635,5 +641,225 @@ function waxTwin(color: number, accent: number): ModelRig {
   const flame = mesh(new THREE.ConeGeometry(0.2, 0.62, 7), core, 0, 2.72, 0);
   r.body.add(flame);
   r.parts.core = flame;
+  return r;
+}
+
+// ---------------------------------------------------------------- Crimson Citadel (content step C5)
+
+/** Standard-Bearer: a narrow armored herald under a banner pole twice its height (the tallest common silhouette). */
+function standardBearer(color: number, accent: number): ModelRig {
+  const r = rig(2.7);
+  const cloth = std(color, { roughness: 0.7 });
+  const iron = std(0x2a2628, { metalness: 0.55, roughness: 0.4 });
+  const flag = std(0x8a1e2c, { roughness: 0.8, side: THREE.DoubleSide });
+  const glow = glowMat(accent, 2.2);
+  track(r, cloth, iron, flag, glow);
+  r.glow.push(glow);
+  r.body.add(mesh(new THREE.ConeGeometry(0.42, 1.1, 6), cloth, 0, 0.55, 0));
+  r.body.add(mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.5, 6), iron, 0, 1.25, 0));
+  // Crested helm: a tall fin reads from any side.
+  r.body.add(mesh(new THREE.SphereGeometry(0.17, 7, 5), iron, 0, 1.66, 0));
+  r.body.add(mesh(new THREE.BoxGeometry(0.05, 0.26, 0.3), cloth, 0, 1.86, -0.02));
+  eyes(r, glow, 1.66, 0.15, 0.06, 0.03);
+  const pole = new THREE.Group();
+  pole.add(mesh(new THREE.CylinderGeometry(0.03, 0.035, 2.6, 5), iron, 0, 1.3, 0));
+  pole.add(mesh(new THREE.ConeGeometry(0.06, 0.2, 4), glow, 0, 2.7, 0));
+  pole.add(mesh(new THREE.BoxGeometry(0.62, 0.04, 0.04), iron, 0.31, 2.48, 0));
+  // The banner hangs from the crossbar; its brass sigil is the bearer's glow.
+  const banner = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.9), flag);
+  banner.position.set(0.31, 2.02, 0);
+  banner.rotation.y = Math.PI / 2;
+  pole.add(banner);
+  pole.add(mesh(new THREE.CircleGeometry(0.11, 8), glow, 0.31, 2.06, 0.012).rotateY(Math.PI / 2));
+  pole.position.set(0.36, 0, 0.1);
+  r.body.add(pole);
+  r.parts.staff = pole;
+  return r;
+}
+
+/** Bolt Shieldbearer: a squat, wide soldier behind a tower shield, a crossbow on its hip. */
+function shieldbearer(color: number, accent: number): ModelRig {
+  const r = rig(1.8);
+  const iron = std(color, { metalness: 0.5, roughness: 0.45 });
+  const dark = std(0x1a1618, { roughness: 0.8 });
+  const trim = std(0x7a1a26, { roughness: 0.6 });
+  const glow = glowMat(accent, 2.4);
+  track(r, iron, dark, trim, glow);
+  r.glow.push(glow);
+  r.body.add(mesh(new THREE.BoxGeometry(0.8, 0.8, 0.6), dark, 0, 0.6, -0.05));
+  r.body.add(mesh(new THREE.BoxGeometry(0.9, 0.3, 0.66), iron, 0, 1.08, -0.05));
+  // Bucket helm with a glowing visor slit, just above the shield's rim.
+  r.body.add(mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.36, 8), iron, 0, 1.42, 0));
+  r.body.add(mesh(new THREE.BoxGeometry(0.3, 0.04, 0.05), glow, 0, 1.45, 0.22));
+  for (const s of [-1, 1]) r.body.add(mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.5, 6), dark, 0.22 * s, 0.25, 0));
+  const bow = new THREE.Group();
+  bow.add(mesh(new THREE.BoxGeometry(0.08, 0.08, 0.6), dark, 0, 0, 0));
+  bow.add(mesh(new THREE.BoxGeometry(0.6, 0.05, 0.06), iron, 0, 0, 0.24));
+  bow.position.set(-0.5, 0.85, 0.05);
+  r.body.add(bow);
+  // The shield is its own part: the view lowers it while the guard is down (reload, stagger).
+  const shield = new THREE.Group();
+  shield.add(mesh(new THREE.BoxGeometry(1.1, 1.4, 0.12), iron, 0, 0, 0));
+  shield.add(mesh(new THREE.BoxGeometry(0.16, 1.3, 0.04), trim, 0, 0, 0.07));
+  shield.add(mesh(new THREE.BoxGeometry(1.0, 0.12, 0.04), trim, 0, 0.3, 0.07));
+  shield.position.set(0, 0.82, 0.48);
+  r.body.add(shield);
+  r.parts.shield = shield;
+  return r;
+}
+
+/** Gear Executioner: a hulking hooded headsman with a toothed gear on its back and a cleaver arm. */
+function executioner(color: number, accent: number): ModelRig {
+  const r = rig(2.3);
+  const hide = std(color, { roughness: 0.75 });
+  const iron = std(0x2c2a2c, { metalness: 0.6, roughness: 0.4 });
+  const hood = std(0x1c1012, { roughness: 0.85 });
+  const glow = glowMat(accent, 2.2);
+  track(r, hide, iron, hood, glow);
+  r.glow.push(glow);
+  r.body.add(mesh(new THREE.BoxGeometry(1.2, 1.0, 0.8), hide, 0, 1.15, 0));
+  r.body.add(mesh(new THREE.BoxGeometry(0.9, 0.6, 0.7), hood, 0, 0.45, 0));
+  r.body.add(mesh(new THREE.ConeGeometry(0.34, 0.62, 4), hood, 0, 1.9, 0.08).rotateY(Math.PI / 4));
+  eyes(r, glow, 1.82, 0.32, 0.09, 0.035);
+  // The gear turns while it charges (view: spin part).
+  const gear = new THREE.Group();
+  gear.add(mesh(new THREE.TorusGeometry(0.46, 0.09, 5, 14), iron, 0, 0, 0));
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    gear.add(mesh(new THREE.BoxGeometry(0.14, 0.14, 0.12), iron, Math.cos(a) * 0.58, Math.sin(a) * 0.58, 0).rotateZ(a));
+  }
+  gear.add(mesh(new THREE.SphereGeometry(0.12, 6, 4), glow, 0, 0, 0));
+  gear.position.set(0, 1.35, -0.5);
+  r.body.add(gear);
+  r.parts.spin = gear;
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(0.72 * s, 1.5, 0);
+    arm.add(mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.9, 6), hide, 0, -0.45, 0));
+    if (s > 0) {
+      // Cleaver: a broad blade on a short haft, the widest shape in its silhouette.
+      arm.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 5), iron, 0, -0.9, 0.25).rotateX(Math.PI / 2));
+      arm.add(mesh(new THREE.BoxGeometry(0.08, 0.7, 0.5), iron, 0, -1.0, 0.6));
+    }
+    r.body.add(arm);
+    r.parts[s < 0 ? 'armL' : 'armR'] = arm;
+  }
+  return r;
+}
+
+/** Bloodletter Gargoyle: a crouched stone imp with horns, bat wings and a hooked tail. */
+function gargoyle(color: number, accent: number): ModelRig {
+  const r = rig(1.0);
+  const stone = std(color, { roughness: 0.85, flatShading: true });
+  const wingMat = std(0x2c2628, { roughness: 0.8, side: THREE.DoubleSide });
+  const glow = glowMat(accent, 2.6);
+  track(r, stone, wingMat, glow);
+  r.glow.push(glow);
+  r.body.add(mesh(new THREE.DodecahedronGeometry(0.3, 0), stone, 0, 0.1, 0));
+  r.body.add(mesh(new THREE.DodecahedronGeometry(0.2, 0), stone, 0, 0.42, 0.18));
+  for (const s of [-1, 1]) {
+    const horn = mesh(new THREE.ConeGeometry(0.05, 0.28, 4), stone, 0.12 * s, 0.62, 0.12);
+    horn.rotation.z = -0.5 * s;
+    r.body.add(horn);
+    const claw = mesh(new THREE.ConeGeometry(0.05, 0.22, 4), stone, 0.16 * s, -0.2, 0.18);
+    claw.rotation.x = Math.PI;
+    r.body.add(claw);
+  }
+  eyes(r, glow, 0.46, 0.36, 0.07, 0.035);
+  const tail = mesh(new THREE.ConeGeometry(0.06, 0.6, 4), stone, 0, 0, -0.42);
+  tail.rotation.x = -1.2;
+  r.body.add(tail);
+  // Bat wings: a fan of two triangles per side, pivoting at the shoulder (flap animation).
+  const wingShape = new THREE.Shape();
+  wingShape.moveTo(0, 0);
+  wingShape.lineTo(0.75, 0.25);
+  wingShape.lineTo(0.62, -0.1);
+  wingShape.lineTo(0.38, -0.02);
+  wingShape.lineTo(0.2, -0.22);
+  wingShape.lineTo(0, 0);
+  for (const s of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(0.16 * s, 0.32, -0.06);
+    const wing = new THREE.Mesh(new THREE.ShapeGeometry(wingShape), wingMat);
+    wing.rotation.x = -Math.PI / 2;
+    wing.scale.x = s;
+    pivot.add(wing);
+    r.body.add(pivot);
+    r.parts[s < 0 ? 'wingL' : 'wingR'] = pivot;
+  }
+  return r;
+}
+
+/** Blood Hound: a low, long hound torn from Hemora's cape, with a ragged cloth fringe along its back. */
+function bloodHound(color: number, accent: number): ModelRig {
+  const r = rig(0.95);
+  const hide = std(color, { roughness: 0.6 });
+  const dark = std(0x1c060a, { roughness: 0.8 });
+  const glow = glowMat(accent, 2.4);
+  track(r, hide, dark, glow);
+  r.glow.push(glow);
+  r.body.add(mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.95, 7), hide, 0, 0.5, 0).rotateX(Math.PI / 2));
+  r.body.add(mesh(new THREE.BoxGeometry(0.26, 0.24, 0.34), hide, 0, 0.62, 0.58));
+  r.body.add(mesh(new THREE.ConeGeometry(0.11, 0.28, 5), dark, 0, 0.56, 0.84).rotateX(Math.PI / 2));
+  for (const s of [-1, 1]) {
+    r.body.add(mesh(new THREE.ConeGeometry(0.05, 0.16, 4), hide, 0.09 * s, 0.8, 0.52));
+    for (const z of [0.3, -0.3]) r.body.add(mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.42, 5), dark, 0.13 * s, 0.21, z));
+  }
+  eyes(r, glow, 0.66, 0.75, 0.08, 0.03);
+  for (let i = 0; i < 4; i++) r.body.add(mesh(new THREE.ConeGeometry(0.06, 0.2, 4), dark, 0, 0.74, 0.3 - i * 0.2));
+  const tail = mesh(new THREE.ConeGeometry(0.05, 0.4, 4), hide, 0, 0.6, -0.6);
+  tail.rotation.x = -2.1;
+  r.body.add(tail);
+  return r;
+}
+
+/** Lady Hemora: a tall duelist in a crimson gown, high collar and spiked crown, a flared cape and a rapier. */
+function hemora(color: number, accent: number): ModelRig {
+  const r = rig(3.6);
+  const gown = std(color, { roughness: 0.55 });
+  const capeMat = std(0x5a0f1e, { roughness: 0.7, side: THREE.DoubleSide });
+  // Ice coagulates the cape: the view tints it toward frost with the charges (entities.ts).
+  capeMat.userData.frost = true;
+  capeMat.userData.baseColor = capeMat.color.clone();
+  const steel = std(0xb8b4bc, { metalness: 0.8, roughness: 0.25 });
+  const skin = std(0xd8c8c4, { roughness: 0.6 });
+  const glow = glowMat(accent, 2.6);
+  track(r, gown, capeMat, steel, skin, glow);
+  r.glow.push(glow);
+  r.body.add(mesh(new THREE.ConeGeometry(0.85, 1.9, 9), gown, 0, 0.95, 0));
+  r.body.add(mesh(new THREE.CylinderGeometry(0.26, 0.34, 0.8, 8), gown, 0, 2.2, 0));
+  r.body.add(mesh(new THREE.SphereGeometry(0.2, 8, 6), skin, 0, 2.86, 0.02));
+  eyes(r, glow, 2.88, 0.18, 0.07, 0.03);
+  // High collar and a crown of five spikes: the silhouette's top reads as a spiked fan.
+  r.body.add(mesh(new THREE.CylinderGeometry(0.42, 0.22, 0.5, 9, 1, true), capeMat, 0, 2.7, -0.08));
+  for (let i = 0; i < 5; i++) {
+    const a = ((i - 2) / 2) * 0.7;
+    const spike = mesh(new THREE.ConeGeometry(0.035, 0.26, 4), glow, Math.sin(a) * 0.16, 3.12, Math.cos(a) * 0.05);
+    spike.rotation.z = -a * 0.6;
+    r.body.add(spike);
+  }
+  // Weak point: a blood gem at the heart, exposed after the lunge chain or a guard break.
+  const core = mesh(new THREE.OctahedronGeometry(0.16, 0), glowMat(accent, 2.5), 0, 2.25, 0.32);
+  r.body.add(core);
+  track(r, core.material as THREE.MeshStandardMaterial);
+  r.parts.core = core;
+  // The cape: a wide flared cone behind her (frost tints it as ice coagulates it).
+  const cape = new THREE.Group();
+  cape.position.set(0, 2.55, -0.18);
+  cape.add(mesh(new THREE.ConeGeometry(1.15, 2.5, 10, 1, true, Math.PI * 0.15, Math.PI * 1.7), capeMat, 0, -1.25, -0.25));
+  r.body.add(cape);
+  r.parts.cape = cape;
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(0.36 * s, 2.45, 0);
+    arm.add(mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.8, 6), gown, 0, -0.4, 0));
+    if (s > 0) {
+      // Rapier held forward: a long needle with a cup guard.
+      arm.add(mesh(new THREE.SphereGeometry(0.09, 6, 4, 0, Math.PI * 2, 0, Math.PI / 2), steel, 0, -0.82, 0.08).rotateX(Math.PI / 2));
+      arm.add(mesh(new THREE.BoxGeometry(0.03, 0.03, 1.5), steel, 0, -0.82, 0.85));
+    }
+    r.body.add(arm);
+    r.parts[s < 0 ? 'armL' : 'armR'] = arm;
+  }
   return r;
 }

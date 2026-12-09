@@ -41,7 +41,18 @@ export class AudioBinder {
       ev.on('echoReturned', () => a.echoes('returned')),
       ev.on('thiefEscaped', () => a.echoes('escaped')),
       ev.on('twinFlame', (e) => a.twinFlame(e.relit)),
-      ev.on('waxChanged', (e) => { if (e.raised) a.wax(); }),
+      ev.on('waxChanged', (e) => { if (e.raised && world.biome.id !== 'biome.crimson_citadel') a.wax(); }),
+      ev.on('guarded', () => a.citadel('clang')),
+      ev.on('chargeImpact', () => a.citadel('wallSlam')),
+      ev.on('latch', (e) => a.citadel(e.drain > 0 ? 'drain' : e.attached ? 'latch' : 'unlatch')),
+      ev.on('rally', () => a.citadel('rally')),
+      ev.on('coagulate', (e) => { if (e.charges > 0) a.citadel('coagulate'); }),
+      ev.on('guardBreak', () => a.citadel('guardBreak')),
+      ev.on('maze', (e) => a.citadel(e.step === 0 ? 'maze' : 'mazeStep')),
+      ev.on('bossPhase', (e) => {
+        const boss = world.actors.find((x) => x.alive && x.def?.boss?.rules === 'hemora');
+        if (boss && e.phase === 2) a.citadel('hounds');
+      }),
       ev.on('loot', (e) => {
         if (e.kind === 'sigil' && e.id) a.loot(RARITIES.indexOf(getSigil(e.id).rarity));
         else if (e.kind === 'relic' && e.id) a.loot(RARITIES.indexOf(getRelic(e.id).rarity));

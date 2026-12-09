@@ -200,3 +200,24 @@ Reading:
   - stress 60 enemies: avg 0.14 ms, p99 0.40 ms;
   - new "stress catacombs 60" case (beams, ring waves, thieves, splits): avg 0.073 ms, p99 0.20 ms, peak 3 live ring waves;
   - 1,500 projectiles: p99 0.72 ms.
+
+### 7.8 Content expansion C5 (Crimson Citadel) — measured
+
+`node e2e/renderstats.mjs --biome biome.crimson_citadel` on the C5 build (Kaizz, seed 8919). The busy scene holds ten citadel enemies: shieldbearers, gargoyles, a standard-bearer, executioners and blood hounds. The boss scene is Lady Hemora in phase 3, with the blood maze up.
+
+| Preset | Citadel: empty / 10 enemies / boss p3 | Programs | Triangles (empty / 10 enemies / boss p3) |
+|---|---|---|---|
+| Low | 43 / 139 / 81 | 36 | 233,807 / 239,875 / 240,235 |
+| Medium | 56 / 152 / 94 | 36 | 233,820 / 239,888 / 240,248 |
+| High | 84 / 225 / 138 | 51 | 249,682 / 258,122 / 261,048 |
+
+- **The Citadel costs about the same as the Catacombs** (§7.7: 43/141/81 on Low, 84/227/144 on High), with the same program count.
+  - The new kit pieces are instanced: the spire ring (one mesh plus one for banners), the brazier bases and their glow, and the blood walls (one mesh, rebuilt on arena changes).
+  - The Standard-Bearer's rally ring is one extra mesh per bearer.
+  - Every new enemy passes the mesh budget test (≤ 12 meshes, ≤ 16 for bosses).
+- **The Forest and Catacombs scenes were not re-measured in C5.** No code on their render path changed, except that a bearer adds its rally ring and the HUD has new toasts.
+- `npm run bench`:
+  - new "stress citadel 60" case: avg 0.113 ms, p50 0.106 ms, p99 0.224 ms, max 0.786 ms. Its load is rally auras (one neighbour query per bearer per tick), guards, wall charges, latches and hounds; 58 enemies were rallied at mid-run;
+  - stress 60 enemies: p99 0.364 ms;
+  - stress catacombs 60: p99 0.144 ms;
+  - 1,500 projectiles: p99 0.514 ms.

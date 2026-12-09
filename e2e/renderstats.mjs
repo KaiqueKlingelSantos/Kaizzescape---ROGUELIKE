@@ -20,6 +20,7 @@ const BIOME = biomeArg >= 0 ? process.argv[biomeArg + 1] : null;
 const CHAOS = {
   default: ['enemy.thornling', 'enemy.thornling', 'enemy.sporecaster', 'enemy.shaman', 'enemy.gloomwing', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.bramblebomb', 'enemy.thornling', 'enemy.sporecaster'],
   'biome.abyssal_catacombs': ['enemy.crawler', 'enemy.crawler', 'enemy.lamplighter', 'enemy.carillon', 'enemy.echo_thief', 'enemy.lamplighter', 'enemy.carillon', 'enemy.crawler_half', 'enemy.echo_thief', 'enemy.crawler'],
+  'biome.crimson_citadel': ['enemy.shieldbearer', 'enemy.gargoyle', 'enemy.standard_bearer', 'enemy.executioner', 'enemy.gargoyle', 'enemy.shieldbearer', 'enemy.blood_hound', 'enemy.gargoyle', 'enemy.executioner', 'enemy.blood_hound'],
 };
 const PORT = 4182;
 const BASE = `http://localhost:${PORT}/`;

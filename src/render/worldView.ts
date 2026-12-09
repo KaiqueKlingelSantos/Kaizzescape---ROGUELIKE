@@ -190,10 +190,55 @@ export class WorldView {
     s.push(ev.on('waxChanged', (e) => {
       if (!e.raised) return;
       const width = w.map.width;
+      const dust = this.look.kit.raised === 'blood' ? 0x7a1a28 : 0xb8a882;
       for (let i = 0; i < e.tiles.length; i += 2) {
         const idx = e.tiles[i];
-        this.particles.burst((idx % width) + 0.5, ((idx / width) | 0) + 0.5, 0.3, 0xb8a882, { count: 4, speed: 1.4, life: 0.4, size: 0.2, drag: 3 }, 0.9);
+        this.particles.burst((idx % width) + 0.5, ((idx / width) | 0) + 0.5, 0.3, dust, { count: 4, speed: 1.4, life: 0.4, size: 0.2, drag: 3 }, 0.9);
       }
+    }));
+    // ---- C5: citadel threats and rules
+    s.push(ev.on('guarded', (e) => {
+      // Shield block: a short fan of brass sparks off the shield face (no shake: blocks are frequent).
+      const fx = Math.cos(e.angle);
+      const fy = Math.sin(e.angle);
+      for (let i = 0; i < 9; i++) {
+        const spread = (Math.random() - 0.5) * 1.6;
+        const sx = fx * Math.cos(spread) - fy * Math.sin(spread);
+        const sy = fx * Math.sin(spread) + fy * Math.cos(spread);
+        this.particles.emit(e.x, e.y, 0.9, sx * 4.5, sy * 4.5, 1 + Math.random() * 1.5, 0xffd9a0, 0.22, 0.1, 0, 6, 3, 1.8);
+      }
+    }));
+    s.push(ev.on('chargeImpact', (e) => {
+      this.particles.burst(e.x, e.y, 0.5, 0x6a5c5c, { count: 22, speed: 3, life: 0.6, size: 0.32, drag: 2.5, up: 1.5, gravity: 3 }, 0.8);
+      this.fx.shockwave(e.x, e.y, 1.6, 0xffa040, true, false, false);
+    }));
+    s.push(ev.on('latch', (e) => {
+      const p = w.player;
+      if (e.drain > 0) {
+        // The tether: blood motes stream from the hero into the gargoyle on every drain tick.
+        for (let i = 0; i < 6; i++) {
+          const k = i / 6;
+          this.particles.emit(p.x + (e.x - p.x) * k, p.y + (e.y - p.y) * k, 1.0 + k * 0.4, (e.x - p.x) * 2, (e.y - p.y) * 2, 0.6, 0xff4a6a, 0.35, 0.13, 0.04, 0, 0.5, 1.6);
+        }
+      } else if (e.attached) {
+        this.particles.burst(e.x, e.y, 1.2, 0xff3a5a, { count: 14, speed: 2.5, life: 0.4, size: 0.18, drag: 3 }, 1.6);
+      } else {
+        this.particles.burst(e.x, e.y, 1.2, 0x4a4448, { count: 12, speed: 3, life: 0.45, size: 0.22, drag: 2.5 }, 0.8);
+      }
+    }));
+    s.push(ev.on('coagulate', (e) => {
+      if (e.charges <= 0) return;
+      const a = w.actorById(e.actorId);
+      if (a) this.particles.burst(a.x, a.y, 2.2, 0xcfe8ff, { count: 4 + e.charges * 2, speed: 2, life: 0.4, size: 0.14, drag: 3 }, 1.4);
+    }));
+    s.push(ev.on('guardBreak', (e) => {
+      this.particles.burst(e.x, e.y, 2.0, 0xcfe8ff, { count: 44, speed: 6, life: 0.7, size: 0.26, drag: 2, up: 2, gravity: 5 }, 2.2);
+      this.fx.shockwave(e.x, e.y, 3, 0xcfe8ff, false, true, false);
+      this.r.iso.addTrauma(0.35);
+    }));
+    s.push(ev.on('maze', (e) => { if (e.step > 0) this.r.iso.addTrauma(0.15); }));
+    s.push(ev.on('rally', (e) => {
+      for (let i = 0; i < 5; i++) this.particles.emit(e.x + (Math.random() - 0.5) * 0.6, e.y + (Math.random() - 0.5) * 0.6, 0.4, 0, 0, 1.6 + Math.random(), 0xffb86b, 0.6, 0.12, 0, 0, 1, 1.3);
     }));
     s.push(ev.on('bossPhase', () => {
       this.r.iso.addTrauma(0.7);

@@ -5,6 +5,7 @@ import type { Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
 import { TEAM_ENEMY, type Actor, type DamagePacket } from './types';
 import type { World } from './world';
+import { damageMulOf } from './enemyRules';
 
 /**
  * Arena mechanics shared by enemies and bosses: expanding ring waves with safe gaps (bell tolls), temporary
@@ -77,7 +78,7 @@ function updateRingWaves(world: World, dt: number): void {
 
 /** Packet for an enemy attack (shared shape with enemyAI's packets). */
 export function hostilePacket(a: Actor, damage: number, element: AttackDef['strikeElement'] = null): DamagePacket {
-  return makePacket({ amount: damage * a.damageMul, sourceTeam: TEAM_ENEMY, elements: element ? [element] : [], sourceX: a.x, sourceY: a.y, knockback: 5, flags: 0 });
+  return makePacket({ amount: damage * damageMulOf(a), sourceTeam: TEAM_ENEMY, elements: element ? [element] : [], sourceX: a.x, sourceY: a.y, knockback: 5, flags: 0 });
 }
 
 // ------------------------------------------------------------------ wax walls

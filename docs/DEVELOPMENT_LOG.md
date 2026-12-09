@@ -2,6 +2,62 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-09 — Content expansion C5: the Crimson Citadel (biome 3, Lady Hemora)
+
+Spec: `docs/specs/CONTENT_EXPANSION.md` §3.2 and §3.3. The design and acceptance criteria were written before the code, under "Design for C5". The differences are written under "As built in C5".
+
+**Built**
+- **Biome.** `biome.crimson_citadel` is implemented, so a normal run has three floors: Forest, Catacombs, Citadel.
+  - Palette inside the luminance bands; hazard "Bloodfont" (10 dps, 15% slow); encounter table (Shieldbearer and Gargoyle from depth 0, Standard-Bearer from 1, Executioner from 2).
+  - `BIOME_LOOK`: warm torch key, cold blue rim, crimson accent, moods per room state.
+  - Kit: spire towers with merlons and crimson banners, rubble, iron braziers with ward-fire, masonry blocks, Bloodfont pools. New kit field `raised: 'blood'` for the maze walls.
+- **Four enemies and the hounds** (data in `data/enemies.ts`, rules in `sim/enemyAI.ts`, `sim/enemyRules.ts` and `combat/damage.ts`, models in `render/models.ts`):
+  - **Standard-Bearer:** rallies allies within 5 m (+25% damage through `damageMulOf`, +15% speed); never itself or a boss; ends 0.3 s after its death.
+  - **Bolt Shieldbearer:** the front 120° blocks non-DoT hits (`guarded`, 0 damage). It turns at 1.6 rad/s and attacks only when the player is in front. The guard is down during the crossbow recovery, stagger, stun or freeze.
+  - **Gear Executioner:** new `charge` attack kind. The telegraph covers the path to the first wall. At 11 m/s it hits the player at most once; at a wall it is stunned 2 s and Vulnerable.
+  - **Bloodletter Gargoyle:** the dive latches on (`latched` AI state). It drains 4 HP/s and heals itself. A dash, 12 HP lost, a stagger or 4 s detach it, followed by a 3 s dive lockout. Only one gargoyle holds the player at a time.
+  - **Blood Hound:** fast melee lunge (70 HP), summoned by Hemora.
+- **Lady Hemora, the Crimson Castellan** (3200 HP, `bossRules.ts` module `hemora`):
+  - chained attacks (`chain`, `finalRecovery`): three rapier lunges, only the last exposing the core; blood-blade fan;
+  - phase 2: three hounds, topped back up to 3 (`summonCap`);
+  - phase 3: a shrinking maze of two square blood-wall rings with opposite openings, Bloodfont outside at 8 s and beyond 5 tiles at 16 s (warned, door clearance), sanguine rain;
+  - Ice weak point: 5 Ice hits within 4 s break her guard (1.4 s stagger, 3.5 s core), at most every 8 s;
+  - her walls melt when she dies.
+- **Presentation:**
+  - the shield drops while the guard is down; the gear idles, winds up and races during a charge; the cape frosts with the Ice charges; dashed rally ring around a bearer;
+  - particles for the shield spark, wall impact, latch grab, drain tether and release, coagulation, guard break, rally motes and blood dust;
+  - procedural audio for clang, wall slam, latch, unlatch, drain pulse, rally horn, coagulation chime, guard break, hounds, maze rise and shrink steps;
+  - HUD toasts (shield hint once per floor, latch, guard break, maze);
+  - EN and PT-BR names and toasts.
+- **Dev:** citadel casts in `e2e/biome-capture.mjs` and `e2e/renderstats.mjs`; a "stress citadel 60" bench case.
+
+**Verified**
+- `npm run typecheck` is clean.
+- `npm test` gives 262 passed and 1 skipped:
+  - `tests/citadel.test.ts` holds 21 tests that cover every C5 acceptance criterion:
+    - rally ×1.25, not at 6 m, ends within 0.3 s;
+    - front block 0 + `guarded`, back lands, DoT lands, recovery and stagger land, turn rate, no attack from behind;
+    - telegraph = reach to the wall, one hit, stun + Vulnerable at the wall, none in open space;
+    - dive grabs, 4 HP/s drain and heal, dash same tick, 11 vs 12 HP, 4 s release and lockout, one holder at a time;
+    - lunge chain of 3 with the core only after the last; three phases; 3 hounds, never above 3;
+    - maze openings walkable, no wall on an actor or near a door, center connected outside; shrink steps in order at 8 s and 16 s, beyond 7 then 5, clear of doors; inner ring falls; walls melt on her death;
+    - 5 Ice break, 4 do not, 8 s apart, charges fade; no charge from DoT, non-Ice or enemy Ice;
+    - a three-floor god-mode autopilot run on the real plan (seed 8919) that beats Thornveil, Morvane and Hemora;
+  - `tests/level-view.test.ts` adds the blood-wall kit (value below the floor) and the citadel models with their animated parts;
+  - `tests/catacombs.test.ts` now expects the Catacombs to be floor 2 of 3 (the floor completes, no victory).
+- `npm run bench`: stress citadel 60 avg 0.113 ms, p99 0.224 ms; the other cases are inside budget (`PERFORMANCE_REPORT.md` §7.8).
+- `npm run build && npm run e2e` passes 41/41. The e2e autopilot still runs two floors (`floors=2`).
+- `node e2e/renderstats.mjs --biome biome.crimson_citadel`: 43/139/81 draw calls on Low, 84/225/138 on High (§7.8).
+- `node e2e/biome-capture.mjs --biome biome.crimson_citadel --label c5`: environment, lineup, four fight frames and the three Hemora phases, color and grayscale (`docs/visual/c5/`), with no console error.
+  - The first capture showed saturated crimson maze walls. They competed with the telegraphs and almost matched the floor in grayscale. They are now dark oxblood, and the sheets were re-captured after the fix.
+
+**Not done in C5 (honest list)**
+- The Citadel is not reached by the e2e autopilot (SwiftShader time keeps it at two floors). Its full run is only checked by the unit-test autopilot, and in the real build only through the debug biome slice used by the capture.
+- Banners hang on 35% of the towers, but most face away from the fixed camera, so few show in the captures.
+- The sealed-door barrier lattice (generic) still reads as an orange lattice in this palette. To revisit in visual phase 6, as noted in C4.
+- The Forest and Catacombs render stats were not re-measured in C5.
+- No new recorded audio: every new sound is procedural.
+
 ## 2026-12-09 — Content expansion C4: the Abyssal Catacombs (biome 2, Morvane, the Wax Twins)
 
 Spec: `docs/specs/CONTENT_EXPANSION.md` §3.2 and §3.3. Differences from the proposal are written in the spec under "As built in C4".

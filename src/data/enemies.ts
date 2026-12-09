@@ -4,15 +4,17 @@ export type Archetype = 'melee' | 'ranged' | 'assassin' | 'tank' | 'summoner' | 
 /**
  * Attack timelines. `rootSlam` drops telegraphed ground strikes on the player's position; `vineSweep` and
  * `beamSweep` sweep a line across the telegraphed arc; `ringWave` launches expanding rings with safe gaps;
- * `wall` raises a line of temporary wax tiles; `echoReplay` re-strikes the boss's recorded impacts.
+ * `wall` raises a line of temporary wax tiles; `echoReplay` re-strikes the boss's recorded impacts; `charge` runs in a
+ * straight line up to the first wall (its whole path is telegraphed) and stuns the charger if it reaches the wall.
  */
 export type AttackKind =
   | 'swipe' | 'lunge' | 'volley' | 'slam' | 'summon' | 'dive' | 'explode' | 'radial' | 'spiral' | 'rootSlam' | 'vineSweep'
-  | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay';
+  | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay' | 'charge';
 export type TokenType = 'melee' | 'ranged' | 'none';
 export type EnemyShape =
   | 'thornling' | 'sporecaster' | 'duskstalker' | 'barkhide' | 'shaman' | 'gloomwing' | 'bramblebomb' | 'warden'
-  | 'lamplighter' | 'carillon' | 'crawler' | 'crawlerHalf' | 'echoThief' | 'morvane' | 'waxTwin';
+  | 'lamplighter' | 'carillon' | 'crawler' | 'crawlerHalf' | 'echoThief' | 'morvane' | 'waxTwin'
+  | 'standardBearer' | 'shieldbearer' | 'executioner' | 'gargoyle' | 'bloodHound' | 'hemora';
 
 /** Expanding ring wave (bell tolls): `gaps` safe openings of `gapDeg` each, at a random rotation per ring. */
 export interface RingWaveSpec {
@@ -30,7 +32,7 @@ export interface RingWaveSpec {
 }
 
 /** Boss rule modules (sim/bossRules.ts): arena changes per phase and boss-specific rules. */
-export type BossRuleId = 'warden' | 'morvane' | 'waxTwins';
+export type BossRuleId = 'warden' | 'morvane' | 'waxTwins' | 'hemora';
 
 export interface BossConfig {
   rules: BossRuleId;
@@ -87,6 +89,17 @@ export interface AttackDef {
   strikeElement?: ElementId | null;
   /** The boss records where this attack landed, for an `echoReplay` attack to strike there again. */
   echo?: boolean;
+  /** The attack is chained this many times in a row (`recovery` between links, `finalRecovery` after the last). */
+  chain?: number;
+  finalRecovery?: number;
+  /** A summon is skipped while this many of the summoner's minions are alive. */
+  summonCap?: number;
+  /** A shield-bearer's guard is down during this attack's recovery (the reload). */
+  lowersGuard?: boolean;
+  /** A dive that connects latches onto the player and drains (Bloodletter Gargoyle). */
+  latch?: boolean;
+  /** `charge`: seconds the charger is stunned (and Vulnerable) when it reaches a wall. */
+  wallStun?: number;
 }
 
 export interface EnemyDef {
@@ -116,6 +129,10 @@ export interface EnemyDef {
   onDeath?: { spawnId: string; count: number };
   /** Boss-only configuration. */
   boss?: BossConfig;
+  /** Front guard (Bolt Shieldbearer): non-DoT hits from inside `arcDeg` of its facing deal nothing; it turns at `turnRate` rad/s. */
+  guard?: { arcDeg: number; turnRate: number };
+  /** Rallies nearby allies (Standard-Bearer; numbers in ENEMY_RULES.rally). */
+  rallies?: boolean;
 }
 
 export const ENEMIES: EnemyDef[] = [
@@ -251,6 +268,60 @@ export const ENEMIES: EnemyDef[] = [
     attacks: [
       { id: 'atk.wax_wall', kind: 'wall', minRange: 1.5, maxRange: 10, telegraph: 0.9, active: 0.1, recovery: 1.0, cooldown: 6, damage: 0, radius: 7, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3] },
       { id: 'atk.tallow_slam', kind: 'slam', minRange: 0, maxRange: 2.6, telegraph: 0.85, active: 0.1, recovery: 1.0, cooldown: 3, damage: 16, radius: 2.6, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3], exposesCore: true },
+    ],
+  },
+  // ---------------------------------------------------------------- Crimson Citadel (content step C5)
+  {
+    id: 'enemy.standard_bearer', name: 'Standard-Bearer', archetype: 'summoner', shape: 'standardBearer',
+    hp: 46, speed: 2.5, radius: 0.5, height: 2.2, poise: 20, armor: 0.05, resist: { blood: 0.3, ice: -0.25 },
+    cost: 4, gold: 6, color: 0x4a2228, accent: 0xffb86b, flying: false, preferredRange: [5, 8], knockbackResist: 0.3,
+    rallies: true,
+    attacks: [{ id: 'atk.banner_thrust', kind: 'swipe', minRange: 0, maxRange: 2.2, telegraph: 0.5, active: 0.12, recovery: 0.6, cooldown: 1.6, damage: 9, radius: 2.3, arcDeg: 60, token: 'melee', weight: 1 }],
+  },
+  {
+    id: 'enemy.shieldbearer', name: 'Bolt Shieldbearer', archetype: 'tank', shape: 'shieldbearer',
+    hp: 70, speed: 1.8, radius: 0.62, height: 1.7, poise: 55, armor: 0.1, resist: { lightning: -0.3, gravity: -0.2 },
+    cost: 5, gold: 7, color: 0x3c3a40, accent: 0xff6b4a, flying: false, preferredRange: [4, 7], knockbackResist: 0.75,
+    guard: { arcDeg: 120, turnRate: 1.6 },
+    attacks: [
+      { id: 'atk.crossbow_bolt', kind: 'volley', minRange: 2, maxRange: 11, telegraph: 0.65, active: 0.1, recovery: 1.1, cooldown: 2.6, damage: 11, radius: 0, arcDeg: 0, token: 'ranged', weight: 2, lowersGuard: true,
+        projectile: { speed: 13, radius: 0.24, count: 1, spreadDeg: 0, life: 1.4, color: 0xff6b4a } },
+      { id: 'atk.shield_bash', kind: 'swipe', minRange: 0, maxRange: 1.9, telegraph: 0.55, active: 0.12, recovery: 0.7, cooldown: 2.2, damage: 12, radius: 2.0, arcDeg: 70, token: 'melee', weight: 1 },
+    ],
+  },
+  {
+    id: 'enemy.executioner', name: 'Gear Executioner', archetype: 'tank', shape: 'executioner',
+    hp: 110, speed: 2.0, radius: 0.8, height: 2.1, poise: 80, armor: 0.2, resist: { fire: 0.3, lightning: -0.35, ice: -0.2 },
+    cost: 6, gold: 9, color: 0x4a3a34, accent: 0xffa040, flying: false, preferredRange: [3, 9], knockbackResist: 0.85,
+    attacks: [
+      { id: 'atk.gear_charge', kind: 'charge', minRange: 2.5, maxRange: 12, telegraph: 0.9, active: 2.0, recovery: 0.8, cooldown: 4.5, damage: 24, radius: 14, arcDeg: 0, token: 'melee', weight: 3, wallStun: 2 },
+      { id: 'atk.cleaver_sweep', kind: 'swipe', minRange: 0, maxRange: 2.4, telegraph: 0.7, active: 0.15, recovery: 0.9, cooldown: 2.6, damage: 16, radius: 2.5, arcDeg: 130, token: 'melee', weight: 1 },
+    ],
+  },
+  {
+    id: 'enemy.gargoyle', name: 'Bloodletter Gargoyle', archetype: 'flyer', shape: 'gargoyle',
+    hp: 32, speed: 4.2, radius: 0.5, height: 2.3, poise: 14, armor: 0.1, resist: { blood: 0.5, gravity: -0.4, light: -0.3 },
+    cost: 3, gold: 4, color: 0x4a4448, accent: 0xff3a5a, flying: true, preferredRange: [3.5, 6], knockbackResist: 0.1,
+    attacks: [{ id: 'atk.bloodletter_dive', kind: 'dive', minRange: 1.5, maxRange: 6.5, telegraph: 0.55, active: 0.4, recovery: 0.8, cooldown: 3, damage: 6, radius: 6, arcDeg: 0, token: 'melee', weight: 1, latch: true }],
+  },
+  {
+    id: 'enemy.blood_hound', name: 'Blood Hound', archetype: 'melee', shape: 'bloodHound',
+    hp: 70, speed: 5.0, radius: 0.5, height: 0.9, poise: 20, armor: 0, resist: { blood: 0.5, ice: -0.3 },
+    cost: 2, gold: 1, color: 0x5a1420, accent: 0xff5a6a, flying: false, preferredRange: [0, 1.4], knockbackResist: 0.2,
+    attacks: [{ id: 'atk.hound_bite', kind: 'lunge', minRange: 1.2, maxRange: 4.5, telegraph: 0.45, active: 0.22, recovery: 0.7, cooldown: 2.2, damage: 9, radius: 3.5, arcDeg: 0, token: 'melee', weight: 1 }],
+  },
+  {
+    id: 'enemy.hemora', name: 'Lady Hemora, the Crimson Castellan', archetype: 'boss', shape: 'hemora',
+    hp: 3200, speed: 2.4, radius: 1.1, height: 3.4, poise: 400, armor: 0.1, resist: { blood: 0.6, shadow: 0.3, ice: -0.2 },
+    cost: 0, gold: 150, color: 0x3a0e18, accent: 0xff4a6a, flying: false, preferredRange: [2.5, 7], knockbackResist: 1,
+    boss: { rules: 'hemora' },
+    attacks: [
+      { id: 'atk.crimson_lunge', kind: 'lunge', minRange: 2, maxRange: 9, telegraph: 0.72, active: 0.28, recovery: 0.3, cooldown: 4, damage: 18, radius: 7.5, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], chain: 3, finalRecovery: 1.3, exposesCore: true },
+      { id: 'atk.rapier_riposte', kind: 'swipe', minRange: 0, maxRange: 3, telegraph: 0.6, active: 0.15, recovery: 0.8, cooldown: 2.6, damage: 16, radius: 3.2, arcDeg: 120, token: 'none', weight: 2, phases: [1, 2, 3] },
+      { id: 'atk.blood_fan', kind: 'volley', minRange: 2, maxRange: 14, telegraph: 0.7, active: 0.1, recovery: 0.8, cooldown: 4.5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3],
+        projectile: { speed: 9, radius: 0.32, count: 5, spreadDeg: 13, life: 2.4, color: 0xff4a6a, element: 'blood' } },
+      { id: 'atk.call_hounds', kind: 'summon', minRange: 0, maxRange: 22, telegraph: 1.0, active: 0.1, recovery: 0.9, cooldown: 14, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2, summonId: 'enemy.blood_hound', summonCount: 3, summonCap: 3, phases: [2, 3] },
+      { id: 'atk.sanguine_rain', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 5, damage: 16, radius: 2.0, arcDeg: 0, token: 'none', weight: 3, repeats: 3, phases: [3], strikeElement: 'blood' },
     ],
   },
 ];

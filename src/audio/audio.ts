@@ -31,6 +31,9 @@ const ELEMENT_TINT: Record<ElementId, { freq: number; wave: OscillatorType; nois
 
 interface Voice { until: number }
 
+/** Crimson Citadel sound cues (see AudioEngine.citadel). */
+export type CitadelCue = 'clang' | 'wallSlam' | 'latch' | 'unlatch' | 'drain' | 'rally' | 'coagulate' | 'guardBreak' | 'hounds' | 'maze' | 'mazeStep';
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -324,6 +327,76 @@ export class AudioEngine {
     if (!this.allow('wax', 1, 0.3, 0.4)) return;
     this.hiss(this.sfxBus, 0.3, { gain: 0.1, type: 'lowpass', freq: 500, endFreq: 180 });
     this.tone(this.sfxBus, 70, 0.3, { wave: 'triangle', gain: 0.08, endFreq: 50 });
+  }
+
+  /**
+   * Crimson Citadel cues (procedural, voice-limited like every other SFX): shield clang, the executioner's wall
+   * slam, the gargoyle's latch (grab, drain pulse, release), the banner rally, Hemora's coagulating cape and guard
+   * break, her hounds, and the blood maze (walls rising, then each shrink step).
+   */
+  citadel(kind: CitadelCue): void {
+    if (!this.ready) return;
+    switch (kind) {
+      case 'clang':
+        if (!this.allow('clang', 2, 0.08, 0.4)) return;
+        // Struck iron plate: inharmonic partials, fast decay, a little noise on the strike.
+        for (const [i, r] of [1, 2.32, 3.86].entries()) this.tone(this.sfxBus, 620 * r, 0.32 / (1 + i * 0.6), { wave: 'triangle', gain: 0.05 / (1 + i), attack: 0.002 });
+        this.hiss(this.sfxBus, 0.05, { gain: 0.05, type: 'highpass', freq: 3000 });
+        break;
+      case 'wallSlam':
+        if (!this.allow('slam', 1, 0.2, 0.6)) return;
+        this.tone(this.sfxBus, 62, 0.45, { wave: 'sine', gain: 0.2, endFreq: 38, attack: 0.003 });
+        this.hiss(this.sfxBus, 0.4, { gain: 0.14, type: 'lowpass', freq: 900, endFreq: 200 });
+        for (const [i, r] of [1, 1.47].entries()) this.tone(this.sfxBus, 180 * r, 0.25, { wave: 'square', gain: 0.025, filter: 700, delay: 0.02 * i });
+        break;
+      case 'latch':
+        if (!this.allow('latch', 1, 0.2, 0.4)) return;
+        this.hiss(this.sfxBus, 0.18, { gain: 0.1, type: 'bandpass', freq: 700, endFreq: 1400, q: 2 });
+        this.tone(this.sfxBus, 240, 0.2, { wave: 'sawtooth', gain: 0.04, filter: 1200, endFreq: 160 });
+        break;
+      case 'unlatch':
+        if (!this.allow('unlatch', 1, 0.2, 0.3)) return;
+        this.hiss(this.sfxBus, 0.25, { gain: 0.08, type: 'bandpass', freq: 1600, endFreq: 500, q: 1.2 });
+        break;
+      case 'drain':
+        if (!this.allow('drain', 1, 0.3, 0.3)) return;
+        // A muffled heartbeat pulse on each drain tick (quiet: it repeats every 0.5 s).
+        this.tone(this.sfxBus, 55, 0.12, { wave: 'sine', gain: 0.1, endFreq: 45 });
+        this.tone(this.sfxBus, 52, 0.1, { wave: 'sine', gain: 0.07, endFreq: 42, delay: 0.14 });
+        break;
+      case 'rally':
+        if (!this.allow('rally', 1, 1.2, 0.6)) return;
+        // A short horn fifth: the banner calls its allies.
+        this.tone(this.sfxBus, 196, 0.5, { wave: 'sawtooth', gain: 0.03, filter: 900, attack: 0.05 });
+        this.tone(this.sfxBus, 294, 0.5, { wave: 'sawtooth', gain: 0.025, filter: 900, attack: 0.05, delay: 0.06 });
+        break;
+      case 'coagulate':
+        if (!this.allow('coag', 2, 0.06, 0.25)) return;
+        this.tone(this.sfxBus, 1760, 0.2, { wave: 'sine', gain: 0.035, attack: 0.002 });
+        break;
+      case 'guardBreak':
+        if (!this.allow('gbreak', 1, 0.3, 1.0)) return;
+        for (let i = 0; i < 6; i++) this.tone(this.sfxBus, 2200 + i * 370, 0.3, { wave: 'triangle', gain: 0.03, delay: i * 0.025, attack: 0.002 });
+        this.hiss(this.sfxBus, 0.45, { gain: 0.12, type: 'highpass', freq: 2500 });
+        this.tone(this.sfxBus, 98, 0.8, { wave: 'sine', gain: 0.12, endFreq: 70 });
+        break;
+      case 'hounds':
+        if (!this.allow('hounds', 1, 0.8, 0.8)) return;
+        // A rough, low snarl: filtered noise over a wobbling saw.
+        this.tone(this.sfxBus, 90, 0.7, { wave: 'sawtooth', gain: 0.06, filter: 500, endFreq: 70, detune: 25 });
+        this.hiss(this.sfxBus, 0.6, { gain: 0.08, type: 'bandpass', freq: 400, endFreq: 250, q: 3 });
+        break;
+      case 'maze':
+        if (!this.allow('maze', 1, 0.5, 1.2)) return;
+        this.hiss(this.sfxBus, 1.0, { gain: 0.12, type: 'lowpass', freq: 300, endFreq: 900, attack: 0.2 });
+        this.tone(this.sfxBus, 49, 1.1, { wave: 'sine', gain: 0.14, endFreq: 65, attack: 0.15 });
+        break;
+      case 'mazeStep':
+        if (!this.allow('mazestep', 1, 0.5, 0.8)) return;
+        this.tone(this.sfxBus, 73, 0.7, { wave: 'triangle', gain: 0.1, endFreq: 55 });
+        this.hiss(this.sfxBus, 0.5, { gain: 0.08, type: 'lowpass', freq: 700, endFreq: 250 });
+        break;
+    }
   }
 
   noMana(): void {

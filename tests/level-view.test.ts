@@ -53,6 +53,42 @@ describe('Level view builds for every implemented biome (environment kit)', () =
   });
 });
 
+describe('Citadel presentation pieces', () => {
+  it('blood maze walls use the blood kit: dark oxblood blocks on wax tiles, gone when they melt', () => {
+    const citadel = BIOMES.find((b) => b.id === 'biome.crimson_citadel')!;
+    expect(biomeLook(citadel.id).kit.raised).toBe('blood');
+    const floor = generateFloor(8919, citadel);
+    const view = new LevelView(floor, citadel);
+    const room = floor.rooms[floor.startRoom];
+    const idx = room.cy * floor.map.width + room.cx;
+    const mat = () => (view as unknown as { waxMat: THREE.MeshStandardMaterial | null }).waxMat;
+    const count = () => { let n = 0; view.group.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.Mesh).material === mat()) n += (o as THREE.InstancedMesh).count; }); return n; };
+    floor.map.tiles[idx] = Tile.Wax;
+    view.refreshDynamic();
+    expect(count()).toBe(1);
+    // A value step below the granite floor (C5 capture review), not a saturated crimson.
+    const c = mat()!.color;
+    expect(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b).toBeLessThan(0.03);
+    floor.map.tiles[idx] = Tile.Floor;
+    view.refreshDynamic();
+    expect(count()).toBe(0);
+    view.dispose();
+  });
+
+  it('every citadel enemy model builds with valid geometry; the shield, gear and cape are animated parts', () => {
+    for (const id of ['enemy.standard_bearer', 'enemy.shieldbearer', 'enemy.executioner', 'enemy.gargoyle', 'enemy.blood_hound', 'enemy.hemora']) {
+      const def = getEnemy(id);
+      const rig = buildEnemy(def.shape, def.color, def.accent);
+      expect(expectSoundMeshes(rig.root, id)).toBeGreaterThan(2);
+    }
+    const part = (id: string, name: string) => { const d = getEnemy(id); return buildEnemy(d.shape, d.color, d.accent).parts[name]; };
+    expect(part('enemy.shieldbearer', 'shield')).toBeDefined();
+    expect(part('enemy.executioner', 'spin')).toBeDefined();
+    expect(part('enemy.hemora', 'cape')).toBeDefined();
+    expect(part('enemy.hemora', 'core')).toBeDefined();
+  });
+});
+
 describe('Catacomb presentation pieces', () => {
   it('every catacomb enemy model builds with valid geometry', () => {
     for (const id of ['enemy.lamplighter', 'enemy.carillon', 'enemy.crawler', 'enemy.crawler_half', 'enemy.echo_thief', 'enemy.morvane', 'enemy.wax_ember', 'enemy.wax_tallow']) {

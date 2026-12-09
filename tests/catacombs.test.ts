@@ -52,7 +52,7 @@ describe('Abyssal Catacombs: data', () => {
     expect(catacombs.bossId).toBe('enemy.morvane');
     expect(catacombs.secretBoss).toEqual(['enemy.wax_ember', 'enemy.wax_tallow']);
     for (const e of catacombs.encounters) expect(getEnemy(e.enemyId).archetype).not.toBe('boss');
-    expect(activeRunPlan().map((f) => f.biomeId)).toEqual(['biome.forgotten_forest', 'biome.abyssal_catacombs']);
+    expect(activeRunPlan().map((f) => f.biomeId).slice(0, 2)).toEqual(['biome.forgotten_forest', 'biome.abyssal_catacombs']);
   });
 
   it('every damaging catacomb attack is telegraphed (0.35 s, 0.5 s for area and boss big hits)', () => {
@@ -375,8 +375,8 @@ describe('The Wax Twins (secret boss)', () => {
   });
 });
 
-describe('Two-floor run (real plan: Forest, then Catacombs)', () => {
-  it('god-mode autopilot clears the Forest, then the Catacombs and Morvane, and wins', () => {
+describe('Real plan: Forest, then Catacombs', () => {
+  it('god-mode autopilot clears the Forest, then the Catacombs and Morvane, and moves on', () => {
     const run = new RunState(8919, 'char.kaizz', [], []);
     const w1 = worldForRun(run);
     const bot1 = new Autopilot(w1, { godMode: true });
@@ -387,11 +387,13 @@ describe('Two-floor run (real plan: Forest, then Catacombs)', () => {
     const ev = record(w2, ['bossPhase', 'victory']);
     const bot2 = new Autopilot(w2, { godMode: true });
     let t = 0;
-    for (; t < 600 * 60 && !w2.victory && !w2.gameOver; t++) {
+    for (; t < 600 * 60 && !w2.floorComplete && !w2.victory && !w2.gameOver; t++) {
       w2.update(DT, bot2.next(DT));
       for (const a of w2.actors) if (a.alive && !Number.isFinite(a.x + a.y + a.hp)) throw new Error(`non-finite ${a.def?.id}`);
     }
-    expect(w2.victory).toBe(true);
+    // The Citadel follows (tests/citadel.test.ts runs the whole plan to the win).
+    expect(w2.floorComplete).toBe(true);
+    expect(w2.victory).toBe(false);
     expect(ev.bossPhase).toEqual([{ phase: 2 }, { phase: 3 }]);
     expect(run.bossesDefeated).toEqual(['enemy.warden', 'enemy.morvane']);
     expect(t / 60).toBeLessThan(400);

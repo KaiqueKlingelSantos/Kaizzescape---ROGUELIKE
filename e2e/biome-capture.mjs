@@ -35,6 +35,7 @@ const VIEW = { width: 1280, height: 720 };
 /** Per-biome cast: the regular enemies for the lineup and fight, in encounter order. */
 const CAST = {
   'biome.abyssal_catacombs': ['enemy.lamplighter', 'enemy.carillon', 'enemy.crawler', 'enemy.echo_thief', 'enemy.crawler_half'],
+  'biome.crimson_citadel': ['enemy.shieldbearer', 'enemy.gargoyle', 'enemy.standard_bearer', 'enemy.executioner', 'enemy.blood_hound'],
 };
 
 async function waitForServer(url, ms = 20000) {

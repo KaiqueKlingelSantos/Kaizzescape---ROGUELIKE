@@ -18,7 +18,7 @@ import { RoomDirector } from './rooms';
 import { createTraitState, updateTraits, type TraitState } from './traits';
 import { updateArena } from './arena';
 import { rulePreventsDeath, updateBossRules } from './bossRules';
-import { onEnemyKilled, updateEnemyRules } from './enemyRules';
+import { detachLatch, onEnemyKilled, updateEnemyRules } from './enemyRules';
 import type { RunState } from './run';
 import {
   StatusSet, TEAM_ENEMY, TEAM_PLAYER,
@@ -143,7 +143,7 @@ export class World {
       id: this.nextId(), team, def: null, alive: true, x, y, vx: 0, vy: 0, kx: 0, ky: 0, radius, height: 1,
       facing: Math.PI / 2, hp: 1, maxHp: 1, poise: 1, maxPoise: 1, armor: 0, status: new StatusSet(), flash: 0,
       invuln: 0, reactionCd: 0, elite: false, damageMul: 1, speedMul: 1, roomIndex: -1, summonerId: 0, summonCount: 0,
-      ai: null, phase: 1, coreExposed: 0, rule: null, splitChild: false,
+      ai: null, phase: 1, coreExposed: 0, rule: null, splitChild: false, rally: 0,
     };
     this.actors.push(a);
     this.byId.set(a.id, a);
@@ -281,6 +281,7 @@ export class World {
     if (!a.ai || !a.def) return;
     a.poise = a.maxPoise;
     if (a.def.archetype === 'exploder') return;
+    if (a.ai.state === 'latched') detachLatch(this, a);
     const boss = a.def.archetype === 'boss';
     if (a.ai.state === 'windup' || a.ai.state === 'active') {
       this.events.emit('telegraphCancel', { id: a.ai.telegraphId });
@@ -441,5 +442,6 @@ function createAI(phase: number): AIState {
     state: 'spawning', timer: COMBAT.spawnPortalTime, brainTimer: phase * 0.1, attack: null, cooldowns: new Map(),
     aimX: 0, aimY: 0, dirX: 0, dirY: 1, strafeSign: phase > 0.5 ? 1 : -1, strafeTimer: 1 + phase, hitDone: false,
     tokenHeld: false, telegraphId: 0, repeatsLeft: 0, emitTimer: 0, emitAngle: 0, anchored: false, anchorX: 0, anchorY: 0,
+    reach: 0, chainLeft: 0,
   };
 }

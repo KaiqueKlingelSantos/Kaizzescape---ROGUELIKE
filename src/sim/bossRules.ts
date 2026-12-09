@@ -2,10 +2,10 @@ import { BOSS_RULES, ROOMS } from '../data/balance';
 import type { AttackDef } from '../data/enemies';
 import type { Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
-import { hazardFraction, hostilePacket, launchRingWave, nearRoomDoor, warnThenHazard } from './arena';
-import { releaseToken } from './enemyAI';
+import { hazardFraction, hostilePacket, launchRingWave, nearRoomDoor, raiseWax, warnThenHazard } from './arena';
+import { releaseToken, summonAround } from './enemyAI';
 import { ruleState } from './enemyRules';
-import { TEAM_ENEMY, type Actor } from './types';
+import { DMG_DOT, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket } from './types';
 import type { World } from './world';
 
 /**
@@ -17,6 +17,8 @@ import type { World } from './world';
  * - morvane: phase 2 floods half of the arena; phase 3 replays recorded impacts as echoes.
  * - waxTwins: two actors share phases; phase 2 melts slowing puddles near the player; phase 3 the twins stand
  *   back to back at the center. A twin put out relights unless the other is put out within the snuff window.
+ * - hemora: phase 2 forms Blood Hounds from her cape; phase 3 raises a shrinking maze of blood walls; Ice hits
+ *   coagulate her cape and, at enough charges, break her guard (stagger + exposed core).
  */
 
 function bossRoom(world: World, boss: Actor): Room | null {
@@ -39,6 +41,10 @@ export function onBossPhase(world: World, boss: Actor): void {
   switch (boss.def?.boss?.rules) {
     case 'warden': thornRing(world, room, boss.phase === 2 ? 2 : 3); break;
     case 'morvane': if (boss.phase === 2) flood(world, room); break;
+    case 'hemora':
+      if (boss.phase === 2) summonAround(world, boss, 'enemy.blood_hound', BOSS_RULES.hemora.hounds);
+      else if (boss.phase === 3) raiseMaze(world, room, boss);
+      break;
     case 'waxTwins':
       if (boss.phase === 2) {
         ruleState(boss).puddleTimer = 0.5;
@@ -94,6 +100,91 @@ function fuseTwins(world: World, room: Room, boss: Actor): void {
     t.ai.anchorX = cx + (left ? -off : off);
     t.ai.anchorY = cy;
   }
+}
+
+// ------------------------------------------------------------------ Hemora
+/** Chebyshev distance of a tile from the room center (the maze rings are squares). */
+function ringDist(room: Room, x: number, y: number): number {
+  return Math.max(Math.abs(x - room.cx), Math.abs(y - room.cy));
+}
+
+/**
+ * Phase 3: two square rings of blood walls rise around the arena center, the outer one open to the north and
+ * south, the inner one to the east and west. Walls never rise on an actor (raiseWax skips those tiles) nor near
+ * a door. Each shrink step warns its tiles and turns them to Bloodfont exactly at `step.at` s; the inner ring
+ * falls with the second step.
+ */
+function raiseMaze(world: World, room: Room, boss: Actor): void {
+  const cfg = BOSS_RULES.hemora.maze;
+  const map = world.map;
+  cfg.rings.forEach((r, k) => {
+    const outer = k === 0;
+    const tiles: number[] = [];
+    for (let y = room.y; y < room.y + room.h; y++) {
+      for (let x = room.x; x < room.x + room.w; x++) {
+        if (ringDist(room, x, y) !== r || map.get(x, y) !== Tile.Floor) continue;
+        // Openings: the outer ring's in the middle of its north and south sides, the inner ring's east and west.
+        const opening = outer ? Math.abs(y - room.cy) === r && Math.abs(x - room.cx) <= cfg.gapHalf
+                              : Math.abs(x - room.cx) === r && Math.abs(y - room.cy) <= cfg.gapHalf;
+        if (opening || nearRoomDoor(room, x, y, cfg.doorClearance)) continue;
+        tiles.push(y * map.width + x);
+      }
+    }
+    // The outer ring stands until she falls (onHemoraKilled melts it); the inner one falls at the last step.
+    raiseWax(world, tiles, outer ? 9999 : cfg.steps[cfg.steps.length - 1].at);
+  });
+  world.events.emit('maze', { room: room.index, step: 0 });
+  cfg.steps.forEach((step, i) => {
+    world.addTimer(Math.max(0, step.at - cfg.warn), () => {
+      if (!boss.alive || boss.phase < 3) return;
+      const tiles: number[] = [];
+      for (let y = room.y; y < room.y + room.h; y++) {
+        for (let x = room.x; x < room.x + room.w; x++) {
+          if (ringDist(room, x, y) <= step.beyond || map.get(x, y) !== Tile.Floor) continue;
+          if (nearRoomDoor(room, x, y, 3)) continue;
+          tiles.push(y * map.width + x);
+        }
+      }
+      warnThenHazard(world, room, tiles, cfg.warn);
+      world.events.emit('maze', { room: room.index, step: i + 1 });
+    });
+  });
+}
+
+/** Hemora fell: her blood walls melt at once so the way to the exit is open. */
+export function onHemoraKilled(world: World, boss: Actor): void {
+  const room = bossRoom(world, boss);
+  if (!room) return;
+  const map = world.map;
+  for (const w of world.waxTiles) if (map.roomOf[w.idx] === room.index) w.timer = Math.min(w.timer, 0.3);
+}
+
+/**
+ * Ice coagulates Hemora's cape: each player hit carrying Ice adds a charge (charges reset after
+ * `coagulateWindow` s without one). At `coagulateHits` her guard breaks, at most once per `breakCooldown` s.
+ */
+export function onHemoraHit(world: World, boss: Actor, p: DamagePacket): void {
+  if (p.flags & (DMG_DOT | DMG_REACTION) || !p.elements.includes('ice')) return;
+  const cfg = BOSS_RULES.hemora;
+  const st = ruleState(boss);
+  if (world.time - st.coagAt > cfg.coagulateWindow) st.coag = 0;
+  st.coagAt = world.time;
+  st.coag = Math.min(cfg.coagulateHits, st.coag + 1);
+  world.events.emit('coagulate', { actorId: boss.id, charges: st.coag, max: cfg.coagulateHits });
+  if (st.coag < cfg.coagulateHits || world.time < st.breakReadyAt || !boss.ai || boss.ai.state === 'transition') return;
+  st.coag = 0;
+  st.breakReadyAt = world.time + cfg.breakCooldown;
+  const ai = boss.ai;
+  if (ai.state === 'windup' || ai.state === 'active') world.events.emit('telegraphCancel', { id: ai.telegraphId });
+  releaseToken(world, boss);
+  ai.state = 'stagger';
+  ai.timer = cfg.breakStagger;
+  ai.attack = null;
+  ai.chainLeft = 0;
+  boss.coreExposed = Math.max(boss.coreExposed, cfg.breakCore);
+  world.events.emit('guardBreak', { actorId: boss.id, x: boss.x, y: boss.y });
+  world.events.emit('bossCore', { exposed: true });
+  world.events.emit('coagulate', { actorId: boss.id, charges: 0, max: cfg.coagulateHits });
 }
 
 // ------------------------------------------------------------------ Morvane's echoes

@@ -141,6 +141,12 @@ export const ENEMY_RULES = {
   thiefFleeRange: [9, 14] as readonly [number, number],
   thiefFleeSpeedMul: 1.15,
   thiefRefundMul: 2,
+  /** Standard-Bearer: allies within `radius` m deal `damageMul` × damage and move `speedMul` × faster; the rally lingers `linger` s. */
+  rally: { radius: 5, damageMul: 1.25, speedMul: 1.15, linger: 0.3 },
+  /** Gear Executioner: charge speed (m/s); the charge stops one step before a wall. */
+  chargeSpeed: 11,
+  /** Bloodletter Gargoyle: latch length, drain per tick and tick interval, damage that knocks it off, dive lockout after. */
+  latch: { duration: 4, drainPerTick: 2, tickInterval: 0.5, breakDamage: 12, cooldown: 3 },
 } as const;
 
 export const BOSS_RULES = {
@@ -165,5 +171,22 @@ export const BOSS_RULES = {
     puddleMaxFraction: 0.3,
     /** Phase 3: the twins stand back to back this far from the room center. */
     fuseOffset: 0.95,
+  },
+  hemora: {
+    /** Ice hits that break her guard, the window between two of them, and the minimum time between breaks. */
+    coagulateHits: 5,
+    coagulateWindow: 4,
+    breakCooldown: 8,
+    /** A guard break staggers her for `breakStagger` s and exposes her core for `breakCore` s. */
+    breakStagger: 1.4,
+    breakCore: 3.5,
+    /** Phase 2: Blood Hounds formed from the cape. */
+    hounds: 3,
+    /**
+     * Phase 3 maze: square rings (Chebyshev distance from the arena center) with openings `gapHalf` tiles to each
+     * side of a ring's midline, the inner ring turned 90° from the outer one. Shrink steps turn the floor beyond
+     * `beyond` tiles into Bloodfont after `warn` s; the inner ring falls with the second step.
+     */
+    maze: { rings: [7, 4] as readonly number[], gapHalf: 1, doorClearance: 2.5, warn: 2.5, steps: [{ at: 8, beyond: 7 }, { at: 16, beyond: 5 }] as ReadonlyArray<{ at: number; beyond: number }> },
   },
 } as const;

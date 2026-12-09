@@ -3,6 +3,7 @@ import { COMBAT, FEEL } from '../data/balance';
 import type { World } from '../sim/world';
 import { length } from '../core/math';
 import { onPlayerHitEnemy } from '../sim/traits';
+import { onHemoraHit } from '../sim/bossRules';
 import {
   DMG_DOT, DMG_GUARANTEED_CRIT, DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC,
   TEAM_PLAYER, type Actor, type DamagePacket,
@@ -36,6 +37,33 @@ export function speedFactor(a: Actor): number {
   if (hasStatus(a, 'chilled')) f *= 1 - 0.09 * a.status.stacks[S.chilled];
   if (hasStatus(a, 'heavy')) f *= 0.65;
   return Math.max(0.2, f);
+}
+
+/** True when (x, y) lies inside the front arc of `a` (arc given in degrees, centred on its facing). */
+export function inFront(a: Actor, x: number, y: number, arcDeg: number): boolean {
+  const ang = Math.atan2(y - a.y, x - a.x);
+  const d = Math.atan2(Math.sin(ang - a.facing), Math.cos(ang - a.facing));
+  return Math.abs(d) <= (arcDeg * Math.PI) / 360;
+}
+
+/**
+ * True while a guard enemy's shield is raised: not while it spawns, staggers, is stunned or frozen,
+ * nor during the recovery of an attack that lowers it (the Shieldbearer's crossbow).
+ */
+export function guardUp(a: Actor): boolean {
+  const ai = a.ai;
+  if (!a.def?.guard || !ai || !canAct(a)) return false;
+  if (ai.state === 'spawning' || ai.state === 'stagger' || ai.state === 'latched') return false;
+  if (ai.state === 'recover' && ai.attack?.lowersGuard) return false;
+  return true;
+}
+
+/** A raised guard turns aside a direct hit whose source is inside the front arc (DoT and point-blank hits land). */
+function blockedByGuard(target: Actor, p: DamagePacket): boolean {
+  const guard = target.def?.guard;
+  if (!guard || p.flags & DMG_DOT || !guardUp(target)) return false;
+  if (length(p.sourceX - target.x, p.sourceY - target.y) <= 0.3) return false;
+  return inFront(target, p.sourceX, p.sourceY, guard.arcDeg);
 }
 
 function controlScale(a: Actor): number {
@@ -161,7 +189,12 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
     if (!(p.flags & DMG_DOT)) world.events.emit('immune', { x: target.x, y: target.y, targetId: target.id });
     return 0;
   }
+  if (blockedByGuard(target, p)) {
+    world.events.emit('guarded', { actorId: target.id, x: target.x + Math.cos(target.facing) * target.radius, y: target.y + Math.sin(target.facing) * target.radius, angle: target.facing });
+    return 0;
+  }
   const fromPlayer = world.isPlayerTeam(p.sourceTeam);
+  if (fromPlayer && target.def?.boss?.rules === 'hemora') onHemoraHit(world, target, p);
   const primary: ElementId | null = p.elements.length ? p.elements[p.elements.length - 1] : null;
 
   // Critical hit.

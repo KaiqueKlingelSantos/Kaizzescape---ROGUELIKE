@@ -1,11 +1,11 @@
 import { QueryBuffer } from '../core/spatialHash';
 import { BOSS_RULES, COMBAT, ENEMY_RULES } from '../data/balance';
 import type { AttackDef, EnemyDef } from '../data/enemies';
-import { applyDamage, canAct, hasStatus, inflictStatus, makePacket, speedFactor } from '../combat/damage';
+import { applyDamage, canAct, hasStatus, inFront, inflictStatus, makePacket, speedFactor } from '../combat/damage';
 import { raiseWax, startRingWaves, tilesAlong } from './arena';
 import { recordMark, startEchoReplay } from './bossRules';
 import { explode } from './deliveries';
-import { isFleeing, stealEchoes } from './enemyRules';
+import { damageMulOf, isFleeing, playerHeld, startLatch, stealEchoes } from './enemyRules';
 import { hasLineOfSight, moveActor } from './motion';
 import { TEAM_ENEMY, type Actor, type AIState } from './types';
 import type { World } from './world';
@@ -76,7 +76,9 @@ function updateEnemy(world: World, a: Actor, ai: AIState, dt: number): void {
     if (a.coreExposed <= 0) world.events.emit('bossCore', { exposed: false });
   }
 
+  if (a.rally > 0) a.rally -= dt;
   if (ai.state === 'dormant') return; // snuffed Wax Twin: bossRules owns its timer
+  if (ai.state === 'latched') return; // gargoyle riding the player: enemyRules owns it
 
   if (ai.state === 'spawning' || ai.state === 'transition') {
     ai.timer -= dt;
@@ -117,7 +119,12 @@ function updateEnemy(world: World, a: Actor, ai: AIState, dt: number): void {
       ai.timer -= dt;
       a.vx *= 0.75;
       a.vy *= 0.75;
-      if (ai.timer <= 0) ai.state = 'chase';
+      if (ai.timer > 0) break;
+      // A chained attack (Hemora's lunges) goes straight into its next link.
+      if (ai.chainLeft > 0 && ai.attack && a.alive) {
+        ai.chainLeft--;
+        startWindup(world, a, ai, ai.attack, true);
+      } else ai.state = 'chase';
       break;
     default:
       break;
@@ -139,6 +146,7 @@ function cancelAttack(world: World, a: Actor, ai: AIState): void {
   if (ai.attack) setCooldown(world, ai, ai.attack.id, ai.attack.cooldown * 0.5);
   ai.state = 'chase';
   ai.attack = null;
+  ai.chainLeft = 0;
 }
 
 function think(world: World, a: Actor, ai: AIState, dt: number): void {
@@ -149,14 +157,16 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
   if (!p.alive || isFleeing(a)) return;
   const d = length(p.x - a.x, p.y - a.y);
   const def = a.def!;
+  // A shield-bearer turns slowly and only attacks what stands in front of its shield.
+  if (def.guard && !inFront(a, p.x, p.y, def.guard.arcDeg)) return;
   // Fixed scratch arrays indexed by an explicit count (no `length = 0`, which drops V8's backing store).
   let n = 0;
   for (const atk of def.attacks) {
     if (!cooldownReady(world, ai, atk.id)) continue;
     if (d < atk.minRange || d > atk.maxRange) continue;
     if (atk.phases && !atk.phases.includes(a.phase)) continue;
-    if (atk.kind === 'summon' && a.summonCount >= (isBoss(a) ? 6 : 4)) continue;
-    if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive' || atk.kind === 'beamSweep') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
+    if (atk.kind === 'summon' && a.summonCount >= (atk.summonCap ?? (isBoss(a) ? 6 : 4))) continue;
+    if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive' || atk.kind === 'beamSweep' || atk.kind === 'charge') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
     OPTIONS[n] = atk;
     WEIGHTS[n] = atk.weight;
     n++;
@@ -168,8 +178,9 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
   startWindup(world, a, ai, atk);
 }
 
-function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef): void {
+function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, continuing = false): void {
   const p = world.player;
+  if (!continuing) ai.chainLeft = (atk.chain ?? 1) - 1;
   ai.attack = atk;
   ai.state = 'windup';
   ai.hitDone = false;
@@ -189,6 +200,12 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef): void 
     case 'swipe': world.events.emit('telegraph', { ...base, kind: 'cone', radius: atk.radius, arcDeg: atk.arcDeg }); break;
     case 'lunge':
     case 'dive': world.events.emit('telegraph', { ...base, kind: 'line', radius: atk.radius, width: a.radius * 2.2 }); break;
+    case 'charge': {
+      // The whole path is shown: the charge runs to the first wall (or its max length) and stops there.
+      ai.reach = Math.max(0.5, rayReach(world, a.x, a.y, ang, atk.radius + a.radius) - a.radius - 0.1);
+      world.events.emit('telegraph', { ...base, kind: 'line', radius: ai.reach + a.radius, width: a.radius * 2.2 });
+      break;
+    }
     case 'slam':
     case 'explode': world.events.emit('telegraph', { ...base, kind: 'circle', radius: atk.radius }); break;
     case 'vineSweep':
@@ -214,7 +231,7 @@ function scheduleRootSlams(world: World, a: Actor, atk: AttackDef, telegraph: nu
     const p = world.player;
     const id = world.nextId();
     const element = atk.strikeElement === undefined ? 'nature' : atk.strikeElement;
-    world.strikes.push({ id, x: p.x, y: p.y, radius: atk.radius, timer: telegraph, damage: atk.damage * a.damageMul, team: TEAM_ENEMY, element, telegraphId: id });
+    world.strikes.push({ id, x: p.x, y: p.y, radius: atk.radius, timer: telegraph, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element, telegraphId: id });
     world.events.emit('telegraph', { id, kind: 'circle', x: p.x, y: p.y, radius: atk.radius, angle: 0, arcDeg: 360, width: 0, duration: telegraph, actorId: 0 });
     if (atk.echo) recordMark(a, 'strike', p.x, p.y, atk.radius);
   };
@@ -224,7 +241,7 @@ function scheduleRootSlams(world: World, a: Actor, atk: AttackDef, telegraph: nu
 
 function enemyPacket(a: Actor, atk: AttackDef, x = a.x, y = a.y) {
   const element = atk.projectile?.element ?? (atk.kind === 'rootSlam' ? null : atk.strikeElement) ?? null;
-  return makePacket({ amount: atk.damage * a.damageMul, sourceTeam: TEAM_ENEMY, elements: element ? [element] : [], sourceX: x, sourceY: y, knockback: 5, flags: 0 });
+  return makePacket({ amount: atk.damage * damageMulOf(a), sourceTeam: TEAM_ENEMY, elements: element ? [element] : [], sourceX: x, sourceY: y, knockback: atk.kind === 'charge' ? 10 : 5, flags: 0 });
 }
 
 function hitPlayerIfInCone(world: World, a: Actor, atk: AttackDef): void {
@@ -286,6 +303,7 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       break;
     }
     case 'echoReplay': startEchoReplay(world, a, atk); break;
+    case 'charge': ai.timer = Math.min(atk.active, ai.reach / ENEMY_RULES.chargeSpeed + 0.15); break;
     default: break;
   }
 }
@@ -299,7 +317,13 @@ function rayReach(world: World, x: number, y: number, ang: number, max: number):
 }
 
 function summonMinions(world: World, a: Actor, atk: AttackDef): void {
-  const count = atk.summonCount ?? 1;
+  // A capped summon tops its pack back up to the cap (Hemora's hounds); others always call their full count.
+  const count = atk.summonCap !== undefined ? Math.min(atk.summonCount ?? 1, atk.summonCap - a.summonCount) : (atk.summonCount ?? 1);
+  if (count > 0) summonAround(world, a, atk.summonId!, count);
+}
+
+/** Spawns `count` enemies on free tiles around `a`, counted as its summons (boss rules call this too). */
+export function summonAround(world: World, a: Actor, enemyId: string, count: number): void {
   for (let i = 0; i < count; i++) {
     const ang = world.rngAi.next() * Math.PI * 2;
     for (let tries = 0; tries < 6; tries++) {
@@ -307,7 +331,7 @@ function summonMinions(world: World, a: Actor, atk: AttackDef): void {
       const x = a.x + Math.cos(ang + tries) * r;
       const y = a.y + Math.sin(ang + tries) * r;
       if (!world.map.circleFree(x, y, 0.5, (t) => world.map.isWalkableTile(t))) continue;
-      world.spawnEnemy(atk.summonId!, x, y, { room: a.roomIndex, summonerId: a.id });
+      world.spawnEnemy(enemyId, x, y, { room: a.roomIndex, summonerId: a.id });
       a.summonCount++;
       break;
     }
@@ -328,6 +352,35 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
         ai.hitDone = true;
         const dealt = applyDamage(world, p, enemyPacket(a, atk));
         if (dealt > 0 && atk.steal) stealEchoes(world, a, atk.steal);
+        if (dealt > 0 && atk.latch && p.alive && !playerHeld(world)) {
+          releaseToken(world, a);
+          startLatch(world, a);
+          return;
+        }
+      }
+      break;
+    }
+    case 'charge': {
+      a.vx = ai.dirX * ENEMY_RULES.chargeSpeed;
+      a.vy = ai.dirY * ENEMY_RULES.chargeSpeed;
+      if (!ai.hitDone && length(p.x - a.x, p.y - a.y) <= a.radius + p.radius + 0.25) {
+        ai.hitDone = true;
+        applyDamage(world, p, enemyPacket(a, atk));
+      }
+      // It runs on through the player and stops only at a wall, where it is stunned and Vulnerable.
+      const ahead = a.radius + 0.25;
+      if (world.map.solidAt(a.x + ai.dirX * ahead, a.y + ai.dirY * ahead)) {
+        a.vx = 0;
+        a.vy = 0;
+        const stun = atk.wallStun ?? 0;
+        if (stun > 0) {
+          inflictStatus(world, a, 'stunned', stun);
+          inflictStatus(world, a, 'vulnerable', stun + 0.2);
+        }
+        world.events.emit('chargeImpact', { actorId: a.id, x: a.x + ai.dirX * a.radius, y: a.y + ai.dirY * a.radius });
+        world.events.emit('shake', { trauma: 0.3 });
+        beginRecover(world, a, ai);
+        return;
       }
       break;
     }
@@ -372,10 +425,13 @@ function beginRecover(world: World, a: Actor, ai: AIState): void {
   const atk = ai.attack!;
   releaseToken(world, a);
   ai.state = 'recover';
-  ai.timer = atk.recovery;
+  // Between the links of a chain the recovery is short and nothing opens; the last link pays it all.
+  const last = ai.chainLeft <= 0;
+  ai.timer = last ? (atk.finalRecovery ?? atk.recovery) : atk.recovery;
+  if (!last) return;
   setCooldown(world, ai, atk.id, atk.cooldown * (isBoss(a) && a.phase >= 3 ? 0.75 : 1));
   if (isBoss(a) && atk.exposesCore) {
-    a.coreExposed = atk.recovery + 0.4;
+    a.coreExposed = ai.timer + 0.4;
     world.events.emit('bossCore', { exposed: true });
   }
 }
@@ -427,11 +483,19 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
   }
   const len = length(mx, my);
   if (len > 1) { mx /= len; my /= len; }
-  const speed = def.speed * a.speedMul * speedFactor(a) * (isBoss(a) && a.phase >= 3 ? 1.25 : 1) * (fleeing ? ENEMY_RULES.thiefFleeSpeedMul : 1);
+  const speed = def.speed * a.speedMul * speedFactor(a) * (isBoss(a) && a.phase >= 3 ? 1.25 : 1) * (fleeing ? ENEMY_RULES.thiefFleeSpeedMul : 1)
+    * (a.rally > 0 ? ENEMY_RULES.rally.speedMul : 1);
   const k = Math.min(1, dt * 8);
   a.vx += (mx * speed - a.vx) * k;
   a.vy += (my * speed - a.vy) * k;
-  a.facing = fleeing ? Math.atan2(-dy, -dx) : Math.atan2(dy, dx);
+  const want = fleeing ? Math.atan2(-dy, -dx) : Math.atan2(dy, dx);
+  a.facing = def.guard ? turnToward(a.facing, want, def.guard.turnRate * dt) : want;
+}
+
+/** Turns `from` toward `to` by at most `step` radians (shortest way round). */
+function turnToward(from: number, to: number, step: number): number {
+  const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  return Math.abs(d) <= step ? to : from + Math.sign(d) * step;
 }
 
 /** Anchored actors walk to their anchor point and hold there, still facing the player. */

@@ -247,11 +247,13 @@ export interface EnvironmentKit {
   /** Small scatter on open floor. */
   scatter: 'grass' | 'bones' | 'rubble';
   /** Glowing decor along the walls. */
-  glow: 'mushrooms' | 'candles' | 'crystals';
+  glow: 'mushrooms' | 'candles' | 'crystals' | 'braziers';
   /** Second obstacle type (the first is always a rock). */
   obstacle: 'stump' | 'coffin' | 'block';
   /** Dressing of hazard tiles. */
   hazard: 'spikes' | 'pool' | 'glyph' | 'rift';
+  /** Look of temporary boss walls (Tile.Wax): wax pillars by default, coagulated blood in the Citadel. */
+  raised?: 'wax' | 'blood';
 }
 
 const NEUTRAL_MOOD: MoodShift = { saturation: 1, exposure: 1, tint: 0xffffff, tintAmount: 0, vignette: 1 };
@@ -367,6 +369,65 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       bossPhase3: { saturation: 1.05, exposure: 0.92, tint: 0xa0fff0, tintAmount: 0.08, vignette: 1.38 },
     },
     kit: { ring: 'pillars', scatter: 'bones', glow: 'candles', obstacle: 'coffin', hazard: 'pool' },
+  },
+  // Fortress of the Blood Regents: rose-grey granite, black iron and oxblood towers with crimson banners,
+  // a warm torch key light against cold blue ward-fire. Crimson stays on banners and the boss, so telegraphs
+  // and hostile projectiles keep the strongest reds on screen.
+  'biome.crimson_citadel': {
+    scheme: { dominant: 0x544648, support: 0x7a1e2c, accent: 0xff3a55 },
+    light: {
+      exposure: 1.0,
+      sky: 0xa898a8,
+      ground: 0x2a1a1e,
+      hemiIntensity: 1.3,
+      key: 0xffc0a0,
+      keyIntensity: 2.8,
+      keyOffset: [-14, 30, 8],
+      rim: 0x8fa8ff,
+      rimIntensity: 1.1,
+      rimOffset: [16, 14, -18],
+    },
+    fog: { color: 0x0d0507, near: 48, far: 94, height: 0x2a1418, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.0, ground: 0x120a0c, groundVariation: 0.22, treeScale: 1.2, cliffShade: 0.32, wallOcclusion: 0.05 },
+    grade: {
+      contrast: 1.08,
+      saturation: 0.9,
+      lift: [0.02, 0.012, 0.014],
+      gamma: [1.0, 1.0, 1.0],
+      gain: [1.04, 0.99, 0.97],
+      vignette: 0.34,
+      vignetteSoftness: 0.55,
+    },
+    bloom: { strength: 0.72, strengthReduced: 0.48, radius: 0.5, threshold: 1.0 },
+    ambient: { interval: 0.16, color: 0x9fb8ff, hdr: 1.4, size: 0.06 },
+    materials: {
+      // Towers: black iron to oxblood, low saturation (the banners carry the crimson).
+      canopy: { hue: [0.97, 1.0], sat: 0.16, light: [0.14, 0.21] },
+      trunk: 0x2a1c20,
+      rock: 0x5a4c50,
+      stump: 0x524446,
+      grass: 0x6a5c5c,
+      moss: 0x3c4032,
+      dirt: 0x474434,
+      leafLitter: 0x4a4638,
+      paving: 0x625456,
+      decorGlow: 0x8fb4ff,
+      decorGlowIntensity: 0.45,
+      doorBody: 0x140a0c,
+      doorGlow: 0xffb48a,
+      doorGlowIntensity: 0.72,
+      hazardTile: 0x2a0a12,
+      hazardEdge: 0xff5a4a,
+      hazardSpike: 0x4a0c18,
+    },
+    moods: {
+      explore: NEUTRAL_MOOD,
+      combat: { saturation: 1.04, exposure: 0.97, tint: 0xffd8c8, tintAmount: 0.05, vignette: 1.2 },
+      cleared: { saturation: 1.06, exposure: 1.04, tint: 0xfff0d8, tintAmount: 0.05, vignette: 0.8 },
+      boss: { saturation: 0.98, exposure: 0.94, tint: 0xd0d8ff, tintAmount: 0.06, vignette: 1.35 },
+      bossPhase3: { saturation: 1.06, exposure: 0.92, tint: 0xffa8a8, tintAmount: 0.07, vignette: 1.45 },
+    },
+    kit: { ring: 'spires', scatter: 'rubble', glow: 'braziers', obstacle: 'block', hazard: 'pool', raised: 'blood' },
   },
 };
 

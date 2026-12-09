@@ -76,9 +76,20 @@ export const BIOMES: BiomeDef[] = [
     lore: 'Ossuaries of the Sundered Choir, where echoes of dead spells still walk and the bells still answer.',
   },
   {
-    id: 'biome.crimson_citadel', name: 'The Crimson Citadel', implemented: false,
-    palette: { floorA: 0x2a1416, floorB: 0x351a1c, wall: 0x1c0c0e, wallTop: 0x6b2a2e, fog: 0x12060a, ambient: 0x7a3a4a, key: 0xffb08a, accent: 0xff3a55 },
-    encounters: [], bossId: 'enemy.warden', hazard: { name: 'Bloodfont', dps: 12, slow: 0 }, music: { root: 48, bpm: 104 },
+    id: 'biome.crimson_citadel',
+    name: 'The Crimson Citadel',
+    implemented: true,
+    // Art bible §3 bands: rose-grey granite floor, oxblood wall tops a band darker, black iron below (BIOME_LOOK).
+    palette: { floorA: 0x544648, floorB: 0x5c4d4f, wall: 0x24161a, wallTop: 0x48282e, fog: 0x0d0507, ambient: 0x6a4a5a, key: 0xffc0a0, accent: 0xff3a55 },
+    encounters: [
+      { enemyId: 'enemy.shieldbearer', weight: 4, minDepth: 0 },
+      { enemyId: 'enemy.gargoyle', weight: 4, minDepth: 0 },
+      { enemyId: 'enemy.standard_bearer', weight: 2, minDepth: 1 },
+      { enemyId: 'enemy.executioner', weight: 1.6, minDepth: 2 },
+    ],
+    bossId: 'enemy.hemora',
+    hazard: { name: 'Bloodfont', dps: 10, slow: 0.15 },
+    music: { root: 48, bpm: 104 },
     lore: 'The fortress of the Blood Regents, who bargained their veins for eternal watch.',
   },
   {

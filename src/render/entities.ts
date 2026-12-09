@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { ACTOR_LOOK, ANIMATION, pulse, ROLE_COLORS, STATUS_OVERLAY, type StatusOverlay } from '../data/artDirection';
-import { COMBAT } from '../data/balance';
+import { COMBAT, BOSS_RULES, ENEMY_RULES } from '../data/balance';
+import { guardUp } from '../combat/damage';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ELEMENTS, STATUS_IDS, STATUS_INDEX } from '../data/elements';
 import { ENEMIES } from '../data/enemies';
 import { getRelic } from '../data/relics';
@@ -12,6 +14,18 @@ import { buildEnemy, buildProp, type ModelRig } from './models';
 import { buildHero } from './heroes';
 import type { ParticleSystem } from './particles';
 import { attackSquash, breath, castPose, impactSquash, leanAngle, leanAxes, volumeScale, type LeanAxes, type SquashScale } from './procAnim';
+
+const FROST = new THREE.Color(0xcfe8ff);
+
+/** Flat ring of `dashes` arcs at `radius` (width `w`), lying on the ground plane. */
+function dashedRing(radius: number, w: number, dashes: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const step = (Math.PI * 2) / dashes;
+  for (let k = 0; k < dashes; k++) parts.push(new THREE.RingGeometry(radius - w, radius, 6, 1, k * step, step * 0.55));
+  const g = mergeGeometries(parts)!;
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
 
 /**
  * Binds simulation actors and interactables to procedural models. Reads sim state (never writes):
@@ -35,6 +49,11 @@ interface ActorView {
   bar: THREE.Group | null;
   barFill: THREE.Mesh | null;
   aura: THREE.Mesh | null;
+  /** Standard-Bearer: dashed ground ring at the rally radius (an aura, never a filled telegraph shape). */
+  rallyRing: THREE.Mesh | null;
+  /** Shield lowering (0 raised, 1 lowered) and the gear's turn (eased so they never snap). */
+  guardDown: number;
+  gearSpeed: number;
   dying: number;
   /** Edge color of the death dissolve (the killing element or the enemy accent). */
   deathColor: number;
@@ -75,6 +94,7 @@ export class EntityView {
   private readonly actors = new Map<number, ActorView>();
   private readonly props = new Map<number, PropView>();
   private readonly shadowGeo = new THREE.CircleGeometry(1, 20);
+  private rallyGeo: THREE.BufferGeometry | null = null;
   private readonly shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: ACTOR_LOOK.contactShadow.opacity, depthWrite: false });
   private readonly barBg = new THREE.MeshBasicMaterial({ color: 0x120a0a, transparent: true, opacity: 0.8, depthWrite: false });
   private readonly barFg = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.25, 0.25), depthWrite: false });
@@ -137,7 +157,13 @@ export class EntityView {
       aura = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.6, 0.4), transparent: true, opacity: 0.8, depthWrite: false }));
       this.group.add(aura);
     }
-    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, dying: 0, deathColor: a.def?.accent ?? 0xffffff, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
+    let rallyRing: THREE.Mesh | null = null;
+    if (a.def?.rallies) {
+      this.rallyGeo ??= dashedRing(ENEMY_RULES.rally.radius, 0.06, 18);
+      rallyRing = new THREE.Mesh(this.rallyGeo, new THREE.MeshBasicMaterial({ color: a.def.accent, transparent: true, opacity: 0.28, depthWrite: false }));
+      this.group.add(rallyRing);
+    }
+    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, gearSpeed: 0.6, dying: 0, deathColor: a.def?.accent ?? 0xffffff, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
       accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y };
     this.actors.set(a.id, v);
     return v;
@@ -147,6 +173,7 @@ export class EntityView {
     this.group.remove(v.rig.root, v.shadow);
     if (v.bar) this.group.remove(v.bar);
     if (v.aura) this.group.remove(v.aura);
+    if (v.rallyRing) { this.group.remove(v.rallyRing); (v.rallyRing.material as THREE.Material).dispose(); }
     v.rig.root.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
     for (const m of v.rig.materials) m.dispose();
     this.actors.delete(v.actor.id);
@@ -319,6 +346,20 @@ export class EntityView {
     // Hanging bells sway; before a toll they are drawn back (motion read, no flashing).
     if (rig.parts.swing) rig.parts.swing.rotation.z = Math.sin(t * 2.2 + a.id) * 0.1 - anticipation * 0.45;
     if (rig.parts.cape) rig.parts.cape.rotation.x = 0.18 + moving * 0.5 + Math.sin(this.time * 8) * 0.05 * moving;
+    // Shieldbearer: the shield drops and swings aside while the guard is down (reload, stagger, stun).
+    if (rig.parts.shield) {
+      v.guardDown += ((a.alive && !guardUp(a) ? 1 : 0) - v.guardDown) * Math.min(1, dt * 10);
+      rig.parts.shield.position.y = 0.82 - v.guardDown * 0.45;
+      rig.parts.shield.rotation.x = v.guardDown * 0.9;
+      rig.parts.shield.rotation.y = v.guardDown * 0.5;
+    }
+    // Executioner's gear: idles slowly, winds up before a charge and races during it.
+    if (rig.parts.spin && ai) {
+      const charging = ai.attack?.kind === 'charge' && (ai.state === 'windup' || ai.state === 'active');
+      const want = frozen ? 0 : charging ? (ai.state === 'active' ? 14 : 3 + anticipation * 8) : 0.6;
+      v.gearSpeed += (want - v.gearSpeed) * Math.min(1, dt * 6);
+      rig.parts.spin.rotation.z += v.gearSpeed * dt;
+    }
     if (rig.parts.handL) {
       // Cast pose: the casting hand rises and reaches toward the aim; the other follows a little.
       const C = ANIMATION.cast;
@@ -370,6 +411,21 @@ export class EntityView {
     }
     v.shadow.position.set(a.x, 0.02, a.y);
     v.shadow.visible = v.dying <= 0;
+    if (v.rallyRing) {
+      v.rallyRing.position.set(a.x, 0.035, a.y);
+      v.rallyRing.rotation.y = this.time * 0.25;
+      v.rallyRing.visible = a.alive && ai?.state !== 'spawning';
+    }
+    // Hemora's cape frosts over with each Ice charge and thaws when the charges fade.
+    if (a.rule && a.def?.boss?.rules === 'hemora') {
+      const cfg = BOSS_RULES.hemora;
+      const live = world.time - a.rule.coagAt <= cfg.coagulateWindow ? a.rule.coag / cfg.coagulateHits : 0;
+      for (const m of rig.materials) {
+        if (!m.userData.frost) continue;
+        const k = (m.userData.frostK = ((m.userData.frostK as number | undefined) ?? 0) + (live - ((m.userData.frostK as number | undefined) ?? 0)) * Math.min(1, dt * 8));
+        m.color.lerpColors(m.userData.baseColor as THREE.Color, FROST, k * 0.85);
+      }
+    }
     if (v.aura) {
       v.aura.position.set(a.x, 0.04, a.y);
       v.aura.rotation.y = this.time;

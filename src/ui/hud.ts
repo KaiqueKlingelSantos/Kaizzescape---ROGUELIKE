@@ -7,7 +7,7 @@ import type { Unsubscribe } from '../core/events';
 import type { InputManager } from '../input/input';
 import type { IsoCamera } from '../render/isoCamera';
 import type { CompileResult } from '../magic/compiler';
-import type { Actor, Interactable } from '../sim/types';
+import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
 import type { World } from '../sim/world';
 import { clear, h } from './dom';
 import { contentName, formatNumber, t, type StringKey } from './i18n';
@@ -71,6 +71,8 @@ class ResourceBar {
 interface Toast { el: HTMLElement; life: number; text: string }
 
 export class Hud {
+  /** The Citadel shield hint shows once per floor. */
+  private shieldHinted = false;
   readonly root: HTMLElement;
   private readonly hp = new ResourceBar('hp', true);
   private readonly mana = new ResourceBar('mana', false);
@@ -161,6 +163,7 @@ export class Hud {
   bind(world: World): void {
     this.unbind();
     this.world = world;
+    this.shieldHinted = false;
     this.compiledRef = null;
     this.lastGold = -1;
     this.relicCount = -1;
@@ -225,6 +228,15 @@ export class Hud {
         if (e.relit) this.toast(t('toast.twinRelit'), 'warn');
         else this.toast(t('toast.twinSnuffed', { s: BOSS_RULES.waxTwins.snuffWindow }), 'warn big');
       }),
+      // Citadel: the shield hint shows once per floor (blocks are frequent); the others on each event.
+      ev.on('guarded', (e) => {
+        if (this.shieldHinted || world.actorById(e.actorId)?.team !== TEAM_ENEMY) return;
+        this.shieldHinted = true;
+        this.toast(t('toast.guarded'), 'warn');
+      }),
+      ev.on('latch', (e) => { if (e.attached && e.drain === 0) this.toast(t('toast.latched'), 'warn'); }),
+      ev.on('guardBreak', () => this.toast(t('toast.guardBreak'), 'good big')),
+      ev.on('maze', (e) => { if (e.step === 0) this.toast(t('toast.maze'), 'warn big'); }),
     );
     this.bossPhase.textContent = t('hud.phase', { n: 1 });
   }
