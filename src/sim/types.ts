@@ -101,6 +101,8 @@ export const DMG_REACTION = 8;
 export const DMG_NO_CRIT = 16;
 export const DMG_GUARANTEED_CRIT = 32;
 export const DMG_SHOCK_ARC = 64;
+/** Damage shared through Brann's chain-links (never shared again). */
+export const DMG_LINKED = 128;
 
 export interface Projectile {
   active: boolean;
@@ -244,6 +246,14 @@ export interface Interactable {
   paid: boolean;
 }
 
+export type TraitEventKind =
+  | 'threadDrop' | 'threadPull' | 'threadRecharge'
+  | 'chainBind' | 'chainShare'
+  | 'bloodPrice' | 'bloodHeal'
+  | 'starAligned' | 'starsSpent'
+  | 'gravityTurn'
+  | 'hybridWeave';
+
 export interface Pickup {
   id: number;
   kind: 'gold' | 'heal';
@@ -327,6 +337,8 @@ export interface SimEvents {
   fusion: { a: string; b: string; result: string; free: boolean; x: number; y: number };
   purchaseFailed: { id: number; reason: 'gold' | 'full' };
   fusionFailed: { id: number; reason: 'gold' | 'recipe' };
+  /** A hero trait did something worth showing (`value` is a count or amount, per kind). */
+  trait: { kind: TraitEventKind; x: number; y: number; value: number };
   /** Tiles (map indices) about to turn into hazards: rendered as a pulsing warning. */
   arenaWarning: { room: number; tiles: number[]; duration: number };
 }

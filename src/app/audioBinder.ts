@@ -35,6 +35,7 @@ export class AudioBinder {
       ev.on('noMana', () => a.noMana()),
       ev.on('secretRevealed', () => a.secret()),
       ev.on('purchaseFailed', () => a.ui('error')),
+      ev.on('trait', (e) => a.trait(e.kind, e.value)),
       ev.on('loot', (e) => {
         if (e.kind === 'sigil' && e.id) a.loot(RARITIES.indexOf(getSigil(e.id).rarity));
         else if (e.kind === 'relic' && e.id) a.loot(RARITIES.indexOf(getRelic(e.id).rarity));

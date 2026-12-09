@@ -15,6 +15,7 @@ import { FlowField } from './flowField';
 import { createPlayerState, updatePlayer, type PlayerState } from './player';
 import { updateProjectiles } from './projectiles';
 import { RoomDirector } from './rooms';
+import { createTraitState, updateTraits, type TraitState } from './traits';
 import type { RunState } from './run';
 import {
   StatusSet, TEAM_ENEMY, TEAM_PLAYER,
@@ -49,6 +50,10 @@ export class World {
   readonly biome: BiomeDef;
   readonly rngCombat: Rng;
   readonly rngAi: Rng;
+  /** Hero-trait rolls (Kaizz's threads) draw from their own stream so other streams keep their sequence. */
+  readonly rngTrait: Rng;
+  /** State of the hero's trait on this floor (sim/traits.ts). */
+  readonly traits: TraitState = createTraitState();
   time = 0;
   tick = 0;
   readonly actors: Actor[] = [];
@@ -92,6 +97,7 @@ export class World {
     this.biome = biome;
     this.rngCombat = streamFor(floor.seed, 'combat');
     this.rngAi = streamFor(floor.seed, 'ai');
+    this.rngTrait = streamFor(floor.seed, 'trait');
     for (let i = 0; i < PROJECTILE_POOL; i++) this.projectiles.push(emptyProjectile());
     const start = floor.rooms[floor.startRoom];
     this.player = this.createActor(TEAM_PLAYER, start.cx + 0.5, start.cy + 0.5, FEEL.playerRadius);
@@ -357,6 +363,7 @@ export class World {
     for (const a of this.actors) if (a.alive) this.hash.insert(a);
 
     if (this.player.alive) updatePlayer(this, input, dt);
+    updateTraits(this, dt);
     updateEnemies(this, dt);
     updateProjectiles(this, dt);
     updateDeliveries(this, dt);

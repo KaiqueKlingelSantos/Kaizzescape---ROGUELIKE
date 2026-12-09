@@ -2,6 +2,60 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-09 — Content expansion C3: six heroes (models, traits, unlocks)
+
+Spec: `docs/specs/CONTENT_EXPANSION.md` §3.1. Differences from the proposal are written in the spec under "As built in C3".
+
+**Built**
+- **Six heroes** in `data/characters.ts`: Kaizz, Brann (new), Vessa, Orin, Sefa (new), Ilunë (new). Each has stats, a starting Loom and bag, an unlock, a data-driven `trait` and `traitText`.
+- **Traits** in `sim/traits.ts`, one module with one state object per floor. The numbers are in the character data:
+  - **Kaizz, Threads:** each non-DoT hit has a 20% chance to leave a floor thread (max 10, 8 s). The next cast pulls the threads within 4 m. Each pulled thread cuts the next Loom recharge by 6%, up to 60%.
+  - **Brann, Chain-links:** a dash through foes binds up to 3 of them for 4 s. Damage dealt to one bound foe is shared at 50% with the others. Shared damage carries the new `DMG_LINKED` flag, so it never shares again, reacts or crits.
+  - **Vessa, Paid in Blood:** a cast she cannot afford is paid in HP, 1 HP per 2 missing mana, never below 1 HP. A reaction that Blood set off, or that consumed Bleeding, heals her for 6 HP. A reaction now records the element that triggered it.
+  - **Orin, Constellation:** every 0.8 s without casting aligns a star, up to 3. The next cast spends them for +25% damage and +5% crit chance per star.
+  - **Sefa, Inverted Gravity:** a dash pulls enemy projectiles within 2.5 m into orbit and fires them along her aim as Gravity projectiles. Each gets a fresh packet, because enemy volleys can share one.
+  - **Ilunë, Hybrid Weave:** once per room, the first two compiled casts fire as one. Every delivery carries one element of each group (cap 2), at 80% of the summed mana.
+  - Kaizz's rolls use their own RNG stream (`trait`), so the combat and AI streams keep their sequence.
+- **Unlocks:** Kaizz default; Brann 30 Echoes; Vessa 60 Echoes; Orin defeats Thornveil; Sefa defeats the Archivist (`ach.archivist_slain`); Ilunë defeats the Hollow Sovereign (`ach.sovereign_slain`). Both new achievements are in place. They can only trigger once those bosses exist (C6 and C7).
+- **Models** in `render/heroes.ts`, all procedural:
+  - Kaizz is the approved H1 redesign (prototype moved into the game). The old hooded-robe `buildWeaver` was removed because Kaizz V2 replaces it.
+  - The other five are new:
+    - Brann: armored block, iron visor, chest chain, back lantern, warden key;
+    - Vessa: slim gown, high collar, a needle taller than her, red thread spiral;
+    - Orin: star-chart mantle, lenses, armillary sphere;
+    - Sefa: hovering monk, robe flaring upward, orbiting anchor;
+    - Ilunë: faceless veil, four arms, loom-wheel halo.
+  - Each keeps the animated part names, an accent rim shell and the ground ring and reticle.
+  - Static pieces are merged per material inside the body and each group (11–23 meshes per hero).
+- **Presentation:**
+  - `render/traitView.ts` draws floor threads, chain links between bound foes and the star crown, with 3 instanced meshes that are hidden when empty.
+  - One-off particle feedback for every trait event.
+  - Procedural audio cues for every trait event (`AudioEngine.trait`, voice-limited).
+  - A HUD trait chip shows the name plus live state: threads and recharge cut, bound count, "next cast paid in blood", stars, hybrid ready or spent. It only rewrites the DOM when the state changes.
+- **Character select:** a 3×2 card grid and a trait block (name and description) in the detail panel. EN and PT-BR text for the three new heroes, the six traits and the two achievements.
+- **Debug and dev:**
+  - `__kzs.startRun(id)` (debug builds only) starts a run with any hero.
+  - `gallery.html?only=heroes` frames the six models in one row.
+  - Lineup capture: `docs/visual/c3/heroes.jpg`.
+
+**Verified**
+- `npm run typecheck` is clean.
+- `npm test` gives 212 passed and 1 skipped:
+  - `tests/traits.test.ts` holds 25 tests: roster, unlock ladder, achievement unlocks, Brann bought for 30, old profile loads with the new heroes locked, a finite-world smoke test per hero, and every trait rule including the negative cases;
+  - `tests/heroes.test.ts` holds 13 tests: parts, glow, rim and height per hero, the merge budget, and distinct bounding boxes.
+- `npm run bench`: stress 60 enemies p99 0.35 ms; 1500 projectiles p99 1.17 ms.
+- `npm run build && npm run e2e` passes 41/41:
+  - the character select lists 6 heroes and shows the trait;
+  - each of the six heroes starts a run in the real build, renders, casts and shows its trait chip, with no console error;
+  - the two-floor autopilot run still wins.
+- `node e2e/renderstats.mjs` (`PERFORMANCE_REPORT.md` §7.6): +11 draw calls in every scene, from the redesigned Kaizz (23 meshes, the old model had 13); programs 35/35/50, constant across scenes.
+
+**Not done in C3 (honest list)**
+- Sefa and Ilunë cannot be unlocked in normal play until the Archivist (C6) and the Hollow Sovereign (C7) exist; their achievements test for those boss ids.
+- No per-hero idle or cast pose beyond the shared procedural animation: hands rise and reach, cape and halo move. Ilunë's lower arms and Brann's lantern do not animate.
+- The menu backdrop still shows the selected hero in the demo run only after the card gets focus, as before.
+- No hero-specific voice or music.
+
 ## 2026-12-09 — Content expansion C2: loot variety (sigils, fusions, Fusion Loom, relics, chest table)
 
 Spec: `docs/specs/CONTENT_EXPANSION.md` §3.4. Differences from the proposal are written in the spec under "As built in C2".

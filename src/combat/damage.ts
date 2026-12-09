@@ -2,6 +2,7 @@ import { ELEMENTS, REACTIONS, STATUS_INDEX, type ElementId, type ReactionDef, ty
 import { COMBAT, FEEL } from '../data/balance';
 import type { World } from '../sim/world';
 import { length } from '../core/math';
+import { onPlayerHitEnemy } from '../sim/traits';
 import {
   DMG_DOT, DMG_GUARANTEED_CRIT, DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC,
   TEAM_PLAYER, type Actor, type DamagePacket,
@@ -58,6 +59,8 @@ export interface QueuedReaction {
   team: number;
   stacks: number;
   distinct: number;
+  /** Incoming element that set the reaction off (null for shock arcs). */
+  element: ElementId | null;
 }
 
 function findReaction(target: Actor, element: ElementId): ReactionDef | null {
@@ -188,14 +191,14 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
         target.status.time[S[c]] = 0;
         target.status.stacks[S[c]] = 0;
       }
-      world.reactionQueue.push({ def: r, kind: 'reaction', targetId: target.id, x: target.x, y: target.y, base: amount, team: p.sourceTeam, stacks, distinct });
+      world.reactionQueue.push({ def: r, kind: 'reaction', targetId: target.id, x: target.x, y: target.y, base: amount, team: p.sourceTeam, stacks, distinct, element: e });
       target.reactionCd = COMBAT.reactionCooldown;
       break;
     }
   }
   if (hasStatus(target, 'shocked') && !(p.flags & (DMG_SHOCK_ARC | DMG_REACTION | DMG_DOT))) {
     target.status.time[S.shocked] = 0; // consumed: one arc per application
-    world.reactionQueue.push({ def: null, kind: 'shockArc', targetId: target.id, x: target.x, y: target.y, base: amount, team: p.sourceTeam, stacks: 0, distinct: 0 });
+    world.reactionQueue.push({ def: null, kind: 'shockArc', targetId: target.id, x: target.x, y: target.y, base: amount, team: p.sourceTeam, stacks: 0, distinct: 0, element: null });
   }
 
   if (!(p.flags & DMG_NO_STATUS)) for (const e of p.elements) applyStatus(world, target, e, p, p.amount);
@@ -207,6 +210,8 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   world.events.emit('hit', { x: target.x, y: target.y, amount, crit, element: primary, element2: secondary, resist: resistMul, srcX: p.sourceX, srcY: p.sourceY, targetId: target.id, toPlayer: target.team === TEAM_PLAYER, dot: !!(p.flags & DMG_DOT) });
   if (target.team === TEAM_PLAYER) world.onPlayerDamaged(amount, !!(p.flags & DMG_DOT));
   if (crit && fromPlayer) world.requestHitStop(FEEL.hitStopCrit);
+
+  if (fromPlayer && target.team !== TEAM_PLAYER) onPlayerHitEnemy(world, target, amount, p);
 
   if (fromPlayer) {
     world.run.damageDealt += amount;

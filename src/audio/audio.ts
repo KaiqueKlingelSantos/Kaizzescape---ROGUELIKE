@@ -1,3 +1,4 @@
+import type { TraitEventKind } from '../sim/types';
 import type { ElementId } from '../data/elements';
 import type { DeliveryKind } from '../data/sigils';
 
@@ -292,6 +293,52 @@ export class AudioEngine {
   loot(rarityIndex: number): void {
     const notes = [0, 4, 7, 11, 14].slice(0, 2 + rarityIndex);
     for (const [i, n] of notes.entries()) this.tone(this.uiBus, 440 * Math.pow(2, n / 12), 0.45, { wave: 'triangle', gain: 0.06, delay: i * 0.06 });
+  }
+
+  /** Hero-trait cues (procedural, voice-limited like every other SFX). Frequent kinds stay quiet. */
+  trait(kind: TraitEventKind, value: number): void {
+    if (!this.ready) return;
+    switch (kind) {
+      case 'threadPull':
+        if (!this.allow('trait-pull', 2, 0.05, 0.2)) return;
+        this.tone(this.sfxBus, 1760, 0.08, { wave: 'sine', gain: 0.035, endFreq: 2350 });
+        break;
+      case 'threadRecharge':
+        for (const [i, n] of [0, 7].entries()) this.tone(this.uiBus, 784 * Math.pow(2, n / 12), 0.18, { wave: 'triangle', gain: 0.045, delay: i * 0.05 });
+        break;
+      case 'chainBind':
+        if (!this.allow('trait-bind', 2, 0.06, 0.25)) return;
+        this.tone(this.sfxBus, 220, 0.1, { wave: 'square', gain: 0.05, filter: 1600, endFreq: 180 });
+        this.hiss(this.sfxBus, 0.08, { gain: 0.05, type: 'bandpass', freq: 4200, q: 6 });
+        break;
+      case 'chainShare':
+        if (!this.allow('trait-share', 2, 0.08, 0.3)) return;
+        this.tone(this.sfxBus, 880, 0.07, { wave: 'triangle', gain: 0.03 });
+        break;
+      case 'bloodPrice':
+        if (!this.allow('trait-blood', 2, 0.1, 0.3)) return;
+        this.tone(this.sfxBus, 110, 0.18, { wave: 'sine', gain: 0.1, endFreq: 70 });
+        this.hiss(this.sfxBus, 0.12, { gain: 0.05, type: 'lowpass', freq: 500 });
+        break;
+      case 'bloodHeal':
+        for (const [i, n] of [0, 5].entries()) this.tone(this.uiBus, 330 * Math.pow(2, n / 12), 0.25, { wave: 'sine', gain: 0.05, delay: i * 0.06 });
+        break;
+      case 'starAligned':
+        this.tone(this.uiBus, 1046 * Math.pow(2, (value - 1) * 4 / 12), 0.35, { wave: 'sine', gain: 0.04 });
+        break;
+      case 'starsSpent':
+        for (let i = 0; i < Math.min(3, value); i++) this.tone(this.sfxBus, 1318 * Math.pow(2, i * 5 / 12), 0.25, { wave: 'triangle', gain: 0.04, delay: i * 0.035 });
+        break;
+      case 'gravityTurn':
+        this.hiss(this.sfxBus, 0.3, { gain: 0.12, type: 'bandpass', freq: 3000, endFreq: 400, q: 2 });
+        this.tone(this.sfxBus, 90, 0.35, { wave: 'sawtooth', gain: 0.06, filter: 600, endFreq: 60 });
+        break;
+      case 'hybridWeave':
+        for (const n of [0, 7, 12]) this.tone(this.sfxBus, 392 * Math.pow(2, n / 12), 0.45, { wave: 'triangle', gain: 0.04, attack: 0.02 });
+        break;
+      default:
+        break;
+    }
   }
 
   // ------------------------------------------------------------------ UI SFX

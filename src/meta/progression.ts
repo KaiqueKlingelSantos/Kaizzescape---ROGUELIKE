@@ -106,6 +106,8 @@ export interface AchievementDef {
 export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'ach.first_thread', name: 'First Thread', description: 'Clear a room.', echoes: 5, test: (f) => f.run.roomsCleared >= 1 },
   { id: 'ach.warden_slain', name: 'Rootbreaker', description: 'Defeat Thornveil, the Rootbound Warden.', echoes: 25, test: (f) => f.run.bossesDefeated.includes('enemy.warden') },
+  { id: 'ach.archivist_slain', name: 'Closed Book', description: 'Defeat the Archivist of a Thousand Hands.', echoes: 30, test: (f) => f.run.bossesDefeated.includes('enemy.archivist') },
+  { id: 'ach.sovereign_slain', name: 'Empty Throne', description: 'Defeat the Hollow Sovereign.', echoes: 50, test: (f) => f.run.bossesDefeated.includes('enemy.sovereign') },
   { id: 'ach.reactionary', name: 'Chain Reaction', description: 'Trigger 25 elemental reactions in one run.', echoes: 10, test: (f) => f.run.reactions >= 25 },
   { id: 'ach.untouched', name: 'Untouched', description: 'Clear a combat room without taking damage.', echoes: 10, test: (f) => f.flawlessRooms >= 1 },
   { id: 'ach.full_loom', name: 'Full Loom', description: 'Weave a sigil into every Loom slot.', echoes: 5, test: (f) => f.loomFilled },

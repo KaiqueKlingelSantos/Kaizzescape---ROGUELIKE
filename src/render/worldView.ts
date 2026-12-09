@@ -16,6 +16,7 @@ import { ParticleSystem } from './particles';
 import { SpellVfx } from './spellVfx';
 import type { GameRenderer } from './renderer';
 import { TelegraphView } from './telegraphs';
+import { TraitView } from './traitView';
 
 /**
  * Presentation of one floor: subscribes to simulation events and drives level, entities, VFX,
@@ -35,6 +36,7 @@ export class WorldView {
   readonly telegraphs = new TelegraphView();
   readonly particles: ParticleSystem;
   readonly vfx: SpellVfx;
+  readonly traits: TraitView;
   private readonly subs: Unsubscribe[] = [];
   private ambientTimer = 0;
   private readonly look: BiomeLook;
@@ -51,10 +53,11 @@ export class WorldView {
     this.level = new LevelView(world.floor, world.biome);
     this.fx = new FxView(this.particles);
     this.vfx = new SpellVfx(this.particles, this.fx);
+    this.traits = new TraitView(world, this.particles, this.fx);
     const ch = world.run.character;
-    this.entities = new EntityView(this.particles, r.iso.camera, ch.color, ch.accent);
+    this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent);
     r.setBiomeLook(this.look);
-    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.particles.points);
+    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.particles.points, this.traits.group);
     this.applyFeel(feel);
     r.iso.snap(world.player.x, world.player.y);
     this.bind();
@@ -148,6 +151,7 @@ export class WorldView {
       this.entities.onCast();
       this.vfx.cast(c.x, c.y, c.dirX, c.dirY, c.elements, RAW_WEAVE_COLOR);
     }));
+    s.push(ev.on('trait', (e) => this.traits.onTrait(e)));
     s.push(ev.on('bossPhase', () => {
       this.r.iso.addTrauma(0.7);
       this.r.kickAberration(POST.aberration.bossPhase);
@@ -165,6 +169,7 @@ export class WorldView {
     this.fx.update(dt, w);
     this.vfx.update(dt, w);
     this.telegraphs.update(dt, w);
+    this.traits.update(dt);
     this.clearedTimer = Math.max(0, this.clearedTimer - dt);
     this.r.setMood(this.currentMood());
     this.r.update(dt);
@@ -209,7 +214,8 @@ export class WorldView {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }
-    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.particles.points);
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.particles.points, this.traits.group);
+    this.traits.dispose();
     this.level.dispose();
     this.entities.clear();
     this.fx.clear();

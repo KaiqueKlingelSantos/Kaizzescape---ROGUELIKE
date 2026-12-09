@@ -162,3 +162,18 @@ Reading:
 ### 7.5 Content expansion C2 (loot) — re-measured
 
 `node e2e/renderstats.mjs` on the C2 build: identical to §7.4 on every preset and scene (draw calls 31/44/61 in the empty room, 183/196/291 with 10 enemies and multishot, 73/86/117 at boss phase 3; programs 34/34/49, constant across scenes). The Fusion Loom prop is part of the shader prewarm samples, so it adds no program on first sight. `npm run bench`: stress 60 enemies p99 0.54 ms, 1,500 projectiles p99 0.76 ms.
+
+### 7.6 Content expansion C3 (heroes) — re-measured
+
+`node e2e/renderstats.mjs` on the C3 build (Kaizz, seed 8919):
+
+| Preset | Empty room | 10 enemies + multishot | Boss phase 3 | Programs |
+|---|---|---|---|---|
+| Low | 42 | 196 | 84 | 35 |
+| Medium | 55 | 209 | 97 | 35 |
+| High | 83 | 315 | 139 | 50 |
+
+- **Draw calls: +11 against §7.5 in every scene and preset (+22 on High, where the shadow pass draws the hero again).** The cause is the redesigned Kaizz: 23 meshes, against 13 for the old hooded robe. The first build had 45 meshes (+26 draws). `mergeStatic` in `render/heroes.ts` merges static pieces per material and shadow flag, inside the body and inside every group, which brings the six heroes to 11–23 meshes. A unit test holds every hero at 26 meshes or fewer.
+- **Programs: 35/35/50, +1, constant across scenes.** The new program is the instanced basic material of the trait view (threads, links, stars). Those meshes start visible so the floor's shader prewarm compiles them, and are hidden while empty.
+- Triangles changed by under 1%.
+- `npm run bench`: stress 60 enemies p99 0.35 ms, 1,500 projectiles p99 1.17 ms. The trait hooks cost one comparison for heroes they do not apply to. The dash contact test reuses a query buffer, so there is no per-tick allocation.

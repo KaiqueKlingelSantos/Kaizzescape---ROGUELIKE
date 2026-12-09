@@ -26,7 +26,7 @@ export function buildPacket(world: World, node: CastNode, scale: number): Damage
     sourceTeam: TEAM_PLAYER,
     elements: node.elements,
     potency: (node.mods.conversion ? 2 : 1) * node.effects.potencyMul,
-    critChance: stats.critChance + node.effects.critBonus + node.mods.critBonus,
+    critChance: stats.critChance + node.effects.critBonus + node.mods.critBonus + world.traits.castCritBonus,
     critMul: stats.critMul,
     lifesteal: node.effects.lifesteal,
     chillBonus: node.effects.chillOnHit,

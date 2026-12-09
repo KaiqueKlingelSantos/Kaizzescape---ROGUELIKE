@@ -4,6 +4,7 @@ import type { World } from '../sim/world';
 import { DMG_GUARANTEED_CRIT, DMG_NO_REACT, DMG_REACTION, DMG_SHOCK_ARC } from '../sim/types';
 import { applyDamage, hasStatus, makePacket } from './damage';
 import { length } from '../core/math';
+import { onReaction } from '../sim/traits';
 
 /**
  * Resolves queued reactions once per tick. Reaction damage carries DMG_NO_REACT so reactions
@@ -21,6 +22,7 @@ export function processReactions(world: World): void {
     }
     const r = q.def!;
     world.run.reactions++;
+    onReaction(world, r.requires, q.element, q.team);
     world.events.emit('reaction', { x: q.x, y: q.y, id: r.id, name: r.name, color: r.color, radius: r.radius });
     world.requestHitStop(FEEL.hitStopReaction);
     world.events.emit('shake', { trauma: 0.18 });

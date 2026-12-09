@@ -32,6 +32,44 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
     name: 'Orin', title: 'O Astrífice',
     description: 'Um arquivista das Ruínas Arcanas que lê feitiços como constelações: frágil e assustadoramente preciso.',
   },
+  'char.brann': {
+    name: 'Brann', title: 'O Carcereiro Arrependido',
+    description: 'Ele já guardou as chaves da dimensão-prisão. Agora percorre seus corredores em correntes que ele mesmo forjou, levando a lanterna que iluminava suas antigas rondas.',
+  },
+  'char.sefa': {
+    name: 'Sefa', title: 'A Âncora Invertida',
+    description: 'Uma monja das Ruínas Arcanas que caiu para cima quando a prisão se fechou. Ela anda no teto do mundo e arrasta para a própria órbita tudo o que lançam contra ela.',
+  },
+  'char.ilune': {
+    name: 'Ilunë', title: 'A Primeira Tecelã',
+    description: 'A Tecelã que teceu a prisão, hoje sem rosto por trás do véu. Ela lembra de cada padrão e tem quatro mãos para tecê-los.',
+  },
+
+  // Hero traits
+  'trait.threads': {
+    name: 'Fios',
+    description: 'Acertos podem deixar um fio brilhante no chão. Seu próximo lançamento puxa os fios a até 4 m; cada um corta 6% da próxima recarga do Tear.',
+  },
+  'trait.chain_links': {
+    name: 'Elos de Corrente',
+    description: 'Avançar através de inimigos prende até 3 deles por 4 s. O dano que você causa a um inimigo preso é dividido a 50% com os outros.',
+  },
+  'trait.paid_in_blood': {
+    name: 'Pago em Sangue',
+    description: 'Quando falta mana, o lançamento é pago com vida: 1 PV a cada 2 de mana, nunca abaixo de 1 PV. Suas reações de Sangue curam 6 PV.',
+  },
+  'trait.constellation': {
+    name: 'Constelação',
+    description: 'A cada 0,8 s sem lançar, uma estrela se alinha (até 3). Seu próximo lançamento as gasta: +25% de dano e +5% de chance crítica por estrela.',
+  },
+  'trait.inverted_gravity': {
+    name: 'Gravidade Invertida',
+    description: 'O avanço puxa para a sua órbita os projéteis inimigos a até 2,5 m e os dispara de volta na direção da mira como projéteis de Gravidade.',
+  },
+  'trait.hybrid_weave': {
+    name: 'Trama Híbrida',
+    description: 'Uma vez por sala, seus dois primeiros lançamentos se fundem: disparam juntos, levam os elementos dos dois grupos e custam 80% da soma.',
+  },
 
   // Enemies and bosses
   'enemy.thornling': { name: 'Espinhelo' },
@@ -182,6 +220,8 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'ach.blood_price': { name: 'Preço de Sangue', description: 'Aceite uma oferenda num santuário.' },
   'ach.centurion': { name: 'Centurião', description: 'Derrote 300 inimigos somando todas as runs.' },
   'ach.collector': { name: 'Colecionador', description: 'Descubra 20 sigilos diferentes.' },
+  'ach.archivist_slain': { name: 'Livro Fechado', description: 'Derrote o Arquivista das Mil Mãos.' },
+  'ach.sovereign_slain': { name: 'Trono Vazio', description: 'Derrote o Soberano Oco.' },
   'ach.first_fusion': { name: 'Dois Fios, Um Nó', description: 'Faça uma fusão num Tear de Fusão.' },
   'ach.full_set': { name: 'Conjunto Completo', description: 'Tenha as três relíquias de um conjunto numa run.' },
   'ach.cursed': { name: 'Fardo Voluntário', description: 'Carregue uma relíquia amaldiçoada.' },

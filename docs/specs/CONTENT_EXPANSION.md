@@ -35,6 +35,15 @@ Unlock ladder, weakest and simplest first:
 
 Every hero gets their own procedural model, idle and cast poses, a rim accent, the ground ring and the aim reticle (the gameplay-scale readability rules from the Kaizz sheet).
 
+**As built in C3 (differences from the table above, decided during implementation):**
+- **Vessa's trait name.** Vessa's trait is called "Paid in Blood" ("Pago em Sangue"), because the achievement "Blood Price" already exists. "Blood reactions" means a reaction set off by Blood, or one that consumed Bleeding.
+- **Kaizz's recharge cut.** It applies to the next Loom recharge. A recharge cannot be running while you cast, so the "current" recharge in the table becomes the next one. The cut is capped at 60%, and threads are capped at 10 on the floor, each lasting 8 s.
+- **Ilunë's elements.** "Both groups' elements" means one element of each group first, then the rest, capped at 2. The 2-element cap of the compiler stays.
+- **Sefa's projectiles.** Turned projectiles deal 120% of the enemy projectile's damage, scaled by the player's damage. They fly at 15 m/s or faster, along the aim, fanned 9° apart.
+- **Brann's shared damage.** Shared damage keeps the DoT flag of the hit that caused it. It never crits, reacts or applies statuses, and is never shared again.
+- **Sefa and Ilunë unlocks.** These are achievements on the Archivist and Hollow Sovereign boss ids, so they become reachable when C6 and C7 add those bosses.
+- **The old Kaizz model** (`buildWeaver`, hooded robe) is replaced by the approved H1 redesign.
+
 ### 3.2 Biomes and enemies (24)
 
 | Floor | Biome | Enemies (new in bold) | Boss |

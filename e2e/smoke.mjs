@@ -78,7 +78,8 @@ async function keyboardMouseFlow(browser) {
 
   await page.click('#btn-new-run');
   await page.waitForSelector('.char-card');
-  check('character select lists 3 weavers', (await page.locator('.char-card').count()) === 3);
+  check('character select lists 6 heroes', (await page.locator('.char-card').count()) === 6);
+  check('character select shows the hero trait', (await page.locator('.char-detail .char-trait').count()) === 1);
   await page.screenshot({ path: path.join(artifacts, '02-character-select.png') });
   await page.click('#btn-start-run');
   let s = await waitState(state, (x) => x.state === 'run', 5000);
@@ -298,11 +299,33 @@ async function autopilotRun(browser) {
   await page.close();
 }
 
+/** Every hero starts a run under the real renderer: model, trait chip and casting, with no console error. */
+async function heroFlow(browser) {
+  const heroes = ['char.kaizz', 'char.brann', 'char.vessa', 'char.orin', 'char.sefa', 'char.ilune'];
+  const { page, errors, state } = await newPage(browser, '?debug=1&seed=8919');
+  await page.waitForTimeout(800);
+  for (const id of heroes) {
+    await page.evaluate((h) => window.__kzs.startRun(h), id);
+    const s = await waitState(state, (x) => x.state === 'run', 5000);
+    await page.mouse.move(1150, 420);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.up();
+    const trait = (await page.locator('#hud .trait-chip b').textContent()) ?? '';
+    const stats = await page.evaluate(() => window.__kzs.renderStats());
+    check(`${id}: run starts, renders and shows its trait`, s.state === 'run' && trait.length > 0 && stats.calls > 0, `${trait} · ${stats.calls} draws`);
+    await page.screenshot({ path: path.join(artifacts, `hero-${id.slice(5)}.png`) });
+  }
+  check('no console errors across the six heroes', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await page.close();
+}
+
 try {
   if (!(await waitForServer(BASE))) { console.error(`vite preview did not start (did you run \`npm run build\`?)\n${serverErr}`); process.exit(2); }
   const browser = await chromium.launch({ args: gl });
   await keyboardMouseFlow(browser);
   await gamepadFlow(browser);
+  await heroFlow(browser);
   if (!FAST) await autopilotRun(browser);
   await browser.close();
 } catch (e) {

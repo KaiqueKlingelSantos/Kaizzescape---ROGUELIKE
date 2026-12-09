@@ -74,6 +74,10 @@ export class Hud {
   private readonly mana = new ResourceBar('mana', false);
   private readonly dashPips = h('div', { class: 'dash-pips' });
   private readonly revive = h('div', { class: 'revive' });
+  /** Hero trait: name plus its live state (stars, threads, bound foes...). */
+  private readonly trait = h('div', { class: 'trait-chip' });
+  private readonly traitState = h('span', { class: 'trait-state' });
+  private traitCode = -1;
   private readonly statuses = h('div', { class: 'statuses' });
   private readonly statusEls: HTMLElement[] = [];
   private readonly gold = h('div', { class: 'gold' });
@@ -129,6 +133,7 @@ export class Hud {
         this.hp.root,
         this.mana.root,
         h('div', { class: 'hud-sub' }, this.dashPips, this.revive, this.statuses),
+        this.trait,
       ),
       h('div', { class: 'hud-tr' }, this.gold, this.minimap.canvas, this.relicRow),
       this.boss,
@@ -161,6 +166,7 @@ export class Hud {
     this.bossId = -1;
     this.promptId = null;
     this.lastStatusMask = -1;
+    this.traitCode = -1;
     this.boss.classList.remove('visible');
     this.prompt.classList.remove('visible');
     for (const toast of this.toastList) toast.el.remove();
@@ -262,6 +268,49 @@ export class Hud {
     return t(`prompt.${it.kind}` as StringKey, { name, price: it.price, hp: Math.round(world.player.maxHp * ROOMS.shrineHpCost) });
   }
 
+  /** Trait chip: a numeric state code per hero, so the text is rebuilt only when the state changes. */
+  private updateTrait(world: World): void {
+    const tr = world.run.character.trait;
+    const s = world.traits;
+    let code = 0;
+    switch (tr.kind) {
+      case 'threads': code = s.threads.length * 1000 + Math.round(s.rechargeCut * 100); break;
+      case 'chainLinks': code = s.bound.length; break;
+      case 'bloodPrice': {
+        const casts = world.run.compiled.casts;
+        const next = casts.length ? casts[world.ps.castIndex % casts.length].mana * world.stats.manaCostMul : 0;
+        code = next > world.ps.mana ? 1 : 0;
+        break;
+      }
+      case 'constellation': code = s.stars; break;
+      case 'hybridWeave': {
+        const room = world.map.roomAt(world.player.x, world.player.y);
+        code = s.hybridRoom === (room >= 0 ? room : world.rooms.current) ? 0 : 1;
+        break;
+      }
+      default: code = 0;
+    }
+    if (code === this.traitCode) return;
+    const first = this.traitCode < 0;
+    this.traitCode = code;
+    if (first) {
+      const c = world.run.character;
+      clear(this.trait);
+      this.trait.append(h('b', { text: contentName(c.traitText.id, c.traitText.name) }), this.traitState);
+    }
+    let text = '';
+    switch (tr.kind) {
+      case 'threads': text = s.threads.length || s.rechargeCut > 0 ? t('hud.trait.threads', { n: s.threads.length, cut: Math.round(s.rechargeCut * 100) }) : ''; break;
+      case 'chainLinks': text = code > 0 ? t('hud.trait.chainLinks', { n: code }) : ''; break;
+      case 'bloodPrice': text = code ? t('hud.trait.bloodPrice') : ''; break;
+      case 'constellation': text = t('hud.trait.constellation', { n: code }); break;
+      case 'hybridWeave': text = t(code ? 'hud.trait.hybridReady' : 'hud.trait.hybridSpent'); break;
+      default: text = '';
+    }
+    this.traitState.textContent = text;
+    this.trait.classList.toggle('active', code > 0);
+  }
+
   update(dt: number, cam: IsoCamera, width: number, height: number): void {
     const world = this.world;
     if (!world) return;
@@ -292,6 +341,8 @@ export class Hud {
       clear(this.revive);
       if (reviveReady) this.revive.append(icon('heart'), t('hud.revive'));
     }
+
+    this.updateTrait(world);
 
     // Player statuses (bitmask compare avoids DOM writes when nothing changes).
     let mask = 0;

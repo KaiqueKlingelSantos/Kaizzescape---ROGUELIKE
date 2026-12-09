@@ -18,74 +18,33 @@ export interface ModelRig {
   top: number;
 }
 
-function std(color: number, opts: Partial<THREE.MeshStandardMaterialParameters> = {}): THREE.MeshStandardMaterial {
+export function std(color: number, opts: Partial<THREE.MeshStandardMaterialParameters> = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...opts });
   m.userData.baseEmissive = (m.emissive as THREE.Color).clone();
   m.userData.baseIntensity = m.emissiveIntensity;
   return m;
 }
 
-function glowMat(color: number, intensity = 2.5): THREE.MeshStandardMaterial {
+export function glowMat(color: number, intensity = 2.5): THREE.MeshStandardMaterial {
   return std(0x000000, { emissive: new THREE.Color(color), emissiveIntensity: intensity, roughness: 0.4 });
 }
 
-function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   m.castShadow = true;
   return m;
 }
 
-function rig(top: number): ModelRig {
+export function rig(top: number): ModelRig {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
   return { root, body, materials: [], glow: [], parts: {}, outlines: [], top };
 }
 
-function track(r: ModelRig, ...mats: THREE.MeshStandardMaterial[]): void {
+export function track(r: ModelRig, ...mats: THREE.MeshStandardMaterial[]): void {
   for (const m of mats) if (!r.materials.includes(m)) r.materials.push(m);
-}
-
-/** Kaizz, the Last Weaver: hooded robe, floating Loom halo, glowing hands. */
-export function buildWeaver(color: number, accent: number): ModelRig {
-  const r = rig(2.0);
-  const robe = std(color, { roughness: 0.75, emissive: new THREE.Color(accent), emissiveIntensity: 0.06 });
-  const trim = std(0x1a2440);
-  const glow = glowMat(accent, 3);
-  const skin = std(0x0a0d14);
-  track(r, robe, trim, skin, glow);
-  r.glow.push(glow);
-  const robeGeo = new THREE.ConeGeometry(0.46, 1.25, 8, 1, true);
-  r.body.add(mesh(robeGeo, robe, 0, 0.62, 0));
-  // Inverted-hull rim in the accent color: the player silhouette must read first in any fight.
-  const rim = new THREE.MeshBasicMaterial({ color: new THREE.Color(accent).multiplyScalar(0.75), side: THREE.BackSide });
-  const robeRim = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.33, 8, 1, false), rim);
-  robeRim.position.set(0, 0.6, 0);
-  r.body.add(robeRim);
-  const hoodRim = new THREE.Mesh(new THREE.ConeGeometry(0.31, 0.63, 8), rim);
-  hoodRim.position.set(0, 1.61, -0.03);
-  r.body.add(hoodRim);
-  r.body.add(mesh(new THREE.CylinderGeometry(0.2, 0.3, 0.45, 8), trim, 0, 1.15, 0));
-  const hood = mesh(new THREE.ConeGeometry(0.27, 0.55, 8), robe, 0, 1.62, -0.03);
-  r.body.add(hood);
-  r.body.add(mesh(new THREE.SphereGeometry(0.17, 10, 8), skin, 0, 1.43, 0.06));
-  const eyes = new THREE.Group();
-  for (const s of [-1, 1]) eyes.add(mesh(new THREE.SphereGeometry(0.035, 6, 4), glow, 0.06 * s, 1.46, 0.2));
-  r.body.add(eyes);
-  const halo = mesh(new THREE.TorusGeometry(0.34, 0.03, 6, 32), glow, 0, 1.55, -0.32);
-  r.body.add(halo);
-  r.parts.halo = halo;
-  for (const s of [-1, 1]) {
-    const hand = mesh(new THREE.SphereGeometry(0.09, 8, 6), glow, 0.42 * s, 1.0, 0.12);
-    r.body.add(hand);
-    r.parts[s < 0 ? 'handL' : 'handR'] = hand;
-  }
-  const cape = mesh(new THREE.PlaneGeometry(0.62, 1.0), std(0x162241, { side: THREE.DoubleSide }), 0, 0.85, -0.3);
-  cape.rotation.x = 0.18;
-  r.body.add(cape);
-  r.parts.cape = cape;
-  return r;
 }
 
 const ENEMY_OUTLINE = new THREE.MeshBasicMaterial({ color: 0x07060c, side: THREE.BackSide });

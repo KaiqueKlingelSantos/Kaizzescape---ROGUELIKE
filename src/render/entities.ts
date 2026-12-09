@@ -8,7 +8,8 @@ import { getSigil, RARITIES, type Rarity } from '../data/sigils';
 import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
 import type { World } from '../sim/world';
 import { applyActorShader, createActorUniforms, setActorShaderTime, type ActorUniforms } from './actorShader';
-import { buildEnemy, buildProp, buildWeaver, type ModelRig } from './models';
+import { buildEnemy, buildProp, type ModelRig } from './models';
+import { buildHero } from './heroes';
 import type { ParticleSystem } from './particles';
 import { attackSquash, breath, castPose, impactSquash, leanAngle, leanAxes, volumeScale, type LeanAxes, type SquashScale } from './procAnim';
 
@@ -86,7 +87,7 @@ export class EntityView {
   /** "Reduce flashing": pulses become steady (art bible §11). */
   reduceFlashing = false;
 
-  constructor(private readonly particles: ParticleSystem, private readonly camera: THREE.Camera, playerColor: number, playerAccent: number) {
+  constructor(private readonly particles: ParticleSystem, private readonly camera: THREE.Camera, private readonly heroId: string, playerAccent: number) {
     this.shadowGeo.rotateX(-Math.PI / 2);
     const ringGeo = new THREE.RingGeometry(0.5, 0.6, 40);
     ringGeo.rotateX(-Math.PI / 2);
@@ -97,16 +98,14 @@ export class EntityView {
     this.reticle = new THREE.Mesh(retGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(playerAccent).multiplyScalar(2), transparent: true, opacity: 0.85, depthWrite: false }));
     this.playerLight = new THREE.PointLight(playerAccent, 6, 7, 2);
     this.group.add(this.playerRing, this.reticle, this.playerLight);
-    this.playerColor = playerColor;
     this.playerAccent = playerAccent;
   }
 
-  private readonly playerColor: number;
   private readonly playerAccent: number;
 
   private create(a: Actor, world: World): ActorView {
     const isPlayer = a.id === world.player.id;
-    const rig = isPlayer ? buildWeaver(this.playerColor, this.playerAccent) : buildEnemy(a.def!.shape, a.def!.color, a.def!.accent);
+    const rig = isPlayer ? buildHero(this.heroId) : buildEnemy(a.def!.shape, a.def!.color, a.def!.accent);
     const scale = isPlayer ? 1 : a.radius / a.def!.radius;
     rig.root.scale.setScalar(scale);
     const rim = ACTOR_LOOK.rim;
@@ -159,7 +158,7 @@ export class EntityView {
    */
   shaderSamples(): ModelRig[] {
     const rim = ACTOR_LOOK.rim;
-    const rigs: ModelRig[] = [buildWeaver(this.playerColor, this.playerAccent)];
+    const rigs: ModelRig[] = [buildHero(this.heroId)];
     for (const e of ENEMIES) rigs.push(buildEnemy(e.shape, e.color, e.accent));
     for (const r of rigs) {
       const u = createActorUniforms(rim.enemyColor, rim.enemyStrength);

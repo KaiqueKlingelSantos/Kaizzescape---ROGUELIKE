@@ -5,8 +5,13 @@ import { length, moveTowards } from '../core/math';
 import { Tile } from '../world/tilemap';
 import { moveActor } from './motion';
 import { spawnCast } from './spells';
-import { DMG_DOT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER } from './types';
+import { adjustRecharge, beginCast, dashContactReach, endCast, onDashContact, onDashStart, payShortfall, planCast } from './traits';
+import { DMG_DOT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER, type Actor } from './types';
+import { QueryBuffer } from '../core/spatialHash';
 import type { SimInput, World } from './world';
+
+/** Reused by the dash contact test (no allocation per tick). */
+const dashScratch = new QueryBuffer<Actor>();
 
 export interface PlayerState {
   mana: number;
@@ -135,6 +140,7 @@ function startDash(world: World, input: SimInput): void {
   ps.dashHits.clear();
   p.invuln = Math.max(p.invuln, FEEL.dashInvuln);
   world.events.emit('playerDash', { x: p.x, y: p.y, dirX: ps.dashDirX, dirY: ps.dashDirY });
+  onDashStart(world);
 }
 
 function updateDash(world: World, dt: number): void {
@@ -145,6 +151,11 @@ function updateDash(world: World, dt: number): void {
   p.vx = ps.dashDirX * world.stats.moveSpeed;
   p.vy = ps.dashDirY * world.stats.moveSpeed;
   ps.dashTime -= dt;
+  const reach = dashContactReach(world);
+  if (reach > 0) {
+    const near = world.queryTeamInto(TEAM_ENEMY, p.x, p.y, p.radius + reach, dashScratch);
+    for (let i = 0; i < near.count; i++) if (near.items[i].ai?.state !== 'spawning') onDashContact(world, near.items[i]);
+  }
   const dashDamage = world.stats.dashDamage;
   if (dashDamage > 0) {
     for (const e of world.queryTeam(TEAM_ENEMY, p.x, p.y, p.radius + 0.3)) {
@@ -184,9 +195,12 @@ function tryCast(world: World): void {
   const { casts } = world.run.compiled;
   if (casts.length === 0) return;
   if (ps.castIndex >= casts.length) ps.castIndex = 0;
-  const cast = casts[ps.castIndex];
-  const manaCost = cast.mana * world.stats.manaCostMul;
-  if (ps.mana < manaCost) {
+  // Traits may change what fires (Ilunë fuses two casts) and how a shortfall is paid (Vessa pays in HP).
+  const plan = planCast(world, casts, ps.castIndex, world.stats.manaCostMul);
+  const cast = plan.cast;
+  const manaCost = plan.manaCost;
+  if (ps.mana >= manaCost) ps.mana -= manaCost;
+  else if (!payShortfall(world, manaCost)) {
     if (ps.noManaCooldown <= 0) {
       world.events.emit('noMana', { needed: manaCost });
       ps.noManaCooldown = 0.6;
@@ -194,7 +208,6 @@ function tryCast(world: World): void {
     ps.castCooldown = 0.1;
     return;
   }
-  ps.mana -= manaCost;
   if (cast.hpCost > 0) {
     // Blood Tithe: paid in health, never lethal, and not counted as being hurt (no i-frames, no flawless break).
     const paid = Math.min(cast.hpCost, Math.max(0, p.hp - 1));
@@ -205,19 +218,21 @@ function tryCast(world: World): void {
   }
   const ox = p.x + ps.aimDirX * 0.6;
   const oy = p.y + ps.aimDirY * 0.6;
-  spawnCast(world, cast, ox, oy, ps.aimDirX, ps.aimDirY, 1);
+  const scale = beginCast(world, plan);
+  spawnCast(world, cast, ox, oy, ps.aimDirX, ps.aimDirY, scale);
+  endCast(world);
   if (world.stats.echoChance > 0 && world.rngCombat.next() < world.stats.echoChance) {
     world.addTimer(0.22, () => spawnCast(world, cast, world.player.x, world.player.y, world.ps.aimDirX, world.ps.aimDirY, 0.8));
   }
   world.events.emit('cast', {
     x: ox, y: oy, dirX: ps.aimDirX, dirY: ps.aimDirY,
-    kinds: cast.nodes.map((n) => n.kind), elements: [...new Set(cast.nodes.flatMap((n) => n.elements))], mana: cast.mana,
+    kinds: cast.nodes.map((n) => n.kind), elements: [...new Set(cast.nodes.flatMap((n) => n.elements))], mana: manaCost,
   });
   ps.castCooldown = Math.max(LOOM.minCastDelay, (LOOM.baseCastDelay + cast.castDelay) * world.stats.castDelayMul);
-  ps.castIndex++;
+  ps.castIndex += plan.consumed;
   if (ps.castIndex >= casts.length) {
     ps.castIndex = 0;
-    ps.rechargeTotal = (LOOM.baseRecharge + 0.03 * world.run.loom.filter(Boolean).length) * world.stats.rechargeMul;
+    ps.rechargeTotal = adjustRecharge(world, (LOOM.baseRecharge + 0.03 * world.run.loom.filter(Boolean).length) * world.stats.rechargeMul);
     ps.recharge = ps.rechargeTotal;
     world.events.emit('loomRecharge', { duration: ps.recharge });
   }
