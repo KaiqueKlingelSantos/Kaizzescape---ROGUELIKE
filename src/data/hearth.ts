@@ -1,0 +1,128 @@
+import { RUN_PLAN, type FloorPlan } from './runPlan';
+import type { StatModifier } from './relics';
+
+/**
+ * The Weavers' Hearth (spec `docs/specs/HUB_AND_PROGRESSION.md`): the hub between expeditions, its seams (one per
+ * biome, opened in order by first clears), the Threadsmith's forge and the Echo Peddler's supplies. Pure data;
+ * the rules live in `meta/hearth.ts`.
+ */
+
+/** The hub's own biome id: a floor of kind 'hub', never part of a run plan. */
+export const HEARTH_BIOME_ID = 'biome.hearth';
+
+export interface SeamDef {
+  /** Biome the seam leads to (one biome floor per expedition, spec D1). */
+  biomeId: string;
+  /** Difficulty tier: the biome's index in `RUN_PLAN`, so tier k scales like floor k + 1 of the Traversal (spec D4). */
+  tier: number;
+  /** The biome that must be cleared first (null: open from the start). */
+  requires: string | null;
+  /** Echoes paid once, on the first clear (spec D7). */
+  firstClearEchoes: number;
+}
+
+export const EXPEDITION = {
+  /** First-clear bonus: base + perTier × tier (spec D7). */
+  firstClearBase: 25,
+  firstClearPerTier: 15,
+  /**
+   * Catch-up kit for tier k (spec D4b): the loot a run would have found on its first k floors. Starting values,
+   * tuned with the autopilot sweep in step H5.
+   */
+  kit: {
+    sigilChoicesPerTier: 1,
+    maxSigilChoices: 3,
+    /** One relic choice every `tiersPerRelicChoice` tiers. */
+    tiersPerRelicChoice: 2,
+    goldPerTier: 40,
+  },
+  /** Loom slots never exceed this, whatever the upgrades (the Loom screen is laid out for up to 8). */
+  maxLoomSlots: 8,
+} as const;
+
+/** The seams in run order, derived from `RUN_PLAN` so the two can never disagree. */
+export const SEAMS: readonly SeamDef[] = RUN_PLAN.map((f, i) => ({
+  biomeId: f.biomeId,
+  tier: i,
+  requires: i === 0 ? null : RUN_PLAN[i - 1].biomeId,
+  firstClearEchoes: EXPEDITION.firstClearBase + EXPEDITION.firstClearPerTier * i,
+}));
+
+export const SEAM_BY_BIOME: ReadonlyMap<string, SeamDef> = new Map(SEAMS.map((s) => [s.biomeId, s]));
+
+/** The Traversal (spec D3): today's continuous run, opened once the last seam's biome is cleared. */
+export const TRAVERSAL = {
+  id: 'seam.traversal',
+  requires: RUN_PLAN[RUN_PLAN.length - 1].biomeId,
+} as const;
+
+/** What one level of a Hearth upgrade does. */
+export type HearthEffect =
+  | { kind: 'stats'; modifiers: StatModifier[] }
+  | { kind: 'loomSlot' }
+  | { kind: 'startGold'; amount: number }
+  | { kind: 'catalyst' }
+  | { kind: 'sigilChoice' }
+  | { kind: 'relicChoice' };
+
+export type HearthVendor = 'forge' | 'peddler';
+
+export interface HearthUpgrade {
+  id: string;
+  vendor: HearthVendor;
+  name: string;
+  description: string;
+  /** Effect of each level (levels stack). */
+  effect: HearthEffect;
+  /** Echo cost of each level, in order; its length is the level cap. */
+  costs: readonly number[];
+  /** Applies to the Traversal too (options, not power: spec §4.4). Forge gear always applies. */
+  traversal: boolean;
+}
+
+export const HEARTH_UPGRADES: readonly HearthUpgrade[] = [
+  // The Forge (Garrow Vane, the Threadsmith): gear, capped vertical power.
+  {
+    id: 'forge.thread_mail', vendor: 'forge', name: 'Thread Mail', description: 'Take 3% less damage per level.',
+    effect: { kind: 'stats', modifiers: [{ stat: 'damageTakenMul', op: 'mul', value: 0.97 }] }, costs: [30, 60, 100], traversal: true,
+  },
+  {
+    id: 'forge.honed_needle', vendor: 'forge', name: 'Honed Needle', description: '+4 strike damage per level.',
+    effect: { kind: 'stats', modifiers: [{ stat: 'strikeDamage', op: 'add', value: 4 }] }, costs: [25, 50, 80], traversal: true,
+  },
+  {
+    id: 'forge.tempered_reservoir', vendor: 'forge', name: 'Tempered Reservoir', description: '+10 max mana per level.',
+    effect: { kind: 'stats', modifiers: [{ stat: 'maxMana', op: 'add', value: 10 }] }, costs: [40, 80], traversal: true,
+  },
+  {
+    id: 'forge.loom_brace', vendor: 'forge', name: 'Loom Brace', description: '+1 Loom slot (8 at most).',
+    effect: { kind: 'loomSlot' }, costs: [180], traversal: true,
+  },
+  // The Peddler (Sel Marrow, the Echo Peddler): expedition supplies, options over power.
+  {
+    id: 'shop.purse', vendor: 'peddler', name: "Traveler's Purse", description: 'Start every expedition with 25 more gold per level.',
+    effect: { kind: 'startGold', amount: 25 }, costs: [20, 40, 60], traversal: true,
+  },
+  {
+    id: 'shop.catalyst', vendor: 'peddler', name: 'Spare Catalyst', description: 'Start every expedition with a fusion catalyst.',
+    effect: { kind: 'catalyst' }, costs: [90], traversal: true,
+  },
+  {
+    id: 'shop.pathfinder', vendor: 'peddler', name: "Pathfinder's Choice", description: 'The first room of an expedition offers a sigil choice.',
+    effect: { kind: 'sigilChoice' }, costs: [70], traversal: false,
+  },
+  {
+    id: 'shop.heirloom', vendor: 'peddler', name: 'Heirloom Choice', description: 'The first room of an expedition offers a relic choice.',
+    effect: { kind: 'relicChoice' }, costs: [150], traversal: false,
+  },
+];
+
+export const HEARTH_UPGRADE_BY_ID: ReadonlyMap<string, HearthUpgrade> = new Map(HEARTH_UPGRADES.map((u) => [u.id, u]));
+
+/** The plan of an expedition into one biome: that biome's floor, at its tier. */
+export function expeditionPlan(biomeId: string): FloorPlan[] {
+  const seam = SEAM_BY_BIOME.get(biomeId);
+  const entry = RUN_PLAN.find((f) => f.biomeId === biomeId);
+  if (!seam || !entry) throw new Error(`No seam leads to ${biomeId}`);
+  return [{ biomeId, kind: entry.kind, tier: seam.tier }];
+}

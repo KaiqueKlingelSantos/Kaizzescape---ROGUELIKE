@@ -1,11 +1,28 @@
 import { CHARACTER_BY_ID, type CharacterDef } from '../data/characters';
-import { ECONOMY, FLOORS } from '../data/balance';
+import { CHEST_REWARDS, ECONOMY, FLOORS, type ChestReward } from '../data/balance';
+import { EXPEDITION } from '../data/hearth';
 import { activeRunPlan, floorSeed, type FloorPlan } from '../data/runPlan';
 import { applyModifiers, relicCategory, relicModifiers, RELICS, type PlayerStats, type RelicCategory, type StatModifier } from '../data/relics';
 import { LOOT_SIGILS, RARITIES, getSigil, type Rarity, type SigilDef } from '../data/sigils';
 import { availableFusions, fusionOf, type FusionRecipe } from '../data/fusions';
 import { Rng, streamFor } from '../core/rng';
 import { compileLoom, type CompileResult } from '../magic/compiler';
+
+/**
+ * What a run starts with beyond the hero's own kit (spec HUB_AND_PROGRESSION D4b, §4.2–§4.3): an expedition's
+ * catch-up kit plus the Hearth's supplies. Built by `meta/hearth.ts`, applied once with `RunState.applyKit`.
+ */
+export interface RunKit {
+  gold: number;
+  /** Fusion catalysts (each makes one fusion free). */
+  catalysts: number;
+  /** Loom slots added to the hero's own, never past `EXPEDITION.maxLoomSlots`. */
+  extraLoomSlots: number;
+  /** Sigil choices waiting in the first floor's start room. */
+  sigilChoices: number;
+  /** Relic choices waiting in the first floor's start room. */
+  relicChoices: number;
+}
 
 /**
  * State of one run (resets on death). Owns inventory (sigil bag), Loom slots, relics and gold.
@@ -53,6 +70,8 @@ export class RunState {
    * record has one (the Echo then uses the hero's starting Loom).
    */
   previousLoom: string[] | null = null;
+  /** Choices from the run's kit that the first floor's start room offers (placed by the RoomDirector on floor 0). */
+  readonly startChoices = { sigil: 0, relic: 0 };
   /** Loom slot cut by the Unraveler's sever (compiled as empty until restored); never saved, never outlives a floor. */
   severedSlot: number | null = null;
   compiled: CompileResult;
@@ -117,17 +136,49 @@ export class RunState {
     return true;
   }
 
+  /**
+   * How hard the current floor is: its plan tier on an expedition (spec D4), else its floor index (the Traversal).
+   * Every per-floor scaling reads this, so tier k plays exactly like floor k of the Traversal.
+   */
+  get difficultyIndex(): number {
+    return this.floorPlan.tier ?? this.floorIndex;
+  }
+
   /** Enemy HP multiplier for the current floor (bosses are tuned per floor in data and skip it). */
   floorHpMul(): number {
-    return 1 + FLOORS.hpPerFloor * this.floorIndex;
+    return 1 + FLOORS.hpPerFloor * this.difficultyIndex;
   }
 
   floorDamageMul(): number {
-    return 1 + FLOORS.damagePerFloor * this.floorIndex;
+    return 1 + FLOORS.damagePerFloor * this.difficultyIndex;
   }
 
   floorGoldMul(): number {
-    return 1 + FLOORS.goldPerFloor * this.floorIndex;
+    return 1 + FLOORS.goldPerFloor * this.difficultyIndex;
+  }
+
+  /** Applies a start kit once, before the first floor is built (its choices are placed in the start room). */
+  applyKit(kit: RunKit): void {
+    this.gold += kit.gold;
+    this.fusionCatalysts += kit.catalysts;
+    const slots = Math.min(EXPEDITION.maxLoomSlots, this.loom.length + Math.max(0, kit.extraLoomSlots));
+    while (this.loom.length < slots) this.loom.push(null);
+    this.startChoices.sigil += kit.sigilChoices;
+    this.startChoices.relic += kit.relicChoices;
+    this.recompile();
+  }
+
+  /** What a chest holds, rolled on CHEST_REWARDS for the current difficulty (a secret room's chest never holds gold). */
+  rollChestReward(secret: boolean): ChestReward {
+    const weights = CHEST_REWARDS.weightsByFloor(this.difficultyIndex);
+    if (secret) weights.gold = 0;
+    const keys = Object.keys(weights) as ChestReward[];
+    return keys[this.lootRng.weightedIndex(keys.map((k) => weights[k]))];
+  }
+
+  /** Echoes in an Echo cache at the current difficulty. */
+  echoCacheAmount(): number {
+    return CHEST_REWARDS.echoCacheBase + CHEST_REWARDS.echoCachePerFloor * this.difficultyIndex;
   }
 
   recomputeStats(): PlayerStats {
@@ -206,7 +257,7 @@ export class RunState {
   }
 
   private rollRarity(depth: number, minRarity: Rarity = 'common'): Rarity {
-    const weights = ECONOMY.rarityWeightsByDepth(depth + this.floorIndex * FLOORS.lootDepthPerFloor);
+    const weights = ECONOMY.rarityWeightsByDepth(depth + this.difficultyIndex * FLOORS.lootDepthPerFloor);
     const min = RARITIES.indexOf(minRarity);
     const list = RARITIES.map((r, i) => (i < min ? 0 : weights[r]));
     return RARITIES[this.lootRng.weightedIndex(list)];

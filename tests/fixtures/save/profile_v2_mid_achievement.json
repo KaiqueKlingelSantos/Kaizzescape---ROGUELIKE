@@ -1,0 +1,10 @@
+{
+  "echoes": 60, "totalEchoes": 700, "runs": 30, "wins": 0, "bestTime": 0, "totalKills": 2200,
+  "unlockedCharacters": ["char.kaizz", "char.orin", "char.sefa"], "constellation": [],
+  "discoveredSigils": [], "discoveredRelics": [],
+  "achievements": ["ach.warden_slain", "ach.archivist_slain"],
+  "history": [
+    { "character": "char.sefa", "victory": false, "time": 200, "kills": 20, "rooms": 3, "echoes": 9, "seed": 21, "floor": 1 }
+  ],
+  "settings": {}
+}

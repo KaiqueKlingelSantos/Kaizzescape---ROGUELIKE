@@ -1,0 +1,7 @@
+{
+  "echoes": 0, "totalEchoes": 0, "runs": 0, "wins": 0, "bestTime": 0, "totalKills": 0,
+  "unlockedCharacters": ["char.kaizz"], "constellation": [], "discoveredSigils": [], "discoveredRelics": [],
+  "achievements": [], "history": [],
+  "settings": { "master": 0.8, "music": 0.6, "sfx": 0.8, "ui": 0.7, "shake": 1, "hitStop": true, "damageNumbers": true, "uiScale": 1,
+    "reduceFlashing": false, "colorblind": false, "quality": "medium", "resolutionScale": 1, "bloom": true, "aimAssist": 0.5, "language": "pt" }
+}

@@ -1,0 +1,10 @@
+{
+  "echoes": 900, "totalEchoes": 2400, "runs": 48, "wins": 1, "bestTime": 2711.5, "totalKills": 6100,
+  "unlockedCharacters": ["char.kaizz", "char.brann", "char.vessa", "char.orin", "char.sefa", "char.ilune"], "constellation": ["node.kindled"],
+  "discoveredSigils": [], "discoveredRelics": [],
+  "achievements": ["ach.warden_slain", "ach.archivist_slain", "ach.sovereign_slain"],
+  "history": [
+    { "character": "char.ilune", "victory": true, "time": 2711.5, "kills": 400, "rooms": 50, "echoes": 260, "seed": 31, "floor": 6, "loom": [] }
+  ],
+  "settings": { "quality": "high" }
+}

@@ -1,5 +1,7 @@
 import { cloneBindings, DEFAULT_BINDINGS, type Bindings } from '../input/input';
 import { QUALITY_PRESETS, type QualityPreset } from '../data/quality';
+import { CHARACTER_BY_ID } from '../data/characters';
+import { HEARTH_UPGRADE_BY_ID, SEAM_BY_BIOME } from '../data/hearth';
 
 /**
  * Profile persistence: versioned envelope { format, version, savedAt, checksum, data } in a key-value
@@ -7,7 +9,7 @@ import { QUALITY_PRESETS, type QualityPreset } from '../data/quality';
  * wrapper later). Writes keep the previous good save as a backup; loads verify the checksum and fall
  * back to the backup, then to a fresh profile, never crashing on corrupt data. Migrations run in order.
  */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const KEY = 'kaizzescape.profile';
 const BACKUP_KEY = 'kaizzescape.profile.bak';
 
@@ -62,6 +64,16 @@ export interface Profile {
   discoveredRelics: string[];
   achievements: string[];
   history: RunRecord[];
+  /** Biomes whose seam expedition was won at least once, in clear order (spec HUB_AND_PROGRESSION §5). */
+  biomesCleared: string[];
+  /** Best expedition clear time per biome, in seconds. */
+  biomeBest: Record<string, number>;
+  /** Seams the player has stepped through (an open seam not listed here shows "New"). */
+  seamsEntered: string[];
+  /** Hearth upgrade id → level bought (absent: 0). */
+  hearth: Record<string, number>;
+  /** The hero of the last run started, preselected on the hero select; null before the first run. */
+  lastCharacter: string | null;
   settings: Settings;
 }
 
@@ -76,7 +88,8 @@ export function defaultSettings(language: Language = 'en'): Settings {
 export function defaultProfile(language: Language = 'en'): Profile {
   return {
     echoes: 0, totalEchoes: 0, runs: 0, wins: 0, bestTime: 0, totalKills: 0, unlockedCharacters: ['char.kaizz'],
-    constellation: [], discoveredSigils: [], discoveredRelics: [], achievements: [], history: [], settings: defaultSettings(language),
+    constellation: [], discoveredSigils: [], discoveredRelics: [], achievements: [], history: [],
+    biomesCleared: [], biomeBest: {}, seamsEntered: [], hearth: {}, lastCharacter: null, settings: defaultSettings(language),
   };
 }
 
@@ -124,6 +137,23 @@ const MIGRATIONS: Record<number, Migration> = {
       history: [],
       settings: { ...settings, bindings: { keys: bindings?.keys ?? cloneBindings(DEFAULT_BINDINGS).keys, pad: cloneBindings(DEFAULT_BINDINGS).pad } },
     };
+  },
+  // v2 had no Hearth. Infer the biomes already cleared from what the player did, so no one loses content they reached
+  // (spec HUB_AND_PROGRESSION §5). The plan order and boss map are frozen here: later content must not change history.
+  2: (d) => {
+    const plan = ['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins', 'biome.void_dimension', 'biome.prison_heart'];
+    const bossClears: Record<string, number> = { 'ach.warden_slain': 1, 'ach.archivist_slain': 4, 'ach.sovereign_slain': 6 };
+    let cleared = 0;
+    for (const id of Array.isArray(d.achievements) ? d.achievements : []) cleared = Math.max(cleared, bossClears[id as string] ?? 0);
+    for (const r of Array.isArray(d.history) ? (d.history as Array<Partial<RunRecord>>) : []) {
+      if (!r || typeof r !== 'object') continue;
+      if (r.victory === true) cleared = plan.length;
+      else if (typeof r.floor === 'number' && Number.isFinite(r.floor)) cleared = Math.max(cleared, Math.floor(r.floor) - 1);
+    }
+    if (typeof d.wins === 'number' && d.wins > 0) cleared = plan.length;
+    // Clearing is monotonic: a cleared biome means every biome before it was cleared too.
+    const biomesCleared = plan.slice(0, Math.min(plan.length, Math.max(0, cleared)));
+    return { ...d, biomesCleared, biomeBest: {}, seamsEntered: [...biomesCleared], hearth: {}, lastCharacter: null };
   },
 };
 
@@ -206,6 +236,11 @@ function sanitize(d: Record<string, unknown>): Profile {
     discoveredRelics: strs(d.discoveredRelics, []),
     achievements: strs(d.achievements, []),
     history: Array.isArray(d.history) ? (d.history as RunRecord[]).slice(-20).map(sanitizeRecord) : [],
+    biomesCleared: unique(strs(d.biomesCleared, []).filter((id) => SEAM_BY_BIOME.has(id))),
+    biomeBest: sanitizeBest(d.biomeBest),
+    seamsEntered: unique(strs(d.seamsEntered, []).filter((id) => SEAM_BY_BIOME.has(id))),
+    hearth: sanitizeHearth(d.hearth),
+    lastCharacter: typeof d.lastCharacter === 'string' && CHARACTER_BY_ID.has(d.lastCharacter) ? d.lastCharacter : null,
     settings: {
       master: num(s.master, ds.master), music: num(s.music, ds.music), sfx: num(s.sfx, ds.sfx), ui: num(s.ui, ds.ui),
       shake: num(s.shake, ds.shake), hitStop: typeof s.hitStop === 'boolean' ? s.hitStop : ds.hitStop,
@@ -232,4 +267,31 @@ function sanitizeRecord(r: RunRecord): RunRecord {
     return rest;
   }
   return { ...r, loom: r.loom.filter((x): x is string => typeof x === 'string') };
+}
+
+function unique(list: string[]): string[] {
+  return [...new Set(list)];
+}
+
+/** Best times for known biomes only, positive finite seconds. */
+function sanitizeBest(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [id, t] of Object.entries(v as Record<string, unknown>)) {
+    if (SEAM_BY_BIOME.has(id) && typeof t === 'number' && Number.isFinite(t) && t > 0) out[id] = t;
+  }
+  return out;
+}
+
+/** Known Hearth upgrades only, levels as integers clamped to [0, cap]; level 0 is left out. */
+function sanitizeHearth(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [id, level] of Object.entries(v as Record<string, unknown>)) {
+    const up = HEARTH_UPGRADE_BY_ID.get(id);
+    if (!up || typeof level !== 'number' || !Number.isFinite(level)) continue;
+    const n = Math.min(up.costs.length, Math.max(0, Math.floor(level)));
+    if (n > 0) out[id] = n;
+  }
+  return out;
 }

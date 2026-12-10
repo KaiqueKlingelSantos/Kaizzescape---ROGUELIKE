@@ -2,6 +2,56 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-10 — Hub H1: Hearth data, seam and shop rules, tier scaling, save v3
+
+Step H1 of `docs/specs/HUB_AND_PROGRESSION.md`: the rules under the Weavers' Hearth, with no screen yet. Tests were written first and failed for the expected reasons (missing module, missing save fields, v3 envelopes refused as "newer") before any code.
+
+**Built**
+- **`src/data/hearth.ts`:**
+  - the six seams, derived from `RUN_PLAN` so the two cannot disagree (tier = plan index, first-clear bonus 25 + 15 × tier);
+  - the Traversal entry, opened by the Heart;
+  - the Forge and Peddler catalog: 8 upgrades, 645 + 430 Echoes;
+  - the catch-up kit numbers (`EXPEDITION.kit`);
+  - `expeditionPlan(biomeId)`: one floor of the biome with its `tier`.
+- **`src/meta/hearth.ts`:**
+  - seams: `seamState` (sealed, new, open, cleared), `seamOpen`, `traversalOpen`, `enterSeam`;
+  - expeditions: `completeExpedition` (first-clear bonus paid once, next seam opened, best time);
+  - shops: `upgradeLevel`, `upgradeCost`, `buyUpgrade`, `hearthModifiers`;
+  - kits: `catchUpKit`, `expeditionKit`, `traversalKit`.
+  - Nothing in it is random, timed or paid with money.
+- **`RunState`:**
+  - `difficultyIndex` (the plan tier on an expedition, the floor index in the Traversal) now drives enemy HP, damage and gold, loot rarity depth, chest weights and Echo caches;
+  - `rollChestReward` and `echoCacheAmount` moved there from `RoomDirector`; the same draws and weights, so the Traversal is unchanged;
+  - `applyKit` adds gold, catalysts and Loom slots, capped at 8;
+  - `startChoices`: the RoomDirector places those sigil and relic choices in the first floor's start room, in a row past the prompt radius (`ROOMS.kitOfferDistance` and `kitOfferSpacing`).
+- **Save v3** (`SAVE_VERSION = 3`):
+  - new fields: `biomesCleared`, `biomeBest`, `seamsEntered`, `hearth`, `lastCharacter`;
+  - the v2 → v3 migration infers the biomes already cleared from boss achievements, floors reached, victories and `wins`, keeps clears monotonic, and seeds `seamsEntered` with them. Its plan order and boss map are frozen inside the migration, so later content cannot rewrite history;
+  - on load, unknown biome, upgrade and hero ids are dropped and levels are clamped to the cap, never thrown.
+
+**Verified**
+- **`tests/hearth.test.ts`, 18 tests:**
+  - seams: unlock order, nothing out of order, first clear paid once, the Void rift condition unchanged;
+  - shops: purchases with and without Echoes, caps, Forge modifiers stacking into run stats;
+  - tier scaling equal to floor scaling for all six tiers. It compares HP, damage, gold, the loot rolls of the same seed and the chest rolls;
+  - kits: catch-up and supplies, Loom slots capped (Ilunë stays at 8), choices placed away from the spawn, expedition determinism.
+- **`tests/meta.test.ts`, 7 new save tests:**
+  - round-trip of the new fields;
+  - fixtures `tests/fixtures/save/profile_v2_{fresh,mid_history,mid_achievement,finished}.json`;
+  - v1 → v3 through both migrations;
+  - garbage ids and levels.
+- **Gates:**
+  - typecheck clean;
+  - `npm test` 453 passed, 1 skipped (428 before);
+  - bench: stress 60 avg 0.157 / p99 0.465 ms; 1500 projectiles 0.232 / 0.938 ms;
+  - `npm run build && npm run e2e` 41/41, including the profile surviving a reload on the v3 save.
+- **No change needed:** ART_BIBLE, ASSET_LICENSES and PERFORMANCE_REPORT. Nothing is drawn, no asset is added and no render path changed.
+
+**Not done (later steps)**
+- No title screen, select, hub floor or shop screens yet (H2–H4).
+- The app still starts the Traversal from the menu: wiring seams to expeditions is H5.
+- The catch-up kit numbers are starting values until the H5 autopilot sweep.
+
 ## 2026-12-10 — Visual mastering Phase 8: performance and presets (Ultra, draw-call ceilings, particle live range, GPU leak and shader churn fixed, perf overlay)
 
 Measured first: the new soak test (`e2e/soak.mjs`) and `e2e/renderstats.mjs` on every biome, before any change. The soak failed on the Phase 7 build, which set the order of work: leaks first, then presets and tooling.

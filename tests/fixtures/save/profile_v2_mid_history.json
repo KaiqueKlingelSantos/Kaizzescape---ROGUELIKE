@@ -1,0 +1,12 @@
+{
+  "echoes": 140, "totalEchoes": 410, "runs": 9, "wins": 0, "bestTime": 0, "totalKills": 512,
+  "unlockedCharacters": ["char.kaizz", "char.brann", "char.orin"], "constellation": ["node.kindled", "node.flow"],
+  "discoveredSigils": ["sigil.bolt"], "discoveredRelics": [],
+  "achievements": ["ach.first_thread", "ach.warden_slain"],
+  "history": [
+    { "character": "char.kaizz", "victory": false, "time": 610, "kills": 80, "rooms": 9, "echoes": 40, "seed": 11 },
+    { "character": "char.brann", "victory": false, "time": 1500, "kills": 190, "rooms": 21, "echoes": 95, "seed": 12, "floor": 3, "loom": ["sigil.bolt"] },
+    { "character": "char.orin", "victory": false, "time": 300, "kills": 30, "rooms": 4, "echoes": 12, "seed": 13, "floor": 1 }
+  ],
+  "settings": { "language": "en" }
+}

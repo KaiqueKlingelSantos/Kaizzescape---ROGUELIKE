@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ACHIEVEMENTS, applyRun, buyCharacter, buyNode, CONSTELLATION, metaModifiers, metaUnlockedSigils, nodeState, runEchoes } from '../src/meta/progression';
 import { SIGILS } from '../src/data/sigils';
 import { RunState } from '../src/sim/run';
+import { readFileSync } from 'node:fs';
 import { checksum, defaultProfile, MemoryStore, SAVE_VERSION, SaveStore } from '../src/save/save';
 
 describe('Save system', () => {
@@ -41,7 +42,7 @@ describe('Save system', () => {
     const body = JSON.stringify(v1data);
     store.setItem('kaizzescape.profile', JSON.stringify({ format: 'kzs', version: 1, savedAt: '2026-01-01', checksum: checksum(body), data: v1data }));
     const loaded = new SaveStore(store).load();
-    expect(SAVE_VERSION).toBe(2);
+    expect(SAVE_VERSION).toBe(3);
     expect(loaded.echoes).toBe(33);
     expect(loaded.history).toEqual([]);
     expect(loaded.settings.music).toBe(0.2);
@@ -56,6 +57,99 @@ describe('Save system', () => {
     const saves = new SaveStore(store);
     expect(saves.load().echoes).toBe(0);
     expect(saves.lastError).toContain('newer version');
+  });
+});
+
+/** Loads a fixture's data as a saved envelope of `version` and returns the loaded profile. */
+function loadFixture(name: string, version: number): { loaded: ReturnType<SaveStore['load']>; saves: SaveStore } {
+  const data = JSON.parse(readFileSync(new URL(`./fixtures/save/${name}.json`, import.meta.url), 'utf8'));
+  const body = JSON.stringify(data);
+  const store = new MemoryStore();
+  store.setItem('kaizzescape.profile', JSON.stringify({ format: 'kzs', version, savedAt: '2026-12-01', checksum: checksum(body), data }));
+  const saves = new SaveStore(store);
+  return { loaded: saves.load(), saves };
+}
+
+const PLAN_ORDER = ['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins', 'biome.void_dimension', 'biome.prison_heart'];
+
+describe('Save v3 (Hearth progress, spec §5)', () => {
+  it('a fresh profile starts with no seam cleared, no upgrade and no last hero, and round-trips the new fields', () => {
+    const p = defaultProfile();
+    expect(p.biomesCleared).toEqual([]);
+    expect(p.biomeBest).toEqual({});
+    expect(p.seamsEntered).toEqual([]);
+    expect(p.hearth).toEqual({});
+    expect(p.lastCharacter).toBeNull();
+    p.biomesCleared.push('biome.forgotten_forest');
+    p.biomeBest['biome.forgotten_forest'] = 412.5;
+    p.seamsEntered.push('biome.forgotten_forest', 'biome.abyssal_catacombs');
+    p.hearth['forge.thread_mail'] = 2;
+    p.lastCharacter = 'char.brann';
+    const saves = new SaveStore(new MemoryStore());
+    saves.save(p);
+    expect(saves.load()).toEqual(p);
+  });
+
+  it('migrates a fresh v2 profile without inventing progress', () => {
+    const { loaded, saves } = loadFixture('profile_v2_fresh', 2);
+    expect(saves.lastLoadSource).toBe('main');
+    expect(loaded.biomesCleared).toEqual([]);
+    expect(loaded.seamsEntered).toEqual([]);
+    expect(loaded.hearth).toEqual({});
+    expect(loaded.lastCharacter).toBeNull();
+    expect(loaded.settings.language).toBe('pt');
+  });
+
+  it('a run that reached floor 3 clears the first two biomes; old fields are kept', () => {
+    const { loaded } = loadFixture('profile_v2_mid_history', 2);
+    expect(loaded.biomesCleared).toEqual(PLAN_ORDER.slice(0, 2));
+    expect(loaded.seamsEntered).toEqual(PLAN_ORDER.slice(0, 2));
+    expect(loaded.biomeBest).toEqual({});
+    expect(loaded.echoes).toBe(140);
+    expect(loaded.unlockedCharacters).toEqual(['char.kaizz', 'char.brann', 'char.orin']);
+    expect(loaded.history).toHaveLength(3);
+    expect(loaded.history[1].loom).toEqual(['sigil.bolt']);
+  });
+
+  it('a boss achievement clears its biome and every biome before it, even with no record left', () => {
+    const { loaded } = loadFixture('profile_v2_mid_achievement', 2);
+    expect(loaded.biomesCleared).toEqual(PLAN_ORDER.slice(0, 4));
+    expect(loaded.seamsEntered).toEqual(PLAN_ORDER.slice(0, 4));
+  });
+
+  it('a won run (wins > 0 or a victorious record) clears all six biomes, which opens the Traversal', () => {
+    const { loaded } = loadFixture('profile_v2_finished', 2);
+    expect(loaded.biomesCleared).toEqual(PLAN_ORDER);
+    expect(loaded.seamsEntered).toEqual(PLAN_ORDER);
+    expect(loaded.bestTime).toBe(2711.5);
+    expect(loaded.settings.quality).toBe('high');
+  });
+
+  it('a v1 save reaches v3 through both migrations', () => {
+    const { loaded } = loadFixture('profile_v2_fresh', 1);
+    expect(loaded.history).toEqual([]);
+    expect(loaded.biomesCleared).toEqual([]);
+    expect(loaded.settings.bindings.pad.cast).toEqual([7]);
+  });
+
+  it('unknown ids are dropped and levels clamped on load, never thrown', () => {
+    const p = defaultProfile() as unknown as Record<string, unknown>;
+    p.biomesCleared = ['biome.forgotten_forest', 'biome.nowhere', 7];
+    p.seamsEntered = ['biome.forgotten_forest', 'biome.nowhere'];
+    p.biomeBest = { 'biome.forgotten_forest': 'fast', 'biome.abyssal_catacombs': 120, 'biome.nowhere': 5, 'biome.crimson_citadel': -3 };
+    p.hearth = { 'forge.thread_mail': 99, 'forge.unknown': 2, 'shop.purse': -1, 'shop.catalyst': 0.5, 'forge.honed_needle': 2 };
+    p.lastCharacter = 'char.nobody';
+    const body = JSON.stringify(p);
+    const store = new MemoryStore();
+    store.setItem('kaizzescape.profile', JSON.stringify({ format: 'kzs', version: 3, savedAt: '', checksum: checksum(body), data: p }));
+    const saves = new SaveStore(store);
+    const loaded = saves.load();
+    expect(saves.lastLoadSource).toBe('main');
+    expect(loaded.biomesCleared).toEqual(['biome.forgotten_forest']);
+    expect(loaded.seamsEntered).toEqual(['biome.forgotten_forest']);
+    expect(loaded.biomeBest).toEqual({ 'biome.abyssal_catacombs': 120 });
+    expect(loaded.hearth).toEqual({ 'forge.thread_mail': 3, 'forge.honed_needle': 2 });
+    expect(loaded.lastCharacter).toBeNull();
   });
 });
 

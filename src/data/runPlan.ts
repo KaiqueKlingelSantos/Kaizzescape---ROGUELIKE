@@ -10,6 +10,11 @@ export type FloorKind = 'floor' | 'heart';
 export interface FloorPlan {
   biomeId: string;
   kind: FloorKind;
+  /**
+   * Difficulty tier of the floor (spec HUB_AND_PROGRESSION D4): an expedition through a Hearth seam is one floor
+   * that scales like floor `tier` of the Traversal. Absent in the Traversal, which scales by floor index.
+   */
+  tier?: number;
 }
 
 export const RUN_PLAN: readonly FloorPlan[] = [

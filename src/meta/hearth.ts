@@ -1,0 +1,150 @@
+import { BIOME_BY_ID } from '../data/biomes';
+import { EXPEDITION, HEARTH_UPGRADE_BY_ID, HEARTH_UPGRADES, SEAM_BY_BIOME, SEAMS, TRAVERSAL, type HearthUpgrade } from '../data/hearth';
+import type { StatModifier } from '../data/relics';
+import type { Profile } from '../save/save';
+import type { RunKit } from '../sim/run';
+
+/**
+ * The Weavers' Hearth rules (spec `docs/specs/HUB_AND_PROGRESSION.md` §4): which seams are open, what a cleared
+ * expedition pays and opens, what the Forge and the Peddler sell, and what a run starts with. Pure functions over
+ * the Profile, like `progression.ts`, so every rule is unit-testable. Nothing here is random, timed or paid with money.
+ */
+
+/** Sealed: its condition is unmet. New: open and never entered. Open: entered before. Cleared: beaten at least once. */
+export type SeamState = 'sealed' | 'new' | 'open' | 'cleared';
+
+export function seamState(profile: Profile, biomeId: string): SeamState {
+  const seam = SEAM_BY_BIOME.get(biomeId);
+  if (!seam || BIOME_BY_ID.get(biomeId)?.implemented !== true) return 'sealed';
+  if (profile.biomesCleared.includes(biomeId)) return 'cleared';
+  if (seam.requires !== null && !profile.biomesCleared.includes(seam.requires)) return 'sealed';
+  return profile.seamsEntered.includes(biomeId) ? 'open' : 'new';
+}
+
+export function seamOpen(profile: Profile, biomeId: string): boolean {
+  return seamState(profile, biomeId) !== 'sealed';
+}
+
+/** The Traversal (today's continuous run) opens once the last seam's biome is cleared (spec D3). */
+export function traversalOpen(profile: Profile): boolean {
+  return profile.biomesCleared.includes(TRAVERSAL.requires);
+}
+
+/** Records that the player stepped through a seam (it stops showing "New"). False, and no change, if it is sealed. */
+export function enterSeam(profile: Profile, biomeId: string): boolean {
+  if (!seamOpen(profile, biomeId)) return false;
+  if (!profile.seamsEntered.includes(biomeId)) profile.seamsEntered.push(biomeId);
+  return true;
+}
+
+export interface ExpeditionResult {
+  /** This clear was the biome's first. */
+  firstClear: boolean;
+  /** Echoes paid by this clear (the first-clear bonus, or 0). */
+  echoes: number;
+  /** Seams this clear opened: the next biome's, or the Traversal's id after the last biome. */
+  opened: string[];
+  /** The time beat the biome's previous best (always true on a first clear). */
+  newBest: boolean;
+}
+
+const NOTHING: ExpeditionResult = { firstClear: false, echoes: 0, opened: [], newBest: false };
+
+/**
+ * Applies the end of an expedition. Only a victory through an open seam counts: it records the best time and, the
+ * first time, pays the seam's bonus and opens what follows (spec D7). Defeats, sealed seams and unknown biomes
+ * change nothing; the run's own Echoes are paid by `applyRun` either way.
+ */
+export function completeExpedition(profile: Profile, biomeId: string, outcome: { victory: boolean; time: number }): ExpeditionResult {
+  const seam = SEAM_BY_BIOME.get(biomeId);
+  if (!seam || !outcome.victory || !seamOpen(profile, biomeId)) return { ...NOTHING, opened: [] };
+  const best = profile.biomeBest[biomeId];
+  const newBest = best === undefined || outcome.time < best;
+  if (newBest) profile.biomeBest[biomeId] = outcome.time;
+  if (!profile.seamsEntered.includes(biomeId)) profile.seamsEntered.push(biomeId);
+  if (profile.biomesCleared.includes(biomeId)) return { firstClear: false, echoes: 0, opened: [], newBest };
+  const wasOpen = new Set(SEAMS.filter((s) => seamOpen(profile, s.biomeId)).map((s) => s.biomeId));
+  const traversalWasOpen = traversalOpen(profile);
+  profile.biomesCleared.push(biomeId);
+  profile.echoes += seam.firstClearEchoes;
+  profile.totalEchoes += seam.firstClearEchoes;
+  const opened = SEAMS.filter((s) => !wasOpen.has(s.biomeId) && seamOpen(profile, s.biomeId)).map((s) => s.biomeId);
+  if (!traversalWasOpen && traversalOpen(profile)) opened.push(TRAVERSAL.id);
+  return { firstClear: true, echoes: seam.firstClearEchoes, opened, newBest };
+}
+
+// ------------------------------------------------------------------ Forge and Peddler
+export function upgradeLevel(profile: Profile, id: string): number {
+  return profile.hearth[id] ?? 0;
+}
+
+/** Echo price of the upgrade's next level; null when it is maxed or unknown. */
+export function upgradeCost(profile: Profile, id: string): number | null {
+  const up = HEARTH_UPGRADE_BY_ID.get(id);
+  if (!up) return null;
+  return up.costs[upgradeLevel(profile, id)] ?? null;
+}
+
+/** Buys the next level if it exists and is affordable. Returns false otherwise (no change). */
+export function buyUpgrade(profile: Profile, id: string): boolean {
+  const cost = upgradeCost(profile, id);
+  if (cost === null || profile.echoes < cost) return false;
+  profile.echoes -= cost;
+  profile.hearth[id] = upgradeLevel(profile, id) + 1;
+  return true;
+}
+
+/** Owned upgrades with their levels, in catalog order. */
+function owned(profile: Profile): Array<{ up: HearthUpgrade; level: number }> {
+  return HEARTH_UPGRADES.map((up) => ({ up, level: upgradeLevel(profile, up.id) })).filter((o) => o.level > 0);
+}
+
+/** Stat modifiers from Forge gear, one copy per level (they stack). Applies to expeditions and the Traversal. */
+export function hearthModifiers(profile: Profile): StatModifier[] {
+  const mods: StatModifier[] = [];
+  for (const { up, level } of owned(profile)) {
+    if (up.effect.kind !== 'stats') continue;
+    for (let i = 0; i < level; i++) mods.push(...up.effect.modifiers);
+  }
+  return mods;
+}
+
+/** The catch-up kit for tier k (spec D4b): the loot a run would have found on its first k floors. Data in `EXPEDITION.kit`. */
+export function catchUpKit(tier: number): RunKit {
+  const k = Math.max(0, Math.floor(tier));
+  const kit = EXPEDITION.kit;
+  return {
+    gold: kit.goldPerTier * k,
+    catalysts: 0,
+    extraLoomSlots: 0,
+    sigilChoices: Math.min(k * kit.sigilChoicesPerTier, kit.maxSigilChoices),
+    relicChoices: Math.floor(k / kit.tiersPerRelicChoice),
+  };
+}
+
+/** Adds the owned Hearth upgrades' run effects to a kit; `traversal` keeps only those marked for the Traversal. */
+function withSupplies(profile: Profile, kit: RunKit, traversal: boolean): RunKit {
+  const out = { ...kit };
+  for (const { up, level } of owned(profile)) {
+    if (traversal && !up.traversal) continue;
+    const e = up.effect;
+    if (e.kind === 'startGold') out.gold += e.amount * level;
+    else if (e.kind === 'catalyst') out.catalysts += level;
+    else if (e.kind === 'loomSlot') out.extraLoomSlots += level;
+    else if (e.kind === 'sigilChoice') out.sigilChoices += level;
+    else if (e.kind === 'relicChoice') out.relicChoices += level;
+  }
+  return out;
+}
+
+/** What an expedition through the biome's seam starts with: its catch-up kit plus every Hearth supply. */
+export function expeditionKit(profile: Profile, biomeId: string): RunKit {
+  const seam = SEAM_BY_BIOME.get(biomeId);
+  if (!seam) throw new Error(`No seam leads to ${biomeId}`);
+  return withSupplies(profile, catchUpKit(seam.tier), false);
+}
+
+/** What the Traversal starts with: no catch-up, only supplies that add options (spec §4.4). */
+export function traversalKit(profile: Profile): RunKit {
+  return withSupplies(profile, catchUpKit(0), true);
+}

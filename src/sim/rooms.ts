@@ -1,4 +1,4 @@
-import { CHEST_REWARDS, ECONOMY, FEEL, HEART, ROOMS, type ChestReward } from '../data/balance';
+import { CHEST_REWARDS, ECONOMY, FEEL, HEART, ROOMS } from '../data/balance';
 import { bossTitleOf, getEnemy, type EnemyDef } from '../data/enemies';
 import { onBossPhase, pairPartner } from './bossRules';
 import type { Room } from '../world/dungeon';
@@ -213,6 +213,28 @@ export class RoomDirector {
     }
   }
 
+  /**
+   * The run's start-kit choices (an expedition's catch-up kit and the Peddler's supplies): one sigil or relic choice
+   * each, in a row past the prompt radius so none prompts on arrival. Rolled at the floor's tier.
+   */
+  private placeStartChoices(room: Room): void {
+    const w = this.world;
+    const kinds: InteractableKind[] = [
+      ...Array.from({ length: w.run.startChoices.sigil }, () => 'sigilChoice' as const),
+      ...Array.from({ length: w.run.startChoices.relic }, () => 'relicChoice' as const),
+    ];
+    const px = w.player.x;
+    const py = w.player.y;
+    const minD = ROOMS.interactRadius + ROOMS.kitOfferClearance;
+    kinds.forEach((kind, i) => {
+      const dx = (i - (kinds.length - 1) / 2) * ROOMS.kitOfferSpacing;
+      let s = this.freeSpotNear(px + dx, py + ROOMS.kitOfferDistance, px, py, minD);
+      if (length(s.x - px, s.y - py) < minD) s = this.freeSpotNear(px + dx, py - ROOMS.kitOfferDistance, px, py, minD);
+      const choices = kind === 'sigilChoice' ? w.run.rollSigilChoices(room.depth, 3) : w.run.rollRelicChoices(3);
+      if (choices.length) this.addInteractable(kind, room, s.x, s.y, { choices });
+    });
+  }
+
   /** Content that exists from the start of the floor (visible before the player arrives). */
   private placeStaticContent(room: Room): void {
     const w = this.world;
@@ -242,6 +264,7 @@ export class RoomDirector {
           const s = this.freeSpotNear(tx, ty);
           w.pickups.push({ id: w.nextId(), kind: 'heal', x: s.x, y: s.y, vx: 0, vy: 0, amount: w.player.maxHp * HEART.healFraction, life: Infinity });
         }
+        if (w.run.floorIndex === 0) this.placeStartChoices(room);
         break;
       case 'shop': {
         const sigils = w.run.rollSigilChoices(room.depth + 1, 3);
@@ -269,8 +292,11 @@ export class RoomDirector {
     return it;
   }
 
-  /** Nearest plain floor tile center (not hazard, not obstacle, not taken by another interactable). */
-  private freeSpotNear(x: number, y: number): { x: number; y: number } {
+  /**
+   * Nearest plain floor tile center (not hazard, not obstacle, not taken by another interactable), optionally at
+   * least `minD` from (`awayX`, `awayY`).
+   */
+  private freeSpotNear(x: number, y: number, awayX = 0, awayY = 0, minD = 0): { x: number; y: number } {
     const map = this.world.map;
     const tx0 = Math.floor(x);
     const ty0 = Math.floor(y);
@@ -285,6 +311,7 @@ export class RoomDirector {
           const cy = ty + 0.5;
           if (!map.circleFree(cx, cy, 0.45, (t) => t === Tile.Floor)) continue;
           if (this.world.interactables.some((i) => length(i.x - cx, i.y - cy) < 1.2)) continue;
+          if (minD > 0 && length(cx - awayX, cy - awayY) < minD) continue;
           return { x: cx, y: cy };
         }
       }
@@ -426,8 +453,7 @@ export class RoomDirector {
     const secret = room.type === 'secret';
     it.used = true;
     w.events.emit('interact', { interactable: it });
-    const reward = this.rollChestReward(secret);
-    const floor = w.run.floorIndex;
+    const reward = w.run.rollChestReward(secret);
     switch (reward) {
       case 'sigil': {
         const sigil = w.run.rollSigilChoices(room.depth + 1, 1, secret ? 'rare' : 'uncommon')[0];
@@ -454,20 +480,13 @@ export class RoomDirector {
         w.events.emit('loot', { kind: 'catalyst', id: null, amount: 1, x: it.x, y: it.y });
         break;
       case 'echoCache': {
-        const amount = CHEST_REWARDS.echoCacheBase + CHEST_REWARDS.echoCachePerFloor * floor;
+        const amount = w.run.echoCacheAmount();
         w.run.bonusEchoes += amount;
         w.events.emit('loot', { kind: 'echoes', id: null, amount, x: it.x, y: it.y });
         break;
       }
     }
     w.dropGold(it.x, it.y, ROOMS.chestGold * w.stats.goldMul);
-  }
-
-  private rollChestReward(secret: boolean): ChestReward {
-    const weights = CHEST_REWARDS.weightsByFloor(this.world.run.floorIndex);
-    if (secret) weights.gold = 0;
-    const keys = Object.keys(weights) as ChestReward[];
-    return keys[this.world.run.lootRng.weightedIndex(keys.map((k) => weights[k]))];
   }
 
   private buy(it: Interactable): void {

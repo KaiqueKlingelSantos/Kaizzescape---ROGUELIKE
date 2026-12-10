@@ -108,6 +108,11 @@ export const ROOMS = {
   roomGoldPerDepth: 5,
   chestGold: 25,
   healRewardFraction: 0.25,
+  /** Start-kit choices (spec HUB_AND_PROGRESSION D4b) stand in a row this far from the spawn, past the prompt radius. */
+  kitOfferDistance: 2.6,
+  kitOfferSpacing: 1.6,
+  /** Least distance between a start-kit choice and the spawn, beyond the prompt radius. */
+  kitOfferClearance: 0.3,
 } as const;
 
 /**

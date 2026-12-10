@@ -70,7 +70,7 @@ src/
 
 ## 6. Persistence
 
-`ProfileStore` writes `{ format: 'kzs', version, savedAt, checksum, data }`. Each write first copies the previous good save to a backup key. Loading verifies the checksum, runs migrations in order (`MIGRATIONS[n]` upgrades v n → n+1) and falls back to backup, then to a fresh profile; corrupt data never crashes the game. Newer-version saves are refused, not clobbered. The key-value store is localStorage in the browser and memory in tests. A Steam Cloud file store is planned for the desktop wrapper.
+`ProfileStore` writes `{ format: 'kzs', version, savedAt, checksum, data }`. Each write first copies the previous good save to a backup key. Loading verifies the checksum, runs migrations in order (`MIGRATIONS[n]` upgrades v n → n+1) and falls back to backup, then to a fresh profile; corrupt data never crashes the game. Newer-version saves are refused, not clobbered. Schema v3 (Hub H1) adds the Hearth progress (`biomesCleared`, `biomeBest`, `seamsEntered`, `hearth`, `lastCharacter`); its v2 → v3 migration infers cleared biomes from the old profile with a frozen copy of the plan order, and load drops unknown ids and clamps upgrade levels. The key-value store is localStorage in the browser and memory in tests. A Steam Cloud file store is planned for the desktop wrapper.
 
 ## 7. Debug and test hooks
 
