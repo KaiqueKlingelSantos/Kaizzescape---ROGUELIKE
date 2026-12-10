@@ -34,6 +34,15 @@ Sanctum (spend Echoes, pick Weaver) → Floor (procedural rooms) → fight / loo
       ↑                                                                                 │
       └──────────── Run summary: Echoes earned, unlocks, achievements ◄─────────────────┘
 ```
+**Planned loop (spec `docs/specs/HUB_AND_PROGRESSION.md`, not implemented yet):**
+- Title → 3D hero select → **the Weavers' Hearth**, a walkable hub, the "pocket of the Weave between runs" of §2 made into a place. It has the Threadsmith's forge, the Echo Peddler, the Star Table (Constellation), the Hall of Weavers and one **seam** per biome.
+- An **expedition** is one biome floor:
+  - its clear opens the next seam;
+  - the tier, and so the enemy scaling, equals that biome's old floor depth;
+  - a catch-up kit stands in for the loot of the skipped floors.
+- Clear or defeat, the Weaver returns to the Hearth.
+- The six-floor run above stays as **the Traversal**, opened after the Prison Heart.
+
 - **Moment to moment (seconds):** move, aim, cast the Loom, dash through danger, strike up close for mana.
 - **Room to room (minutes):** doors seal → waves → doors open → reward (sigil choice, gold, healing, relic) → choose the next door.
 - **Run (20–30 min target):** build a Loom that breaks the game in a new way each time.
@@ -138,6 +147,8 @@ Graph-first: critical path start → 4–6 combat rooms → boss; branches: shop
 |---|---|
 | Main menu | Live 3D scene, title, New Run, Sanctum, Collection, Settings, Quit (desktop build only) |
 | Character select | Weaver portrait/model, stats, starting Loom, lock state + unlock condition |
+| Hero select, 3D (planned, H2) | All six heroes on pedestals, the focused one animated; locked heroes as statues with the condition and progress; stat bars with numbers; Echo unlocks |
+| Weavers' Hearth (planned, H3–H5) | Walkable hub; seams with Sealed / Open / New / Cleared states (icon + text); Forge and Peddler screens with exact before → after values |
 | HUD | HP with delayed damage trail, mana, dash charges, Loom slots with active cast highlight + recharge, gold, relic row, boss bar with phase notches, room objective toasts, interact prompt, damage numbers (capped, toggleable), low-HP vignette |
 | Loom (crafting) | Slots in cast order with group brackets; bag of sigils; drag & drop (mouse) and select-and-place (keyboard/gamepad); per-cast mana, cast delay, recharge; compiler diagnostics; active synergies; tooltips with stats |
 | Inventory | Sigils by kind/element/rarity, relics with descriptions |

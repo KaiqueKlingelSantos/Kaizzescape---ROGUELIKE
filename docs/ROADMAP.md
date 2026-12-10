@@ -68,6 +68,12 @@
 ## M3 — Content expansion
 
 - Biomes 2–5 (Abyssal Catacombs, Crimson Citadel, Arcane Ruins, Void Dimension), each with 4+ enemies and a 3-phase Warden. **Partial:** the Catacombs (C4), Citadel (C5), Ruins (C6) and Void Dimension with the Unraveler (C7a) are implemented and tested (`docs/specs/CONTENT_EXPANSION.md`); the Prison Heart floor with the Hollow Sovereign (C7b) is implemented and tested, so a normal run has six floors; the Void rift with the secret boss Your Echo (C7c) is implemented and tested. The Forest pass (C8: Lantern Stag, Thornveil redesign with the cage, root walls and phase-3 uproot, model pass on every Forest enemy) is implemented and tested (`tests/forest.test.ts`, captures in `docs/visual/c8/`).
+- **The Weavers' Hearth (hub), 3D hero select and biome seams** (`docs/specs/HUB_AND_PROGRESSION.md`, brief `docs/prompts/HUB_AND_CHARACTER_SELECT_PROMPT.md`). The owner asked for it on 2026-12-10. **Not started (spec written, H0).** Planned:
+  - a title screen, then a 3D lineup of the six heroes with locked statues and stat bars;
+  - a walkable hub with the Threadsmith's forge, the Echo Peddler, the Star Table (Constellation) and the Hall of Weavers;
+  - one seam per biome, opened in order by first clears, with tiered difficulty and a catch-up kit;
+  - today's six-floor run kept as the Traversal;
+  - save schema v3 with a migration that keeps reached content.
 - More sigils (target 60+), relic synergies, events, curses and a heat/difficulty ladder.
 - Daily seeded run and leaderboards (Steam).
 

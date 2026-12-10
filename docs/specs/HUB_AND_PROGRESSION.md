@@ -1,0 +1,183 @@
+# Feature spec: the Weavers' Hearth (hub), 3D hero select and biome seams
+
+**Pillars**
+- 3 · Every run different, every run meaningful: a home that grows, biomes unlocked in order, permanent purchases.
+- 5 · Fair and respectful: one earned currency, exact prices, no randomness or timers.
+- 4 · Premium spectacle: heroes on stage in 3D, a living hub.
+
+**Milestone:** M3 content expansion. It changes the run structure, so it lands before the M2 demo build is cut.
+
+**Source**
+- The owner asked for:
+  - a start screen to pick a hero, with the others locked;
+  - heroes in 3D with their stats;
+  - a place with a shop and a blacksmith in his cabin;
+  - a return to that place after each map, with portals to the next biomes;
+  - only the first biome open at the start, each clear opening the next, harder one.
+- The brief is `docs/prompts/HUB_AND_CHARACTER_SELECT_PROMPT.md`. This spec closes its decisions D1–D10 with the recommended defaults, plus D11–D14 found in the audit.
+
+## 1. Problem (audit of commit 0dfce9a + Phase 8 working tree)
+
+- **Fixed run.** A run is the fixed six-floor `RUN_PLAN` (`data/runPlan.ts`), started from the main menu. There is no place between runs: Echoes are spent in menus (`SanctumScreen`).
+- **All biomes reachable at once.** Nothing marks progress through the world: a first run already reaches every biome.
+- **Flat character select.** `CharacterSelect` (`ui/menus.ts`) is a column of DOM cards over one backdrop hero:
+  - locked heroes differ only by a lock line;
+  - the stats are plain numbers with no comparison.
+- **Facts the design relies on:**
+  - **Enemy scaling.** It lives in `RunState.floorHpMul / floorDamageMul / floorGoldMul` and the loot depth (`run.ts`), plus the chest weights (`rooms.ts`). All of it reads `floorIndex`.
+  - **Interactables.** Interactables with prompts (`RoomDirector.updateInteraction`, `Hud.promptText`) and the `interact` event already drive modal screens (Fusion Loom, shrine).
+  - **Session lifecycle.** The menu backdrop is a demo `World` session. `beginSession / detachSession` give a leak-free view lifecycle (KZS-043, KZS-044).
+  - **Run start options.** `RunState` takes `startGold` and a `plan`; `fusionCatalysts` and choice interactables exist.
+  - **E2E dependencies.** The flow is clicked through `#btn-new-run` and `#btn-start-run` by `e2e/smoke.mjs`, `e2e/capture.mjs` and `e2e/uimatrix.mjs`. `__kzs.startRun(id)` starts a run directly for the capture tools.
+
+## 2. Decisions
+
+| # | Decision | Choice | Why |
+|---|---|---|---|
+| D1 | What an expedition is | **One biome floor.** The existing per-biome generation: rooms, elites, shop, secret, boss. Taking the exit portal after the boss is a **clear**; death or abandoning is a **defeat**. Both end on the results screen and then the Hearth. | It matches "quando acabasse o mapa" and reuses the tested floor generation unchanged. |
+| D2 | What persists | Echoes, heroes, Constellation, Hearth upgrades, cleared biomes, best times, collection and achievements. The build (Loom, bag, relics, gold) is per expedition. | Roguelike contract; the meta adds options more than power (economy skill). |
+| D3 | Today's continuous run | **Kept** as **the Traversal**: a seventh seam in the plaza, open once the Prison Heart is cleared, playing `RUN_PLAN` exactly as today. | Nothing is removed. It becomes the endgame mode. |
+| D4 | Difficulty | Each biome has a **tier**: its index in `RUN_PLAN` (Forest 0 … Heart 5). `RunState` scales by `difficultyIndex = floorPlan.tier ?? floorIndex`, so tier *k* has exactly the numbers of floor *k + 1* today. The Traversal has no tier, so it keeps `floorIndex`. | Today's tuning stays valid; one rule, tested. |
+| D4b | Catch-up kit | An expedition at tier *k* starts with the loot a run would have found on its first *k* floors. The start room holds `min(k, 3)` sigil choices and `⌊k / 2⌋` relic choices, and the run starts with `k × 40` gold. Starting values are in `EXPEDITION` data and are tuned in H5 with autopilot sweeps (§6). | Without it, tier 1+ enemies meet a starter Loom: a difficulty spike, not a challenge. |
+| D5 | The Prison Heart | Its seam opens when the Void is cleared. The expedition is the Heart floor (antechamber and throne) with the tier 5 kit. | The final boss stays final. |
+| D6 | The Void rift (Your Echo) | Unchanged: `riftOpen` comes from the profile on every Void expedition and in the Traversal. | No feature removed. |
+| D7 | Replays | Cleared seams stay open, marked **Cleared** with the best time. The **first clear** pays a bonus of `25 + 15 × tier` Echoes once; later clears pay the normal run Echoes. | Replays are worth playing without farming the bonus. |
+| D8 | Constellation | **The Star Table**, a Hearth station, opens the existing `SanctumScreen` (Constellation tab). The main menu "Sanctum" and "Collection" items keep working. | No duplicated logic, nothing removed. |
+| D9 | Changing hero | The 3D select after the title, and **the Hall of Weavers** station in the Hearth (same screen, which returns to the Hearth). Echo unlocks are bought there. | No trip back to the menu. |
+| D10 | Currency | Echoes only. Boss materials are on the cut list. | One readable economy. |
+| D11 | How the Hearth is built | A `World` on a new floor kind `'hub'`: biome `biome.hearth` (not in `RUN_PLAN`), an authored layout, no enemies, hazards, traps or doors. Movement, dash, camera, prompts and the view lifecycle are reused. Casting and strikes are off in the Hearth. | It reuses the controller, camera and interaction code players already know. Disabling casting keeps the hub calm and cheap. |
+| D12 | How the 3D select is built | A presentation-only `HeroLineupView` (`render/heroLineup.ts`): six pedestals with hero rigs (`buildHero`), stage lights and the iso camera eased to the focused hero. It is shown when no session is active and disposed with `disposeRig` / `disposeTree` on leave. | No `World` is needed; the lifecycle follows KZS-043. |
+| D13 | Names (original, lore-bound) | **The Weavers' Hearth** (PT *O Lar dos Tecelões*): a pocket of the Weave that Kaizz anchors between the prison's layers. Stations and characters: **Garrow Vane, the Threadsmith** (PT *o Ferreiro de Fios*), who hammers prison thread into gear; **Sel Marrow, the Echo Peddler** (PT *a Mercadora de Ecos*); **the Star Table**; **the Hall of Weavers**; **the Seams** (PT *Costuras*), cuts into each prison layer. | Coherent with GDD §2. No name, layout or character copies any other game's hub. |
+| D14 | Start screen | The main menu becomes the **title**: logo and "Press any key / button". After the first input the menu list appears: **Play** (`#btn-new-run`, goes to the 3D select), Sanctum, Collection, Settings, Quit. The select's primary button (`#btn-start-run`) goes **to the Hearth**, not into a run. | Keeps the E2E ids. The tests are updated in the same commits to walk the new flow. |
+
+## 3. Flow
+
+```
+Boot → Title ─(any input)→ Menu ─Play→ 3D Hero select ─Choose→ Weavers' Hearth
+                                                        ▲                │  Hall of Weavers ⇄ 3D select
+                                                        │                │  Star Table → Constellation
+                                                        │                │  Threadsmith → Forge
+                                                        │                │  Peddler → Shop
+                                                        │                ▼  Seam (confirm)
+                                    Results ──"Return to the Hearth"──── Expedition (one biome floor)
+                                    (first clear: next seam opens)       clear / death / abandon
+```
+
+## 4. Content and rules (data, `src/data/hearth.ts`)
+
+### 4.1 Seams
+
+| Seam | Biome | Tier | Opens when | First-clear bonus |
+|---|---|---|---|---|
+| 1 | Forgotten Forest | 0 | always | 25 |
+| 2 | Abyssal Catacombs | 1 | Forest cleared | 40 |
+| 3 | Crimson Citadel | 2 | Catacombs cleared | 55 |
+| 4 | Arcane Ruins | 3 | Citadel cleared | 70 |
+| 5 | Void Dimension | 4 | Ruins cleared | 85 |
+| 6 | Prison Heart | 5 | Void cleared | 100 |
+| Traversal | full `RUN_PLAN` | per floor | Heart cleared | — |
+
+**Seam states**, each with an icon, a text label and a color, never color alone:
+- **Sealed:** shows the condition, for example "Clear the Forgotten Forest".
+- **Open.**
+- **New:** open and never entered; it has a stronger glow and a "New" label.
+- **Cleared:** shows the best time.
+
+### 4.2 The Forge (Garrow Vane): gear, capped vertical power
+
+| Id | Name | Effect per level | Levels | Cost per level |
+|---|---|---|---|---|
+| `forge.thread_mail` | Thread Mail | damage taken ×0.97 | 3 | 30 / 60 / 100 |
+| `forge.honed_needle` | Honed Needle | strike damage +4 | 3 | 25 / 50 / 80 |
+| `forge.tempered_reservoir` | Tempered Reservoir | max mana +10 | 2 | 40 / 80 |
+| `forge.loom_brace` | Loom Brace | Loom slots +1, up to 8 in total (no effect on Ilunë, and the screen says so) | 1 | 180 |
+
+- **Total:** 645 Echoes.
+- **Maxed vertical power:** damage taken ×0.913, strike +12, mana +20, one slot.
+
+### 4.3 The Peddler (Sel Marrow): expedition supplies, options over power
+
+| Id | Name | Effect | Levels | Cost per level |
+|---|---|---|---|---|
+| `shop.purse` | Traveler's Purse | +25 starting gold | 3 | 20 / 40 / 60 |
+| `shop.catalyst` | Spare Catalyst | start with 1 fusion catalyst | 1 | 90 |
+| `shop.pathfinder` | Pathfinder's Choice | the start room offers one extra sigil choice | 1 | 70 |
+| `shop.heirloom` | Heirloom Choice | the start room offers one extra relic choice | 1 | 150 |
+
+**Total:** 430 Echoes.
+
+### 4.4 Rules
+- **Fairness and display:**
+  - each purchase is deterministic and shows the exact before → after values;
+  - nothing is random, timed or paid with money;
+  - Kaizz with no purchase can still clear every tier.
+- **Pacing:**
+  - the Constellation (795) plus the Hearth (1,075) is about 1,870 Echoes, roughly 35–45 expeditions at today's income;
+  - this is verified by the H4 economy simulation and tuned to land at 25–40.
+- **Expedition start:** each expedition's starting stats are base stats + Constellation + Forge modifiers + relics. The Peddler's supplies apply at expedition start, not to the Traversal.
+  - **Exception:** the Purse and the Catalyst also apply to the Traversal, because they add options, not power.
+
+## 5. Save (schema v2 → v3, `src/save/save.ts`)
+
+**New profile fields:**
+- `biomesCleared: string[]`;
+- `biomeBest: Record<string, number>` (seconds);
+- `seamsEntered: string[]`;
+- `hearth: Record<string, number>` (upgrade id → level);
+- `lastCharacter: string | null`.
+
+**Migration from v2** (append-only, with a fixture test). Infer `biomesCleared` from what the player has already done, so **no one loses access to content they reached**:
+1. Each boss achievement marks its biome cleared: `ach.warden_slain` → Forest, `ach.archivist_slain` → Ruins, `ach.sovereign_slain` → Heart.
+2. Each `history` record with `floor = n` marks the first `n − 1` biomes of `RUN_PLAN` cleared, and all six when `victory` is true. The plan prefix has been stable since C1: biomes were only ever appended.
+3. `wins > 0` marks every biome cleared.
+4. Clearing is monotonic: if biome *k* is cleared, every biome before it is too.
+5. Unknown ids are dropped; unknown upgrade ids and levels outside `[0, max]` are clamped or dropped on load, never thrown.
+
+`biomeBest`, `seamsEntered` and `hearth` start empty. `seamsEntered` gets every cleared biome, so old saves do not show a wall of "New" seams.
+
+## 6. Delivery (one commit per step, gates green each time)
+
+| Step | Content | Acceptance |
+|---|---|---|
+| **H0** | This spec; GDD §3, §10 and ROADMAP updated; "before" captures of the menu and select | Reviewed against the code. Before: `docs/visual/phase7/uimatrix-menu.jpg` and `uimatrix-chars.jpg` (Phase 7 build, 10 configurations each: one hero over a demo floor, DOM cards, a lock line on locked heroes). |
+| **H1** | `data/hearth.ts`. `meta/hearth.ts` rules: `seamState`, `seamOpen`, `completeExpedition`, `buyUpgrade`, `hearthModifiers`, `expeditionPlan`, `expeditionKit`. `RunState.difficultyIndex`. Save v3 + migration. Tests. | Unit tests for: unlock order; nothing out of order; first-clear paid once; purchases with and without funds; caps; modifiers stacking; tier scaling equal to floor scaling; migration fixtures (fresh, mid-progress, finished); expedition determinism; rift condition unchanged. |
+| **H2** | Title state; `HeroLineupView`; new select screen (pedestals, locked statues, stat bars, unlock progress, Echo purchase); i18n EN/PT; `#btn-new-run` / `#btn-start-run` kept | Gamepad/keyboard/mouse; reduced motion; uimatrix 0 failing; draw calls measured and within the preset ceiling; no leak over repeated open/close (soak). |
+| **H3** | Floor kind `'hub'`; biome look `biome.hearth`; authored layout; props (cabin, forge, anvil, stall, Star Table, Hall, seams); Threadsmith and Peddler rigs with idle loops; hub interactables and prompts; casting off | Walkable, every station reachable, prompts readable; renderstats hub scene within ceilings on all presets; soak hub ↔ expedition without growth. |
+| **H4** | Forge and Peddler screens (shared widgets and tokens); economy simulation script with its output in this spec | Exact before → after values; caps; saved immediately; pacing reported. |
+| **H5** | Seam confirm → expedition; results → Hearth; first-clear unlock moment; Traversal seam; pause "Abandon"; autopilot tier sweep to tune D4b; new E2E path | E2E: title → select → Hearth → Forest seam → clear (debug) → Hearth with the Catacombs seam open → reload → kept. |
+| **H6** | Audio (title, Hearth ambience, forge, seam hums, purchase and unlock stingers); VFX (forge sparks, seam veils); grayscale and CVD review | All within 3 Hz, honoring "Reduce flashing" and "Reduce motion". |
+| **H7** | Full gates; preset sheets; docs (ART_BIBLE, DEVELOPMENT_LOG, BUG_TRACKER, PERFORMANCE_REPORT, ASSET_LICENSES) | §8 all checked. |
+
+## 7. Out of scope (this spec)
+- Boss materials as a second currency.
+- Heat or ascension levels.
+- NPC dialogue trees.
+- Cosmetics.
+- Daily seeds.
+- Steam achievements for seams: the local achievement set may get them later. No Steam calls are made without the owner's credentials.
+
+**Cut list if late, in this order:**
+1. Seam "New" glow animation (keep the label).
+2. Peddler idle animation (keep the pose).
+3. Traversal seam visuals (keep the seam with a plain veil).
+
+## 8. Acceptance criteria (whole feature)
+- [ ] Fresh save: title → select (only Kaizz open; Brann and Vessa show Echo costs; Orin, Sefa and Ilunë show their boss conditions) → Hearth with only the Forest seam open.
+- [ ] Stats on the select come from `CharacterDef` and match the stats in game (test), with numbers next to the bars.
+- [ ] Each first clear opens the next seam, in order, up to the Heart and then the Traversal. Progress survives a reload.
+- [ ] Tier scaling equals the old floor scaling for every tier (test). The catch-up kit is in data and measured.
+- [ ] A v2 save migrates without losing reached content (fixture tests).
+- [ ] Forge and Peddler: exact values, caps, no randomness, no paid currency, saved on purchase.
+- [ ] Nothing removed: Traversal = today's run; rift, Fusion Loom, Constellation, Collection and QA hooks all work.
+- [ ] Mouse, keyboard and gamepad complete; WCAG AA; nothing by color alone; ≤ 3 Hz; legible at 1280×800.
+- [ ] Draw-call ceilings met for the select and the Hearth on every preset; soak clean; FPS on real hardware marked "not measured".
+- [ ] No external asset; no recognizable element of another game.
+
+## 9. Risks
+| Risk | Mitigation |
+|---|---|
+| Sim code assumes a boss room (`bossRoom` index, victory paths) | `'hub'` branches in `validateFloor` and `RoomDirector`, plus a test that ticks a hub `World` for 60 s with input and asserts no throw, no damage, no victory. |
+| Catch-up kit too strong or too weak | Autopilot sweep per tier (clear rate, time, damage taken) against today's floor *k + 1*; numbers live in data. |
+| NPC and prop art below final quality | The ART_BIBLE silhouette rules and a capture review before H3 is committed; the step stays **Partial** until it passes. |
+| The E2E flow changes | Ids kept; tests updated in the same commit; `__kzs.startRun` keeps starting a Traversal directly for the capture tools. |
+| A ninth Loom slot overflows the Loom UI | Slots capped at 8 in data, with a test. |
