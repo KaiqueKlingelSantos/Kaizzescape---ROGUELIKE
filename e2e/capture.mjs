@@ -25,6 +25,9 @@ const arg = (name, fallback) => {
 const LABEL = arg('label', 'baseline');
 const ONLY = arg('only', '') ? new Set(arg('only', '').split(',')) : null;
 const QUALITY = arg('quality', '');
+// The results screen comes about 16 frames after the run ends. Under SwiftShader a High or Ultra frame takes about
+// a second, so the wait is generous (KZS-045); the frame count, not wall time, is what the game controls.
+const RESULTS_TIMEOUT_MS = 60000;
 /** `--sheets-only`: rebuild the contact sheets from the PNGs and captures.json already in the label folder. */
 const SHEETS_ONLY = process.argv.includes('--sheets-only');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -353,7 +356,7 @@ async function scenes(browser) {
   await page.waitForTimeout(700);
   await stage(page, 'freeze', false);
   await stage(page, 'finish', true);
-  await page.waitForFunction(() => window.__kzs.state().state === 'results', null, { timeout: 15000 });
+  await page.waitForFunction(() => window.__kzs.state().state === 'results', null, { timeout: RESULTS_TIMEOUT_MS });
   await page.waitForTimeout(2600);
   await shot(page, '73-victory', 'Victory screen', 'ui');
   await page.close();
@@ -362,7 +365,7 @@ async function scenes(browser) {
   await stage(page, 'start');
   await stage(page, 'teleport', 'combat', { quiet: true });
   await stage(page, 'finish', false);
-  await page.waitForFunction(() => window.__kzs.state().state === 'results', null, { timeout: 15000 });
+  await page.waitForFunction(() => window.__kzs.state().state === 'results', null, { timeout: RESULTS_TIMEOUT_MS });
   await page.waitForTimeout(2600);
   await shot(page, '74-defeat', 'Defeat screen', 'ui');
   await page.close();

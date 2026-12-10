@@ -35,6 +35,8 @@ import { uiRootPx } from '../ui/scale';
 import { UI_TOKENS } from '../data/artDirection';
 import { AudioBinder } from './audioBinder';
 import { RunTracker } from './runTracker';
+import { PerfOverlay } from '../dev/perfOverlay';
+import { DRAW_BUDGET } from '../data/quality';
 
 /**
  * Composition root and game-flow state machine (menu → run → results). Owns the fixed-step loop:
@@ -102,6 +104,15 @@ class App implements UiContext {
   private fpsTime = 0;
   fps = 0;
   /** Debug-only capture stage (see src/dev/stage.ts); null in normal builds. */
+  /** Debug performance overlay: dev server or `?debug=1` builds only; shown at start with `&perf=1`, toggled with F3. */
+  private readonly perf: PerfOverlay | null = DEBUG ? new PerfOverlay(document.body, {
+    quality: () => this.profile.settings.quality,
+    counters: () => this.renderer.counters(),
+    particles: () => {
+      const v = this.session?.view;
+      return v ? { alive: v.particles.alive, capacity: v.particles.capacity } : null;
+    },
+  }, params.has('perf')) : null;
   readonly stage: Stage | null = DEBUG ? new Stage({
     currentWorld: () => (this.session && !this.session.demo ? this.session.world : null),
     stepOnce: (input) => this.stepOnce(input),
@@ -291,10 +302,14 @@ class App implements UiContext {
    * run tracker carries over, so achievement facts cover every floor.
    */
   private beginSession(run: RunState, demo: boolean, next?: { world: World; tracker: RunTracker | null }): void {
-    this.endSession();
+    const previous = this.detachSession();
+    previous?.detach();
     const world = next?.world ?? worldForRun(run);
     world.hitStopEnabled = this.profile.settings.hitStop;
     const view = new WorldView(this.renderer, world, this.numbers, this.feel());
+    // The previous view, already out of the scene, is released only now (KZS-032): the new view's prewarm has
+    // taken the shader programs both share, so three.js keeps them instead of deleting and recompiling them.
+    previous?.dispose();
     const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, floorTimer: -1, ended: false, unsubs: [] };
     if (demo) {
       view.framing = this.backdropFraming();
@@ -320,16 +335,20 @@ class App implements UiContext {
     this.stage?.onSession(demo ? null : world);
   }
 
-  private endSession(): void {
+  /**
+   * Ends the current session and returns its world view undisposed: the caller releases it once the next view
+   * is built, so the shader programs both views share stay warm across the change (KZS-032).
+   */
+  private detachSession(): WorldView | null {
     const s = this.session;
-    if (!s) return;
+    if (!s) return null;
     for (const u of s.unsubs) u();
     s.tracker?.dispose();
     s.binder?.dispose();
-    s.view.dispose();
     s.world.events.clear();
     this.session = null;
     this.stage?.onSession(null);
+    return s.view;
   }
 
   private onInteract(it: Interactable): void {
@@ -531,7 +550,9 @@ class App implements UiContext {
 
   private readonly frame = (now: number): void => {
     requestAnimationFrame(this.frame);
-    const rawDt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
+    // Wall time since the previous frame; the game clamps its step at 0.1 s, the perf overlay must not.
+    const wallDt = Math.max(0, (now - this.last) / 1000);
+    const rawDt = Math.min(0.1, wallDt);
     this.last = now;
     this.time += rawDt;
     this.frames++;
@@ -585,6 +606,7 @@ class App implements UiContext {
     this.numbers.update(s && !s.demo && this.stage?.frozen ? 0 : rawDt, this.renderer.iso, window.innerWidth, window.innerHeight);
     this.stack.update(rawDt);
     this.renderer.render();
+    this.perf?.frame(wallDt);
   };
 
   /** Input for one fixed step: capture stage script, then autopilot, then the player's devices. */
@@ -689,7 +711,7 @@ function boot(): void {
     return;
   }
   if (DEBUG) {
-    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), probe: (x: number, y: number, r: number) => app.probe(x, y, r), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id) };
+    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id) };
   }
   if (loading) {
     loading.classList.add('hide');

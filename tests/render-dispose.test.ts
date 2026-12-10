@@ -1,0 +1,111 @@
+import * as THREE from 'three';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { EntityView } from '../src/render/entities';
+import { FxView } from '../src/render/fx';
+import { ENEMY_OUTLINE } from '../src/render/models';
+import { ParticleSystem } from '../src/render/particles';
+import { TelegraphView } from '../src/render/telegraphs';
+import type { Interactable } from '../src/sim/types';
+import { makeWorld, readyEnemy } from './helpers';
+
+// KZS-032: every floor builds a new world view. Whatever its layers created (props, effect pools, particles,
+// telegraph decals, the player ring) must be released when the floor ends, or GPU buffers pile up run after run.
+// Every geometry is tracked from its first attribute; after `dispose()` none may be left undisposed.
+const proto = THREE.BufferGeometry.prototype;
+const original = { setAttribute: proto.setAttribute, dispose: proto.dispose };
+let created: Set<THREE.BufferGeometry>;
+let disposed: Set<THREE.BufferGeometry>;
+let disposedMaterials: Set<THREE.Material>;
+const materialDispose = THREE.Material.prototype.dispose;
+
+beforeEach(() => {
+  created = new Set();
+  disposed = new Set();
+  disposedMaterials = new Set();
+  proto.setAttribute = function (this: THREE.BufferGeometry, ...args: Parameters<typeof original.setAttribute>) {
+    created.add(this);
+    return original.setAttribute.apply(this, args);
+  } as typeof original.setAttribute;
+  proto.dispose = function (this: THREE.BufferGeometry) {
+    disposed.add(this);
+    original.dispose.call(this);
+  };
+  THREE.Material.prototype.dispose = function (this: THREE.Material) {
+    disposedMaterials.add(this);
+    materialDispose.call(this);
+  };
+});
+
+afterEach(() => {
+  proto.setAttribute = original.setAttribute;
+  proto.dispose = original.dispose;
+  THREE.Material.prototype.dispose = materialDispose;
+});
+
+const leftOver = (): number => [...created].filter((g) => !disposed.has(g)).length;
+const materialsOf = (root: THREE.Object3D): THREE.Material[] => {
+  const out = new Set<THREE.Material>();
+  root.traverse((o) => {
+    const m = (o as THREE.Mesh).material;
+    if (Array.isArray(m)) m.forEach((x) => out.add(x)); else if (m) out.add(m);
+  });
+  return [...out];
+};
+
+const chest = (id: number, x: number, y: number): Interactable => ({ id, kind: 'chest', x, y, room: 0, used: false, price: 0, itemId: null, choices: [], paid: false });
+
+describe('render layers release their GPU resources (KZS-032)', () => {
+  it('EntityView: props, actor rigs, elite auras, the player ring and the shared parts', () => {
+    const world = makeWorld(77);
+    readyEnemy(world, 'enemy.thornling', 3, 0).elite = true;
+    world.interactables.push(chest(9001, world.player.x + 2, world.player.y), { ...chest(9002, world.player.x - 2, world.player.y), kind: 'relicChoice', choices: ['relic.ember_heart'] });
+    const particles = new ParticleSystem(256);
+    const view = new EntityView(particles, new THREE.PerspectiveCamera(), world.run.character.id, world.run.character.accent);
+    view.update(1 / 60, world);
+    const owned = materialsOf(view.group).filter((m) => m !== ENEMY_OUTLINE);
+    expect(created.size).toBeGreaterThan(10);
+    view.dispose();
+    particles.dispose(); // the world view owns the particle system and releases it with the layers
+    expect(leftOver()).toBe(0);
+    for (const m of owned) expect(disposedMaterials.has(m), m.type).toBe(true);
+    // The outline material is one module-level instance shared by every model: it must outlive the floor.
+    expect(disposedMaterials.has(ENEMY_OUTLINE)).toBe(false);
+  });
+
+  it('FxView: instanced pools and every lazily pooled transient', () => {
+    const world = makeWorld(78);
+    const particles = new ParticleSystem(256);
+    const fx = new FxView(particles);
+    fx.shockwave(0, 0, 2, 0xff8844, false, true);
+    fx.shockwave(1, 1, 2, 0xff8844, true, false);
+    fx.hexMark(0, 0, 1, 0x88aaff, 2, 0.4, 'glyph');
+    fx.beam([{ x0: 0, y0: 0, x1: 4, y1: 0 }] as never, 0x88ffcc, 0.3);
+    fx.hostileBeam(0, 0, 0, 4, 0.4);
+    fx.arc([{ x: 0, y: 0 }, { x: 3, y: 1 }, { x: 5, y: 0 }], 0xccccff);
+    fx.update(1 / 60, world);
+    const owned = materialsOf(fx.group);
+    expect(created.size).toBeGreaterThan(5);
+    fx.dispose();
+    particles.dispose();
+    expect(leftOver()).toBe(0);
+    for (const m of owned) expect(disposedMaterials.has(m), m.type).toBe(true);
+  });
+
+  it('TelegraphView: pooled decals', () => {
+    const view = new TelegraphView();
+    view.add({ id: 1, kind: 'circle', x: 0, y: 0, radius: 2, angle: 0, arcDeg: 0, width: 0, duration: 1, actorId: 0 });
+    view.add({ id: 2, kind: 'cone', x: 0, y: 0, radius: 4, angle: 0, arcDeg: 60, width: 0, duration: 1, actorId: 0 });
+    const owned = materialsOf(view.group);
+    view.dispose();
+    expect(leftOver()).toBe(0);
+    for (const m of owned) expect(disposedMaterials.has(m)).toBe(true);
+  });
+
+  it('ParticleSystem: the point buffer and its material', () => {
+    const p = new ParticleSystem(128);
+    const mat = p.points.material as THREE.Material;
+    p.dispose();
+    expect(leftOver()).toBe(0);
+    expect(disposedMaterials.has(mat)).toBe(true);
+  });
+});

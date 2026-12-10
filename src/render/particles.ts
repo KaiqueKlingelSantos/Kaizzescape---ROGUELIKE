@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 
 /**
- * Single-draw-call particle system: a fixed ring buffer of soft additive points with HDR colors
- * (they feed the bloom pass). CPU-simulated without allocations; capacity is the hard VFX budget.
- * Element layers (cast, trail, impact, residue) and reaction shapes are composed by `render/spellVfx.ts`.
+ * Single-draw-call particle system: a fixed buffer of soft additive points with HDR colors (they feed the
+ * bloom pass). CPU-simulated without allocations; capacity is the hard VFX budget. Live particles are kept
+ * packed at the front of the buffer (a dead one is replaced by the last live one), so the draw range and the
+ * GPU upload cover only the live particles (KZS-026). When the buffer is full, new particles overwrite slots
+ * round-robin. Element layers (cast, trail, impact, residue) and reaction shapes are composed by
+ * `render/spellVfx.ts`.
  */
 export interface RingOptions {
   out: number;
@@ -77,6 +80,7 @@ export class ParticleSystem {
   private readonly grav: Float32Array;
   private readonly drag: Float32Array;
   private readonly baseCol: Float32Array;
+  /** Round-robin slot to overwrite when every slot is live. */
   private head = 0;
   private readonly material: THREE.ShaderMaterial;
   private readonly geometry: THREE.BufferGeometry;
@@ -113,6 +117,12 @@ export class ParticleSystem {
     this.points = new THREE.Points(this.geometry, this.material);
     this.points.frustumCulled = false;
     this.points.renderOrder = 10;
+    this.geometry.setDrawRange(0, 0);
+  }
+
+  /** Capacity: the hard particle budget of the preset. */
+  get capacity(): number {
+    return this.cap;
   }
 
   /** Pixels per world unit, so sizes are in meters. */
@@ -121,8 +131,9 @@ export class ParticleSystem {
   }
 
   emit(x: number, y: number, h: number, vx: number, vy: number, vh: number, color: number | THREE.Color, life: number, size: number, endSize = 0, gravity = 0, drag = 1.5, intensity = 1): void {
-    const i = this.head;
-    this.head = (this.head + 1) % this.cap;
+    let i: number;
+    if (this.alive < this.cap) i = this.alive++;
+    else { i = this.head; this.head = (this.head + 1) % this.cap; }
     const i3 = i * 3;
     this.pos[i3] = x;
     this.pos[i3 + 1] = h;
@@ -197,15 +208,16 @@ export class ParticleSystem {
   }
 
   update(dt: number): void {
-    let alive = 0;
-    for (let i = 0; i < this.cap; i++) {
+    let i = 0;
+    while (i < this.alive) {
+      this.life[i] -= dt;
       if (this.life[i] <= 0) {
-        if (this.alpha[i] !== 0) { this.alpha[i] = 0; this.size[i] = 0; }
+        // Keep live particles packed: move the last live one into this slot and look at it again.
+        this.alive--;
+        if (i !== this.alive) this.moveSlot(this.alive, i);
         continue;
       }
-      alive++;
-      this.life[i] -= dt;
-      const t = 1 - Math.max(0, this.life[i]) / this.maxLife[i];
+      const t = 1 - this.life[i] / this.maxLife[i];
       const i3 = i * 3;
       const k = Math.exp(-this.drag[i] * dt);
       this.vel[i3] *= k;
@@ -215,21 +227,60 @@ export class ParticleSystem {
       this.pos[i3 + 1] = Math.max(0.02, this.pos[i3 + 1] + this.vel[i3 + 1] * dt);
       this.pos[i3 + 2] += this.vel[i3 + 2] * dt;
       this.size[i] = this.startSize[i] + (this.endSize[i] - this.startSize[i]) * t;
-      const fade = t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85;
-      this.alpha[i] = fade;
+      this.alpha[i] = t < 0.15 ? t / 0.15 : 1 - (t - 0.15) / 0.85;
       this.col[i3] = this.baseCol[i3];
       this.col[i3 + 1] = this.baseCol[i3 + 1];
       this.col[i3 + 2] = this.baseCol[i3 + 2];
+      i++;
     }
-    this.alive = alive;
+    if (this.head >= this.alive) this.head = 0;
     const g = this.geometry;
-    (g.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-    (g.getAttribute('aColor') as THREE.BufferAttribute).needsUpdate = true;
-    (g.getAttribute('aSize') as THREE.BufferAttribute).needsUpdate = true;
-    (g.getAttribute('aAlpha') as THREE.BufferAttribute).needsUpdate = true;
+    g.setDrawRange(0, this.alive);
+    this.upload('position', 3);
+    this.upload('aColor', 3);
+    this.upload('aSize', 1);
+    this.upload('aAlpha', 1);
+  }
+
+  /** Uploads only the live range of an attribute. */
+  private upload(name: string, itemSize: number): void {
+    const a = this.geometry.getAttribute(name) as THREE.BufferAttribute;
+    a.clearUpdateRanges();
+    if (this.alive === 0) return;
+    a.addUpdateRange(0, this.alive * itemSize);
+    a.needsUpdate = true;
+  }
+
+  private moveSlot(from: number, to: number): void {
+    const f3 = from * 3;
+    const t3 = to * 3;
+    for (let c = 0; c < 3; c++) {
+      this.pos[t3 + c] = this.pos[f3 + c];
+      this.vel[t3 + c] = this.vel[f3 + c];
+      this.baseCol[t3 + c] = this.baseCol[f3 + c];
+      this.col[t3 + c] = this.col[f3 + c];
+    }
+    this.life[to] = this.life[from];
+    this.maxLife[to] = this.maxLife[from];
+    this.startSize[to] = this.startSize[from];
+    this.endSize[to] = this.endSize[from];
+    this.grav[to] = this.grav[from];
+    this.drag[to] = this.drag[from];
+    this.size[to] = this.size[from];
+    this.alpha[to] = this.alpha[from];
   }
 
   clear(): void {
     this.life.fill(0);
+    this.alive = 0;
+    this.head = 0;
+    this.geometry.setDrawRange(0, 0);
+  }
+
+  /** End of the floor (KZS-032): the point buffer and its material belong to this system. */
+  dispose(): void {
+    this.clear();
+    this.geometry.dispose();
+    this.material.dispose();
   }
 }

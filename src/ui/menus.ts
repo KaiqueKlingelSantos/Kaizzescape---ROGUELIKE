@@ -1,4 +1,5 @@
 import { CHARACTERS, type CharacterDef } from '../data/characters';
+import { QUALITY_PRESETS } from '../data/quality';
 import { getRelic } from '../data/relics';
 import { getSigil } from '../data/sigils';
 import { ACTIONS, cloneBindings, DEFAULT_BINDINGS, keyLabel, padLabel, type Action, type UiNav } from '../input/input';
@@ -250,7 +251,7 @@ export class SettingsScreen implements Screen {
         this.choice('language', 'settings.language', () => s.language, (v) => { s.language = v as Language; }, [['en', t('lang.en')], ['pt', t('lang.pt')]]);
         break;
       case 'video':
-        this.choice('quality', 'settings.quality', () => s.quality, (v) => { s.quality = v as Settings['quality']; }, [['low', t('settings.quality.low')], ['medium', t('settings.quality.medium')], ['high', t('settings.quality.high')]]);
+        this.choice('quality', 'settings.quality', () => s.quality, (v) => { s.quality = v as Settings['quality']; }, QUALITY_PRESETS.map((q): [string, string] => [q, t(`settings.quality.${q}`)]));
         this.slider('resolutionScale', 'settings.resolution', () => s.resolutionScale, (v) => { s.resolutionScale = v; }, 0.5, 1, 0.125, pct);
         this.toggle('bloom', 'settings.bloom', () => s.bloom, (v) => { s.bloom = v; });
         break;

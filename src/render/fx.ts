@@ -5,6 +5,7 @@ import { ISO } from './isoCamera';
 import { TEAM_ENEMY, type BeamSegment } from '../sim/types';
 import type { World } from '../sim/world';
 import type { ParticleSystem } from './particles';
+import { disposeTree } from './dispose';
 
 /**
  * Pooled, allocation-free (per frame) views for transient magic: projectiles (instanced, HDR cores
@@ -625,5 +626,14 @@ export class FxView {
     for (const t of this.transients) t.obj.visible = false;
     this.transients.length = 0;
     for (const l of this.lights) { l.life = 0; l.light.intensity = 0; }
+  }
+
+  /**
+   * End of the floor (KZS-032): every pool lives in `group` (instanced projectile pools, lazily grown transient
+   * pools, zone decals, the throne), and every geometry and material in it was built by this view.
+   */
+  dispose(): void {
+    this.clear();
+    disposeTree(this.group);
   }
 }

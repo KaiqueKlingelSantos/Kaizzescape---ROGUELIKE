@@ -68,7 +68,7 @@ Audit R3: doors were 1.65. Audit R4: decor read as pickups.
 
 Implemented in Phase 2 (`render/renderer.ts`, `render/heightFog.ts`, `render/finalPass.ts`, `render/level.ts`). All values come from `BIOME_LOOK`, `POST` and `RENDER_PRESETS`.
 
-- **Key:** warm (`#ffd6a0`, 2.9) from the upper left of the screen. It gives readable top faces and soft shadows toward the lower right. Real-time shadows depend on the quality preset (`RENDER_PRESETS`: High only, 2048 map). Lower presets keep blob shadows under actors plus the occlusion described below.
+- **Key:** warm (`#ffd6a0`, 2.9) from the upper left of the screen. It gives readable top faces and soft shadows toward the lower right. Real-time shadows depend on the quality preset (`RENDER_PRESETS`: High with a 2048 map, Ultra with 4096 since Phase 8). Lower presets keep blob shadows under actors plus the occlusion described below.
 - **Rim / back light:** cool (`#8fb0d8`, 1.0) from the side opposite the key, so silhouettes separate from the floor and tree crowns get a warm/cool split. It is weaker than the key, which a test enforces.
 - **Hemisphere (fill):** cool sky `#9ab8c8`, dark green ground bounce `#233128`.
 - **Terrain:** rooms are plateaus. A dark forest floor (`terrain.ground`, void value band) lies 1.6 units below the play floor. Cliff skirts run under every edge wall (`cliffShade`), and trees grow from the forest floor, scaled so their crowns still frame the walls.
@@ -82,7 +82,7 @@ Implemented in Phase 2 (`render/renderer.ts`, `render/heightFog.ts`, `render/fin
   - cliffs darken toward the mist;
   - actors keep their blob shadow (`ACTOR_LOOK.contactShadow`, Phase 3).
 - **Tonemapping:** ACES, project-wide, in the final pass. Exposure comes from the biome look × the mood.
-- **Bloom:** threshold 1.0, so only HDR emissive blooms; environment albedo never does. Strength 0.7, or 0.45 with "Reduce flashing". Runs at half resolution and is off on Low.
+- **Bloom:** threshold 1.0, so only HDR emissive blooms; environment albedo never does. Strength 0.7, or 0.45 with "Reduce flashing". Runs at half resolution (three quarters on Ultra, Phase 8: softer halos and steadier thin glowing lines) and is off on Low.
 - **Grade:** per biome, applied in display space after tonemapping:
   - lift (0.012 / 0.016 / 0.026, cool shadows) / gamma / gain (warm highlights);
   - contrast 1.08, saturation 0.92;
@@ -216,6 +216,12 @@ A pure, seeded planner places the composition layer of every room:
 | Ultra | 8,000 | ×1.2 |
 
 - No real-time light per projectile. At most 8 short-lived pooled lights for explosions.
+- **What each preset looks like** (Phase 8, sheets `docs/visual/phase8/presets-*.jpg`: the same frozen frames at DSF 2):
+  - Low has no bloom, so emissives read as flat bright color;
+  - Medium adds bloom but keeps blob shadows;
+  - High adds real-time shadows (2048²);
+  - Ultra sharpens them (4096²) and softens bloom (three quarters resolution).
+  - Presets change only the look: actor silhouettes, telegraph rings and enemy shots stay readable on all four. Low is the floor for readability checks.
 
 ### 8.1 Spell VFX layers (Phase 5, `render/spellVfx.ts`, data `data/spellVfx.ts`)
 

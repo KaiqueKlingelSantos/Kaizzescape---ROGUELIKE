@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { TelegraphShape } from '../sim/types';
 import type { World } from '../sim/world';
+import { disposeTree } from './dispose';
 
 /**
  * Ground telegraph decals. The outline appears instantly at full size; the inner fill grows to the
@@ -167,5 +168,12 @@ export class TelegraphView {
   clear(): void {
     for (const l of this.live) l.mesh.visible = false;
     this.live.length = 0;
+  }
+
+  /** End of the floor (KZS-032): each pooled decal owns its plane and its shader material. */
+  dispose(): void {
+    this.clear();
+    disposeTree(this.group);
+    this.pool.length = 0;
   }
 }

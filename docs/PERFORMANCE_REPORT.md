@@ -51,22 +51,23 @@ Fixes applied, each verified by the profiler:
 - Damage numbers: capped on screen and merged, and can be disabled in settings.
 - Particle systems: fixed-size pools per emitter type.
 - Audio: voice limits and per-sound cooldowns.
-- Bloom is optional; there are three quality presets and a resolution scale.
+- Bloom is optional; there are four quality presets (Low, Medium, High, Ultra, since Phase 8) and a resolution scale.
+- Draw calls per frame have a ceiling per preset (`DRAW_BUDGET` in `src/data/quality.ts`), enforced by `node e2e/renderstats.mjs --check` (Phase 8, §7.16).
 
 ## 5. Not measured yet (requires real hardware)
 
 | Item | How to measure | Status |
 |---|---|---|
-| GPU frame time and FPS at 1080p / 1440p / 4K | Chrome DevTools Performance + `?debug=1` FPS readout on a discrete GPU | Not started |
+| GPU frame time and FPS at 1080p / 1440p / 4K, per preset | Chrome DevTools Performance + the `?debug=1&perf=1` overlay (FPS, p99, max, draw calls vs ceiling; §7.16) on a discrete GPU and on an integrated GPU | Not started (the overlay exists and is verified in the container; only the hardware run is missing) |
 | Steam Deck (1280×800, ~15 W) | Desktop wrapper on device; target 60 FPS on the Low/Medium preset | Not started |
 | Draw calls and overdraw in boss phase 3 | Spector.js capture | Not started |
 | HUD/DOM layout cost during combat | DevTools rendering panel (layout/paint flashing) | Not started |
-| Memory over a 30-minute session | DevTools memory timeline (heap must stay flat) | Not started |
+| Memory over a 30-minute session | DevTools memory timeline (heap must stay flat) | Partial: `node e2e/soak.mjs` (10 runs, 60 floors) shows no GPU resource growth and a heap plateau at about 21 MB in the container (§7.16); a real-hardware session is still not started |
 | Load time from launch to menu | Production build on HDD/SSD | Not started |
 
 ## 6. Bundle
 
-`vite build`: JS 857 kB (235 kB gzip), CSS plus fonts (woff/woff2 subsets), total `dist/` about 1.7 MB. No external model, texture or audio files.
+`vite build` (Phase 8): JS 1,195 kB (330 kB gzip), CSS 44 kB, plus fonts (woff/woff2 subsets); total `dist/` about 2.1 MB. No external model, texture or audio files. (At the first milestone build: JS 857 kB, 235 kB gzip, `dist/` 1.7 MB; the growth is the content expansion C1–C8.)
 
 ## 7. Visual mastering pass: measurements per phase
 
@@ -355,3 +356,70 @@ Reading:
 - The UI work runs on layout and style, not per frame: the HUD top column, the results layout and the focus ring are static CSS; the loading thread is one CSS transform animation, gone once the game starts.
 - The resolution matrix itself is a functional check, not a timing one: it measures layout in headless Chromium at each viewport size (`node e2e/uimatrix.mjs`, about 9 minutes for 100 screens in this container).
 - Not measured: layout and style recalculation cost on real hardware, and how the UI reads on a physical Steam Deck screen or a real 4K monitor.
+
+### 7.16 Visual mastering Phase 8 (performance and presets) — measured
+
+**What changed.**
+- **Four data-driven presets** (`RENDER_PRESETS` in `src/data/quality.ts`): Low, Medium, High and the new **Ultra**. Ultra keeps High's pixel ratio cap (2) and full resolution, raises bloom to three quarters resolution and the shadow map to 4096², and uses the largest VFX budget (`VFX.particleCap` 8,000, density 1.2).
+- **Draw-call ceilings** per preset (`DRAW_BUDGET`: Low 180, Medium 195, High 280, Ultra 280), enforced by `node e2e/renderstats.mjs --check`, which exits 1 when any scene goes over. They are regression ceilings set above the worst scene measured here, not limits derived from hardware.
+- **Particles draw only the live range** (KZS-026).
+- **No GPU leak across floors** (KZS-043, with the new soak test `node e2e/soak.mjs`).
+- **No shader recompiles across floors** (KZS-044).
+- **Debug performance overlay** (`src/dev/perfOverlay.ts`), shown with `?debug=1&perf=1` and toggled with F3:
+  - FPS, average, p99 and max frame time over the last 240 frames (unclamped wall time);
+  - draw calls against the preset ceiling (the line turns to the warning color when over);
+  - triangles, live particles against the cap, and live geometries, textures and programs.
+  - It refreshes four times a second, does not exist in normal builds and allocates nothing per frame except the text refresh.
+
+**Draw calls per preset, all biomes** (`node e2e/renderstats.mjs --check`, Kaizz, seed 8919; Forest on the final build, the other biomes on the build just before the detach change, which does not touch rendering). Each cell reads empty room / 10 enemies + twin multishot / boss phase 3.
+
+| Biome | Low (≤ 180) | Medium (≤ 195) | High (≤ 280) | Ultra (≤ 280) | Programs Low/Med · High/Ultra |
+|---|---|---|---|---|---|
+| Forgotten Forest | 42 / 116 / 67 | 55 / 129 / 80 | 83 / 192 / 114 | 83 / 192 / 114 | 37 · 44 |
+| Abyssal Catacombs | 43 / 141 / 81 | 56 / 154 / 94 | 84 / 227 / 144 | 84 / 227 / 144 | 36 · 43 |
+| Crimson Citadel | 43 / 139 / 81 | 56 / 152 / 94 | 84 / 225 / 138 | 84 / 225 / 138 | 37 · 44 |
+| Arcane Ruins | 42 / 154 / 65 | 55 / 167 / 78 | 83 / 243 / 114 | 83 / 243 / 114 | 36 · 43 |
+| Void Dimension | 46 / 148 / 70 | 59 / 161 / 83 | 84 / 230 / 118 | 84 / 230 / 118 | 36–37 · 43–44 |
+| Prison Heart (antechamber / phase 1 / phase 3) | 44 / 79 / 83 | 57 / 92 / 96 | 82 / 131 / 143 | 82 / 131 / 143 | 36 · 43 |
+
+- Extra scenes: Forest reward pillars cost 79 / 92 / 135 / 135 calls; the Void rift (Your Echo phase 3 with twin multishot) costs 72 / 85 / 121 / 121.
+- Every scene is within its ceiling. The worst is Arcane Ruins on High and Ultra, at 243 of 280.
+- Ultra draws the same calls as High: it changes resolution of effects, not scene content.
+- **Programs dropped** from 52 to 44 on High in the Forest (§7.15): the menu demo's materials are now released when a run starts.
+- **Particles are live counts now:** for example 92 to 433 in the Forest, and up to 534 in Ruins on Ultra, against caps of 2,500 to 8,000. Before Phase 8 this column always showed the cap, because the draw submitted the whole buffer.
+- The overlay's draw count matched the renderer's in every page (the check fails otherwise).
+
+**Particle CPU cost** (old full-buffer system vs packed live range, cap 8,000, idle container, two runs each, a temporary comparison test that is not committed):
+
+| Live particles | Old (µs per frame) | Packed (µs per frame) |
+|---|---|---|
+| 300 | 27.5–34.3 | 7.3 |
+| 1,500 | 51.0–55.3 | 35.4–42.4 |
+| 6,000 | 145.0–145.1 | 143.4–153.5 |
+
+The gain is largest in normal play, where far fewer particles are alive than the cap. On the GPU, the vertex stage now runs over live particles only; that saving was not measurable here.
+
+**Soak** (`node e2e/soak.mjs`, production build; three full six-floor runs back to back, autopilot victory; GPU resources and heap after GC sampled on every floor):
+
+| | Geometries per floor (run 1 → run 3) | Heap after GC, floor 1 (run 1 / 2 / 3) | Programs compiled per 6-floor run |
+|---|---|---|---|
+| Before Phase 8 | 52 → 466 (about +140 per run) | +4 MB per run | about +26 per floor change |
+| After Phase 8 | 45/53/53/52/50/51, identical every run | 17.9 / 19.5 / 20.1 MB | about +4 per run (+0–3 per floor change) |
+
+- A 10-run soak on the leak fix (before the detach change) also passed, with identical geometry counts every run. Heap after GC on floor 1 plateaued from run 5: 17.9, 19.6, 20.2, 20.7, 20.8, 21.0, 21.1, 20.9, 21.0, 21.1 MB.
+- **The soak gate now fails on:**
+  - any growth in geometries or textures between runs;
+  - heap growth over 8 MB;
+  - more than one newly compiled program per floor change.
+
+**Not measured, and why.** This container renders with SwiftShader on a shared CPU. The overlay works there but reads 1–3 FPS, which measures the software rasterizer, not the game (§1). The following need real hardware:
+
+| Target | What to measure | How |
+|---|---|---|
+| Dedicated GPU (for example GTX 1060 class and up), 1080p and 1440p | FPS and p99 frame time per preset in the worst scenes (Ruins 10 enemies, Heart phase 3); confirm High holds 60 FPS and see whether Ultra's 4096² shadows and bloom cost more than 2 ms | Production build, `?debug=1&perf=1` overlay, Chrome DevTools Performance |
+| Integrated GPU (recent laptop iGPU) | Which preset holds 60 FPS; whether draw calls or fill rate limit (try the resolution scale) | Same, plus Spector.js capture of one frame |
+| Steam Deck (1280×800, about 15 W) | FPS on Low and Medium, battery draw and thermals over 30 minutes; whether Medium needs a dedicated Deck preset | Desktop wrapper on the device (not built yet), overlay plus SteamOS performance overlay |
+
+These are recorded as **Not started** in §5.
+
+`npm run bench` on the final Phase 8 build (simulation unchanged this phase): stress 60 enemies avg 0.162 ms, p99 0.425 ms; 1500 projectiles avg 0.266 ms, p99 1.044 ms; every biome stress under 0.16 ms average.

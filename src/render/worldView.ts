@@ -609,23 +609,33 @@ export class WorldView {
     });
   }
 
-  dispose(): void {
+  /**
+   * Takes the view's objects out of the scene without releasing anything. The next floor's view is built after
+   * this and before `dispose`: its shader prewarm then sees only its own lights (the light count is part of a
+   * program's key), and the programs both views share are still held, so three.js keeps them (KZS-032).
+   */
+  detach(): void {
     for (const u of this.subs) u();
     this.subs.length = 0;
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group);
+  }
+
+  dispose(): void {
+    this.detach();
     EntityView.disposeSamples(this.shaderSamples);
     for (const o of this.fxSamples) {
       const m = o as THREE.Mesh;
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }
-    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group);
     this.waves.dispose();
     this.traits.dispose();
     this.rootPatches.dispose();
     this.level.dispose();
-    this.entities.clear();
-    this.fx.clear();
-    this.telegraphs.clear();
+    this.entities.dispose();
+    this.fx.dispose();
+    this.telegraphs.dispose();
+    this.particles.dispose();
     this.numbers.clear();
   }
 }

@@ -16,6 +16,7 @@ import { buildHero } from './heroes';
 import { buildActorModel } from './actorModels';
 import type { ParticleSystem } from './particles';
 import { attackSquash, breath, castPose, impactSquash, leanAngle, leanAxes, volumeScale, type LeanAxes, type SquashScale } from './procAnim';
+import { disposeRig, disposeTree } from './dispose';
 
 /** Thornveil's cage halves swing this far open (rad); the stag's lantern stays dim this long after an interrupt (s). */
 const CAGE_OPEN = 1.05;
@@ -217,10 +218,9 @@ export class EntityView {
   private remove(v: ActorView): void {
     this.group.remove(v.rig.root, v.shadow);
     if (v.bar) this.group.remove(v.bar);
-    if (v.aura) this.group.remove(v.aura);
+    if (v.aura) { this.group.remove(v.aura); disposeTree(v.aura); }
     if (v.rallyRing) { this.group.remove(v.rallyRing); (v.rallyRing.material as THREE.Material).dispose(); }
-    v.rig.root.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
-    for (const m of v.rig.materials) m.dispose();
+    disposeRig(v.rig);
     this.actors.delete(v.actor.id);
   }
 
@@ -238,7 +238,8 @@ export class EntityView {
     }
     for (const kind of ['chest', 'shrine', 'exitPortal', 'sigilChoice', 'fusionLoom']) rigs.push(buildProp(kind, 0xffffff));
     // Enemy health bars: created hidden, so the visible-only compile would miss their program. The sample
-    // owns its geometry and borrows the shared bar materials (empty `materials`: disposal leaves them alone).
+    // owns its geometry and borrows the shared bar materials. Samples are disposed only when the floor ends,
+    // together with the view (`WorldView.dispose`), which releases those bar materials anyway.
     const bars = new THREE.Group();
     bars.add(new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), this.barBg), new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), this.barFg));
     rigs.push({ root: bars, body: bars, materials: [], glow: [], parts: {}, outlines: [], top: 0 });
@@ -246,10 +247,7 @@ export class EntityView {
   }
 
   static disposeSamples(rigs: ModelRig[]): void {
-    for (const r of rigs) {
-      r.root.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
-      for (const m of r.materials) m.dispose();
-    }
+    for (const r of rigs) disposeRig(r);
   }
 
   /** Called on the player's cast event: starts the cast pose (cosmetic; the cast already happened). */
@@ -724,12 +722,25 @@ export class EntityView {
     for (const v of [...this.actors.values()]) this.remove(v);
     for (const p of this.props.values()) {
       this.group.remove(p.rig.root);
+      disposeRig(p.rig);
       if (p.pillar) {
+        // The pillar's geometry is shared (pillarGeo, pillarRingGeo); its one material is the prop's own.
         this.group.remove(p.pillar);
         ((p.pillar.children[0] as THREE.Mesh).material as THREE.Material).dispose();
       }
     }
     this.props.clear();
+  }
+
+  /**
+   * End of the floor (KZS-032): clears actors and props, then releases what the view itself built — the player
+   * ring and aim reticle, and the parts shared by its actors (contact shadow, health bar, reward pillar, rally ring).
+   */
+  dispose(): void {
+    this.clear();
+    disposeTree(this.group);
+    for (const g of [this.shadowGeo, this.pillarGeo, this.pillarRingGeo, this.barGeo, this.rallyGeo]) g?.dispose();
+    for (const m of [this.shadowMat, this.barBg, this.barFg]) m.dispose();
   }
 }
 

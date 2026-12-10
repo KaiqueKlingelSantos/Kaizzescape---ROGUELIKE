@@ -232,12 +232,22 @@ export class GameRenderer {
     for (const o of samples) holder.remove(o);
   }
 
-  /** Per-frame GPU workload counters (debug capture and performance report). */
-  frameStats(): { calls: number; triangles: number; points: number; programs: number; geometries: number; textures: number; pixelRatio: number; programKeys: string[] } {
+  /** Counters of the frame just drawn, without `frameStats`'s program keys (debug perf overlay). */
+  counters(): { calls: number; triangles: number; points: number; programs: number; geometries: number; textures: number } {
     const i = this.renderer.info;
+    return { calls: i.render.calls, triangles: i.render.triangles, points: i.render.points, programs: i.programs?.length ?? 0, geometries: i.memory.geometries, textures: i.memory.textures };
+  }
+
+  /** Per-frame GPU workload counters (debug capture and performance report). */
+  frameStats(): { calls: number; triangles: number; points: number; programs: number; programsCreated: number; geometries: number; textures: number; pixelRatio: number; programKeys: string[] } {
+    const i = this.renderer.info;
+    // three.js numbers its programs in creation order: the highest live id + 1 counts every program compiled
+    // since boot (live or since deleted), so floor changes that recompile shaders show up in the soak test.
+    let created = 0;
+    for (const p of i.programs ?? []) created = Math.max(created, (p as unknown as { id: number }).id + 1);
     return {
       calls: i.render.calls, triangles: i.render.triangles, points: i.render.points,
-      programs: i.programs?.length ?? 0, geometries: i.memory.geometries, textures: i.memory.textures,
+      programs: i.programs?.length ?? 0, programsCreated: created, geometries: i.memory.geometries, textures: i.memory.textures,
       pixelRatio: this.renderer.getPixelRatio(),
       // Debug: one short key per live program, to diff which programs a scene adds after the prewarm.
       programKeys: (i.programs ?? []).map((p) => `${p.cacheKey.length > 400 ? p.cacheKey.slice(0, 48) : p.cacheKey}#${hashKey(p.cacheKey)}`),

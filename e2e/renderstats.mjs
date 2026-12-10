@@ -1,6 +1,8 @@
 // KAIZZESCAPE render workload: draw calls, triangles, particles (points), shader programs and memory
 // objects per frame, for each quality preset, in fixed scenes driven by the debug capture stage.
-// Usage: npm run build && node e2e/renderstats.mjs [--out path.json] [--biome biome.abyssal_catacombs] [--rift] [--feel]
+// Usage: npm run build && node e2e/renderstats.mjs [--out path.json] [--biome biome.abyssal_catacombs] [--rift] [--feel] [--check]
+// `--check` (Phase 8) fails (exit 1) when a scene draws more than its preset's budget (`DRAW_BUDGET` in
+// src/data/quality.ts, read from the build) or when the debug perf overlay disagrees with the renderer's count.
 // `--rift` (with --biome biome.void_dimension) opens the Void rift and adds a Your Echo scene on its own page.
 // `--feel` adds the Phase 6 reward scene on its own page: an empty combat room, then the five reward pillars.
 // These counters are GPU-independent (they describe what is submitted, not how fast it runs), so they
@@ -21,6 +23,7 @@ const BIOME = biomeArg >= 0 ? process.argv[biomeArg + 1] : null;
 const HEART = BIOME === 'biome.prison_heart';
 const RIFT = process.argv.includes('--rift');
 const FEEL = process.argv.includes('--feel');
+const CHECK = process.argv.includes('--check');
 /** The 10-enemy scene per biome (the Forest list is the historical baseline; keep it unchanged). */
 const CHAOS = {
   default: ['enemy.thornling', 'enemy.thornling', 'enemy.sporecaster', 'enemy.shaman', 'enemy.gloomwing', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.bramblebomb', 'enemy.thornling', 'enemy.sporecaster'],
@@ -31,7 +34,7 @@ const CHAOS = {
 };
 const PORT = 4182;
 const BASE = `http://localhost:${PORT}/`;
-const PRESETS = ['low', 'medium', 'high'];
+const PRESETS = ['low', 'medium', 'high', 'ultra'];
 
 const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
 process.on('exit', () => { try { server.kill(); } catch { /* gone */ } });
@@ -46,9 +49,12 @@ const stats = (page) => page.evaluate(() => window.__kzs.renderStats());
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const results = [];
+const overlay = [];
+let budget = null;
 for (const q of PRESETS) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
-  await page.goto(`${BASE}?debug=1&seed=8919${BIOME ? `&biome=${BIOME}` : ''}${RIFT ? '&rift=1' : ''}`, { waitUntil: 'load' });
+  // The debug perf overlay is DOM only (it draws nothing in WebGL), so it is on for every page and cross-checked.
+  await page.goto(`${BASE}?debug=1&perf=1&seed=8919${BIOME ? `&biome=${BIOME}` : ''}${RIFT ? '&rift=1' : ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__kzs?.stage);
   await stage(page, 'quality', q);
   await stage(page, 'start');
@@ -81,6 +87,12 @@ for (const q of PRESETS) {
   await stage(page, 'seconds', 1.5);
   await frame(page);
   results.push({ preset: q, scene: HEART ? 'boss phase 3 (5 rings, reel)' : 'boss phase 3', ...(await stats(page)) });
+  budget ??= await page.evaluate(() => window.__kzs.renderBudget());
+  // The overlay refreshes four times a second from the frame just drawn; the frozen scene redraws the same frame.
+  await page.waitForTimeout(600);
+  const text = await page.evaluate(() => window.__kzs.perfText());
+  const m = /draws (\d+) \/ (\d+)/.exec(text ?? '');
+  overlay.push({ preset: q, text, draws: m ? Number(m[1]) : null, budget: m ? Number(m[2]) : null, calls: results[results.length - 1].calls });
   await page.close();
   if (RIFT) {
     // Your Echo in its last phase (both Looms) against the same multishot Loom, mid-dash.
@@ -123,7 +135,18 @@ for (const q of PRESETS) {
 await browser.close();
 mkdirSync(path.dirname(OUT), { recursive: true });
 writeFileSync(OUT, JSON.stringify(results, null, 2));
-console.log('| Preset | Scene | Draw calls | Triangles | Particles | Programs | Pixel ratio |');
-console.log('|---|---|---|---|---|---|---|');
-for (const r of results) console.log(`| ${r.preset} | ${r.scene} | ${r.calls} | ${r.triangles} | ${r.points} | ${r.programs} | ${r.pixelRatio} |`);
+console.log('| Preset | Scene | Draw calls | Budget | Triangles | Particles | Programs | Pixel ratio |');
+console.log('|---|---|---|---|---|---|---|---|');
+for (const r of results) console.log(`| ${r.preset} | ${r.scene} | ${r.calls} | ${budget?.[r.preset] ?? '?'} | ${r.triangles} | ${r.points} | ${r.programs} | ${r.pixelRatio} |`);
+for (const o of overlay) console.log(`overlay ${o.preset}: ${(o.text ?? '(none)').replace(/\n/g, ' | ')}`);
+if (CHECK) {
+  const failures = [];
+  for (const r of results) if (budget && r.calls > budget[r.preset]) failures.push(`${r.preset} · ${r.scene}: ${r.calls} draw calls > budget ${budget[r.preset]}`);
+  for (const o of overlay) {
+    if (o.draws !== o.calls) failures.push(`${o.preset}: overlay shows ${o.draws} draws, renderer counted ${o.calls}`);
+    if (budget && o.budget !== budget[o.preset]) failures.push(`${o.preset}: overlay budget ${o.budget} != ${budget[o.preset]}`);
+  }
+  console.log(failures.length ? `RENDER CHECK FAIL\n  ${failures.join('\n  ')}` : `RENDER CHECK OK: ${results.length} scenes within budget, overlay matches the renderer`);
+  process.exit(failures.length ? 1 : 0);
+}
 process.exit(0);

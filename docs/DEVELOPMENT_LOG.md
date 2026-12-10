@@ -2,6 +2,64 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-10 — Visual mastering Phase 8: performance and presets (Ultra, draw-call ceilings, particle live range, GPU leak and shader churn fixed, perf overlay)
+
+Measured first: the new soak test (`e2e/soak.mjs`) and `e2e/renderstats.mjs` on every biome, before any change. The soak failed on the Phase 7 build, which set the order of work: leaks first, then presets and tooling.
+
+**Found and fixed**
+- **KZS-043, GPU leak across floors (S2).** About 140 geometries leaked per run (52 → 466 over 3 runs), heap +4 MB per run. The leaks were traced with a probe that records the stack of every first upload and every dispose. They were:
+  - prop rigs removed without disposal;
+  - FX pools and the lazy shockwave ring;
+  - the particle buffer;
+  - the entity view's shared geometries;
+  - the hero accent rim material, which is outside `rig.materials`.
+  - **Fix:** `src/render/dispose.ts` (`disposeTree`, `disposeRig`), with `dispose()` on `EntityView`, `FxView`, `TelegraphView` and `ParticleSystem`, called from `WorldView.dispose()`.
+- **KZS-044, shader recompiles on every floor change.** About 26 programs compiled per floor change, despite the prewarm. The old floor's lights were still in the scene during the new floor's prewarm, and the light count is part of a program's cache key.
+  - **Fix:** `beginSession` detaches the old view (`WorldView.detach()`), builds and prewarms the new floor, then disposes the old one.
+  - +0–3 programs per floor change now.
+- **KZS-026, particles drew the whole buffer.** Live particles are now packed in `[0, alive)` with swap-remove; the draw range and the GPU uploads cover only them.
+
+**Built**
+- **Ultra preset** (`RENDER_PRESETS.ultra`): pixel ratio cap 2, full resolution, bloom at three quarters resolution, shadow map 4096². `QUALITY_PRESETS` is the one ordered list used by the settings screen and save validation; the label is in both languages.
+- **Draw-call ceilings** (`DRAW_BUDGET`: 180 / 195 / 280 / 280) and `node e2e/renderstats.mjs --check`, which fails over budget and cross-checks the overlay against the renderer.
+- **Debug performance overlay** (`src/dev/perfOverlay.ts`, `?debug=1&perf=1`, F3), placed bottom-right, where the combat HUD has nothing:
+  - FPS and average / p99 / max frame time over 240 frames of unclamped wall time;
+  - draw calls against the ceiling, triangles, live particles against the cap;
+  - live geometries, textures and programs.
+- **`e2e/soak.mjs`:** several autopilot runs back to back. It fails on growth in geometries or textures, heap growth over 8 MB, or more than one new shader program per floor change.
+- `renderer.counters()` and `frameStats().programsCreated` back the overlay and the soak.
+- `__kzs.renderBudget()` and `__kzs.perfText()` are new debug hooks.
+
+**Verified**
+- **Soak** (`node e2e/soak.mjs`, final build, 3 runs): SOAK OK, 18 floor visits.
+  - Geometries 45/53/53/52/50/51 per floor, identical every run.
+  - Heap after GC on floor 1: 17.9 / 19.5 / 20.1 MB.
+  - About +4 programs per six-floor run.
+  - Before the fixes it failed: +140 geometries and +4 MB per run, +26 programs per floor change.
+  - A 10-run soak on the leak fix also passed, with the heap plateauing at about 21 MB from run 5.
+- **Draw-call ceilings** (`node e2e/renderstats.mjs --check`): RENDER CHECK OK on every biome and preset.
+  - Forest with the feel page: 20 scenes; Catacombs, Citadel, Ruins and Heart: 12 each; Void with the rift: 16.
+  - Worst: Ruins High and Ultra, 243 / 280.
+  - Particles now report live counts.
+  - Full table in PERFORMANCE_REPORT §7.16.
+- **Particle CPU** (idle container, old vs packed, cap 8,000): 300 live 27.5–34.3 → 7.3 µs per frame; 1,500 live 51–55 → 35–42 µs; 6,000 live about equal.
+- **Preset sheets:** `docs/visual/phase8/presets-*.jpg`, four frozen scenes at DSF 2. Each preset changes only the look, never the gameplay; the telegraph rings and enemy shots read on all four:
+  - Low: no bloom;
+  - Medium: bloom, blob shadows;
+  - High: real-time shadows;
+  - Ultra: sharper shadows and softer bloom.
+- **Overlay:** `docs/visual/phase8/perf-overlay.jpg`.
+- **Tests:**
+  - `tests/render-dispose.test.ts` (4), `tests/particles.test.ts` (5), `tests/quality-presets.test.ts` (5), `tests/perf-overlay.test.ts` (5).
+  - `npm run typecheck` clean · `npm test` 428 passed, 1 skipped (35 files) · `npm run build && npm run e2e` 41/41.
+  - `npm run bench` (sim only, no sim change this phase): stress 60 enemies avg 0.162 / p99 0.425 ms; 1500 projectiles 0.266 / 1.044 ms.
+- **Tooling:** `e2e/capture.mjs` now waits up to 60 s for the results screen (KZS-045). The High and Ultra captures failed at 15 s because a SwiftShader frame there takes about 1 s. The victory path is 15–16 frames on every preset.
+
+**Not done / known limits**
+- **KZS-027 stays Partial:** repeated animated enemy types are not instanced. Every scene is within its ceiling.
+- **No real-hardware numbers.** In this container the overlay reads 1–3 FPS: that is SwiftShader, not the game. Dedicated GPU, integrated GPU and Steam Deck runs are listed in PERFORMANCE_REPORT §7.16 with how to measure them.
+- **No Deck preset yet.** It depends on that hardware pass.
+
 ## 2026-12-10 — Visual mastering Phase 7: premium UI (type scale, spacing grid, motion, focus, loading screen, menu framing)
 
 The spec was written first, from an audit, in ART_BIBLE §10.1 ("The UI system", tokens `UI_TOKENS` ↔ CSS custom properties). Where the build differs from the draft, §10.1 says so.

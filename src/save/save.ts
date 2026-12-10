@@ -1,5 +1,5 @@
 import { cloneBindings, DEFAULT_BINDINGS, type Bindings } from '../input/input';
-import type { QualityPreset } from '../render/renderer';
+import { QUALITY_PRESETS, type QualityPreset } from '../data/quality';
 
 /**
  * Profile persistence: versioned envelope { format, version, savedAt, checksum, data } in a key-value
@@ -213,7 +213,7 @@ function sanitize(d: Record<string, unknown>): Profile {
       uiScale: Math.min(1.5, Math.max(0.8, num(s.uiScale, ds.uiScale))),
       reduceFlashing: typeof s.reduceFlashing === 'boolean' ? s.reduceFlashing : ds.reduceFlashing,
       colorblind: typeof s.colorblind === 'boolean' ? s.colorblind : ds.colorblind,
-      quality: s.quality === 'low' || s.quality === 'medium' || s.quality === 'high' ? s.quality : ds.quality,
+      quality: QUALITY_PRESETS.includes(s.quality as QualityPreset) ? (s.quality as QualityPreset) : ds.quality,
       resolutionScale: Math.min(1, Math.max(0.5, num(s.resolutionScale, ds.resolutionScale))),
       bloom: typeof s.bloom === 'boolean' ? s.bloom : ds.bloom,
       aimAssist: Math.min(1, Math.max(0, num(s.aimAssist, ds.aimAssist))),
