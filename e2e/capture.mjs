@@ -25,6 +25,8 @@ const arg = (name, fallback) => {
 const LABEL = arg('label', 'baseline');
 const ONLY = arg('only', '') ? new Set(arg('only', '').split(',')) : null;
 const QUALITY = arg('quality', '');
+/** `--sheets-only`: rebuild the contact sheets from the PNGs and captures.json already in the label folder. */
+const SHEETS_ONLY = process.argv.includes('--sheets-only');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = path.join(root, 'e2e', 'artifacts', 'capture', LABEL);
 const sheetDir = path.join(root, 'docs', 'visual', LABEL);
@@ -44,21 +46,21 @@ async function waitForServer(url, ms = 20000) {
   return false;
 }
 
-const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
+const server = SHEETS_ONLY ? null : spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
 let serverErr = '';
-server.stderr.on('data', (d) => { serverErr += d; });
-const cleanup = () => { try { server.kill(); } catch { /* already gone */ } };
+server?.stderr.on('data', (d) => { serverErr += d; });
+const cleanup = () => { try { server?.kill(); } catch { /* already gone */ } };
 process.on('exit', cleanup);
 
 const gl = process.env.E2E_GPU ? [] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 const captures = [];
 const errors = [];
 
-async function openGame(browser) {
+async function openGame(browser, query = '') {
   const page = await browser.newPage({ viewport: VIEW, deviceScaleFactor: 2 });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(`${e.message}\n${e.stack ?? ''}`));
-  await page.goto(`${BASE}?debug=1&seed=${SEED}`, { waitUntil: 'load' });
+  await page.goto(`${BASE}?debug=1&seed=${SEED}${query}`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
   if (QUALITY) await page.evaluate((q) => window.__kzs.stage.quality(q), QUALITY);
   return page;
@@ -295,8 +297,41 @@ async function scenes(browser) {
   }
   await page.close();
 
+  // ---------------------------------------------------------------- feedback tiers (Phase 6, art bible §8.2)
+  const feelPage = async () => {
+    const pg = await openGame(browser);
+    await stage(pg, 'start');
+    await stage(pg, 'freeze', true);
+    await stage(pg, 'setGod', true);
+    return pg;
+  };
+  page = await feelPage();
+  await stage(page, 'teleport', 'combat', { quiet: true });
+  await stage(page, 'feel', 'kill');
+  await shot(page, '80-feel-kill', 'Kill: death pop along the blow, sparks and soul motes (4 steps in)', 'feel');
+  await stage(page, 'seconds', 1.2);
+  await stage(page, 'feel', 'eliteKill');
+  await shot(page, '81-feel-elite-kill', 'Elite kill: bigger pop, ground ring, camera kick (4 steps in)', 'feel');
+  await stage(page, 'seconds', 1.2);
+  await stage(page, 'feel', 'rewards');
+  await shot(page, '82-feel-rewards', 'Reward pillars by rarity, left to right: common, uncommon, rare, epic, legendary', 'feel');
+  await page.close();
+  page = await feelPage();
+  await stage(page, 'feel', 'cleared');
+  await shot(page, '83-feel-cleared', 'Room cleared: relief motes and door puffs (0.35 s after the clear)', 'feel');
+  await page.close();
+  page = await feelPage();
+  await stage(page, 'feel', 'intro');
+  await shot(page, '84-feel-boss-intro', 'Boss intro card, 0.6 s in (the camera eases toward the boss room)', 'feel');
+  await page.close();
+  page = await feelPage();
+  await stage(page, 'feel', 'phase');
+  await shot(page, '85-feel-boss-phase', 'Boss phase card (phase II, 0.5 s in)', 'feel');
+  await page.close();
+
   // ---------------------------------------------------------------- run screens
-  page = await openGame(browser);
+  // A one-floor run (debug floors=1): the boss portal then wins the run (since C1 a normal run has six floors).
+  page = await openGame(browser, '&floors=1');
   await stage(page, 'start');
   await stage(page, 'freeze', true);
   await stage(page, 'loom', ['sigil.twin_cast', 'sigil.element.fire', 'sigil.spark_bolt', 'sigil.homing', 'sigil.element.ice', 'sigil.prism_lance']);
@@ -372,7 +407,7 @@ async function sheets(browser) {
   const cap = (c) => `${c.name} — ${c.title}`;
   await renderSheet(browser, 'sheet-color', `KAIZZESCAPE — ${LABEL} — all captures`, captures.map((c) => ({ file: c.file, caption: cap(c) })), 3);
   await renderSheet(browser, 'sheet-grayscale', `KAIZZESCAPE — ${LABEL} — grayscale (value structure)`, captures.filter((c) => c.group !== 'ui').map((c) => ({ file: c.file, caption: cap(c), filter: 'grayscale(1)' })), 3);
-  const cvdPick = captures.filter((c) => ['10-combat-hud', '20-enemy-lineup', '50-chaos', '62-boss-phase2', '63-boss-phase3', '40-reaction-steam'].includes(c.name));
+  const cvdPick = captures.filter((c) => ['10-combat-hud', '20-enemy-lineup', '50-chaos', '62-boss-phase2', '63-boss-phase3', '40-reaction-steam', '81-feel-elite-kill', '82-feel-rewards'].includes(c.name));
   const cells = [];
   for (const c of cvdPick) {
     cells.push({ file: c.file, caption: `${c.name} — normal` });
@@ -405,6 +440,14 @@ async function sheets(browser) {
 }
 
 (async () => {
+  if (SHEETS_ONLY) {
+    const list = JSON.parse(readFileSync(path.join(outDir, 'captures.json'), 'utf8'));
+    for (const c of list) captures.push({ ...c, file: path.join(outDir, `${c.name}.png`) });
+    const browser = await chromium.launch({ args: gl });
+    try { await sheets(browser); } finally { await browser.close(); }
+    console.log(`\nsheets rebuilt from ${captures.length} captures in ${path.relative(root, outDir)}`);
+    return;
+  }
   if (!(await waitForServer(BASE))) {
     console.error('vite preview did not start (did you run npm run build?)\n' + serverErr);
     process.exit(1);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ACTOR_LOOK, ANIMATION, pulse, ROLE_COLORS, STATUS_OVERLAY, type StatusOverlay } from '../data/artDirection';
+import { ACTOR_LOOK, ANIMATION, FEEDBACK, hdrFor, pulse, ROLE_COLORS, STATUS_OVERLAY, VFX, type StatusOverlay } from '../data/artDirection';
 import { COMBAT, BOSS_RULES, ENEMY_RULES } from '../data/balance';
 import { guardUp } from '../combat/damage';
 import { adoptedElement } from '../sim/enemyRules';
@@ -72,6 +72,11 @@ interface ActorView {
   dying: number;
   /** Edge color of the death dissolve (the killing element or the enemy accent). */
   deathColor: number;
+  /** Death pop (art bible §8.2): dissolve length, the killing blow's direction (unit, or 0) and the scale at death. */
+  deathTime: number;
+  lurchX: number;
+  lurchY: number;
+  deathScale: number;
   uniforms: ActorUniforms;
   statusAmount: number;
   phase: number;
@@ -99,9 +104,29 @@ interface PropView {
   it: Interactable;
   rig: ModelRig;
   opened: number;
+  /** Reward pillar (art bible §8.2): height and rings by tier; null for props that are not rewards. */
+  pillar: THREE.Group | null;
+  tier: Rarity | null;
+  /** Seconds since the prop appeared (legendary entrance). */
+  age: number;
 }
 
 const white = new THREE.Color(1, 1, 1);
+
+/** Feedback tier of a death (art bible §8.2). */
+export type DeathTier = 'kill' | 'eliteKill' | 'bossKill';
+
+/** Death lurch progress (0 → 1, ease-out over 0.15 s), then held. */
+export function deathLurch(since: number): number {
+  const t = Math.min(1, Math.max(0, since / 0.15));
+  return 1 - (1 - t) * (1 - t);
+}
+
+/** Death swell (0 → 1 → 0 over `FEEDBACK.death.swellTime`). */
+export function deathSwell(since: number): number {
+  const t = since / FEEDBACK.death.swellTime;
+  return t > 0 && t < 1 ? Math.sin(Math.PI * t) : 0;
+}
 const tmp = new THREE.Color();
 
 export class EntityView {
@@ -109,6 +134,11 @@ export class EntityView {
   private readonly actors = new Map<number, ActorView>();
   private readonly props = new Map<number, PropView>();
   private readonly shadowGeo = new THREE.CircleGeometry(1, 20);
+  /** Reward pillar parts (shared): an open unit cylinder and a thin ring. */
+  private readonly pillarGeo = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
+  private readonly pillarRingGeo = new THREE.TorusGeometry(1, 0.06, 4, 20);
+  /** Called when a legendary reward's entrance lands (the world view adds a small shake). */
+  onLegendary: ((x: number, y: number) => void) | null = null;
   private rallyGeo: THREE.BufferGeometry | null = null;
   private readonly shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: ACTOR_LOOK.contactShadow.opacity, depthWrite: false });
   private readonly barBg = new THREE.MeshBasicMaterial({ color: 0x120a0a, transparent: true, opacity: 0.8, depthWrite: false });
@@ -178,7 +208,7 @@ export class EntityView {
       rallyRing = new THREE.Mesh(this.rallyGeo, new THREE.MeshBasicMaterial({ color: a.def.accent, transparent: true, opacity: 0.28, depthWrite: false }));
       this.group.add(rallyRing);
     }
-    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, gearSpeed: 0.6, cage: 0, uproot: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
+    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, gearSpeed: 0.6, cage: 0, uproot: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
       accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y };
     this.actors.set(a.id, v);
     return v;
@@ -228,13 +258,44 @@ export class EntityView {
   }
   private castPending = false;
 
-  /** Called on kill events: the view plays its death instead of vanishing. */
-  onKill(actorId: number, color: number): void {
+  /**
+   * Called on kill events: the view plays its death instead of vanishing (art bible §8.2): a lurch along the
+   * killing blow (dirX, dirY: unit, or 0 when unknown), a short swell, then the dissolve; sparks thrown along
+   * the blow and soul motes rising. A boss dissolves slower; its extra bursts are scheduled by the world view.
+   */
+  onKill(actorId: number, color: number, dirX = 0, dirY = 0, tier: DeathTier = 'kill'): void {
     const v = this.actors.get(actorId);
     if (!v) return;
-    v.dying = ACTOR_LOOK.dissolve.deathTime;
+    v.deathTime = tier === 'bossKill' ? FEEDBACK.death.bossDissolve : ACTOR_LOOK.dissolve.deathTime;
+    v.dying = v.deathTime;
     v.deathColor = color;
-    this.particles.burst(v.actor.x, v.actor.y, 0.8, color, { count: 26, speed: 5, life: 0.6, size: 0.26, gravity: 6, up: 2.5, drag: 2 }, 2.2);
+    v.lurchX = dirX;
+    v.lurchY = dirY;
+    v.deathScale = v.rig.root.scale.x;
+    this.deathBurst(v.actor.x, v.actor.y, color, dirX, dirY, tier);
+  }
+
+  /** Sparks thrown along the blow (a ±46° cone, or all around when the blow is unknown) and rising soul motes. */
+  deathBurst(x: number, y: number, color: number, dirX: number, dirY: number, tier: DeathTier): void {
+    const spec = FEEDBACK.death[tier];
+    const K = VFX.kill;
+    const ps = this.particles;
+    const n = Math.max(1, Math.round(spec.sparks * ps.density));
+    const aimed = dirX !== 0 || dirY !== 0;
+    const base = Math.atan2(dirY, dirX);
+    const big = tier === 'kill' ? 1 : tier === 'eliteKill' ? 1.3 : 1.7;
+    const hdr = hdrFor(color, K.hdr);
+    for (let k = 0; k < n; k++) {
+      const ang = aimed ? base + (Math.random() - 0.5) * 1.6 : Math.random() * Math.PI * 2;
+      const sp = K.speed * big * (0.5 + Math.random() * 0.7);
+      ps.emit(x, y, 0.7 + Math.random() * 0.5, Math.cos(ang) * sp, Math.sin(ang) * sp, 1.5 + Math.random() * 2.5, color,
+        K.life * (0.6 + Math.random() * 0.5), K.size * big * (0.6 + Math.random() * 0.6), 0, 6, 2, hdr);
+    }
+    const moteHdr = hdrFor(FEEDBACK.death.moteColor, 1.6);
+    for (let m = 0; m < spec.motes; m++) {
+      ps.emit(x + (Math.random() - 0.5) * 0.5, y + (Math.random() - 0.5) * 0.5, 1 + Math.random() * 0.4, 0, 0, 1 + Math.random() * 0.4,
+        FEEDBACK.death.moteColor, 1.4, 0.2, 0.05, -0.4, 0.6, moteHdr);
+    }
   }
 
   /** Highest-priority active status overlay, or null. */
@@ -257,13 +318,23 @@ export class EntityView {
     for (const v of this.actors.values()) {
       const a = v.actor;
       const D = ACTOR_LOOK.dissolve;
-      if (!a.alive && v.dying <= 0 && a.id !== world.player.id) v.dying = D.deathTime;
+      if (!a.alive && v.dying <= 0 && a.id !== world.player.id) {
+        v.deathTime = D.deathTime;
+        v.dying = D.deathTime;
+        v.deathScale = v.rig.root.scale.x;
+      }
       this.animate(v, dt, world);
       if (v.dying > 0) {
-        // Death: noise dissolve with an edge in the killing color, plus a short sink (no shrink pop).
+        // Death: noise dissolve with an edge in the killing color and a short sink, after the death pop
+        // (a lurch along the killing blow and a short swell, art bible §8.2).
         v.dying -= dt;
-        const k = Math.max(0, v.dying / D.deathTime);
+        const k = Math.max(0, v.dying / v.deathTime);
+        const since = v.deathTime - Math.max(0, v.dying);
         v.rig.root.position.y = -(1 - k) * D.deathSink;
+        const lurch = FEEDBACK.death.lurch * deathLurch(since);
+        v.rig.root.position.x += v.lurchX * lurch;
+        v.rig.root.position.z += v.lurchY * lurch;
+        v.rig.root.scale.setScalar(v.deathScale * (1 + FEEDBACK.death.swell * deathSwell(since)));
         v.uniforms.uKzsDissolve.value = 1 - k;
         v.uniforms.uKzsDissolveColor.value.setHex(v.deathColor);
         if (v.dying <= 0) this.remove(v);
@@ -416,7 +487,20 @@ export class EntityView {
     for (const m of rig.materials) {
       const baseE = m.userData.baseEmissive as THREE.Color;
       const baseI = m.userData.baseIntensity as number;
-      if (flash > 0) {
+      if (isPlayer && flash > 0) {
+        // KZS-034: a short, capped tint (under the bloom threshold), never the HDR white blob that hid a melee attacker.
+        const level = playerFlashLevel(a.flash, this.reduceFlashing);
+        if (level > 0) {
+          m.emissive.copy(white);
+          m.emissiveIntensity = level;
+        } else if (invulnGlow) {
+          m.emissive.copy(white);
+          m.emissiveIntensity = 0.3 * (1 + pulse(this.time, 'playerIframes', this.reduceFlashing));
+        } else {
+          m.emissive.copy(baseE);
+          m.emissiveIntensity = baseI;
+        }
+      } else if (flash > 0) {
         m.emissive.copy(white);
         m.emissiveIntensity = ACTOR_LOOK.hitFlash.intensity * flash * (a.def?.archetype === 'boss' ? ACTOR_LOOK.hitFlash.bossScale : 1);
       } else if (invulnGlow) {
@@ -547,12 +631,47 @@ export class EntityView {
   }
 
   private createProp(it: Interactable): void {
-    const rig = buildProp(it.kind, this.propColor(it));
+    const color = this.propColor(it);
+    const rig = buildProp(it.kind, color);
     rig.root.position.set(it.x, 0, it.y);
     rig.root.rotation.y = Math.PI / 4;
     this.group.add(rig.root);
-    this.props.set(it.id, { it, rig, opened: 0 });
-    this.particles.burst(it.x, it.y, 0.8, this.propColor(it), { count: 30, speed: 4, life: 0.8, size: 0.3, up: 2, gravity: 2, drag: 2 }, 2.4);
+    const tier = rewardTier(it);
+    const pillar = tier ? this.buildPillar(tier, color) : null;
+    if (pillar) {
+      pillar.position.set(it.x, 0, it.y);
+      this.group.add(pillar);
+    }
+    this.props.set(it.id, { it, rig, opened: 0, pillar, tier, age: 0 });
+    const P = FEEDBACK.pillar;
+    if (tier === 'legendary') {
+      // Legendary entrance: motes converge first (the burst follows after `legendaryGather`, in animateProp).
+      this.particles.burst(it.x, it.y, 1, color, { count: P.burst.legendary, speed: 0, life: P.legendaryGather, size: 0.26, inward: 2.4 }, hdrFor(color, 2));
+    } else {
+      this.particles.burst(it.x, it.y, 0.8, color, { count: tier ? P.burst[tier] : 30, speed: 4, life: 0.8, size: 0.3, up: 2, gravity: 2, drag: 2 }, hdrFor(color, 2.4));
+    }
+  }
+
+  /** Steady vertical pillar plus `rings` small rising rings; shared geometry, one additive material per prop. */
+  private buildPillar(tier: Rarity, color: number): THREE.Group {
+    const P = FEEDBACK.pillar;
+    const g = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: P.opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    mat.color.multiplyScalar(hdrFor(color, P.hdr));
+    const h = P.height[tier];
+    const beam = new THREE.Mesh(this.pillarGeo, mat);
+    beam.scale.set(P.radius, h, P.radius);
+    beam.position.y = h / 2;
+    beam.renderOrder = 2;
+    g.add(beam);
+    for (let i = 0; i < P.rings[tier]; i++) {
+      const ring = new THREE.Mesh(this.pillarRingGeo, mat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.userData.phase = i / P.rings[tier];
+      g.add(ring);
+    }
+    g.userData.height = h;
+    return g;
   }
 
   private animateProp(p: PropView, dt: number): void {
@@ -573,12 +692,79 @@ export class EntityView {
       this.particles.emit(p.it.x + (Math.random() - 0.5) * 0.6, p.it.y + (Math.random() - 0.5) * 0.6, 0.6, 0, 0, 1.2, c, 0.9, 0.16, 0, -0.5, 1, 1.8);
     }
     for (const m of rig.glow) m.emissiveIntensity = used && p.it.kind !== 'exitPortal' ? 0.2 : 2.2 * (1 + pulse(this.time, 'pickupGlow', this.reduceFlashing, p.it.id));
+    const P = FEEDBACK.pillar;
+    const before = p.age;
+    p.age += dt;
+    if (p.tier === 'legendary' && before < P.legendaryGather && p.age >= P.legendaryGather) {
+      // The legendary entrance lands: a burst and a small shake (routed by the world view).
+      const c = this.propColor(p.it);
+      this.particles.burst(p.it.x, p.it.y, 1, c, { count: P.burst.legendary, speed: 5, life: 0.9, size: 0.32, up: 2.5, gravity: 2, drag: 2 }, hdrFor(c, 2.4));
+      this.onLegendary?.(p.it.x, p.it.y);
+    }
+    if (p.pillar) {
+      p.pillar.visible = !used;
+      if (!used) {
+        // Grows in over 0.35 s (after the gather for a legendary); rings rise slowly along it and loop (steady, no pulse).
+        const start = p.tier === 'legendary' ? P.legendaryGather : 0;
+        const grow = Math.min(1, Math.max(0, (p.age - start) / 0.35));
+        const h = p.pillar.userData.height as number;
+        p.pillar.scale.set(1, Math.max(0.001, grow * (2 - grow)), 1);
+        const kids = p.pillar.children;
+        for (let i = 1; i < kids.length; i++) {
+          const f = ((kids[i].userData.phase as number) + this.time * 0.12) % 1;
+          kids[i].position.y = 0.6 + f * (h - 0.6);
+          const fade = Math.min(1, f * 5, (1 - f) * 5);
+          kids[i].scale.setScalar(0.32 * (0.6 + 0.4 * fade));
+        }
+      }
+    }
   }
 
   clear(): void {
     for (const v of [...this.actors.values()]) this.remove(v);
-    for (const p of this.props.values()) this.group.remove(p.rig.root);
+    for (const p of this.props.values()) {
+      this.group.remove(p.rig.root);
+      if (p.pillar) {
+        this.group.remove(p.pillar);
+        ((p.pillar.children[0] as THREE.Mesh).material as THREE.Material).dispose();
+      }
+    }
     this.props.clear();
+  }
+}
+
+/**
+ * The player's hit-flash emissive level from the sim flash timer (`a.flash`, set to `ACTOR_LOOK.hitFlash.duration`
+ * on a hit, counting down): it lasts the first `FEEDBACK.playerFlash.duration` after the hit, fading from
+ * `FEEDBACK.playerFlash.peak`, under the bloom threshold (art bible §8.2, KZS-034). Zero under Reduce flashing.
+ */
+export function playerFlashLevel(flashTime: number, reduceFlashing: boolean): number {
+  if (reduceFlashing || flashTime <= 0) return 0;
+  const { duration, peak } = FEEDBACK.playerFlash;
+  const k = (flashTime - (ACTOR_LOOK.hitFlash.duration - duration)) / duration;
+  return k > 0 ? peak * Math.min(1, k) : 0;
+}
+
+/** Reward pillar tier of a prop (art bible §8.2), or null when it is not a reward. */
+export function rewardTier(it: Interactable): Rarity | null {
+  switch (it.kind) {
+    case 'sigilChoice':
+      return it.choices.length ? RARITIES[it.choices.reduce((m, id) => Math.max(m, RARITIES.indexOf(getSigil(id).rarity)), 0)] : null;
+    case 'shopSigil':
+      return it.itemId ? getSigil(it.itemId).rarity : null;
+    case 'relicChoice': {
+      if (!it.choices.length) return null;
+      const cat = getRelic(it.choices[0]).category;
+      if (cat === 'boss') return 'legendary';
+      if (cat === 'cursed') return 'epic';
+      return RARITIES[it.choices.reduce((m, id) => Math.max(m, RARITIES.indexOf(getRelic(id).rarity)), 0)];
+    }
+    case 'shopRelic':
+      return it.itemId ? getRelic(it.itemId).rarity : null;
+    case 'chest':
+      return 'uncommon';
+    default:
+      return null;
   }
 }
 

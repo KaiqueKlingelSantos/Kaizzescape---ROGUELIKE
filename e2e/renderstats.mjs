@@ -1,7 +1,8 @@
 // KAIZZESCAPE render workload: draw calls, triangles, particles (points), shader programs and memory
 // objects per frame, for each quality preset, in fixed scenes driven by the debug capture stage.
-// Usage: npm run build && node e2e/renderstats.mjs [--out path.json] [--biome biome.abyssal_catacombs] [--rift]
+// Usage: npm run build && node e2e/renderstats.mjs [--out path.json] [--biome biome.abyssal_catacombs] [--rift] [--feel]
 // `--rift` (with --biome biome.void_dimension) opens the Void rift and adds a Your Echo scene on its own page.
+// `--feel` adds the Phase 6 reward scene on its own page: an empty combat room, then the five reward pillars.
 // These counters are GPU-independent (they describe what is submitted, not how fast it runs), so they
 // are meaningful under SwiftShader. Frame time on real hardware is not measured here.
 import { spawn } from 'node:child_process';
@@ -19,6 +20,7 @@ const biomeArg = process.argv.indexOf('--biome');
 const BIOME = biomeArg >= 0 ? process.argv[biomeArg + 1] : null;
 const HEART = BIOME === 'biome.prison_heart';
 const RIFT = process.argv.includes('--rift');
+const FEEL = process.argv.includes('--feel');
 /** The 10-enemy scene per biome (the Forest list is the historical baseline; keep it unchanged). */
 const CHAOS = {
   default: ['enemy.thornling', 'enemy.thornling', 'enemy.sporecaster', 'enemy.shaman', 'enemy.gloomwing', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.bramblebomb', 'enemy.thornling', 'enemy.sporecaster'],
@@ -96,6 +98,23 @@ for (const q of PRESETS) {
     await frame(ep);
     results.push({ preset: q, scene: 'Your Echo phase 3 + twin multishot (dash)', ...(await stats(ep)) });
     await ep.close();
+  }
+  if (FEEL) {
+    // Reward pillars (art bible §8.2): one prop per rarity, common to legendary, after the legendary gather.
+    const fp = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
+    await fp.goto(`${BASE}?debug=1&seed=8919${BIOME ? `&biome=${BIOME}` : ''}`, { waitUntil: 'load' });
+    await fp.waitForFunction(() => !!window.__kzs?.stage);
+    await stage(fp, 'quality', q);
+    await stage(fp, 'start');
+    await stage(fp, 'freeze', true);
+    await stage(fp, 'setGod', true);
+    await stage(fp, 'teleport', 'combat', { quiet: true });
+    await frame(fp);
+    results.push({ preset: q, scene: 'empty combat room (feel page)', ...(await stats(fp)) });
+    await stage(fp, 'feel', 'rewards');
+    await frame(fp);
+    results.push({ preset: q, scene: 'five reward pillars', ...(await stats(fp)) });
+    await fp.close();
   }
 }
 await browser.close();

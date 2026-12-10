@@ -91,7 +91,7 @@ Implemented in Phase 2 (`render/renderer.ts`, `render/heightFog.ts`, `render/fin
 - **Vignette:** 0.32 at the corners with soft falloff. Mood multiplies it, capped at 0.5 by test.
 - **Room moods:** explore, combat, cleared (5 s relief beat after a clear), boss, boss phase 3. They ease in over `POST.moodBlendTime` (1.2 s).
 - **Reactive chromatic aberration:**
-  - **Trigger:** reactions, boss phase changes, player hurt, elite or boss kills.
+  - **Trigger:** reactions (`POST.aberration.reaction`), and the feedback tiers in §8.2 (`FEEDBACK.tiers`: boss phase changes, direct hits on the player, elite and boss kills).
   - **Shape:** radial, zero at the screen center (max 0.0045 UV at the corners); it decays in under a second.
   - **Limits:** rate-limited by `FLASH_LIMITS.globalFlashCooldown`, and fully disabled with "Reduce flashing".
 
@@ -271,6 +271,53 @@ Spell visuals are composed from data, never authored per combination (advanced-m
 - The 10 element captures (`3x-*`) and the three reaction captures are distinguishable in grayscale; checked on the sheets in `docs/visual/phase5/`.
 - The boss stays visible through a Steam Burst (`62-boss-phase2`), and the thornling stays visible through its impact (`10-combat-hud`).
 - Spec tests pass (budgets, caps, uniqueness), and every element and reaction has a spec.
+
+### 8.2 Feedback tiers and game feel (Phase 6, token `FEEDBACK`)
+
+Written before the code, with its acceptance criteria. Feedback scales with importance, and it never hides a threat or takes control (combat-feel-designer).
+
+**Tiers.** One table in data (`FEEDBACK` in `data/artDirection.ts`). The view routes the tier events through one method (`WorldView.feedback(tier, …)`), not through ad-hoc calls:
+
+| Tier | Hit stop (sim, `FEEL`) | Trauma | Camera kick | Aberration | Particles |
+|---|---|---|---|---|---|
+| hit | none | none | none | none | impact (§8.1) |
+| crit | 0.035 s | none | none | none | crit star |
+| kill | none | 0.08 | 0.06 m along the blow | none | death pop (below) |
+| elite kill | 0.07 s | 0.25 | 0.14 m | 0.35 | death pop ×1.6 + an expanding ground ring (no filled disc) |
+| boss kill | 0.16 s (new) | 0.8 | 0.3 m | 1 | three bursts over 0.9 s + a large ring |
+| player hurt | none | from the sim's shake event (0.15 + damage/60, at most 0.5), not added again | 0.22 m away from the attacker | 0.3 (direct hits only, not damage-over-time ticks) | red sparks, capped body flash (KZS-034) |
+| boss phase | 0.16 s | 0.7 | none | 1 | the phase card (below) |
+| room cleared | none | none | none | none | relief motes, door puffs |
+
+**Rules:**
+- **One source per shake.** The boss-phase and boss-kill shakes come only from this table; the simulation no longer emits its own `shake` for them (it used to add 0.6 and 0.8 on top, which maxed the camera out). The player-hurt shake is the opposite case: it stays in the simulation, and the table adds none.
+- **Camera kick** is a directional offset on a critically damped spring: out in about 0.06 s, back in about 0.3 s. It is scaled by the shake setting, so 0% means no kick and no shake. Kicks add up to at most 0.35 m.
+- **The player's hit flash** (KZS-034) is capped: 0.06 s, at an intensity low enough to stay under the bloom threshold. It is a short body tint, never a white blob, so an attacker at melee range stays visible. The red edge vignette and the red sparks carry the hurt. Under Reduce flashing, the body flash is off.
+- **Death pop.** A killed enemy lurches 0.25 m along the killing blow (from the player toward it) and swells 12% for 0.08 s, then dissolves as before. Its burst is split into sparks thrown along the blow, and two soul motes (pale, slow) rise from it: the Echo it releases. Budgets: kill ≤ 22 particles at density 1 (§8), elite kill ≤ 36, boss kill ≤ 3 × 60.
+- **Rewards scale by rarity, in shape as well as color.** Each reward prop (sigil choice, relic choice, shop sigil or relic, chest) gets a light pillar, at the rarity of its best choice (a chest, whose content is unknown, is uncommon). Height and rings rise with the tier: common 0.9 m, no ring; uncommon 1.6 m; rare 2.6 m and 1 ring; epic 3.6 m and 2 rings; legendary 5 m and 3 rings. A legendary reward also has its own spawn sequence: motes converge for 0.5 s, then a burst and a small shake. The pillar is a vertical, steady additive cylinder (HDR capped, no pulse above `pickupGlow`), so it never reads as a ground telegraph. Relics use their own rarity, except cursed relics (epic, in their own color) and boss relics (legendary).
+- **Room cleared** is a relief beat. The existing gold mood, toast and cue stay. Pale gold motes drift up over the room, and a dust puff rises at each door as it opens. There is no ring on the floor: floor rings are the telegraph language.
+- **Boss intro and transitions: cinematic, short, skippable.**
+  - **Intro:** letterbox bars slide in (7% of the height each), and a title card shows the boss name and its epithet (the part after the comma). The camera eases 35% of the way toward the boss room's center, at most 4 m. All of it ends when the boss appears plus 0.6 s, at most 2.2 s.
+  - **Phase change:** a compact card for 1.1 s just under the boss bar, with a "Phase II/III" line under the name. The phase toast text moves into the card. No bars: the fight is live, and bars would cover the edges of the playfield (changed after the capture review).
+  - **Toasts:** the "room seals" toast is dropped when the intro card shows (the card says it), and while the boss bar is up the toasts sit under it, clear of its phase label.
+  - **Never blocks:** the simulation and the player's control never stop. Any action press (cast, dash, strike, interact, pause) skips the card, the bars and the camera pull at once.
+
+**Acceptance criteria:**
+- Tests:
+  - the tier table is monotonic (trauma and kick never decrease from kill to elite kill to boss kill);
+  - a kick returns to rest and adds up to at most 0.35 m; shake 0% gives no offset from trauma or kicks;
+  - the player's flash peak is under the bloom threshold, and zero under Reduce flashing;
+  - pillar heights and ring counts strictly increase with rarity; tier mapping holds for every prop kind;
+  - death, elite and boss bursts fit their budgets at density 1;
+  - a boss kill requests the boss hit stop;
+  - the boss card shows, holds, ends on its own within 2.2 s, and ends at once on skip.
+- Captures (`docs/visual/phase6/`, color, grayscale and color-vision deficiency):
+  - the thornling strike against the player (`26-pose-strike`): the attacker is visible through the hurt;
+  - a kill and an elite kill mid-pop;
+  - the five reward pillars side by side, readable apart in grayscale;
+  - the room-cleared beat;
+  - the boss intro card and a phase card.
+- No new flash above the §11 limits; `npm test`, `npm run bench`, `npm run build && npm run e2e` green.
 
 ## 9. Animation (procedural, Phase 4)
 

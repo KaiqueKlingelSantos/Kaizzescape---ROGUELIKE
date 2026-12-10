@@ -586,7 +586,8 @@ export class RoomDirector {
     }
     this.clearEnemyThreats();
     w.requestHitStop(FEEL.hitStopBossPhase);
-    w.events.emit('shake', { trauma: 0.6 });
+    // No 'shake' here since Phase 6: the view's boss-phase feedback tier (FEEDBACK.tiers.bossPhase) owns the shake,
+    // so the two no longer add up to a maxed-out camera.
     w.events.emit('bossPhase', { phase: boss.phase });
     onBossPhase(w, boss);
   }
@@ -628,7 +629,7 @@ export class RoomDirector {
     this.setDoors(room, Tile.DoorOpen);
     w.run.noteBossDefeated(boss.def?.id ?? w.biome.bossId);
     w.run.roomsCleared++;
-    w.events.emit('shake', { trauma: 0.8 });
+    // The boss kill's shake comes from the view's boss-kill feedback tier (FEEDBACK.tiers.bossKill), not from here.
     w.events.emit('roomCleared', { room: room.index, reward: 'victory' });
     w.addTimer(ROOMS.bossPortalDelay, () => {
       const cx = room.cx + 0.5;

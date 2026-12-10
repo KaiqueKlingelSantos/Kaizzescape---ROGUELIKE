@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FEEDBACK } from '../data/artDirection';
 
 /**
  * Isometric follow camera (orthographic, fixed yaw/pitch). Provides camera-relative ground axes for
@@ -29,6 +30,11 @@ export class IsoCamera {
   shakeScale = 1;
   private trauma = 0;
   private time = 0;
+  /** Directional camera kick (sim ground plane, meters) and its spring velocity (art bible §8.2). */
+  private kickX = 0;
+  private kickY = 0;
+  private kickVx = 0;
+  private kickVy = 0;
   private readonly offset = new THREE.Vector3();
   private readonly raycaster = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
@@ -71,11 +77,55 @@ export class IsoCamera {
   snap(x: number, y: number): void {
     this.focusX = x;
     this.focusY = y;
+    this.kickX = this.kickY = this.kickVx = this.kickVy = 0;
     this.place(0, 0, 0);
   }
 
   addTrauma(amount: number): void {
     this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  /**
+   * Directional kick of `meters` along (dx, dy) on the ground plane: a critically damped spring launched so
+   * its peak displacement is about `meters` (reached in 1/ω ≈ 0.06 s), back at rest in about 0.3 s.
+   * Scaled by the shake setting when placed; the offset is clamped to `FEEDBACK.kick.max`.
+   */
+  kick(dx: number, dy: number, meters: number): void {
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-6 || meters <= 0) return;
+    const omega = Math.sqrt(FEEDBACK.kick.stiffness);
+    const v = meters * omega * Math.E; // critically damped: peak = v / (ω e)
+    this.kickVx += (dx / len) * v;
+    this.kickVy += (dy / len) * v;
+  }
+
+  /** Current kick offset after the shake scale (meters, ground plane); for tests and debug. */
+  kickOffset(out: { x: number; y: number }): { x: number; y: number } {
+    out.x = this.kickX * this.shakeScale;
+    out.y = this.kickY * this.shakeScale;
+    return out;
+  }
+
+  /** Advances the kick spring (fixed sub-steps for stability at low frame rates). */
+  private stepKick(dt: number): void {
+    const { stiffness: k, damping: c, max } = FEEDBACK.kick;
+    let left = Math.min(dt, 0.1);
+    while (left > 1e-6) {
+      const h = Math.min(left, 1 / 240);
+      this.kickVx += (-k * this.kickX - c * this.kickVx) * h;
+      this.kickVy += (-k * this.kickY - c * this.kickVy) * h;
+      this.kickX += this.kickVx * h;
+      this.kickY += this.kickVy * h;
+      left -= h;
+    }
+    const m = Math.hypot(this.kickX, this.kickY);
+    if (m > max) {
+      this.kickX *= max / m;
+      this.kickY *= max / m;
+    }
+    if (m < 1e-4 && Math.abs(this.kickVx) + Math.abs(this.kickVy) < 1e-3) {
+      this.kickX = this.kickY = this.kickVx = this.kickVy = 0;
+    }
   }
 
   /** Smoothly follows a point with a look-ahead toward the aim point (frame-rate independent). */
@@ -98,13 +148,14 @@ export class IsoCamera {
     const sx = (Math.sin(t * 1.13) + Math.sin(t * 2.71 + 1.7) * 0.5) * shake * ISO.shakeMaxOffset;
     const sy = (Math.sin(t * 1.37 + 4.1) + Math.sin(t * 2.29 + 0.3) * 0.5) * shake * ISO.shakeMaxOffset;
     const roll = Math.sin(t * 0.91 + 2.2) * shake * ISO.shakeMaxRoll;
+    this.stepKick(dt);
     this.place(sx, sy, roll);
   }
 
   private place(sx: number, sy: number, roll: number): void {
     const c = this.camera;
-    const fx = this.focusX + this.right.x * sx + this.forward.x * sy;
-    const fy = this.focusY + this.right.y * sx + this.forward.y * sy;
+    const fx = this.focusX + this.right.x * sx + this.forward.x * sy + this.kickX * this.shakeScale;
+    const fy = this.focusY + this.right.y * sx + this.forward.y * sy + this.kickY * this.shakeScale;
     c.position.set(fx + this.offset.x, this.offset.y, fy + this.offset.z);
     c.up.set(0, 1, 0);
     c.lookAt(fx, 0, fy);

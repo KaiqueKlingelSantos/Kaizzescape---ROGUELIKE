@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { biomeLook, POST, VFX, type BiomeLook, type RoomMood } from '../data/artDirection';
+import { biomeLook, FEEDBACK, hdrFor, POST, VFX, type BiomeLook, type RoomMood } from '../data/artDirection';
 import { ELEMENTS, STATUS_INDEX } from '../data/elements';
 import { BOSS_RULES } from '../data/balance';
 import type { Unsubscribe } from '../core/events';
@@ -7,7 +7,7 @@ import { RAW_WEAVE_COLOR } from '../sim/spells';
 import { TEAM_ENEMY } from '../sim/types';
 import type { World } from '../sim/world';
 import type { DamageNumbers } from '../ui/damageNumbers';
-import { EntityView, hexToCss, SCHOOL_GLOW } from './entities';
+import { EntityView, hexToCss, SCHOOL_GLOW, type DeathTier } from './entities';
 import type { ModelRig } from './models';
 import { ISO } from './isoCamera';
 import { FxView } from './fx';
@@ -53,6 +53,11 @@ export class WorldView {
   private clearedTimer = 0;
   /** Extra camera focus offset in sim space (menu backdrop framing). */
   readonly cameraOffset = { x: 0, y: 0 };
+  /** Pending boss-death bursts (fixed slots: no allocation per kill). */
+  private readonly bossBursts = [0, 1].map(() => ({ active: false, wait: 0, x: 0, y: 0, color: 0 }));
+  /** Boss intro camera pull (art bible §8.2): target, seconds elapsed (negative = off). */
+  private readonly pull = { x: 0, y: 0, t: -1 };
+  private lockedRoom = -1;
 
   constructor(private readonly r: GameRenderer, readonly world: World, private readonly numbers: DamageNumbers, feel: FeelSettings) {
     const q = r.currentSettings.quality;
@@ -108,6 +113,8 @@ export class WorldView {
       const color = h.toPlayer ? '#ff5c6c' : h.element ? hexToCss(ELEMENTS[h.element].color) : undefined;
       this.numbers.spawn(h.x, h.y, h.amount, { crit: h.crit, color, targetId: h.targetId, toPlayer: h.toPlayer, dot: h.dot });
       if (!h.dot) this.vfx.impact(h, this.radiusOf(h.targetId));
+      // The player's hurt: the camera kicks away from the attacker (art bible §8.2).
+      if (h.toPlayer && !h.dot) this.feedback('playerHurt', h.x - h.srcX, h.y - h.srcY);
     }));
     s.push(ev.on('immune', (e) => this.vfx.immune(e.x, e.y, this.radiusOf(e.targetId))));
     s.push(ev.on('explosion', (e) => {
@@ -124,10 +131,43 @@ export class WorldView {
     s.push(ev.on('telegraph', (t) => this.telegraphs.add(t)));
     s.push(ev.on('telegraphCancel', (t) => this.telegraphs.cancel(t.id)));
     s.push(ev.on('kill', (k) => {
-      this.entities.onKill(k.actorId, k.color);
-      if (k.elite || k.boss) this.r.kickAberration(POST.aberration.eliteKill);
+      // Death pop along the killing blow (from the player toward the enemy), scaled by tier (art bible §8.2).
+      const tier: DeathTier = k.boss ? 'bossKill' : k.elite ? 'eliteKill' : 'kill';
+      let dx = k.x - w.player.x;
+      let dy = k.y - w.player.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.01) { dx /= d; dy /= d; } else { dx = 0; dy = 0; }
+      this.entities.onKill(k.actorId, k.color, dx, dy, tier);
+      const ring = FEEDBACK.death[tier].ring;
+      // An expanding ring only, no filled floor disc: a bright filled disc read as an area telegraph (Phase 6 review).
+      if (ring > 0) this.fx.shockwave(k.x, k.y, ring, k.color, false, tier === 'bossKill', false);
+      if (tier === 'bossKill') {
+        // The first burst plays in onKill; the others follow, evenly spread over the burst span.
+        const span = FEEDBACK.death.bossBurstSpan;
+        const later = Math.min(this.bossBursts.length, FEEDBACK.death.bossKill.bursts - 1);
+        for (let i = 0; i < later; i++) {
+          const b = this.bossBursts[i];
+          b.active = true;
+          b.wait = ((i + 1) * span) / later;
+          b.x = k.x + (Math.random() - 0.5) * 1.2;
+          b.y = k.y + (Math.random() - 0.5) * 1.2;
+          b.color = k.color;
+        }
+      }
+      this.feedback(tier, dx, dy);
     }));
-    s.push(ev.on('roomCleared', () => { this.clearedTimer = POST.clearedMoodTime; }));
+    s.push(ev.on('roomLocked', (e) => { this.lockedRoom = e.room; }));
+    s.push(ev.on('bossIntro', () => {
+      if (this.lockedRoom < 0) return;
+      const room = w.floor.rooms[this.lockedRoom];
+      this.pull.x = room.cx;
+      this.pull.y = room.cy;
+      this.pull.t = 0;
+    }));
+    s.push(ev.on('roomCleared', (e) => {
+      this.clearedTimer = POST.clearedMoodTime;
+      this.relief(e.room);
+    }));
     s.push(ev.on('spawnPortal', (p) => {
       this.particles.burst(p.x, p.y, 0.1, p.elite ? 0xffc94a : 0xb36bff, { count: p.elite ? 40 : 24, speed: 2.2, life: p.duration, size: 0.28, flat: 1, drag: 1, gravity: -2.5 }, 2.2);
       this.fx.shockwave(p.x, p.y, 1.1, p.elite ? 0xffc94a : 0xb36bff, false, false);
@@ -139,7 +179,6 @@ export class WorldView {
         this.particles.emit(st.x + Math.cos(a) * 1.6, st.y + Math.sin(a) * 1.6, 0.9, Math.cos(a) * 3, Math.sin(a) * 3, 0, w.run.character.accent, 0.2, 0.3, 0.05, 0, 3, 2.2);
       }
     }));
-    s.push(ev.on('playerHurt', () => this.r.kickAberration(POST.aberration.playerHurt)));
     s.push(ev.on('hpPaid', (e) => this.numbers.spawn(e.x, e.y, e.amount, { color: '#ff4d6d', text: `−${Math.round(e.amount)}`, toPlayer: true })));
     s.push(ev.on('playerHurt', () => this.particles.burst(w.player.x, w.player.y, 1, 0xff3d5a, { count: 12, speed: 4, life: 0.35, size: 0.22, drag: 3 }, 2)));
     s.push(ev.on('heal', (h) => {
@@ -432,17 +471,82 @@ export class WorldView {
       if (e.raised) this.particles.burst(e.x, e.y, 0.15, 0x5b4630, { count: 3, speed: 1, life: 0.35, size: 0.14, drag: 3, up: 1 }, 0.9);
       else this.particles.burst(e.x, e.y, 0.2, 0x3b2c20, { count: 2, speed: 0.5, life: 0.4, size: 0.12, gravity: 3, drag: 2 }, 0.8);
     }));
-    s.push(ev.on('bossPhase', () => {
-      this.r.iso.addTrauma(0.7);
-      this.r.kickAberration(POST.aberration.bossPhase);
-    }));
+    s.push(ev.on('bossPhase', () => this.feedback('bossPhase', 0, 0)));
+    this.entities.onLegendary = (x, y) => {
+      this.r.iso.addTrauma(FEEDBACK.pillar.legendaryTrauma);
+      this.fx.shockwave(x, y, FEEDBACK.pillar.legendaryRing, 0xffb347, false, false, false);
+    };
+  }
+
+  /**
+   * One router for the feedback tiers (art bible §8.2, `FEEDBACK.tiers`): camera trauma, a directional camera
+   * kick along (dirX, dirY) and chromatic aberration. Hit stop is requested by the simulation (`FEEL`).
+   */
+  feedback(tier: keyof typeof FEEDBACK.tiers, dirX: number, dirY: number): void {
+    const f = FEEDBACK.tiers[tier];
+    if (f.trauma > 0) this.r.iso.addTrauma(f.trauma);
+    if (f.kick > 0) this.r.iso.kick(dirX, dirY, f.kick);
+    if (f.aberration > 0) this.r.kickAberration(f.aberration);
+  }
+
+  /** Room cleared relief beat: pale gold motes drifting up over the room and a dust puff at each door (no floor ring). */
+  private relief(roomIndex: number): void {
+    const room = this.world.floor.rooms[roomIndex];
+    if (!room) return;
+    const C = FEEDBACK.cleared;
+    const n = Math.max(1, Math.round(C.motes * this.particles.density));
+    const hdr = hdrFor(C.moteColor, 1.3);
+    for (let i = 0; i < n; i++) {
+      const x = room.x + 1 + Math.random() * (room.w - 2);
+      const y = room.y + 1 + Math.random() * (room.h - 2);
+      if (!this.world.map.walkableAt(x, y)) continue;
+      this.particles.emit(x, y, 0.2 + Math.random() * 0.6, (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.3, 0.6 + Math.random() * 0.6,
+        C.moteColor, 1.6 + Math.random() * 0.8, 0.18, 0.04, -0.3, 0.4, hdr);
+    }
+    for (const door of room.doors) {
+      const t = door.tiles[(door.tiles.length / 2) | 0];
+      if (t) this.particles.burst(t.x + 0.5, t.y + 0.5, 0.3, C.doorColor, { count: C.doorPuff, speed: 1.4, life: 0.7, size: 0.26, up: 1, gravity: -0.5, drag: 2.5, spread: 1 }, 1);
+    }
+  }
+
+  /** Skips the boss intro's camera pull at once (the HUD skips its card on the same press). */
+  skipCinematic(): void {
+    this.pull.t = -1;
   }
 
   /** Per render frame (variable rate); the simulation advances separately at a fixed 60 Hz. */
   update(dt: number, aimX: number, aimY: number): void {
     const w = this.world;
     const p = w.player;
-    this.r.iso.update(dt, p.x + this.cameraOffset.x, p.y + this.cameraOffset.y, aimX, aimY);
+    let ox = this.cameraOffset.x;
+    let oy = this.cameraOffset.y;
+    if (this.pull.t >= 0) {
+      // Boss intro: ease part of the way toward the boss room center and back (never takes control).
+      const total = FEEDBACK.bossCard.maxIntro;
+      this.pull.t += dt;
+      if (this.pull.t >= total) this.pull.t = -1;
+      else {
+        const wgt = Math.min(1, this.pull.t / 0.4, (total - this.pull.t) / 0.5);
+        const e = wgt * wgt * (3 - 2 * wgt);
+        let px = (this.pull.x - p.x) * FEEDBACK.bossPull.fraction;
+        let py = (this.pull.y - p.y) * FEEDBACK.bossPull.fraction;
+        const m = Math.hypot(px, py);
+        if (m > FEEDBACK.bossPull.max) { px *= FEEDBACK.bossPull.max / m; py *= FEEDBACK.bossPull.max / m; }
+        ox += px * e;
+        oy += py * e;
+      }
+    }
+    // Pending boss-death bursts.
+    for (const b of this.bossBursts) {
+      if (!b.active) continue;
+      b.wait -= dt;
+      if (b.wait <= 0) {
+        this.entities.deathBurst(b.x, b.y, b.color, 0, 0, 'bossKill');
+        this.r.iso.addTrauma(FEEDBACK.death.bossBurstTrauma);
+        b.active = false;
+      }
+    }
+    this.r.iso.update(dt, p.x + ox, p.y + oy, aimX, aimY);
     this.r.followLight(this.r.iso.focusX, this.r.iso.focusY);
     this.level.update(dt);
     this.entities.update(dt, w);

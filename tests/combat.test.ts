@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STATUS_INDEX } from '../src/data/elements';
+import { FEEL, ROOMS } from '../src/data/balance';
 import { applyDamage, applyStatus, hasStatus, makePacket, tickStatuses } from '../src/combat/damage';
 import { processReactions } from '../src/combat/reactions';
 import { DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER } from '../src/sim/types';
@@ -188,7 +189,7 @@ describe('Boss', () => {
     expect(ev.arenaWarning).toHaveLength(2);
     expect((ev.kill as Array<{ boss: boolean }>).some((k) => k.boss)).toBe(true);
     expect(w.run.bossDefeated).toBe(true);
-    step(w, Math.ceil(1.7 / DT));
+    step(w, Math.ceil((ROOMS.bossPortalDelay + FEEL.hitStopBossKill + 0.1) / DT)); // portal delay + boss-kill hit stop
     expect(w.interactables.some((i) => i.kind === 'exitPortal')).toBe(true);
   });
 });

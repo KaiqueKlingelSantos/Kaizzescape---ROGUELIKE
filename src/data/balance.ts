@@ -20,6 +20,7 @@ export const FEEL = {
   hitStopKillElite: 0.07,
   hitStopReaction: 0.045,
   hitStopBossPhase: 0.16,
+  hitStopBossKill: 0.16,
   hitStopRateLimit: 0.25,
 } as const;
 

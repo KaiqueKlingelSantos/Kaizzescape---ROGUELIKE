@@ -2,6 +2,45 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-10 — Visual mastering Phase 6: game feel (feedback tiers, camera kick, death pop, reward pillars, boss card)
+
+Design and acceptance criteria were written first, in ART_BIBLE §8.2 ("Feedback tiers and game feel", token `FEEDBACK` in `data/artDirection.ts`). Changes made after the capture review are written there too.
+
+**Built**
+- **Feedback tiers** (`FEEDBACK.tiers`: kill, elite kill, boss kill, player hurt, boss phase), routed through one method, `WorldView.feedback(tier, dirX, dirY)`. Each tier sets trauma, a directional camera kick and chromatic aberration. The aberration keys moved from `POST.aberration` into the tiers (`POST.aberration.reaction` stays).
+- **One source per shake:** the simulation no longer emits its own shake on boss phase changes and boss defeat (KZS-036). The player-hurt shake stays in the simulation; the tier adds none.
+- **Camera kick** (`IsoCamera.kick`): a directional offset on a critically damped spring (stiffness 260, damping 32), out in about 0.06 s and back within 0.6 s, at most 0.35 m, scaled by the shake setting (0% means no kick).
+- **Boss-kill hit stop:** `FEEL.hitStopBossKill` 0.16 s. `World.requestHitStop(duration, force)` lets this one ignore the rate limit, never the hit-stop setting.
+- **Player hit flash (KZS-034):** the player's own capped body tint (0.06 s, peak 0.4, under half the lowest bloom threshold), off under Reduce flashing. Enemies keep their flash.
+- **Death pop:** the killed enemy lurches 0.25 m along the blow and swells 12% for 0.08 s before it dissolves. Sparks fly in a ±46° cone along the blow, plus pale soul motes. Elite kills add more sparks and an expanding ground ring (no filled disc). Boss kills play three bursts over 0.9 s, a large ring and a longer dissolve.
+- **Reward pillars:** every reward prop (sigil and relic choices, shop items, chests) gets a steady additive light pillar at its best rarity. Height and ring count rise with the tier, common to legendary (0.9 m to 5 m, 0 to 3 rings), so tiers read apart in grayscale. A legendary reward gathers motes for 0.5 s, then bursts with a small shake.
+- **Room cleared:** pale gold motes over the room's floor and a dust puff at each door. No floor ring.
+- **Boss card** (`ui/bossCard.ts`, new):
+  - intro: letterbox bars, the boss name and epithet, and a camera pull 35% toward the boss room (at most 4 m), all over within 2.2 s;
+  - phase change: a compact card under the boss bar ("Phase II/III"), no bars, replacing the phase toast;
+  - any action press or pause skips the card and the pull. The simulation and the controls never stop.
+- **HUD:** the "room seals" toast is dropped when the boss intro card shows, and toasts sit under the boss bar while it is up.
+- **Dev and capture:** `stage.feel('kill' | 'eliteKill' | 'rewards' | 'cleared' | 'intro' | 'phase')`; six new capture scenes (80–85, group `feel`); `renderstats.mjs --feel` measures the five-pillar scene.
+- **Capture fix (KZS-035):** the victory page opens with `&floors=1`. Since C1 the scripted win went on to floor 2 and timed out.
+
+**Verified**
+- `npm run typecheck` clean. `npm test`: 29 files passed, 1 skipped; 393 tests passed, 1 skipped. That includes the 12 new tests in `tests/feel.test.ts` (tier order and hit-stop order, death budgets, lurch and swell curves, kick peak, rest and clamp, shake 0% means no camera movement, player flash under the bloom threshold and off under Reduce flashing, pillar heights and rings, reward-tier mapping, boss-kill hit stop with and without the setting, boss card timing and skip), plus the updated aberration test in `tests/lighting.test.ts`.
+- The first full `npm test` failed one test: the boss test waited 1.7 s for the exit portal (delay 1.6 s), and the new 0.16 s boss-kill hit stop now delays it. The test waits for `ROOMS.bossPortalDelay + FEEL.hitStopBossKill` instead. The hit stop freezing the portal timer is the intended behavior.
+- `npm run bench`: every case inside its budget (numbers in PERFORMANCE_REPORT §7.14).
+- `npm run build && npm run e2e`: 41 checks passed, including the full autopilot run (two floors, both bosses, the exit portals; 65 kills) and no console errors across the six heroes.
+- `node e2e/renderstats.mjs --feel`: the standard scenes are unchanged from C8. The five-pillar scene adds no shader program (PERFORMANCE_REPORT §7.14).
+- Captures at DSF 2 (`node e2e/capture.mjs --label phase6`, sheets in `docs/visual/phase6/`: color, grayscale, color-vision deficiency, poses):
+  - KZS-034 before (phase 4) and after: `kzs034-before-after.png`, the thornling is visible through the hurt;
+  - the five pillars read apart in grayscale and under the three CVD simulations, by height and rings;
+  - the review led to three changes, captured again afterwards: the elite-kill ring lost its filled floor disc (it read as an area telegraph); the phase card became compact, with no bars over the playfield; and the "room seals" toast no longer sits on the boss intro card, while toasts move under the boss bar.
+- Flash check: the boss bursts land at 0, 0.45 and 0.9 s (2.2 Hz, particles only; one flash light, at the first). The player flash is capped and off under Reduce flashing.
+- `capture.mjs --sheets-only` rebuilds the sheets from existing PNGs. The CVD sheet now includes `81-feel-elite-kill` and `82-feel-rewards`.
+
+**Not done / known limits**
+- No new sound: audio is unchanged in Phase 6. A boss-card sting and per-rarity pillar sounds are not made.
+- No controller rumble (there is no rumble layer yet).
+- Feel was checked in captures and tests, not in a playtest at 60 and 144 Hz on real hardware.
+
 ## 2026-12-10 — Content expansion C8: the Forgotten Forest pass (Lantern Stag, Thornveil redesigned, model pass)
 
 Spec: `docs/specs/CONTENT_EXPANSION.md` §3.3. The design and acceptance criteria were written before the code, under "Design for C8". The differences are written under "As built in C8".

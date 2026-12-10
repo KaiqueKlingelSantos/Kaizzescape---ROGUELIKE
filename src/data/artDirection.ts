@@ -7,6 +7,7 @@
  */
 
 import type { StatusId } from './elements';
+import type { Rarity } from './sigils';
 
 export type Hex = number;
 export type Vec3 = readonly [number, number, number];
@@ -719,6 +720,67 @@ export const ENVIRONMENT = {
   door: { bodyOpacity: 0.78, bodyEmissive: 0.08, frameWidth: 0.07, height: 1.7 },
 } as const;
 
+// ------------------------------------------------------------------ feedback tiers (Phase 6)
+/** Reward pillar tiers: the sigil rarities (relics map onto them, see `rewardTier` in render/entities). */
+export type RewardTier = Rarity;
+
+/**
+ * Feedback tiers (art bible §8.2, combat-feel-designer): camera trauma, directional camera kick (meters) and
+ * chromatic aberration per event tier, routed through `WorldView.feedback`. Hit stop stays in `FEEL` (sim side).
+ * Mechanic-specific beats of a boss (a wall landing, a throne falling) keep their own trauma next to their effect.
+ */
+export const FEEDBACK = {
+  tiers: {
+    kill: { trauma: 0.08, kick: 0.06, aberration: 0 },
+    eliteKill: { trauma: 0.25, kick: 0.14, aberration: 0.35 },
+    bossKill: { trauma: 0.8, kick: 0.3, aberration: 1 },
+    /** Trauma 0 here: the sim's `shake` event already scales it with the damage (0.15 + damage / 60, at most 0.5). */
+    playerHurt: { trauma: 0, kick: 0.22, aberration: 0.3 },
+    bossPhase: { trauma: 0.7, kick: 0, aberration: 1 },
+  },
+  /** Camera kick: critically damped spring (out fast, back in about 0.3 s); the sum is clamped. */
+  kick: { stiffness: 260, damping: 32, max: 0.35 },
+  /**
+   * The player's hit flash (KZS-034): short and capped so lit albedo + flash stays under the bloom threshold
+   * (1.0); the red vignette and sparks carry the hurt. Off under Reduce flashing.
+   */
+  playerFlash: { duration: 0.06, peak: 0.4 },
+  /** Death pop: lurch along the killing blow, a short swell, sparks thrown along the blow, rising soul motes. */
+  death: {
+    lurch: 0.25, swell: 0.12, swellTime: 0.08,
+    kill: { sparks: 18, motes: 2, ring: 0 },
+    eliteKill: { sparks: 28, motes: 4, ring: 1.6 },
+    /** Three bursts over `bossBurstSpan` seconds, then a large ring. */
+    bossKill: { sparks: 56, motes: 4, ring: 4.5, bursts: 3 },
+    bossBurstSpan: 0.9,
+    /** Trauma added by each later boss burst (0, 0.45, 0.9 s: 2.2 Hz, particles only, under the §11 flash limit). */
+    bossBurstTrauma: 0.25,
+    /** A boss dissolves over this long (others use `ACTOR_LOOK.dissolve.deathTime`). */
+    bossDissolve: 1.1,
+    moteColor: 0xe8f4ff,
+  },
+  /** Reward pillars: height and rings rise with the tier (shape, not color only); legendary has its own entrance. */
+  pillar: {
+    height: { common: 0.9, uncommon: 1.6, rare: 2.6, epic: 3.6, legendary: 5 } as Record<RewardTier, number>,
+    rings: { common: 0, uncommon: 0, rare: 1, epic: 2, legendary: 3 } as Record<RewardTier, number>,
+    radius: 0.16,
+    opacity: 0.32,
+    hdr: 1.6,
+    /** Spawn burst per tier (particles at density 1). */
+    burst: { common: 14, uncommon: 20, rare: 28, epic: 36, legendary: 48 } as Record<RewardTier, number>,
+    legendaryGather: 0.5,
+    /** Small shake and ring when the legendary gather bursts. */
+    legendaryTrauma: 0.15,
+    legendaryRing: 1.4,
+  },
+  /** Room cleared relief beat: motes over the room and a puff at each door (no floor ring: rings are telegraphs). */
+  cleared: { motes: 36, moteColor: 0xffe6a8, doorPuff: 10, doorColor: 0xcdb98e },
+  /** Boss title card (seconds); the simulation and the player's control never stop. */
+  bossCard: { fadeIn: 0.3, introHold: 1.85, maxIntro: 2.2, phaseHold: 1.1, fadeOut: 0.35, bars: 0.07 },
+  /** Boss intro camera pull toward the boss room center. */
+  bossPull: { fraction: 0.35, max: 4 },
+} as const;
+
 // ------------------------------------------------------------------ VFX budgets
 /**
  * Particle budgets per event tier and HDR caps. Near-white colors bloom far more than saturated
@@ -778,7 +840,8 @@ export function hdrFor(hex: Hex, wanted: number): number {
  * never shifts, so aim and telegraphs stay crisp. "Reduce flashing" turns it off entirely.
  */
 export const POST = {
-  aberration: { maxOffset: 0.0045, decayPerSecond: 3.5, reaction: 0.45, bossPhase: 1, playerHurt: 0.3, eliteKill: 0.35 },
+  /** Reactive kicks: `reaction` here; kills, the player's hurt and boss phases read theirs from `FEEDBACK.tiers`. */
+  aberration: { maxOffset: 0.0045, decayPerSecond: 3.5, reaction: 0.45 },
   /** Seconds for the grade to blend into a new room mood. */
   moodBlendTime: 1.2,
   /** How long the "cleared" relief mood holds after a room is won, before returning to explore. */

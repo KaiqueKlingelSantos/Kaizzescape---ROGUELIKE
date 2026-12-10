@@ -464,11 +464,20 @@ class App implements UiContext {
     }
     inp.aimX = this.aim.x;
     inp.aimY = this.aim.y;
+    const castWasHeld = inp.castHeld;
     inp.castHeld = this.input.held('cast');
     inp.strikePressed = this.input.consume('strike');
     inp.dashPressed = this.input.consume('dash');
     inp.interactPressed = this.input.consume('interact');
+    // Any action press skips the boss card and camera pull (art bible §8.2); the press still acts.
+    if ((inp.castHeld && !castWasHeld) || inp.strikePressed || inp.dashPressed || inp.interactPressed) this.skipCinematic();
     return inp;
+  }
+
+  /** Ends the boss title card and the intro camera pull at once (cosmetic only: nothing waits for them). */
+  private skipCinematic(): void {
+    if (this.hud.card.showing) this.hud.card.skip();
+    this.session?.view.skipCinematic();
   }
 
   /** Gamepad aim assist: bends the aim toward the best enemy inside a cone (strength from settings). */
@@ -509,7 +518,10 @@ class App implements UiContext {
       if (top instanceof MapScreen) this.closeModal(top);
       else if (!top) this.openMap();
     }
-    if (inp.consume('pause') && !top) this.openPause();
+    if (inp.consume('pause') && !top) {
+      this.skipCinematic();
+      this.openPause();
+    }
   }
 
   private readonly frame = (now: number): void => {

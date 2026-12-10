@@ -191,7 +191,27 @@ p { margin: 0; }
 .boss .notch { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff; opacity: 0.8; box-shadow: 0 0 4px #000; }
 .boss-phase { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.14em; text-transform: uppercase; }
 .boss.immune .bar .fill { filter: grayscale(0.7) brightness(0.8); }
+/* Boss title card (art bible §8.2): letterbox bars and a title block in the upper third, under the HUD widgets.
+   Opacity and the bars' slide come from --card-in, driven by the card's own timer (never a CSS clock). */
+.boss-card { position: absolute; inset: 0; pointer-events: none; opacity: 0; display: none; }
+.boss-card.visible { display: block; }
+.boss-card-bar { position: absolute; left: 0; right: 0; background: rgba(4, 5, 10, 0.86); }
+.boss-card-bar.top { top: 0; transform: translateY(calc((var(--card-in, 0) - 1) * 100%)); }
+.boss-card-bar.bottom { bottom: 0; transform: translateY(calc((1 - var(--card-in, 0)) * 100%)); }
+.boss-card-title { position: absolute; top: 24vh; left: 50%; transform: translate(-50%, calc((1 - var(--card-in, 0)) * 0.6rem)); display: flex; flex-direction: column; align-items: center; gap: 0.35rem; text-align: center; max-width: 80vw; }
+.boss-card-name { font-family: var(--title); font-weight: 700; font-size: clamp(1.8rem, 4.2vw, 3.4rem); letter-spacing: 0.16em; text-transform: uppercase; color: var(--text); text-shadow: 0 3px 14px #000, 0 0 2px #000; }
+.boss-card-rule { width: min(22rem, 40vw); height: 1px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+.boss-card-epithet { font-family: var(--title); font-size: clamp(0.95rem, 1.6vw, 1.3rem); letter-spacing: 0.12em; color: var(--muted); text-shadow: 0 2px 8px #000; }
+.boss-card-epithet:empty, .boss-card-line:empty { display: none; }
+.boss-card-line { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; color: var(--gold); text-shadow: 0 2px 6px #000; }
+/* A phase change happens mid-fight: no bars over the playfield edges, and a compact title just under the boss bar. */
+.boss-card[data-kind='phase'] .boss-card-bar { display: none; }
+.boss-card[data-kind='phase'] .boss-card-title { top: 12vh; gap: 0.25rem; }
+.boss-card[data-kind='phase'] .boss-card-name { font-size: clamp(1.3rem, 2.6vw, 2.2rem); }
+.boss-card[data-kind='phase'] .boss-card-rule { width: min(14rem, 26vw); }
+.boss-card[data-kind='phase'] .boss-card-epithet { font-size: clamp(0.85rem, 1.3vw, 1.05rem); }
 .toasts { position: absolute; top: 5.2rem; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.4rem; }
+.boss.visible ~ .toasts { top: 6.6rem; }
 .toast { padding: 0.5rem 1.2rem; background: rgba(7, 8, 15, 0.82); border: 1px solid var(--line-strong); border-radius: 0.35rem; font-weight: 600; font-size: 0.95rem; text-shadow: 0 1px 2px #000; animation: toast-in var(--normal) var(--ease); white-space: nowrap; }
 .toast.warn { border-color: rgba(255, 77, 109, 0.7); color: #ffd0d8; }
 .toast.good { border-color: rgba(95, 211, 141, 0.7); }

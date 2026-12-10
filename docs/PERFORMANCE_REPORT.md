@@ -323,3 +323,20 @@ Reading:
   - every case stays inside its budget (4 ms average and 10 ms p99; the projectile case is held to a 6 ms average, the reel case to 6 ms and 12 ms).
 - The first phase-3 build left 2 patches in 30 s because the boss attacked almost back to back and chased 5% of the time. That bench result led to the 1.6 s stride (spec, "As built in C8").
 - Per tick the Mend and root patch checks are arithmetic on pooled state (inferred from the code: the 24 patches are a fixed array on the world, the Mend scans the actor list), and the root columns write their instance matrices only while a column is rising or sinking.
+
+### 7.14 Visual mastering Phase 6 (game feel) — measured
+
+`node e2e/renderstats.mjs --feel` on the Phase 6 build (Forest, Kaizz, seed 8919). The new `--feel` page adds an empty combat room and then the five reward props of `stage.feel('rewards')`, one per rarity, each with its light pillar.
+
+| Preset | Empty / 10 enemies / boss p3 | Five reward props with pillars (empty room on the same page) | Programs | Triangles, pillar scene (vs empty) |
+|---|---|---|---|---|
+| Low | 42 / 116 / 67 | 79 (42) | 37 | 182,333 (179,813) |
+| Medium | 55 / 129 / 80 | 92 (55) | 37 | 182,346 (179,826) |
+| High | 83 / 192 / 114 | 135 (83) | 52 | 199,248 (196,368) |
+
+- The three standard scenes are identical to §7.13: the feedback tiers, kick, death pop and boss card add nothing at rest.
+- No new shader program: 37 on Low and Medium, 52 on High, before and after the pillars appear. The pillar material is an additive `MeshBasicMaterial`; since the program count does not move, its program is evidently one the prewarm already compiles for the additive FX materials (KZS-031), inferred from the count, not from a program-key diff.
+- The five props with their pillars cost 37 draw calls on Low and Medium and 52 on High, and about 2.5k triangles (2.9k on High). From the code, the pillars themselves are 11 meshes (5 cylinders and 6 rings: rare 1, epic 2, legendary 3); the rest is the five prop models with their outlines, and on High their shadow pass. The split between props and pillars was not measured separately. Five reward props side by side is a capture layout, not a measured worst case from a real room.
+- Death pops, soul motes, relief motes and the legendary gather are pooled particles: they draw inside the existing `Points` call and are capped by the preset's particle budget (§8). The elite and boss rings use the pooled shock rings.
+- `npm run bench` on the final Phase 6 simulation code (the boss-kill hit stop and the two removed shake events are the only simulation changes): stress 60 enemies avg 0.190 ms, p99 0.490 ms; catacombs 0.079 / 0.250; citadel 0.129 / 0.342; ruins 0.128 / 0.364; void 0.078 / 0.338; 1,500 projectiles 0.183 / 0.615; reel 0.296 / 0.928; forest 0.096 / 0.268; Thornveil phase 3 0.026 / 0.165; Echo phase 3 0.153 / 0.268. All inside their budgets. The run inside the full `npm test` (30 workers in parallel, so noisier) had p99 up to 2.311 ms (reel), also inside budget.
+- Not measured: frame time on real hardware, and the cost of the boss card (a DOM layer whose opacity changes for at most 2.2 s; its text and display change only when it shows).

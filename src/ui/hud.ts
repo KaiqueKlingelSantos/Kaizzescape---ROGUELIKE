@@ -9,6 +9,7 @@ import type { IsoCamera } from '../render/isoCamera';
 import type { CompileResult } from '../magic/compiler';
 import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
 import type { World } from '../sim/world';
+import { BossCard, phaseNumeral } from './bossCard';
 import { clear, h } from './dom';
 import { contentName, formatNumber, t, type StringKey } from './i18n';
 import { icon } from './icons';
@@ -105,6 +106,8 @@ export class Hud {
   private readonly prompt = h('div', { class: 'prompt' });
   private readonly vignette = h('div', { class: 'vignette' });
   private readonly hurt = h('div', { class: 'hurt-flash' });
+  /** Boss title card (art bible §8.2): cosmetic, skippable, never blocks control. */
+  readonly card = new BossCard();
   private readonly hints = h('div', { class: 'hints' });
   readonly minimap = new Minimap();
   private readonly toastList: Toast[] = [];
@@ -143,6 +146,7 @@ export class Hud {
     this.root = h('div', { id: 'hud' },
       this.vignette,
       this.hurt,
+      this.card.root,
       h('div', { class: 'hud-tl' },
         this.hp.root,
         this.mana.root,
@@ -186,6 +190,7 @@ export class Hud {
     this.lastStatusMask = -1;
     this.traitCode = -1;
     this.boss.classList.remove('visible');
+    this.card.skip();
     this.prompt.classList.remove('visible');
     for (const toast of this.toastList) toast.el.remove();
     this.toastList.length = 0;
@@ -221,11 +226,18 @@ export class Hud {
         this.bossShort = name.split(',')[0];
         this.boss.classList.add('visible');
         this.bossId = -1;
+        // The card says it now: the "room seals" toast emitted in the same tick would sit on top of it (Phase 6 review).
+        this.dropToast(t('toast.roomSealed'));
+        this.card.intro(name);
       }),
       ev.on('bossPhase', (e) => {
         this.bossPhase.textContent = t('hud.phase', { n: e.phase });
-        // Named after the boss on screen (it read "Thornveil grows wilder" for every boss before C8).
-        if (e.phase > 1) this.toast(t('toast.bossPhase', { name: this.bossShort || t('room.boss') }), 'warn big');
+        // Named after the boss on screen (it read "Thornveil grows wilder" for every boss before C8). Since Phase 6
+        // the line is on the boss card (with the phase numeral) instead of a toast.
+        if (e.phase > 1) {
+          const short = this.bossShort || t('room.boss');
+          this.card.phase(short, t('toast.bossPhase', { name: short }), t('hud.phase', { n: phaseNumeral(e.phase) }));
+        }
       }),
       ev.on('interactPrompt', (e) => { this.promptId = e.id; this.lastPromptText = ''; }),
       ev.on('kill', (e) => {
@@ -322,6 +334,15 @@ export class Hud {
     this.toasts.append(el);
     this.toastList.push({ el, life: kind.includes('big') ? 3 : 2.4, text });
     while (this.toastList.length > 4) this.toastList.shift()!.el.remove();
+  }
+
+  /** Removes a toast still on screen (by its text), when something else now carries its message. */
+  private dropToast(text: string): void {
+    for (let i = this.toastList.length - 1; i >= 0; i--) {
+      if (this.toastList[i].text !== text) continue;
+      this.toastList[i].el.remove();
+      this.toastList.splice(i, 1);
+    }
   }
 
   private voidHint(bit: number, key: StringKey, kind = 'warn'): void {
@@ -437,6 +458,7 @@ export class Hud {
     const world = this.world;
     if (!world) return;
     this.time += dt;
+    this.card.update(dt);
     if (this.noManaToast > 0) this.noManaToast -= dt;
     const p = world.player;
     const ps = world.ps;

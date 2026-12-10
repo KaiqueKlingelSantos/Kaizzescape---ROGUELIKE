@@ -255,8 +255,9 @@ export class World {
     this.timers.push({ t, fn });
   }
 
-  requestHitStop(duration: number): void {
-    if (!this.hitStopEnabled || this.hitStopCooldown > 0) return;
+  /** Global hit stop, rate-limited (`FEEL.hitStopRateLimit`); `force` ignores the rate limit (a boss falling), never the setting. */
+  requestHitStop(duration: number, force = false): void {
+    if (!this.hitStopEnabled || (this.hitStopCooldown > 0 && !force)) return;
     this.hitStop = Math.max(this.hitStop, duration);
     this.hitStopCooldown = FEEL.hitStopRateLimit;
     this.events.emit('hitStop', { duration });
@@ -361,6 +362,8 @@ export class World {
       this.run.elitesKilled++;
       this.requestHitStop(FEEL.hitStopKillElite);
     }
+    // A boss falling is the biggest beat of a floor: its hit stop ignores the rate limit (art bible §8.2).
+    if (boss) this.requestHitStop(FEEL.hitStopBossKill, true);
     if (a.summonerId) {
       const summoner = this.byId.get(a.summonerId);
       if (summoner) summoner.summonCount = Math.max(0, summoner.summonCount - 1);

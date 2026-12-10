@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BIOME_LOOK, POST, relativeLuminance, VALUE_BANDS } from '../src/data/artDirection';
+import { BIOME_LOOK, FEEDBACK, POST, relativeLuminance, VALUE_BANDS } from '../src/data/artDirection';
 import { RENDER_PRESETS } from '../src/data/quality';
 import { installHeightFog, setHeightFog } from '../src/render/heightFog';
 import { roomMood } from '../src/render/mood';
@@ -43,9 +43,12 @@ describe('lighting and atmosphere tokens (Phase 2)', () => {
   it('chromatic aberration is small, edge-only and decays within a second', () => {
     expect(POST.aberration.maxOffset).toBeLessThanOrEqual(0.006);
     expect(POST.aberration.decayPerSecond).toBeGreaterThanOrEqual(1);
-    for (const k of ['reaction', 'bossPhase', 'playerHurt', 'eliteKill'] as const) {
-      expect(POST.aberration[k]).toBeGreaterThan(0);
-      expect(POST.aberration[k]).toBeLessThanOrEqual(1);
+    // Kills, the player's hurt and boss phases moved to the feedback tiers in Phase 6 (art bible §8.2).
+    const kicks = [POST.aberration.reaction, FEEDBACK.tiers.bossPhase.aberration, FEEDBACK.tiers.playerHurt.aberration,
+      FEEDBACK.tiers.eliteKill.aberration, FEEDBACK.tiers.bossKill.aberration];
+    for (const k of kicks) {
+      expect(k).toBeGreaterThan(0);
+      expect(k).toBeLessThanOrEqual(1);
     }
   });
 

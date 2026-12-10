@@ -1,6 +1,6 @@
 import { BOSS_RULES, ROOMS } from '../data/balance';
 import type { QualityPreset } from '../data/quality';
-import { getSigil } from '../data/sigils';
+import { getSigil, SIGILS } from '../data/sigils';
 import { echoState, isMantle, startReel } from '../sim/bossRules';
 import { EMPTY_INPUT, type SimInput, type World } from '../sim/world';
 import type { Actor } from '../sim/types';
@@ -376,6 +376,70 @@ export class Stage {
     if (action === 'cage') { this.seconds(0.45); return boss.id; }
     this.seconds(action === 'wallWarn' ? 0.7 : 1.2 + 0.1 + 0.5);
     return boss.id;
+  }
+
+  /**
+   * Phase 6 feedback scenes (art bible §8.2), through the regular rules:
+   * - `kill` / `eliteKill`: a thornling (elite for `eliteKill`) 2.6 m east of the player is killed by the kill path,
+   *   then the stage stops 4 steps into its death pop;
+   * - `rewards`: one single-choice sigil altar per rarity in a row north of the player, 1 s after they appear
+   *   (past the legendary entrance);
+   * - `cleared`: the nearest combat room is entered and every wave is killed until it clears, then 0.35 s;
+   * - `intro`: the boss room is entered, 0.6 s into the title card; `phase`: then phase 2 begins, 0.5 s in.
+   * Returns the number of actors killed (or props placed).
+   */
+  feel(action: 'kill' | 'eliteKill' | 'rewards' | 'cleared' | 'intro' | 'phase'): number {
+    const w = this.world();
+    const p = w.player;
+    if (action === 'kill' || action === 'eliteKill') {
+      const a = w.spawnEnemy('enemy.thornling', p.x + 2.6, p.y, { elite: action === 'eliteKill', room: w.rooms.current });
+      for (let i = 0; i < 120 && a.ai?.state === 'spawning'; i++) this.step(1);
+      a.speedMul = 0;
+      this.step(2);
+      w.killActor(a);
+      this.step(4);
+      return 1;
+    }
+    if (action === 'rewards') {
+      const order = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
+      order.forEach((rarity, i) => {
+        // Legendary sigils are all fusions: fall back to any sigil of the rarity.
+        const sigil = (SIGILS.find((sd) => sd.rarity === rarity && !sd.fusion) ?? SIGILS.find((sd) => sd.rarity === rarity))!;
+        w.interactables.push({ id: w.nextId(), kind: 'sigilChoice', x: p.x - 4 + i * 2, y: p.y - 3, room: w.rooms.current, used: false, price: 0, itemId: null, choices: [sigil.id], paid: false });
+      });
+      this.seconds(1);
+      return order.length;
+    }
+    if (action === 'cleared') {
+      const room = w.floor.rooms.find((r) => r.type === 'combat' && w.rooms.state[r.index].phase !== 'cleared');
+      if (!room) throw new Error('stage: no uncleared combat room');
+      this.teleport(room.index);
+      let killed = 0;
+      for (let i = 0; i < 3000 && w.rooms.state[room.index].phase !== 'cleared'; i++) {
+        for (const a of w.actors) {
+          if (a.alive && a !== p && a.team !== p.team && a.ai?.state !== 'spawning') { w.killActor(a); killed++; }
+        }
+        this.step(1);
+      }
+      if (w.rooms.state[room.index].phase !== 'cleared') throw new Error('stage: the room did not clear');
+      this.seconds(0.35);
+      return killed;
+    }
+    this.teleport('boss', { dy: 4 });
+    this.seconds(0.6);
+    if (action === 'phase') {
+      let boss = this.findBoss(w);
+      for (let i = 0; i < 1200 && (!boss || boss.ai?.state === 'spawning'); i++) {
+        this.step(1);
+        boss = this.findBoss(w);
+      }
+      if (!boss) throw new Error('stage: boss did not spawn');
+      this.seconds(2.5); // the intro card has ended
+      boss.hp = boss.maxHp * 0.66;
+      w.rooms.beginBossPhase(boss);
+      this.seconds(0.5);
+    }
+    return 0;
   }
 
   /** Ends the run with a win (boss killed by the regular kill path) or a loss. */
