@@ -30,6 +30,8 @@ mkdirSync(sheetDir, { recursive: true });
 const PORT = 4183;
 const BASE = `http://localhost:${PORT}/`;
 const SEED = Number(arg('seed', '8919'));
+/** `--rift`: open the Void rift (debug `rift=1`) and capture the rift and Your Echo instead of the biome tour. */
+const RIFT = process.argv.includes('--rift');
 const VIEW = { width: 1280, height: 720 };
 
 /** Per-biome cast: the regular enemies for the lineup and fight, in encounter order. */
@@ -63,7 +65,7 @@ async function openGame(browser) {
   const page = await browser.newPage({ viewport: VIEW, deviceScaleFactor: 2 });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(`${e.message}\n${e.stack ?? ''}`));
-  await page.goto(`${BASE}?debug=1&seed=${SEED}&biome=${BIOME}`, { waitUntil: 'load' });
+  await page.goto(`${BASE}?debug=1&seed=${SEED}&biome=${BIOME}${RIFT ? '&rift=1' : ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
   return page;
 }
@@ -92,9 +94,9 @@ async function castAtNearest(page) {
   });
 }
 
-async function begin(browser) {
+async function begin(browser, hero = 'char.kaizz') {
   const page = await openGame(browser);
-  await stage(page, 'start');
+  await stage(page, 'start', hero);
   await stage(page, 'freeze', true);
   await stage(page, 'setGod', true);
   const biome = (await page.evaluate(() => window.__kzs.state())).biome;
@@ -132,7 +134,40 @@ async function heartScenes(browser) {
   await fight(3, '26-hand-closed', 'Phase 3: five rings closed, 12×12 center', async (p) => { await stage(p, 'sovereign', 'close', 5); });
 }
 
+/**
+ * The Void rift (C7c): the seamed wall, the tear, then Your Echo through its rules (its copies of the Loom, the dash
+ * and its afterimage, the hesitation with the core open, the last phase) and drawn from a second hero.
+ */
+async function riftScenes(browser) {
+  let page = await begin(browser);
+  await stage(page, 'echo', 'wall');
+  await stage(page, 'hud', false);
+  await stage(page, 'seconds', 0.6);
+  await shot(page, '40-rift-wall', 'The rift wall, closed (violet seam)');
+  await stage(page, 'echo', 'open');
+  await stage(page, 'seconds', 0.15);
+  await shot(page, '41-rift-tear', 'The rift tears open (violet burst)');
+  await page.close();
+
+  const fight = async (hero, phase, name, title, setup, after = 0.7) => {
+    page = await begin(browser, hero);
+    await stage(page, 'echo', 'enter', phase);
+    await stage(page, 'seconds', phase === 1 ? 1.2 : 2.0);
+    await castAtNearest(page);
+    await stage(page, 'seconds', after);
+    await setup(page);
+    await shot(page, name, title);
+    await page.close();
+  };
+  await fight('char.kaizz', 1, '42-echo-phase1', 'Your Echo, phase 1: copies of your Loom', async () => {});
+  await fight('char.kaizz', 1, '43-echo-dash', 'Its dash and afterimage', async (p) => { await stage(p, 'script', null); await stage(p, 'echo', 'dash'); await stage(p, 'step', 6); });
+  await fight('char.kaizz', 2, '44-echo-hesitate', 'Phase 2: the hesitation, core open (1.6× damage)', async (p) => { await stage(p, 'script', null); await stage(p, 'echo', 'hesitate'); });
+  await fight('char.kaizz', 3, '45-echo-phase3', 'Phase 3: both Looms, copying your dashes', async () => {});
+  await fight('char.vessa', 1, '46-echo-vessa', 'Drawn from the hero: Vessa\'s Echo', async () => {});
+}
+
 async function scenes(browser) {
+  if (RIFT) return riftScenes(browser);
   if (BIOME === 'biome.prison_heart') return heartScenes(browser);
   const cast = CAST[BIOME] ?? [];
 

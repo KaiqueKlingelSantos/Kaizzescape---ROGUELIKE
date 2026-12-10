@@ -42,6 +42,11 @@ export interface RunRecord {
   seed: number;
   /** Floor reached (1-based). Absent in records saved before multi-floor runs, which were all floor 1. */
   floor?: number;
+  /**
+   * Sigil ids in the Loom at the end of the run, empty slots dropped (Your Echo's phase 2 copies it). Absent in
+   * records saved before the Void rift; a malformed value is dropped on load.
+   */
+  loom?: string[];
 }
 
 export interface Profile {
@@ -200,7 +205,7 @@ function sanitize(d: Record<string, unknown>): Profile {
     discoveredSigils: strs(d.discoveredSigils, []),
     discoveredRelics: strs(d.discoveredRelics, []),
     achievements: strs(d.achievements, []),
-    history: Array.isArray(d.history) ? (d.history as RunRecord[]).slice(-20) : [],
+    history: Array.isArray(d.history) ? (d.history as RunRecord[]).slice(-20).map(sanitizeRecord) : [],
     settings: {
       master: num(s.master, ds.master), music: num(s.music, ds.music), sfx: num(s.sfx, ds.sfx), ui: num(s.ui, ds.ui),
       shake: num(s.shake, ds.shake), hitStop: typeof s.hitStop === 'boolean' ? s.hitStop : ds.hitStop,
@@ -216,4 +221,15 @@ function sanitize(d: Record<string, unknown>): Profile {
       bindings,
     },
   };
+}
+
+/** A run record as saved, with its optional `loom` kept only when it is a list of strings. */
+function sanitizeRecord(r: RunRecord): RunRecord {
+  if (!r || typeof r !== 'object' || r.loom === undefined) return r;
+  if (!Array.isArray(r.loom)) {
+    const rest = { ...r };
+    delete rest.loom;
+    return rest;
+  }
+  return { ...r, loom: r.loom.filter((x): x is string => typeof x === 'string') };
 }

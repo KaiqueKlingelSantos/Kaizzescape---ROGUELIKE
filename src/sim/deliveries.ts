@@ -340,7 +340,7 @@ function updateStrikes(world: World, dt: number): void {
     world.events.emit('explosion', { x: s.x, y: s.y, radius: s.radius, color: 0xb6ff4a, element: s.element, enemy: true });
     world.events.emit('shake', { trauma: 0.2 });
     for (const t of world.queryEnemiesOfTeam(s.team, s.x, s.y, s.radius)) {
-      applyDamage(world, t, { amount: s.damage, elements: s.element ? [s.element] : [], potency: 1, critChance: 0, critMul: 1, sourceTeam: s.team, sourceX: s.x, sourceY: s.y, knockback: 6, lifesteal: 0, chillBonus: 0, root: false, flags: 0 });
+      applyDamage(world, t, { amount: s.damage, elements: s.element ? [s.element] : [], potency: 1, critChance: 0, critMul: 1, sourceTeam: s.team, sourceX: s.x, sourceY: s.y, knockback: 6, lifesteal: 0, chillBonus: 0, root: false, flags: s.flags ?? 0 });
     }
   }
 }

@@ -186,8 +186,10 @@ export function inflictStatus(world: World, target: Actor, status: StatusId, dur
 /** Applies a damage packet; returns damage dealt. */
 export function applyDamage(world: World, target: Actor, p: DamagePacket): number {
   if (!target.alive) return 0;
-  // The Hollow Sovereign's Crown is also immune while its Mantle stands closed (bossRules.crownGuarded).
-  if (target.invuln > 0 || target.ai?.state === 'spawning' || target.ai?.state === 'transition' || target.ai?.state === 'dormant' || crownGuarded(world, target)) {
+  // The Hollow Sovereign's Crown is also immune while its Mantle stands closed (bossRules.crownGuarded); Your Echo
+  // while it dashes, as the player is.
+  const st = target.ai?.state;
+  if (target.invuln > 0 || st === 'spawning' || st === 'transition' || st === 'dormant' || st === 'dash' || crownGuarded(world, target)) {
     if (!(p.flags & DMG_DOT)) world.events.emit('immune', { x: target.x, y: target.y, targetId: target.id });
     return 0;
   }

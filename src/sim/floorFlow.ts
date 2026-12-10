@@ -7,7 +7,7 @@ import { World } from './world';
 export function generateRunFloor(run: RunState): Floor {
   const biome = BIOME_BY_ID.get(run.floorPlan.biomeId);
   if (!biome) throw new Error(`Unknown biome ${run.floorPlan.biomeId}`);
-  return generateFloor(run.currentFloorSeed, biome, run.floorPlan.kind);
+  return generateFloor(run.currentFloorSeed, biome, run.floorPlan.kind, { rift: run.riftOpen });
 }
 
 /** A fresh simulation of the run's current floor. */

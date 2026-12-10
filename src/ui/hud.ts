@@ -198,7 +198,8 @@ export class Hud {
       ev.on('heal', (e) => { if (e.amount >= 1) this.hp.pulse('heal'); }),
       ev.on('roomLocked', () => this.toast(t('toast.roomSealed'), 'warn')),
       ev.on('roomCleared', () => this.toast(t('toast.roomCleared'), 'good big')),
-      ev.on('secretRevealed', () => this.toast(t('toast.secret'), 'good')),
+      // The Void rift is the floor's secret wall once the rift is open (spec C7c).
+      ev.on('secretRevealed', () => this.toast(t(world.floor.rift ? 'toast.riftOpen' : 'toast.secret'), world.floor.rift ? 'warn big' : 'good')),
       ev.on('noMana', () => {
         this.mana.pulse('short');
         if (this.noManaToast <= 0) { this.toast(t('toast.noMana'), 'warn'); this.noManaToast = 2.5; }
@@ -286,6 +287,11 @@ export class Hud {
       }),
       ev.on('reel', () => this.voidHint(32, 'toast.reel')),
       ev.on('handClose', (e) => { if (!e.landed) this.voidHint(64, 'toast.handClose'); }),
+      // Your Echo: each phase names its rule; the hesitation (its weak point) is explained on the first one.
+      ev.on('echo', (e) => {
+        if (e.kind === 'repertoire') this.toast(t(e.phase >= 3 ? 'toast.echoMirror' : e.phase === 2 ? 'toast.echoPrevious' : 'toast.echoLoom'), 'warn big');
+        else if (e.kind === 'hesitate') this.voidHint(128, 'toast.echoHesitate');
+      }),
     );
     this.bossPhase.textContent = t('hud.phase', { n: 1 });
   }

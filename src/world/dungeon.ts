@@ -54,6 +54,8 @@ export interface Floor {
   biomeId: string;
   /** 'heart': the Prison Heart, an antechamber and the throne arena only (spec §3.2 "Final"). */
   kind: FloorKind;
+  /** The floor's secret room is the rift and holds the biome's `riftBoss` (spec C7c: the Void rift, Your Echo). */
+  rift: boolean;
   width: number;
   height: number;
   map: TileMap;
@@ -61,6 +63,12 @@ export interface Floor {
   startRoom: number;
   bossRoom: number;
   attempts: number;
+}
+
+/** Run-dependent generation options (pure data: the same seed and options always give the same floor). */
+export interface FloorOptions {
+  /** The run's rift is open: a biome with a `riftBoss` always gets a secret room holding it. Ignored by other biomes. */
+  rift?: boolean;
 }
 
 export const GEN = {
@@ -89,7 +97,8 @@ function freeNeighbors(occupied: Set<string>, gx: number, gy: number): Array<[nu
   return DIRS.map(([dx, dy]) => [gx + dx, gy + dy] as [number, number]).filter(([x, y]) => !occupied.has(cellKey(x, y)));
 }
 
-function buildGraph(rng: Rng): GNode[] | null {
+/** `forceSecret`: the secret room is required (the rift). The same numbers are drawn either way. */
+function buildGraph(rng: Rng, forceSecret = false): GNode[] | null {
   const nodes: GNode[] = [{ type: 'start', depth: 0, parent: -1, gx: 0, gy: 0, critical: true }];
   const occupied = new Set([cellKey(0, 0)]);
   const pathLength = rng.int(GEN.pathMin, GEN.pathMax + 1);
@@ -113,7 +122,7 @@ function buildGraph(rng: Rng): GNode[] | null {
     { type: 'combat', minIdx: 1, required: false },
   ];
   if (rng.chance(0.5)) branches.push({ type: 'treasure', minIdx: 3, required: false });
-  if (rng.chance(0.85)) branches.push({ type: 'secret', minIdx: 1, required: false });
+  if (rng.chance(0.85) || forceSecret) branches.push({ type: 'secret', minIdx: 1, required: forceSecret });
 
   for (const b of branches) {
     const parents: number[] = [];
@@ -347,7 +356,8 @@ function assignSpawns(room: Room, enemyIds: string[], eliteFirst: boolean, rng: 
   });
 }
 
-function populate(map: TileMap, rooms: Room[], biome: BiomeDef, seed: number): void {
+/** `secretBoss`: the bosses waiting in the secret room (the biome's secret boss, or its rift boss), if any. */
+function populate(map: TileMap, rooms: Room[], biome: BiomeDef, seed: number, secretBoss: readonly string[] | undefined): void {
   const layoutRng = streamFor(seed, 'layout');
   const encounterRng = streamFor(seed, 'encounters');
   const rewardRng = streamFor(seed, 'rewards');
@@ -374,9 +384,9 @@ function populate(map: TileMap, rooms: Room[], biome: BiomeDef, seed: number): v
         ...(pair ? [{ enemyId: pair, elite: false, x: room.cx + 0.5, y: room.y + 9.5 }] : []),
       ]];
       room.reward = 'victory';
-    } else if (room.type === 'secret' && biome.secretBoss?.length) {
+    } else if (room.type === 'secret' && secretBoss?.length) {
       // The secret boss waits in the secret room and guards its chest and cursed relics.
-      const ids = biome.secretBoss;
+      const ids = secretBoss;
       room.waves = [ids.map((enemyId, i) => ({ enemyId, elite: false, x: room.cx + 0.5 + (i - (ids.length - 1) / 2) * 6, y: room.cy + 0.5 - 2 }))];
       room.reward = 'chest';
     } else {
@@ -422,6 +432,11 @@ export function validateFloor(floor: Floor): string[] {
   const boss = rooms[floor.bossRoom];
   if (boss.doors.length !== 1) errors.push(`boss room has ${boss.doors.length} entrances`);
   const counts = (t: RoomType) => rooms.filter((r) => r.type === t).length;
+  if (floor.rift) {
+    // The rift: exactly one secret room, and it holds the rift boss.
+    const secrets = rooms.filter((r) => r.type === 'secret');
+    if (secrets.length !== 1 || secrets[0].waves.length === 0) errors.push('the rift needs exactly one secret room with its boss');
+  }
   if (floor.kind === 'heart') {
     // The Prison Heart: exactly the antechamber and the throne arena.
     if (rooms.length !== 2 || counts('start') !== 1 || counts('boss') !== 1) errors.push('the Prison Heart needs exactly a start and a boss room');
@@ -432,18 +447,24 @@ export function validateFloor(floor: Floor): string[] {
   return errors;
 }
 
-/** `kind` defaults to the biome's run-plan kind, so the Prison Heart always gets its boss-only layout. */
-export function generateFloor(seed: number, biome: BiomeDef, kind: FloorKind = floorKindOf(biome.id)): Floor {
+/**
+ * `kind` defaults to the biome's run-plan kind, so the Prison Heart always gets its boss-only layout. `opts.rift`
+ * (the run's rift is open) gives a biome with a `riftBoss` a secret room that holds it; a floor without the rift is
+ * exactly the floor generated before the rift existed.
+ */
+export function generateFloor(seed: number, biome: BiomeDef, kind: FloorKind = floorKindOf(biome.id), opts: FloorOptions = {}): Floor {
   if (kind === 'heart') return generateHeartFloor(seed, biome);
+  const rift = !!opts.rift && !!biome.riftBoss?.length;
+  const secretBoss = rift ? biome.riftBoss : biome.secretBoss;
   const graphRng = streamFor(seed, 'graph');
   for (let attempt = 1; attempt <= GEN.maxAttempts; attempt++) {
-    const nodes = buildGraph(graphRng);
+    const nodes = buildGraph(graphRng, rift);
     if (!nodes) continue;
-    const { map, rooms } = carveRooms(nodes, graphRng, !!biome.secretBoss?.length);
+    const { map, rooms } = carveRooms(nodes, graphRng, !!secretBoss?.length);
     const attemptSeed = (seed + attempt * 7919) >>> 0;
-    populate(map, rooms, biome, attemptSeed);
+    populate(map, rooms, biome, attemptSeed, secretBoss);
     const floor: Floor = {
-      seed, biomeId: biome.id, kind, width: map.width, height: map.height, map, rooms,
+      seed, biomeId: biome.id, kind, rift, width: map.width, height: map.height, map, rooms,
       startRoom: 0, bossRoom: rooms.findIndex((r) => r.type === 'boss'), attempts: attempt,
     };
     if (validateFloor(floor).length === 0) return floor;
@@ -464,9 +485,9 @@ function generateHeartFloor(seed: number, biome: BiomeDef): Floor {
       { type: 'boss', depth: 1, parent: 0, gx: dx, gy: dy, critical: true },
     ];
     const { map, rooms } = carveRooms(nodes, graphRng, false);
-    populate(map, rooms, biome, (seed + attempt * 7919) >>> 0);
+    populate(map, rooms, biome, (seed + attempt * 7919) >>> 0, undefined);
     rooms[0].reward = 'heal';
-    const floor: Floor = { seed, biomeId: biome.id, kind: 'heart', width: map.width, height: map.height, map, rooms, startRoom: 0, bossRoom: 1, attempts: attempt };
+    const floor: Floor = { seed, biomeId: biome.id, kind: 'heart', rift: false, width: map.width, height: map.height, map, rooms, startRoom: 0, bossRoom: 1, attempts: attempt };
     if (validateFloor(floor).length === 0) return floor;
   }
   throw new Error(`Prison Heart generation failed for seed ${seed} after ${GEN.maxAttempts} attempts`);

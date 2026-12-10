@@ -260,4 +260,19 @@ export const BOSS_RULES = {
     /** Phase 3 hand: the outermost open ring closes `first` s into the phase, then every `interval` s, warned `warn` s; at most `max` rings. */
     close: { first: 1, interval: 6, warn: 1.5, max: 5 },
   },
+  echo: {
+    /** Repertoire entries kept from one Loom (one per compiled cast node, in cast order). */
+    maxEntries: 6,
+    /**
+     * The dash after a cast (every `cooldown` s): `distance` m in `duration` s, sideways to the player, immune.
+     * A dash shorter than `minDistance` (no room either side) is not taken.
+     */
+    dash: { distance: 4.5, duration: 0.2, cooldown: 3, minDistance: 2 },
+    /** Seconds it stands still after every dash: no attacks, core exposed (+60%). */
+    hesitate: 0.8,
+    /** Phase 3: it copies a player dash `delay` s later, at most once per `minGap` s. */
+    mirror: { delay: 0.25, minGap: 1 },
+    /** Achievement that opens the rift (the Hollow Sovereign defeated in any run). */
+    unlockAchievement: 'ach.sovereign_slain',
+  },
 } as const;

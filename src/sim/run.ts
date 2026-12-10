@@ -43,6 +43,16 @@ export class RunState {
   /** Echoes carried off by Echo Thieves (subtracted from the payout; a killed thief gives them back doubled). */
   echoesLost = 0;
   time = 0;
+  /**
+   * The Void rift is open for this run (spec C7c): the profile has defeated the Hollow Sovereign at least once.
+   * Set by the app from the profile when the run starts; the Void floor then holds Your Echo in its secret room.
+   */
+  riftOpen = false;
+  /**
+   * The Loom (sigil ids) the player held at the end of their previous run, for Your Echo's phase 2; null when no
+   * record has one (the Echo then uses the hero's starting Loom).
+   */
+  previousLoom: string[] | null = null;
   /** Loom slot cut by the Unraveler's sever (compiled as empty until restored); never saved, never outlives a floor. */
   severedSlot: number | null = null;
   compiled: CompileResult;

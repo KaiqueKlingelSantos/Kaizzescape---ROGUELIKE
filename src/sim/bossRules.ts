@@ -2,11 +2,14 @@ import { BOSS_RULES, ROOMS } from '../data/balance';
 import type { AttackDef } from '../data/enemies';
 import type { Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
-import { DELIVERY_KINDS, type DeliveryKind } from '../data/sigils';
+import { DELIVERY_KINDS, SIGIL_BY_ID, type DeliveryKind } from '../data/sigils';
+import { compileLoom, type CompileResult } from '../magic/compiler';
+import { length } from '../core/math';
+import { moveActor } from './motion';
 import { closeRifts, hazardFraction, hostilePacket, launchRingWave, lowerWax, nearRoomDoor, openRift, raiseWax, tilesAlong, warnThenHazard, warnThenRift } from './arena';
 import { cancelTelegraphs, releaseToken, summonAround } from './enemyAI';
 import { ruleState } from './enemyRules';
-import { DMG_DOT, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket, type Shelf } from './types';
+import { DMG_DOT, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket, type EchoEntry, type EchoState, type Shelf } from './types';
 import type { World } from './world';
 
 /**
@@ -27,6 +30,9 @@ import type { World } from './world';
  * - sovereign (the Hollow Sovereign, two actors): the Crown takes damage only while its Mantle is open; the Mantle
  *   falls open at 0 guard and re-knits. Phase 2 lowers a throne whose reel steers the player's projectiles in; phase 3
  *   a hand of threads closes the arena ring by ring.
+ * - echo (Your Echo, the Void rift): casts copies of the player's Loom in order (phase 1), of the previous run's Loom
+ *   (phase 2), of both interleaved (phase 3, where it also copies the player's dash); it dashes after its casts and
+ *   hesitates after every dash with its core exposed.
  */
 
 function bossRoom(world: World, boss: Actor): Room | null {
@@ -58,6 +64,7 @@ export function onBossPhase(world: World, boss: Actor): void {
       else if (boss.phase === 3) raiseShelves(world, room, boss);
       break;
     case 'unraveler': if (boss.phase === 2) openCross(world, room, boss); break;
+    case 'echo': beginRepertoire(world, boss); break;
     case 'sovereign':
       // The throne belongs to the Crown even if a phase is ever started from the Mantle (dev staging).
       if (boss.phase === 2) lowerThrone(world, room, isMantle(boss) ? pairPartner(world, boss) ?? boss : boss);
@@ -580,6 +587,7 @@ export function updateBossRules(world: World, dt: number): void {
     if (!a.alive || a.team !== TEAM_ENEMY || !a.ai) continue;
     if (isTwin(a)) updateTwin(world, a, dt);
     else if (a.ai.state === 'dormant' && isMantle(a)) updateOpenMantle(world, a, dt);
+    else if (isEcho(a)) updateEcho(world, a, dt);
   }
   if (world.sever.ownerId) updateSever(world, dt);
   if (world.heart.ownerId) updateHeart(world, dt);
@@ -778,4 +786,176 @@ export function bossBarHp(world: World, boss: Actor): { hp: number; maxHp: numbe
   if (!partner || isMantle(partner) || isMantle(boss)) return { hp: boss.hp, maxHp: boss.maxHp };
   const dormantHp = (a: Actor) => (a.ai?.state === 'dormant' ? 0 : a.hp);
   return { hp: dormantHp(boss) + dormantHp(partner), maxHp: boss.maxHp + partner.maxHp };
+}
+
+// ------------------------------------------------------------------ Your Echo
+function isEcho(a: Actor): boolean {
+  return a.def?.boss?.rules === 'echo';
+}
+
+/**
+ * One repertoire entry per compiled cast node, in cast order: the node's delivery and its last element (the one
+ * the player's spell color shows), at most BOSS_RULES.echo.maxEntries. A Loom with no node gives one raw projectile.
+ */
+export function repertoireOf(compiled: CompileResult): EchoEntry[] {
+  const max = BOSS_RULES.echo.maxEntries;
+  const out: EchoEntry[] = [];
+  for (const cast of compiled.casts) {
+    for (const node of cast.nodes) {
+      if (out.length >= max) return out;
+      out.push({ kind: node.kind, element: node.elements.length ? node.elements[node.elements.length - 1] : null });
+    }
+  }
+  if (out.length === 0) out.push({ kind: 'projectile', element: null });
+  return out;
+}
+
+/** The repertoire of a Loom given as sigil ids (unknown ids are skipped). */
+export function repertoireOfLoom(loom: ReadonlyArray<string | null>): EchoEntry[] {
+  return repertoireOf(compileLoom(loom.map((id) => (id ? SIGIL_BY_ID.get(id) ?? null : null))));
+}
+
+/** Two repertoires interleaved (a0, b0, a1, b1, …): Your Echo's phase 3. */
+export function interleave(a: readonly EchoEntry[], b: readonly EchoEntry[]): EchoEntry[] {
+  const out: EchoEntry[] = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (i < a.length) out.push(a[i]);
+    if (i < b.length) out.push(b[i]);
+  }
+  return out;
+}
+
+/**
+ * Your Echo's rule state, made on its first tick (the fight start): the player's Loom as it is now, and the previous
+ * run's Loom (or the hero's starting Loom when no record has one).
+ */
+export function echoState(world: World, a: Actor): EchoState {
+  const rule = ruleState(a);
+  if (rule.echo) return rule.echo;
+  const current = repertoireOf(world.run.compiled);
+  const previous = repertoireOfLoom(world.run.previousLoom ?? world.run.character.startLoom);
+  rule.echo = {
+    current, previous, both: interleave(current, previous), index: 0, element: null, castsSinceDash: 0, dashReadyAt: 0,
+    dashDirX: 0, dashDirY: 0, dashSpeed: 0, seenDash: world.ps.dashSerial, mirrorAt: -1, mirrorDirX: 0, mirrorDirY: 0, lastMirrorAt: -99,
+  };
+  beginRepertoire(world, a);
+  return rule.echo;
+}
+
+/** The repertoire Your Echo casts in its current phase. */
+export function echoRepertoire(st: EchoState, phase: number): EchoEntry[] {
+  return phase >= 3 ? st.both : phase === 2 ? st.previous : st.current;
+}
+
+/** A phase starts (or the fight does): the rotation restarts on the phase's repertoire. */
+function beginRepertoire(world: World, a: Actor): void {
+  const st = ruleState(a).echo;
+  if (!st) return; // made on the first tick, which calls back here
+  const rep = echoRepertoire(st, a.phase);
+  st.index = 0;
+  ruleState(a).mimic = rep[0].kind;
+  world.events.emit('echo', { actorId: a.id, kind: 'repertoire', x: a.x, y: a.y, dirX: 0, dirY: 0, phase: a.phase, delivery: rep[0].kind, element: rep[0].element });
+}
+
+/**
+ * A copy starts (enemyAI's windup, before its strikes or packets exist): it carries the current entry's element,
+ * and the rotation moves on to the next entry.
+ */
+export function onEchoCast(world: World, a: Actor): void {
+  const st = echoState(world, a);
+  const rep = echoRepertoire(st, a.phase);
+  const entry = rep[st.index % rep.length];
+  st.element = entry.element;
+  st.castsSinceDash++;
+  st.index = (st.index + 1) % rep.length;
+  ruleState(a).mimic = rep[st.index].kind;
+  world.events.emit('echo', { actorId: a.id, kind: 'cast', x: a.x, y: a.y, dirX: 0, dirY: 0, phase: a.phase, delivery: entry.kind, element: entry.element });
+}
+
+/** Free walking distance from the Echo along a direction, up to the dash distance (0.1 m steps). */
+function dashReach(world: World, a: Actor, dx: number, dy: number): number {
+  const max = BOSS_RULES.echo.dash.distance;
+  const walk = world.map.walkablePredicate;
+  let d = 0;
+  while (d + 0.1 <= max && world.map.circleFree(a.x + dx * (d + 0.1), a.y + dy * (d + 0.1), a.radius, walk)) d += 0.1;
+  return d;
+}
+
+/** Starts a dash along (dx, dy) if at least `minDistance` m of walkable ground lies that way. */
+function startEchoDash(world: World, a: Actor, st: EchoState, dx: number, dy: number, kind: 'dash' | 'mirror'): boolean {
+  const cfg = BOSS_RULES.echo.dash;
+  const len = length(dx, dy);
+  if (len < 1e-6) return false;
+  dx /= len;
+  dy /= len;
+  const reach = dashReach(world, a, dx, dy);
+  if (reach < cfg.minDistance) return false;
+  const ai = a.ai!;
+  ai.state = 'dash';
+  ai.attack = null;
+  ai.timer = cfg.duration * (reach / cfg.distance);
+  st.dashDirX = dx;
+  st.dashDirY = dy;
+  st.dashSpeed = cfg.distance / cfg.duration;
+  st.castsSinceDash = 0;
+  st.dashReadyAt = world.time + cfg.cooldown;
+  a.vx = 0;
+  a.vy = 0;
+  a.facing = Math.atan2(dy, dx);
+  world.events.emit('echo', { actorId: a.id, kind, x: a.x, y: a.y, dirX: dx, dirY: dy, phase: a.phase, delivery: null, element: null });
+  return true;
+}
+
+/** Its own dash after a cast: sideways to the player (a random side first), else straight away from them. */
+function dashAfterCast(world: World, a: Actor, st: EchoState): void {
+  const p = world.player;
+  const tx = p.x - a.x;
+  const ty = p.y - a.y;
+  const side = world.rngAi.next() < 0.5 ? 1 : -1;
+  if (startEchoDash(world, a, st, -ty * side, tx * side, 'dash')) return;
+  if (startEchoDash(world, a, st, ty * side, -tx * side, 'dash')) return;
+  if (startEchoDash(world, a, st, -tx, -ty, 'dash')) return;
+  st.dashReadyAt = world.time + 0.5; // boxed in: try again shortly
+}
+
+function updateEcho(world: World, a: Actor, dt: number): void {
+  const cfg = BOSS_RULES.echo;
+  const st = echoState(world, a);
+  const ai = a.ai!;
+  // Phase 3 copies each player dash a moment later (at most once per `minGap`).
+  if (world.ps.dashSerial !== st.seenDash) {
+    st.seenDash = world.ps.dashSerial;
+    if (a.phase >= 3 && st.mirrorAt < 0 && world.time - st.lastMirrorAt >= cfg.mirror.minGap) {
+      st.mirrorAt = world.time + cfg.mirror.delay;
+      st.mirrorDirX = world.ps.dashDirX;
+      st.mirrorDirY = world.ps.dashDirY;
+    }
+  }
+  if (ai.state === 'dash') {
+    moveActor(world.map, a, st.dashDirX * st.dashSpeed * dt, st.dashDirY * st.dashSpeed * dt);
+    ai.timer -= dt;
+    if (ai.timer <= 0) {
+      // The hesitation: it stands still, cannot attack, and its core is open.
+      ai.state = 'hesitate';
+      ai.timer = cfg.hesitate;
+      a.coreExposed = cfg.hesitate;
+      world.events.emit('bossCore', { exposed: true });
+      world.events.emit('echo', { actorId: a.id, kind: 'hesitate', x: a.x, y: a.y, dirX: st.dashDirX, dirY: st.dashDirY, phase: a.phase, delivery: null, element: null });
+    }
+    return;
+  }
+  if (ai.state === 'hesitate') {
+    a.vx = 0;
+    a.vy = 0;
+    ai.timer -= dt;
+    if (ai.timer <= 0) ai.state = 'chase';
+    return;
+  }
+  if (st.mirrorAt >= 0 && world.time >= st.mirrorAt) {
+    st.mirrorAt = -1;
+    // Never during its own windup or active time (nor while staggered or changing phase).
+    if ((ai.state === 'chase' || ai.state === 'recover') && startEchoDash(world, a, st, st.mirrorDirX, st.mirrorDirY, 'mirror')) st.lastMirrorAt = world.time;
+    return;
+  }
+  if (ai.state === 'chase' && st.castsSinceDash > 0 && world.time >= st.dashReadyAt && world.player.alive) dashAfterCast(world, a, st);
 }

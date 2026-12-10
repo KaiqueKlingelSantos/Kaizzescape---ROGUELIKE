@@ -4,7 +4,8 @@ import { biomeLook } from '../data/artDirection';
 import { BIOMES } from '../data/biomes';
 import { ENEMIES } from '../data/enemies';
 import { GameRenderer } from '../render/renderer';
-import { buildEnemy, buildProp } from '../render/models';
+import { buildProp } from '../render/models';
+import { buildActorModel } from '../render/actorModels';
 import { buildHero } from '../render/heroes';
 
 /**
@@ -24,7 +25,7 @@ r.scene.add(floor);
 const heroesOnly = new URLSearchParams(location.search).get('only') === 'heroes';
 const items = heroesOnly ? CHARACTERS.map((c) => buildHero(c.id)) : [
   ...CHARACTERS.map((c) => buildHero(c.id)),
-  ...ENEMIES.map((e) => buildEnemy(e.shape, e.color, e.accent)),
+  ...ENEMIES.map((e) => buildActorModel(e, 'char.kaizz')),
   buildProp('chest', 0xffd36b), buildProp('shrine', 0xff4d6d), buildProp('exitPortal', 0x7cf3ff), buildProp('fusionLoom', 0xd59cff),
 ];
 const perRow = 6;

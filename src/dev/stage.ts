@@ -1,10 +1,11 @@
 import { BOSS_RULES, ROOMS } from '../data/balance';
 import type { QualityPreset } from '../data/quality';
 import { getSigil } from '../data/sigils';
-import { isMantle, startReel } from '../sim/bossRules';
+import { echoState, isMantle, startReel } from '../sim/bossRules';
 import { EMPTY_INPUT, type SimInput, type World } from '../sim/world';
 import type { Actor } from '../sim/types';
-import type { RoomType } from '../world/dungeon';
+import type { DoorDef, Room, RoomType } from '../world/dungeon';
+import { Tile } from '../world/tilemap';
 
 /**
  * Debug-only "stage" for deterministic visual captures (art audit, before/after sheets).
@@ -44,6 +45,13 @@ export interface StageCounters {
 }
 
 const STEPS_PER_SECOND = 60;
+
+/** A door's `dir` as a unit step out of the room that owns it. */
+const DOOR_DIR: Record<DoorDef['dir'], [number, number]> = { e: [1, 0], w: [-1, 0], s: [0, 1], n: [0, -1] };
+
+function findEcho(w: World): Actor | null {
+  return w.actors.find((a) => a.alive && a.def?.boss?.rules === 'echo') ?? null;
+}
 
 export class Stage {
   frozen = false;
@@ -260,6 +268,61 @@ export class Stage {
         this.seconds(BOSS_RULES.sovereign.close.warn + 0.1);
       }
     }
+  }
+
+  /**
+   * Your Echo staging (the Void rift, C7c) on a run whose rift is open (`?debug&rift=1` on the Void):
+   * `wall` stands the player before the rift's breakable wall, still closed (the seam), and returns 0; `open` also
+   * breaks it through the regular reveal (the tear) and returns 0; `enter` then walks into the rift, waits for the
+   * Echo to spawn and advances it to `phase` like `boss(phase)`; `dash` lets it take its next dash now (the real rule: sideways to the
+   * player) and stops mid-dash; `hesitate` lets that dash end and stops in its hesitation (core open).
+   * `enter` returns the Echo's id; `dash` and `hesitate` need it in play.
+   */
+  echo(action: 'wall' | 'open' | 'enter' | 'dash' | 'hesitate', phase: 1 | 2 | 3 = 1): number {
+    const w = this.world();
+    if (!w.floor.rift) throw new Error('stage: this floor has no rift (open it with ?debug&rift=1 on the Void)');
+    if (action === 'wall' || action === 'open' || action === 'enter') {
+      let parent: Room | null = null;
+      let door: DoorDef | null = null;
+      // Both sides of a secret corridor are marked secret; the wall is on the parent's side, facing the rift.
+      for (const r of w.floor.rooms) for (const d of r.doors) if (d.secret && w.floor.rooms[d.toRoom].type === 'secret') { parent = r; door = d; }
+      if (!parent || !door) throw new Error('stage: no rift wall');
+      const t = door.tiles[Math.floor(door.tiles.length / 2)];
+      const [ox, oy] = DOOR_DIR[door.dir];
+      this.teleport(parent.index, { quiet: true, dx: t.x + 0.5 - ox * 2.5 - parent.cx, dy: t.y + 0.5 - oy * 2.5 - parent.cy });
+      if (action === 'wall') return 0;
+      w.rooms.tryRevealSecret(t.x + 0.5, t.y + 0.5, 1);
+      if (w.map.get(t.x, t.y) === Tile.SecretWall) throw new Error('stage: the rift wall did not open');
+      if (action === 'open') return 0;
+      this.teleport(door.toRoom, { dy: 4 });
+      let echo = findEcho(w);
+      for (let i = 0; i < 1200 && (!echo || echo.ai?.state === 'spawning'); i++) {
+        this.step(1);
+        echo = findEcho(w);
+      }
+      if (!echo) throw new Error('stage: Your Echo did not spawn');
+      while (echo.phase < phase) {
+        echo.hp = echo.maxHp * (echo.phase === 1 ? 0.66 : 0.33);
+        w.rooms.beginBossPhase(echo);
+        this.seconds(ROOMS.bossTransition + 0.2);
+      }
+      return echo.id;
+    }
+    const echo = findEcho(w);
+    if (!echo) throw new Error('stage: no Echo in play (call echo(\'enter\') first)');
+    const st = echoState(w, echo);
+    // Read through a call: the stepping below changes the state behind the type checker's back.
+    const state = (): string | undefined => echo.ai?.state;
+    for (let i = 0; i < 600 && state() !== 'dash'; i++) {
+      st.castsSinceDash = Math.max(1, st.castsSinceDash);
+      st.dashReadyAt = Math.min(st.dashReadyAt, w.time);
+      this.step(1);
+    }
+    if (state() !== 'dash') throw new Error('stage: the Echo found no room to dash');
+    if (action === 'dash') return echo.id;
+    for (let i = 0; i < 120 && state() !== 'hesitate'; i++) this.step(1);
+    this.step(12); // let the slump settle
+    return echo.id;
   }
 
   /** Ends the run with a win (boss killed by the regular kill path) or a loss. */

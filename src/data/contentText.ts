@@ -107,6 +107,7 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'enemy.broken_hourglass': { name: 'Ampulheta Partida' },
   'enemy.unraveler': { name: 'O Desfiador' },
   'enemy.sovereign': { name: 'A Coroa Oca' },
+  'enemy.echo': { name: 'Seu Eco' },
   'enemy.sovereign_mantle': { name: 'O Manto Oco' },
   'boss.hollow_sovereign': { name: 'O Soberano Oco' },
 

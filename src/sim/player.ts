@@ -36,13 +36,15 @@ export interface PlayerState {
   aimDirY: number;
   hazardTimer: number;
   noManaCooldown: number;
+  /** Dashes started this floor (Your Echo's phase 3 watches it to copy each dash). */
+  dashSerial: number;
 }
 
 export function createPlayerState(stats: PlayerStats): PlayerState {
   return {
     mana: stats.maxMana, dashCharges: stats.dashCharges, dashRechargeTimer: 0, dashTime: 0, dashDirX: 0, dashDirY: 1,
     dashStartX: 0, dashStartY: 0, dashHits: new Set(), strikeCooldown: 0, castCooldown: 0, recharge: 0, rechargeTotal: 1, castIndex: 0,
-    bufferDash: 0, bufferStrike: 0, aimDirX: 0, aimDirY: 1, hazardTimer: 0, noManaCooldown: 0,
+    bufferDash: 0, bufferStrike: 0, aimDirX: 0, aimDirY: 1, hazardTimer: 0, noManaCooldown: 0, dashSerial: 0,
   };
 }
 
@@ -140,6 +142,7 @@ function startDash(world: World, input: SimInput): void {
   ps.dashDirX = len > 0.1 ? input.moveX / len : ps.aimDirX;
   ps.dashDirY = len > 0.1 ? input.moveY / len : ps.aimDirY;
   ps.dashCharges--;
+  ps.dashSerial++;
   ps.dashTime = FEEL.dashDuration;
   ps.dashStartX = p.x;
   ps.dashStartY = p.y;

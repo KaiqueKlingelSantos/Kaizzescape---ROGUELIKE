@@ -35,7 +35,8 @@ export class AudioBinder {
       ev.on('bossIntro', () => a.bossIntro()),
       ev.on('bossPhase', (e) => { if (e.phase > 1) a.bossPhase(); }),
       ev.on('noMana', () => a.noMana()),
-      ev.on('secretRevealed', () => a.secret()),
+      // The Void rift's wall has its own tear; every other secret wall plays the secret chord.
+      ev.on('secretRevealed', () => (world.floor.rift ? a.echoCue('rift') : a.secret())),
       ev.on('purchaseFailed', () => a.ui('error')),
       ev.on('trait', (e) => a.trait(e.kind, e.value)),
       ev.on('ringWave', (e) => a.bellToll(e.heavy)),
@@ -84,6 +85,10 @@ export class AudioBinder {
       ev.on('reel', () => a.heartCue('reel')),
       ev.on('reelAbsorb', () => a.heartCue('absorb')),
       ev.on('handClose', (e) => a.heartCue(e.landed ? 'handLand' : 'handWarn')),
+      ev.on('echo', (e) => {
+        if (e.kind === 'dash' || e.kind === 'mirror') a.echoCue('dash');
+        else if (e.kind === 'hesitate') a.echoCue('hesitate');
+      }),
       ev.on('loot', (e) => {
         if (e.kind === 'sigil' && e.id) a.loot(RARITIES.indexOf(getSigil(e.id).rarity));
         else if (e.kind === 'relic' && e.id) a.loot(RARITIES.indexOf(getRelic(e.id).rarity));

@@ -48,13 +48,13 @@ export function track(r: ModelRig, ...mats: THREE.MeshStandardMaterial[]): void 
   for (const m of mats) if (!r.materials.includes(m)) r.materials.push(m);
 }
 
-const ENEMY_OUTLINE = new THREE.MeshBasicMaterial({ color: 0x07060c, side: THREE.BackSide });
+export const ENEMY_OUTLINE = new THREE.MeshBasicMaterial({ color: 0x07060c, side: THREE.BackSide });
 
 /**
  * Inverted-hull outline: a dark back-face shell on every sizeable piece gives enemies a crisp silhouette
  * against any floor color. Returns the shell scale for a piece, or 0 when it gets none.
  */
-function outlineScale(m: THREE.Mesh, thickness = 0.07): number {
+export function outlineScale(m: THREE.Mesh, thickness = 0.07): number {
   const geo = m.geometry;
   // Flat or double-sided meshes (wings, capes) have no "inside": a back-face shell would show as a solid black copy.
   const mat0 = Array.isArray(m.material) ? m.material[0] : m.material;
@@ -113,6 +113,7 @@ function buildEnemyBody(shape: EnemyShape, color: number, accent: number): Model
     case 'unraveler': return unraveler(color, accent);
     case 'sovereignCrown': return sovereignCrown(color, accent);
     case 'sovereignMantle': return sovereignMantle(color, accent);
+    case 'echo': throw new Error('Your Echo is drawn from the player\'s hero: build it with buildActorModel (render/actorModels.ts)');
   }
 }
 

@@ -11,8 +11,9 @@ import { getSigil, RARITIES, type Rarity } from '../data/sigils';
 import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
 import type { World } from '../sim/world';
 import { applyActorShader, createActorUniforms, setActorShaderTime, type ActorUniforms } from './actorShader';
-import { buildEnemy, buildProp, type ModelRig } from './models';
+import { buildProp, type ModelRig } from './models';
 import { buildHero } from './heroes';
+import { buildActorModel } from './actorModels';
 import type { ParticleSystem } from './particles';
 import { attackSquash, breath, castPose, impactSquash, leanAngle, leanAxes, volumeScale, type LeanAxes, type SquashScale } from './procAnim';
 
@@ -128,7 +129,7 @@ export class EntityView {
 
   private create(a: Actor, world: World): ActorView {
     const isPlayer = a.id === world.player.id;
-    const rig = isPlayer ? buildHero(this.heroId) : buildEnemy(a.def!.shape, a.def!.color, a.def!.accent);
+    const rig = isPlayer ? buildHero(this.heroId) : buildActorModel(a.def!, this.heroId);
     const scale = isPlayer ? 1 : a.radius / a.def!.radius;
     rig.root.scale.setScalar(scale);
     const rim = ACTOR_LOOK.rim;
@@ -189,7 +190,7 @@ export class EntityView {
   shaderSamples(): ModelRig[] {
     const rim = ACTOR_LOOK.rim;
     const rigs: ModelRig[] = [buildHero(this.heroId)];
-    for (const e of ENEMIES) rigs.push(buildEnemy(e.shape, e.color, e.accent));
+    for (const e of ENEMIES) rigs.push(buildActorModel(e, this.heroId));
     for (const r of rigs) {
       const u = createActorUniforms(rim.enemyColor, rim.enemyStrength);
       for (const m of r.materials) applyActorShader(m, u);
@@ -358,6 +359,12 @@ export class EntityView {
     }
     // Hollow Mantle: the two robe halves swing apart while it lies open (dormant), showing the glow inside. The
     // guard smoothing field doubles as the open amount: an open Mantle is a guard that is down.
+    if (a.def?.shape === 'echo') {
+      // Your Echo slumps a little while it hesitates (its weak point) and straightens when it moves on.
+      v.guardDown += ((a.alive && ai?.state === 'hesitate' ? 1 : 0) - v.guardDown) * Math.min(1, dt * 10);
+      rig.body.rotation.x += v.guardDown * 0.22;
+      rig.body.position.y -= v.guardDown * 0.08;
+    }
     if (rig.parts.robeL) {
       v.guardDown += ((a.alive && ai?.state === 'dormant' ? 1 : 0) - v.guardDown) * Math.min(1, dt * 6);
       const k = v.guardDown;

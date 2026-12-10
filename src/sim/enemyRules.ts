@@ -26,7 +26,7 @@ export function ruleState(a: Actor): RuleState {
     marks: [], held: 0, escapeTimer: 0, snuffedAt: -1, puddleTimer: 0, extinguished: false,
     latchTimer: 0, drainTimer: 0, latchHp: 0, coag: 0, coagAt: -99, breakReadyAt: 0,
     adopted: a.def?.adopts ?? null, path: [], pathCount: 0, readIndex: 0, readDamage: 0, readId: 0, school: 0, mimic: null, shelves: [],
-    linkOwner: 0, linkTimer: 0, linkPulse: 0, charges: 0,
+    linkOwner: 0, linkTimer: 0, linkPulse: 0, charges: 0, echo: null,
   });
 }
 
@@ -190,6 +190,17 @@ export function updateEnemyRules(world: World, dt: number): void {
 export function adoptedElement(a: Actor): ElementId | null {
   if (!a.def?.adopts) return null;
   return a.rule?.adopted ?? a.def.adopts;
+}
+
+/**
+ * The element an actor puts on its attacks instead of their own: a Wandering Glyph's adopted element, or Your
+ * Echo's copied one (null: a raw copy). Undefined when it imposes none. An imposed element is a damage type and a
+ * color only: those hits never put a status on the player.
+ */
+export function imposedElement(a: Actor): ElementId | null | undefined {
+  if (a.def?.adopts) return a.rule?.adopted ?? a.def.adopts;
+  if (a.rule?.echo) return a.rule.echo.element;
+  return undefined;
 }
 
 /** Resist of `a` to `element`: an adopted element is resisted by ENEMY_RULES.adoptResist, the rest by data. */

@@ -31,6 +31,11 @@ export interface BiomeDef {
   bossId: string;
   /** Boss actors waiting in the floor's secret room (spec §3.2 "Secret"), if the biome has one. */
   secretBoss?: string[];
+  /**
+   * Boss actors in the rift: the secret room the biome always has once the run's rift is open (`RunState.riftOpen`,
+   * spec C7c). The Void's rift holds Your Echo.
+   */
+  riftBoss?: string[];
   hazard: { name: string; dps: number; slow: number };
   music: { root: number; bpm: number };
   lore: string;
@@ -122,6 +127,7 @@ export const BIOMES: BiomeDef[] = [
       { enemyId: 'enemy.broken_hourglass', weight: 1.8, minDepth: 2 },
     ],
     bossId: 'enemy.unraveler',
+    riftBoss: ['enemy.echo'],
     hazard: { name: 'Null Rift', dps: 15, slow: 0.1 },
     music: { root: 43, bpm: 76 },
     lore: 'The space between spells, where the Hollow Sovereign waits for the Loom to be rewoven.',

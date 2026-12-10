@@ -23,7 +23,9 @@ export type EnemyShape =
   | 'standardBearer' | 'shieldbearer' | 'executioner' | 'gargoyle' | 'bloodHound' | 'hemora'
   | 'wanderingGlyph' | 'prismSentinel' | 'bibliophage' | 'paperBird' | 'scribe' | 'archivist'
   | 'inverseShard' | 'lightDevourer' | 'unthreadedWeaver' | 'brokenHourglass' | 'unraveler'
-  | 'sovereignCrown' | 'sovereignMantle';
+  | 'sovereignCrown' | 'sovereignMantle'
+  /** Your Echo: drawn from the player's own hero model (render/actorModels.ts), never from `buildEnemy`. */
+  | 'echo';
 
 /** Expanding ring wave (bell tolls): `gaps` safe openings of `gapDeg` each, at a random rotation per ring. */
 export interface RingWaveSpec {
@@ -41,7 +43,7 @@ export interface RingWaveSpec {
 }
 
 /** Boss rule modules (sim/bossRules.ts): arena changes per phase and boss-specific rules. */
-export type BossRuleId = 'warden' | 'morvane' | 'waxTwins' | 'hemora' | 'archivist' | 'unraveler' | 'sovereign';
+export type BossRuleId = 'warden' | 'morvane' | 'waxTwins' | 'hemora' | 'archivist' | 'unraveler' | 'sovereign' | 'echo';
 
 export interface BossConfig {
   rules: BossRuleId;
@@ -66,6 +68,8 @@ export interface ProjectileSpec {
   life: number;
   color: number;
   element?: ElementId;
+  /** Turn rate (rad/s) toward the player; 0 or absent flies straight (Your Echo's homing wisps). */
+  homing?: number;
 }
 
 /** One attack timeline: telegraph → active → recovery → cooldown. Drives logic, telegraph VFX and audio. */
@@ -120,7 +124,10 @@ export interface AttackDef {
   glyphs?: number;
   /** A grimoire read (the Archivist): reads rotate in data order and damage during the windup can interrupt them. */
   grimoire?: boolean;
-  /** The Archivist's copy of a player delivery: used only once phase 2 has picked this delivery. */
+  /**
+   * A copy of a player delivery, used only while the boss's rule state names this delivery: the Archivist from
+   * phase 2, Your Echo for the current entry of its repertoire.
+   */
   mimic?: DeliveryKind;
   /** `cut`: seconds the chasm left along the cut stays open (none when absent). */
   riftLife?: number;
@@ -507,6 +514,30 @@ export const ENEMIES: EnemyDef[] = [
       // The sweep throws the Mantle open for its recovery: the Crown can be hit then.
       { id: 'atk.mantle_sweep', kind: 'swipe', minRange: 0, maxRange: 3.6, telegraph: 0.8, active: 0.15, recovery: 1.2, cooldown: 3.2, damage: 20, radius: 4, arcDeg: 140, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true },
       { id: 'atk.threadfall', kind: 'slam', minRange: 0, maxRange: 3, telegraph: 0.9, active: 0.1, recovery: 0.9, cooldown: 4, damage: 18, radius: 3, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3] },
+    ],
+  },
+  // ---------------------------------------------------------------- The Void rift (content step C7c)
+  {
+    // Your Echo: the player's hero and Loom, cast back (bossRules.ts). The shape of each delivery is copied; the
+    // numbers are its own (at most 16 per hit, telegraphs of 0.7 s or more), and the copied element never puts a
+    // status on the player. It dashes after its casts and hesitates after every dash (its weak point).
+    id: 'enemy.echo', name: 'Your Echo', archetype: 'boss', shape: 'echo',
+    hp: 3000, speed: 3.6, radius: 0.5, height: 2.0, poise: 380, armor: 0.05, resist: {},
+    cost: 0, gold: 150, color: 0x16141e, accent: 0xc8b0ff, flying: false, preferredRange: [5, 9], knockbackResist: 1,
+    boss: { rules: 'echo' },
+    attacks: [
+      { id: 'atk.echo_bolts', kind: 'volley', minRange: 0, maxRange: 18, telegraph: 0.75, active: 0.1, recovery: 0.7, cooldown: 1.8, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 1, phases: [1, 2, 3], mimic: 'projectile',
+        projectile: { speed: 11, radius: 0.3, count: 5, spreadDeg: 9, life: 2.2, color: 0xc8b0ff } },
+      { id: 'atk.echo_beam', kind: 'beamSweep', minRange: 0, maxRange: 10, telegraph: 0.9, active: 1.2, recovery: 0.9, cooldown: 3, damage: 13, radius: 10, arcDeg: 100, token: 'none', weight: 1, phases: [1, 2, 3], mimic: 'beam', strikeElement: null },
+      { id: 'atk.echo_burst', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 3, damage: 14, radius: 2.2, arcDeg: 0, token: 'none', weight: 1, repeats: 3, phases: [1, 2, 3], mimic: 'explosion', strikeElement: null },
+      { id: 'atk.echo_field', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 1.1, active: 0.12, recovery: 0.9, cooldown: 3, damage: 16, radius: 3.2, arcDeg: 0, token: 'none', weight: 1, repeats: 1, phases: [1, 2, 3], mimic: 'area', strikeElement: null },
+      { id: 'atk.echo_wisps', kind: 'volley', minRange: 0, maxRange: 18, telegraph: 0.8, active: 0.1, recovery: 0.8, cooldown: 3, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 1, phases: [1, 2, 3], mimic: 'summon',
+        projectile: { speed: 4.5, radius: 0.36, count: 3, spreadDeg: 50, life: 4, color: 0xc8b0ff, homing: 1.3 } },
+      { id: 'atk.echo_glyphs', kind: 'glyph', minRange: 0, maxRange: 18, telegraph: 0.8, active: 0.1, recovery: 0.9, cooldown: 3.5, damage: 14, radius: 1.6, arcDeg: 0, token: 'none', weight: 1, phases: [1, 2, 3], mimic: 'trap', glyphs: 3, strikeElement: null },
+      { id: 'atk.echo_orbit', kind: 'spiral', minRange: 0, maxRange: 22, telegraph: 0.9, active: 2.0, recovery: 1.0, cooldown: 4, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 1, phases: [1, 2, 3], mimic: 'orbital',
+        projectile: { speed: 6, radius: 0.32, count: 3, spreadDeg: 120, life: 4, color: 0xc8b0ff } },
+      { id: 'atk.echo_chain', kind: 'volley', minRange: 0, maxRange: 18, telegraph: 0.7, active: 0.1, recovery: 0.7, cooldown: 1.8, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 1, phases: [1, 2, 3], mimic: 'chain',
+        projectile: { speed: 14, radius: 0.26, count: 3, spreadDeg: 6, life: 1.6, color: 0xc8b0ff } },
     ],
   },
 ];

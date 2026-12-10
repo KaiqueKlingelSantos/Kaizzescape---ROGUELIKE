@@ -1,6 +1,7 @@
-import { ECONOMY, FLOORS } from '../data/balance';
+import { BOSS_RULES, ECONOMY, FLOORS } from '../data/balance';
 import { CHARACTERS } from '../data/characters';
 import { getRelic, setProgress, type StatModifier } from '../data/relics';
+import { SIGIL_BY_ID } from '../data/sigils';
 import type { RunState } from '../sim/run';
 import type { Profile, RunRecord } from '../save/save';
 
@@ -133,6 +134,21 @@ export function runEchoes(run: RunState): number {
     + run.bonusEchoes - run.echoesLost);
 }
 
+/** The Void rift is open once the Hollow Sovereign has fallen in any run (spec C7c). */
+export function riftOpenFor(profile: Profile): boolean {
+  return profile.achievements.includes(BOSS_RULES.echo.unlockAchievement);
+}
+
+/**
+ * The Loom of the profile's previous run (its latest record), known sigil ids only, for Your Echo's phase 2.
+ * Null when there is no record or the record predates the rift (no `loom`).
+ */
+export function previousLoomOf(profile: Profile): string[] | null {
+  const last = profile.history[profile.history.length - 1];
+  if (!last || !Array.isArray(last.loom)) return null;
+  return last.loom.filter((id) => SIGIL_BY_ID.has(id));
+}
+
 export interface RunOutcome {
   echoes: number;
   achievementEchoes: number;
@@ -164,7 +180,10 @@ export function applyRun(profile: Profile, facts: RunFacts): RunOutcome {
       newCharacters.push(ch.id);
     }
   }
-  const record: RunRecord = { character: run.character.id, victory: facts.victory, time: run.time, kills: run.kills, rooms: run.roomsCleared, echoes: echoes + achievementEchoes, seed: run.seed, floor: run.floorIndex + 1 };
+  const record: RunRecord = {
+    character: run.character.id, victory: facts.victory, time: run.time, kills: run.kills, rooms: run.roomsCleared,
+    echoes: echoes + achievementEchoes, seed: run.seed, floor: run.floorIndex + 1, loom: run.loom.filter((x): x is string => !!x),
+  };
   profile.history = [...profile.history, record].slice(-20);
   return { echoes, achievementEchoes, newAchievements, newCharacters };
 }

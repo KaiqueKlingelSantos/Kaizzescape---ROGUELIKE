@@ -40,6 +40,8 @@ export type RuinsCue = 'adopt' | 'prism' | 'swarm' | 'glyphDraw' | 'glyphFuse' |
 /** Void Dimension sound cues (see AudioEngine.voidCue). */
 /** The Prison's Heart: the Mantle tearing open and re-knitting, the throne, the reel and the closing hand. */
 export type HeartCue = 'mantleOpen' | 'mantleKnit' | 'throneDown' | 'throneFall' | 'reel' | 'absorb' | 'handWarn' | 'handLand';
+/** Your Echo and the Void rift (spec C7c). */
+export type EchoCue = 'rift' | 'dash' | 'hesitate';
 export type VoidCue = 'implode' | 'swallow' | 'spit' | 'link' | 'bubble' | 'bubblePop' | 'cut' | 'riftClose' | 'severMark' | 'severCut' | 'severRestore';
 
 export class AudioEngine {
@@ -597,6 +599,30 @@ export class AudioEngine {
         if (!this.allow('handland', 1, 1, 0.9)) return;
         this.tone(this.sfxBus, 60, 0.6, { wave: 'sine', gain: 0.15, endFreq: 42, attack: 0.004 });
         this.hiss(this.sfxBus, 0.3, { gain: 0.06, type: 'lowpass', freq: 800, endFreq: 300, attack: 0.004 });
+        break;
+    }
+  }
+
+  echoCue(kind: EchoCue): void {
+    if (!this.ready) return;
+    switch (kind) {
+      case 'rift':
+        if (!this.allow('echorift', 1, 1, 1.0)) return;
+        // A low tear, then the secret chord played backwards (falling): something of yours, reversed.
+        this.hiss(this.sfxBus, 0.8, { gain: 0.09, type: 'bandpass', freq: 300, endFreq: 1400, q: 2, attack: 0.05 });
+        for (const [i, n] of [14, 10, 7, 3, 0].entries()) this.tone(this.sfxBus, 262 * Math.pow(2, n / 12), 0.45, { wave: 'sine', gain: 0.04, delay: 0.25 + i * 0.07 });
+        break;
+      case 'dash':
+        if (!this.allow('echodash', 1, 0.2, 0.6)) return;
+        // The player's dash whoosh, darker and with a reversed swell.
+        this.hiss(this.sfxBus, 0.2, { gain: 0.08, type: 'bandpass', freq: 700, endFreq: 2200, q: 1.5, attack: 0.12 });
+        this.tone(this.sfxBus, 196, 0.2, { wave: 'triangle', gain: 0.03, endFreq: 131, attack: 0.1 });
+        break;
+      case 'hesitate':
+        if (!this.allow('echohesitate', 1, 0.4, 0.7)) return;
+        // A held, wavering breath: the moment to strike.
+        this.tone(this.sfxBus, 392, 0.6, { wave: 'sine', gain: 0.035, endFreq: 370, attack: 0.02 });
+        this.tone(this.sfxBus, 587, 0.5, { wave: 'triangle', gain: 0.02, endFreq: 554, attack: 0.02, delay: 0.05 });
         break;
     }
   }

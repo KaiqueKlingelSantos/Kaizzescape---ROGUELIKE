@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { mergeStatic } from './meshMerge';
-import { glowMat, mesh, rig, std, track, type ModelRig } from './models';
+import { mergeStaticOutlined } from './meshMerge';
+import { ENEMY_OUTLINE, glowMat, mesh, outlineScale, rig, std, track, type ModelRig } from './models';
 
 /**
  * The six hero models (docs/specs/CONTENT_EXPANSION.md §3.1), procedural low-poly like every other model:
@@ -12,17 +13,57 @@ import { glowMat, mesh, rig, std, track, type ModelRig } from './models';
  * (Orin), floating flared robe with an orbiting anchor (Sefa), veiled four-armed figure under a wheel (Ilunë).
  */
 export function buildHero(characterId: string): ModelRig {
+  return mergeStatic(buildHeroBody(characterId));
+}
+
+/** A hero's pieces before static merging (shared by the hero and Your Echo). */
+function buildHeroBody(characterId: string): ModelRig {
   const c = CHARACTER_BY_ID.get(characterId) ?? CHARACTER_BY_ID.get('char.kaizz')!;
-  let r: ModelRig;
   switch (c.id) {
-    case 'char.brann': r = buildBrann(c.color, c.accent); break;
-    case 'char.vessa': r = buildVessa(c.color, c.accent); break;
-    case 'char.orin': r = buildOrin(c.color, c.accent); break;
-    case 'char.sefa': r = buildSefa(c.color, c.accent); break;
-    case 'char.ilune': r = buildIlune(c.color, c.accent); break;
-    default: r = buildKaizz(c.color, c.accent);
+    case 'char.brann': return buildBrann(c.color, c.accent);
+    case 'char.vessa': return buildVessa(c.color, c.accent);
+    case 'char.orin': return buildOrin(c.color, c.accent);
+    case 'char.sefa': return buildSefa(c.color, c.accent);
+    case 'char.ilune': return buildIlune(c.color, c.accent);
+    default: return buildKaizz(c.color, c.accent);
   }
-  return mergeStatic(r);
+}
+
+/**
+ * Your Echo (spec C7c): the player's own hero as a dark void silhouette. Every surface takes one near-black
+ * material with a faint sheen of the Echo's accent (a two-sided copy for open cloth), every glow and the hero's
+ * rim shells take the accent, and a small core floats over its head (the weak point the entity view swells
+ * while it hesitates). Outlined like every enemy (the rim shells get no second outline). Sharing three
+ * materials keeps it to a few draw calls whichever hero it copies.
+ */
+export function buildEcho(characterId: string, color: number, accent: number): ModelRig {
+  const r = buildHeroBody(characterId);
+  const glows = new Set<THREE.Material>(r.glow);
+  const sheen = new THREE.Color(accent);
+  const body = std(color, { roughness: 0.5, emissive: sheen, emissiveIntensity: 0.05 });
+  const cloth = std(color, { roughness: 0.5, emissive: sheen, emissiveIntensity: 0.05, side: THREE.DoubleSide });
+  const glow = glowMat(accent, 1.8);
+  const rim = rimMaterial(accent);
+  const old = new Set<THREE.Material>();
+  r.root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const mat = m.material as THREE.Material;
+    old.add(mat);
+    if (mat instanceof THREE.MeshBasicMaterial) m.material = mat.side === THREE.BackSide ? rim : glow;
+    else if (glows.has(mat)) m.material = glow;
+    else m.material = mat.side === THREE.DoubleSide ? cloth : body;
+  });
+  for (const m of old) m.dispose();
+  r.materials.length = 0;
+  r.glow.length = 0;
+  const coreMat = glowMat(accent, 2.5);
+  track(r, body, cloth, glow, coreMat);
+  r.glow.push(glow);
+  const core = mesh(new THREE.OctahedronGeometry(0.13), coreMat, 0, r.top + 0.3, 0);
+  r.body.add(core);
+  r.parts.core = core;
+  return mergeStaticOutlined(r, ENEMY_OUTLINE, (m) => ((m.material as THREE.Material).side === THREE.BackSide ? 0 : outlineScale(m)));
 }
 
 function rimMaterial(accent: number): THREE.MeshBasicMaterial {

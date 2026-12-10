@@ -281,3 +281,22 @@ Reading:
   - the first reel build (a central pull) ran at avg 0.409 ms but absorbed 1 bolt: the bolts orbited the throne. That result led to the steering change (spec, "As built in C7b");
   - the other cases, from the two of those runs whose full output was kept: stress 60 enemies p99 0.537–0.571 ms; stress void 60 p99 0.403–0.454 ms; 1,500 projectiles p99 0.497–0.738 ms.
   - Every case stays inside the 4 ms average and 10 ms p99 budgets (the reel case is held to 6 ms and 12 ms, like the projectile case).
+
+### 7.12 Content expansion C7c (the Void rift, Your Echo) — measured
+
+`node e2e/renderstats.mjs --biome biome.void_dimension --rift` on the C7c build (Kaizz, seed 8919). `--rift` opens the rift (debug `rift=1`), which forces a secret room and so changes the floor layout: its first three scenes are on a different floor from §7.10. The fourth scene, on its own page, is Your Echo in phase 3 under the twin multishot Loom, 6 ticks into a dash.
+
+| Preset | Rift floor: empty / 10 enemies / boss p3 / Echo p3 + multishot (dash) | Programs | Triangles (same scenes) |
+|---|---|---|---|
+| Low | 46 / 148 / 70 / 72 | 36–37 | 150,095 / 159,403 / 152,755 / 155,057 |
+| Medium | 59 / 161 / 83 / 85 | 36–37 | 150,108 / 159,416 / 152,768 / 155,070 |
+| High | 84 / 230 / 118 / 121 | 51–52 | 164,558 / 176,432 / 167,819 / 170,742 |
+
+- The Echo fight costs about as much as the Unraveler in phase 3 (72 against 70 draw calls on Low, 121 against 118 on High): one boss model (the hero body with swapped materials, merged with its outline), the copies in the shared hostile pools, and the afterimage in the shared particle pool. The rift seam is one instanced draw.
+- The rift floor has about 30k fewer triangles than the closed-rift floor (150k against 180k on Low): its forced secret room changes the layout, so the shard ring has fewer cells. Different floors, not a saving.
+- Re-measured on the same build: the Void without the rift is unchanged from §7.10 (42/150/68 on Low, 83/235/116 on High, same triangles), and the Forest is unchanged (42/110/62 and 83/178/108).
+- `npm run bench`, two runs on the final code (one inside the full `npm test`):
+  - new "echo phase 3" case: the rift room, the Echo kept in phase 3 (both Looms interleaved), the player holding a twin multishot Loom and dashing every 1.5 s. avg 0.097–0.117 ms, p50 0.090–0.092 ms, p99 0.180–0.319 ms, max 2.4–4.6 ms over 1,800 measured ticks; 11 copies, 3 own dashes and 7 mirrored dashes in 2,040 ticks; 2 GCs (0.8–1.3 ms). The higher numbers are the run inside the full `npm test`, with 27 test workers sharing the CPU;
+  - the other cases: stress void 60 p99 0.342–0.658 ms; reel 1500 p99 1.085–2.433 ms (2.433 inside the full `npm test`);
+  - every case stays inside the 4 ms average and 10 ms p99 budgets.
+- Per tick the Echo rule is arithmetic on its state (no allocation, inferred from the code); its repertoire arrays are built on its first tick and at each phase change, and its dash probe walks at most 45 circle tests, only when a dash starts.

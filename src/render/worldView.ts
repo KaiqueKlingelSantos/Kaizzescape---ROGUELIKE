@@ -147,8 +147,10 @@ export class WorldView {
     s.push(ev.on('doorsChanged', () => this.level.refreshDynamic()));
     s.push(ev.on('secretRevealed', (e) => {
       this.level.refreshDynamic();
-      this.particles.burst(e.x, e.y, 0.8, 0x7cf3ff, { count: 40, speed: 5, life: 0.8, size: 0.3, drag: 2, gravity: 6, up: 2 }, 2.2);
-      this.r.iso.addTrauma(0.3);
+      // The Void rift tears in the Echo's violet; other secret walls in the Weave's cyan.
+      const rift = w.floor.rift;
+      this.particles.burst(e.x, e.y, 0.8, rift ? 0xc8b0ff : 0x7cf3ff, { count: rift ? 56 : 40, speed: 5, life: rift ? 1.1 : 0.8, size: 0.3, drag: 2, gravity: rift ? 2 : 6, up: 2 }, 2.2);
+      this.r.iso.addTrauma(rift ? 0.45 : 0.3);
     }));
     s.push(ev.on('arenaWarning', (e) => this.level.showWarning(e.tiles)));
     s.push(ev.on('arenaChanged', () => { this.level.clearWarning(); this.level.refreshDynamic(); }));
@@ -162,7 +164,7 @@ export class WorldView {
     }));
     s.push(ev.on('trait', (e) => this.traits.onTrait(e)));
     // ---- C4: catacomb threats and rules
-    s.push(ev.on('enemyBeam', (b) => this.fx.hostileBeam(b.x0, b.y0, b.x1, b.y1, b.width)));
+    s.push(ev.on('enemyBeam', (b) => this.fx.hostileBeam(b.x0, b.y0, b.x1, b.y1, b.width, b.tint ? b.color : undefined)));
     s.push(ev.on('ringWave', (e) => {
       this.fx.shockwave(e.x, e.y, 1.4, e.color, true, false, false);
       this.r.iso.addTrauma(0.12);
@@ -376,6 +378,17 @@ export class WorldView {
     s.push(ev.on('shoved', (e) => {
       this.particles.burst(e.x, e.y, 0.5, 0xd8d0c4, { count: 10, speed: 2.2, life: 0.4, size: 0.18, drag: 3 }, 1.2);
     }));
+    s.push(ev.on('echo', (e) => {
+      const color = w.actorById(e.actorId)?.def?.accent ?? 0xc8b0ff;
+      if (e.kind === 'dash' || e.kind === 'mirror') {
+        // Push-off: a puff of its rim color behind it (the afterimage follows in update()).
+        this.particles.burst(e.x, e.y, 0.3, color, { count: 12, speed: 2.4, life: 0.35, size: 0.18, drag: 4 }, 1.6);
+      } else if (e.kind === 'hesitate') {
+        // A slow ring of motes falls from the open core.
+        const a = w.actorById(e.actorId);
+        if (a) this.particles.ring(a.x, a.y, 2.3, 0.45, color, 10, { out: 0.6, up: -0.4, life: 0.7, size: 0.12, drag: 1.5 }, 1.6);
+      }
+    }));
     s.push(ev.on('bossPhase', () => {
       this.r.iso.addTrauma(0.7);
       this.r.kickAberration(POST.aberration.bossPhase);
@@ -417,6 +430,11 @@ export class WorldView {
     for (const a of w.actors) {
       if (!a.alive || a.team !== TEAM_ENEMY) continue;
       if (a.status.time[STATUS_INDEX.burning] > 0 && Math.random() < dt * 8) this.particles.emit(a.x, a.y, 0.8, 0, 0, 1.6, 0xff6a1f, 0.4, 0.22, 0, -2, 2, 2.4);
+      // Your Echo's dash leaves a short afterimage: a column of its rim color that hangs, then fades.
+      if (a.ai?.state === 'dash') {
+        const color = a.def!.accent;
+        for (let k = 0; k < 5; k++) this.particles.emit(a.x, a.y, 0.25 + k * 0.35, 0, 0, 0, color, 0.26, 0.55, 0.12, 0, 0.5, 0.9);
+      }
     }
     const ppm = this.r.height / (ISO.viewHeight / this.r.iso.zoom) * this.r.renderer.getPixelRatio();
     this.particles.setScale(ppm);

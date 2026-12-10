@@ -181,10 +181,11 @@ export class FxView {
 
   /**
    * Hostile beam (lantern sweep, vine lash): the enemy threat language, a dark core drawn over a hot
-   * magenta rim, whatever the attack's element. Re-emitted every other sim tick while the beam lives,
-   * so each piece is very short-lived and the beam follows the sweep without trailing copies.
+   * magenta rim, whatever the attack's element (`rim` recolors it for Your Echo's copied beams; the core stays dark).
+   * Re-emitted every other sim tick while the beam lives, so each piece is very short-lived and the beam follows
+   * the sweep without trailing copies.
    */
-  hostileBeam(x0: number, y0: number, x1: number, y1: number, width: number): void {
+  hostileBeam(x0: number, y0: number, x1: number, y1: number, width: number, rim?: number): void {
     const len = Math.hypot(x1 - x0, y1 - y0);
     if (len < 0.05) return;
     for (const layer of [0, 1]) {
@@ -200,7 +201,7 @@ export class FxView {
       m.position.set((x0 + x1) / 2, 0.75, (y0 + y1) / 2);
       m.rotation.set(0, -Math.atan2(y1 - y0, x1 - x0), 0);
       m.scale.set(len, w, w);
-      if (!core) (m.material as THREE.MeshBasicMaterial).color.copy(HOSTILE_RIM);
+      if (!core) (m.material as THREE.MeshBasicMaterial).color.copy(rim === undefined ? HOSTILE_RIM : hdr(rim, 2.2));
       this.transients.push({ obj: m, life: 0.07, maxLife: 0.07, kind: 'beam', radius: w });
     }
   }
@@ -341,7 +342,7 @@ export class FxView {
         tmpObj.scale.setScalar(r * 0.75);
         this.hostileCores.push(tmpObj);
         tmpObj.scale.setScalar(r * 1.45);
-        this.hostileHalos.push(tmpObj, HOSTILE_RIM);
+        this.hostileHalos.push(tmpObj, p.tint ? hdr(p.color, 2.2) : HOSTILE_RIM);
         continue;
       }
       const core = hdr(p.color, 2.6);

@@ -11,7 +11,7 @@ import { bossTitleOf, getEnemy } from '../data/enemies';
 import { Autopilot } from '../dev/autopilot';
 import { Stage } from '../dev/stage';
 import { cloneBindings, InputManager } from '../input/input';
-import { applyRun, metaModifiers, metaUnlockedSigils } from '../meta/progression';
+import { applyRun, metaModifiers, metaUnlockedSigils, previousLoomOf, riftOpenFor } from '../meta/progression';
 import { NullPlatform, type PlatformServices } from '../platform/platform';
 import { GameRenderer } from '../render/renderer';
 import { WorldView, type FeelSettings } from '../render/worldView';
@@ -203,6 +203,9 @@ class App implements UiContext {
   startRun(characterId: string): void {
     const seed = DEBUG && params.has('seed') ? Number(params.get('seed')) >>> 0 : (Math.floor(Math.random() * 0x7fffffff) ^ Date.now()) >>> 0;
     const run = new RunState(seed, characterId, metaModifiers(this.profile), metaUnlockedSigils(this.profile), 0, debugRunPlan());
+    // The Void rift (spec C7c) opens once the Hollow Sovereign has fallen; debug `&rift=1` forces it for checks.
+    run.riftOpen = riftOpenFor(this.profile) || (DEBUG && params.get('rift') === '1');
+    run.previousLoom = previousLoomOf(this.profile);
     this.menuCharacter = characterId;
     this.stack.clear();
     this.beginSession(run, false);

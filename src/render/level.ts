@@ -99,6 +99,27 @@ function trimmedBox(w: number, h: number, d: number, drop: ReadonlyArray<readonl
   return g;
 }
 
+/**
+ * A jagged seam down the middle of all four faces of a 1×h×1 wall block: three stacked strips per axis, each
+ * jogged sideways, merged into one geometry (one instanced draw for every rift wall tile).
+ */
+function riftSeamGeometry(h: number, width: number, jog: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const seg = h / 3;
+  const offsets = [0, jog, -jog * 0.6];
+  for (let k = 0; k < 3; k++) {
+    const y = seg * (k + 0.5);
+    // Strips overlap by `width` at the joints but stop short of the top face (no line across the wall's top).
+    const sh = Math.min(seg + width, h - 0.02 - (y - (seg + width) / 2));
+    const sy = y - (seg + width) / 2 + sh / 2;
+    parts.push(new THREE.BoxGeometry(width, sh, 1.02).translate(offsets[k], sy, 0));
+    parts.push(new THREE.BoxGeometry(1.02, sh, width).translate(0, sy, -offsets[k]));
+  }
+  const merged = mergeGeometries(parts)!;
+  for (const p of parts) p.dispose();
+  return merged;
+}
+
 export class LevelView {
   readonly group = new THREE.Group();
   private readonly map: TileMap;
@@ -127,6 +148,9 @@ export class LevelView {
   private riftEdgeMesh: THREE.InstancedMesh | null = null;
   private riftCoverMat: THREE.MeshBasicMaterial | null = null;
   private riftEdgeMat: THREE.MeshStandardMaterial | null = null;
+  /** Rift floors (C7c): the violet seam on the secret wall that hides Your Echo. */
+  private riftSeamMesh: THREE.InstancedMesh | null = null;
+  private riftSeamMat: THREE.MeshStandardMaterial | null = null;
   private readonly doorMat: THREE.MeshStandardMaterial;
   private readonly warnMat: THREE.MeshBasicMaterial;
   private readonly secretMat: THREE.MeshStandardMaterial;
@@ -775,6 +799,14 @@ export class LevelView {
     const top = this.paletteColor(this.biome.palette.wallTop).multiplyScalar(1.15);
     const side = this.paletteColor(this.biome.palette.wall).multiplyScalar(1.2);
     this.secretMesh = this.replace(this.secretMesh, secrets, colorBoxGeometry(1, WALL_HIGH, 1, top, side, 0.7), this.secretMat, WALL_HIGH / 2);
+    if (this.riftSeamMesh) { this.group.remove(this.riftSeamMesh); this.riftSeamMesh.geometry.dispose(); this.riftSeamMesh.dispose(); this.riftSeamMesh = null; }
+    // One tear per rift wall, on the middle block of its run (a seam on every block reads as a fence).
+    const seams = this.floor.rift ? secrets.filter((i) => this.midSecret(i)) : [];
+    if (seams.length) {
+      const S = ENVIRONMENT.riftSeam;
+      this.riftSeamMat ??= new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(S.color), emissiveIntensity: S.intensity, roughness: 0.6 });
+      this.riftSeamMesh = this.replace(null, seams, riftSeamGeometry(WALL_HIGH, S.width, S.jog), this.riftSeamMat, 0);
+    }
     // Hazard floor tint + thorn spikes.
     const hazardTint = new THREE.Color(this.look.materials.hazardTile);
     for (let i = 0; i < map.tiles.length; i++) {
@@ -946,6 +978,15 @@ export class LevelView {
     this.group.add(this.hazardEdgeMesh);
   }
 
+  /** A secret-wall tile with secret wall on both sides along one axis (the middle of a door-wide run). */
+  private midSecret(i: number): boolean {
+    const { map } = this;
+    const x = i % map.width;
+    const y = (i / map.width) | 0;
+    const s = (tx: number, ty: number): boolean => map.get(tx, ty) === Tile.SecretWall;
+    return (s(x - 1, y) && s(x + 1, y)) || (s(x, y - 1) && s(x, y + 1));
+  }
+
   private replace(old: THREE.InstancedMesh | null, cells: number[], geo: THREE.BufferGeometry, mat: THREE.Material, y: number): THREE.InstancedMesh {
     if (old) { this.group.remove(old); old.geometry.dispose(); old.dispose(); }
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, cells.length));
@@ -1015,5 +1056,6 @@ export class LevelView {
     this.waxMat?.dispose();
     this.riftCoverMat?.dispose();
     this.riftEdgeMat?.dispose();
+    this.riftSeamMat?.dispose();
   }
 }

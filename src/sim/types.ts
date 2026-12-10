@@ -20,8 +20,11 @@ export class StatusSet {
   }
 }
 
-/** `dormant`: inert and immune (a snuffed Wax Twin waiting to relight). */
-export type AIStateId = 'spawning' | 'chase' | 'windup' | 'active' | 'recover' | 'stagger' | 'transition' | 'dormant' | 'latched' | 'dead';
+/**
+ * `dormant`: inert and immune (a snuffed Wax Twin waiting to relight). `dash` and `hesitate`: Your Echo's dash
+ * (immune) and the still moment after it (core exposed); bossRules owns both.
+ */
+export type AIStateId = 'spawning' | 'chase' | 'windup' | 'active' | 'recover' | 'stagger' | 'transition' | 'dormant' | 'latched' | 'dash' | 'hesitate' | 'dead';
 
 export interface AIState {
   state: AIStateId;
@@ -93,6 +96,39 @@ export interface RuleState {
   linkPulse: number;
   /** Light Devourer: projectiles swallowed since its last volley. */
   charges: number;
+  /** Your Echo: its repertoires, rotation and dash (null for every other actor, and until its first tick). */
+  echo: EchoState | null;
+}
+
+/** One entry of Your Echo's repertoire: a delivery it copies and the element it carries (null: raw). */
+export interface EchoEntry {
+  kind: DeliveryKind;
+  element: ElementId | null;
+}
+
+/** Your Echo's rule state (bossRules.ts): repertoires from two Looms, the rotation and the dash. */
+export interface EchoState {
+  /** The player's Loom when the fight started, the previous run's Loom, and both interleaved (phase 3). */
+  current: EchoEntry[];
+  previous: EchoEntry[];
+  both: EchoEntry[];
+  /** Next entry of the phase's repertoire to cast. */
+  index: number;
+  /** Element of the cast in progress (its strikes, glyphs and bolts carry it). */
+  element: ElementId | null;
+  /** Casts since the last dash, and the world time the next dash after a cast is allowed. */
+  castsSinceDash: number;
+  dashReadyAt: number;
+  /** The dash in progress: direction and speed (ai.timer holds its time left). */
+  dashDirX: number;
+  dashDirY: number;
+  dashSpeed: number;
+  /** Phase 3: the last player dash seen (PlayerState.dashSerial), a copied dash waiting (-1: none) and its direction. */
+  seenDash: number;
+  mirrorAt: number;
+  mirrorDirX: number;
+  mirrorDirY: number;
+  lastMirrorAt: number;
 }
 
 /** A time bubble (Broken Hourglass): slows the player and the player's projectiles inside it. */
@@ -275,6 +311,11 @@ export interface Projectile {
   detonate: boolean;
   shape: VisualShape;
   color: number;
+  /**
+   * Enemy projectile drawn with `color` as its rim instead of the hostile magenta (Your Echo's copies, recolored by the
+   * copied element); its core stays dark, so it still reads as a threat. Player projectiles ignore it.
+   */
+  tint: boolean;
   pullRadius: number;
   bounceBurst: number;
   areaMul: number;
@@ -375,6 +416,8 @@ export interface GroundStrike {
   team: number;
   element: ElementId | null;
   telegraphId: number;
+  /** Damage flags of the hit (DMG_NO_STATUS: Your Echo's copied element deals its damage type only). */
+  flags?: number;
 }
 
 export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal' | 'fusionLoom';
@@ -453,6 +496,11 @@ export interface SimEvents {
   status: { targetId: number; status: StatusId };
   playerHurt: { amount: number; hp: number };
   playerDash: { x: number; y: number; dirX: number; dirY: number };
+  /**
+   * Your Echo: `repertoire` (fight start or a new phase), `cast` (a copy starts), `dash` (its own dash after a cast),
+   * `mirror` (phase 3: a copy of the player's dash), `hesitate` (the still moment after a dash).
+   */
+  echo: { actorId: number; kind: 'repertoire' | 'cast' | 'dash' | 'mirror' | 'hesitate'; x: number; y: number; dirX: number; dirY: number; phase: number; delivery: DeliveryKind | null; element: ElementId | null };
   playerStrike: { x: number; y: number; angle: number; hits: number };
   playerDeath: { revived: boolean };
   telegraph: TelegraphShape;
@@ -493,7 +541,8 @@ export interface SimEvents {
   /** A ring wave started (presentation reads the live wave from `world.waves`). */
   ringWave: { id: number; x: number; y: number; color: number; heavy: boolean };
   /** An enemy beam segment this tick (sweeping lantern light, fire jets, vine sweeps). */
-  enemyBeam: { x0: number; y0: number; x1: number; y1: number; color: number; width: number };
+  /** `tint`: draw the rim in `color` (Your Echo's copies) instead of the hostile magenta; the core stays dark. */
+  enemyBeam: { x0: number; y0: number; x1: number; y1: number; color: number; width: number; tint?: boolean };
   /** Echo Thief: Echoes taken from the run, returned (doubled) on its death, or lost when it escapes. */
   echoStolen: { x: number; y: number; amount: number };
   echoReturned: { x: number; y: number; amount: number };

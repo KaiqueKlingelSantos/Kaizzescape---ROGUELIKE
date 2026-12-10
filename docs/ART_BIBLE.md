@@ -27,7 +27,7 @@ Each biome has **one dominant color, one supporting color and one accent** (`BIO
 | Abyssal Catacombs | `#3d4152` cold slate | `#5a5546` bone and wax | `#b7a8ff` echo violet | Art-directed (C4) |
 | Crimson Citadel | `#544648` dusk masonry | `#7a1e2c` oxblood | `#ff3a55` crimson | Art-directed (C5) |
 | Arcane Ruins | `#434860` blue-violet slate | `#6a5a3a` old walnut (shelves) | `#8fa8ff` periwinkle glyph light | Art-directed (C6). The accent is periwinkle, not cyan: decor stays ≥ 25° of hue from the hero's cyan (`tests/art-direction.test.ts`) |
-| Void Dimension | `#3e3c4c` dusky violet slate | `#020104` chasm black (open rifts) and `#3a3650` shard stone | `#c8b0ff` pale violet | Art-directed (C7a). The floor is not near-black: the chasm owns the darkest value, so the floor stays in its band and the pit reads at a glance |
+| Void Dimension | `#3e3c4c` dusky violet slate | `#020104` chasm black (open rifts) and `#3a3650` shard stone | `#c8b0ff` pale violet | Art-directed (C7a). The floor is not near-black: the chasm owns the darkest value, so the floor stays in its band and the pit reads at a glance. C7c: on a rift floor, the rift's secret wall carries one jagged `#c8b0ff` seam on its middle block (`ENVIRONMENT.riftSeam`, steady) |
 | Prison Heart | `#4a3a46` warm plum weave | `#1c141c` walls with `#3a2a38` tops; violet-plum spools (hue 0.76–0.84) | `#b8ffc8` weave green | Art-directed (C7b). The accent was planned as pale rose and moved to green: rose sat on the hostile magenta. Thread walls are dark like the room walls and 1.9 m tall, so a closed ring reads as wall |
 
 **Room moods** (`BiomeLook.moods`) shift the grade without changing gameplay colors:
@@ -101,7 +101,7 @@ Hostile threats are carried by **structure**, not hue alone, so any element the 
 
 | Role | Look | Token |
 |---|---|---|
-| Hostile projectile | dark core `#12030a` + magenta HDR rim | `ROLE_COLORS.hostileRim / hostileCore` |
+| Hostile projectile | dark core `#12030a` + magenta HDR rim. Exception (C7c): Your Echo's copies draw the rim in the copied element's color; the dark core stays, so they still read as hostile | `ROLE_COLORS.hostileRim / hostileCore`; `Projectile.tint`, `enemyBeam.tint` |
 | Ground telegraph | outline at full size immediately, inner fill grows to the edge exactly at activation, same shape as the hitbox | `telegraph` (colorblind mode: `telegraphColorblind`, plus stripes) |
 | Arena warning | slow, shallow red pulse (≤ 1.2 Hz, ±22%) | `arenaWarning`, `PULSES.arenaWarning` |
 | Spawn portal | indigo `#8a7dff`, outside the element hues (Arcane `#c77dff`, Shadow `#7b4dff` are close; separation by motion: portals rise, Arcane rings spin) | `spawnPortal` |

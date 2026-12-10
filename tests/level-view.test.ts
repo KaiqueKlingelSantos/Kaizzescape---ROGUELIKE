@@ -4,6 +4,8 @@ import { BIOMES } from '../src/data/biomes';
 import { biomeLook } from '../src/data/artDirection';
 import { ENEMIES, getEnemy } from '../src/data/enemies';
 import { buildEnemy } from '../src/render/models';
+import { buildActorModel } from '../src/render/actorModels';
+import { CHARACTERS } from '../src/data/characters';
 import { LevelView } from '../src/render/level';
 import { WaveView } from '../src/render/waves';
 import { generateFloor } from '../src/world/dungeon';
@@ -100,13 +102,16 @@ describe('Catacomb presentation pieces', () => {
 
   it('every enemy model stays within the draw-call budget: static pieces merged, one outline mesh per group', () => {
     // PERFORMANCE_REPORT §7.7: the Vertebra Crawler had 52 meshes before merging; bosses may use more parts.
-    for (const def of ENEMIES) {
-      const rig = buildEnemy(def.shape, def.color, def.accent);
+    // Your Echo copies the hero being played: every hero's Echo is checked.
+    const models = ENEMIES.flatMap((def) => (def.shape === 'echo'
+      ? CHARACTERS.map((c) => ({ def, label: `${def.id} as ${c.id}`, rig: buildActorModel(def, c.id) }))
+      : [{ def, label: def.id, rig: buildActorModel(def, 'char.kaizz') }]));
+    for (const { def, label, rig } of models) {
       let meshes = 0;
       rig.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes++; });
-      expect(meshes, def.id).toBeLessThanOrEqual(def.archetype === 'boss' ? 16 : 12);
-      expect(rig.outlines.length, `${def.id} keeps an outline`).toBeGreaterThan(0);
-      for (const o of rig.outlines) expect((o.material as THREE.Material).side, def.id).toBe(THREE.BackSide);
+      expect(meshes, label).toBeLessThanOrEqual(def.archetype === 'boss' ? 16 : 12);
+      expect(rig.outlines.length, `${label} keeps an outline`).toBeGreaterThan(0);
+      for (const o of rig.outlines) expect((o.material as THREE.Material).side, label).toBe(THREE.BackSide);
     }
   });
 

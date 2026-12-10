@@ -2,6 +2,58 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-10 — Content expansion C7c: the Void rift and Your Echo (secret boss)
+
+Spec: `docs/specs/CONTENT_EXPANSION.md` §3.3. The design and acceptance criteria were written before the code, under "Design for C7c". The differences are written under "As built in C7c".
+
+**Built**
+- **Unlock.** Once the profile holds `ach.sovereign_slain` (the Hollow Sovereign defeated once), every run opens the Void rift (`RunState.riftOpen`, `riftOpenFor`). Profiles without it get exactly the floors they had before.
+- **The rift.** With the rift open, every Void floor has exactly one 16 × 16 secret room behind a breakable wall, holding Your Echo (`BiomeDef.riftBoss`, `generateFloor(..., { rift })`). Its reward is the usual secret chest plus two cursed relics; the Echo never ends the floor. A closed rift leaves every floor unchanged.
+- **Your Echo** (`enemy.echo`, rules module `echo` in `bossRules.ts`):
+  - it reads the player's Loom as a repertoire (one entry per compiled cast node: delivery kind and element, at most 6; an empty Loom gives one raw projectile) and casts it in order with one copy attack per delivery kind (8 copies, numbers fixed by data, 0.7 s+ telegraphs, at most 16 per hit);
+  - copies carry the element as damage type and color only, never a status on the player;
+  - phase 1 uses the current Loom, phase 2 the Loom saved with the previous run (or the hero's starting Loom), phase 3 both interleaved, and copies each player dash 0.25 s later;
+  - after each copy it dashes 4.5 m sideways (immune while dashing, walkable ground only), then hesitates 0.8 s with its core open (+60% damage taken).
+- **Save.** `RunRecord.loom` (optional; no save version bump); malformed values are dropped on load.
+- **Presentation:**
+  - the Echo is drawn from the player's own hero (all six), as a dark silhouette with a pale-violet rim, the hostile outline and a core above the head;
+  - a dash afterimage, the hesitation slump and falling motes, a violet burst when the rift tears open, a jagged violet seam on the closed rift wall;
+  - its projectile and beam copies draw their rim in the copied element over the dark hostile core;
+  - HUD toasts (rift, the three phases, the first hesitation), EN and PT-BR; PT-BR name "Seu Eco"; procedural cues for the rift, the dash and the hesitation.
+- **Dev:** `stage.echo(...)`; `--rift` scenes in `e2e/biome-capture.mjs` and `e2e/renderstats.mjs`; an "echo phase 3" bench case.
+- **Docs:** spec as-built, PERFORMANCE_REPORT §7.12, ART_BIBLE (threat-language exception and the Void row), licenses line; GDD and ROADMAP list Your Echo as implemented.
+
+**Verified**
+- `npm run typecheck` is clean.
+- `npm test` gives 364 passed and 1 skipped (bench included):
+  - `tests/echo.test.ts` holds 19 tests that cover every C7c acceptance criterion:
+    - data: a walking boss with its own rules, drawn from the hero, listed as the Void's rift boss; one copy per delivery kind, each telegraphed 0.7 s or more and at most 16 per hit;
+    - floor and unlock: a closed rift leaves the Void floor as it was, and an open one changes nothing in other biomes; with the rift open, every seed tested gives exactly one hidden 16 × 16 secret room holding Your Echo (`validateFloor` passes); the same seed and rift give the same floor; the rift follows the achievement and the run floor follows the run flag;
+    - repertoire: compiled nodes in cast order with their elements; at most 6 entries, an empty Loom gives one raw projectile, unknown ids are skipped; phase 1 current, phase 2 previous run or starting Loom, phase 3 interleaved;
+    - copies: cast in order and starting over; a Fire copy's bolts deal fire damage in the fire color, are drawn tinted and put no status on the player; a copied explosion's strikes carry the element without its status;
+    - dash and hesitation: at least 4 m sideways onto walkable ground with no damage taken; 0.8 s with no attack and 1.6× damage; a player dash is copied in phase 3 within 0.3 s and not in phase 1;
+    - phases and death: three phases always seen; its death clears the rift room with the secret reward and does not end the floor;
+    - the saved Loom: a finished run's record holds its Loom, read back for the next run; a record without one or with a malformed one loads.
+  - `tests/level-view.test.ts` builds the Echo for all six heroes within the 16-mesh boss budget; `tests/audio.test.ts` plays the Echo cues before audio unlock.
+- A one-off comparison against the pre-C7c generator (every implemented biome × 40 seeds, rift closed) found identical tiles and rooms (temporary test, removed after the run).
+- `npm run bench` and the bench inside `npm test`: new "echo phase 3" case avg 0.097–0.117 ms, p99 0.180–0.319 ms (§7.12); every case inside budget.
+- `npm run build && npm run e2e` passes 41/41 on the final code. The e2e profile never kills the Sovereign, so the rift is not reached there.
+- `node e2e/renderstats.mjs --biome biome.void_dimension --rift`: the Echo scene costs 72 draw calls on Low and 121 on High (§7.12). The Void without the rift (42/150/68 on Low) and the Forest (42/110/62) are unchanged.
+- `node e2e/biome-capture.mjs --biome biome.void_dimension --label c7c --rift`: the closed rift wall, the tear, phase 1, the dash, the hesitation (phase 2), phase 3 and Vessa's Echo, color and grayscale (`docs/visual/c7c/`), with no console error. The sheets were reviewed three times (see below).
+
+**Found and fixed during C7c**
+- **Copies drew in the hostile magenta.** The hostile projectile view ignored a projectile's color, so the spec's "recolored by the copied element" was not visible in the first capture. Fixed with a `tint` flag limited to the Echo's copies (rim in the element color, dark core kept).
+- **First capture review:** the rift seam on every wall block read as a fence (now one tear on the middle block, inside the wall's height, brighter); the afterimage read as a ladder of dots (now five larger soft motes).
+- **The capture stage stood the player inside the hidden room.** Both doors of a secret corridor are marked secret, and `stage.echo` picked the rift's own door; it now picks the parent's door, which faces the rift.
+- Test helpers read the Echo's rule state before it existed and met re-rolled cooldowns after phase changes; the helpers now create the state up front and hold casts after each phase step.
+- The PT-BR name was missing ("every biome, hero and enemy has a PT-BR name" failed until `enemy.echo` was added).
+
+**Not done in C7c (honest list)**
+- The rift is not reached by the e2e autopilot: its profile never defeats the Sovereign. The rift is checked by unit tests, and in the real build through the debug `&rift=1` capture and render-cost scenes.
+- No capture frame shows the beam, glyph or wisp copies; their rendering reuses the existing enemy views, and the tint path is shared with the bolts that the capture shows.
+- No new recorded audio: the three cues are procedural, and none was reviewed by ear (no audio output in the container).
+- The fight was not playtested against a mortal player; only unit tests and staged captures exercised it.
+
 ## 2026-12-09 — Content expansion C7b: the Prison Heart (floor 6, the Hollow Sovereign)
 
 Spec: `docs/specs/CONTENT_EXPANSION.md` §3.2 and §3.3. The design and acceptance criteria were written before the code, under "Design for C7b". The differences are written under "As built in C7b".

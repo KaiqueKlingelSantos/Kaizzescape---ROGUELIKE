@@ -338,4 +338,47 @@ describe('Simulation performance benchmark', () => {
     expect(s.avg).toBeLessThan(6);
     expect(s.p99).toBeLessThan(12);
   });
+
+  it('keeps Your Echo cheap in its last phase (both Looms, dashes, mirrored dashes) against a multishot Loom', async () => {
+    const voidBiome = BIOMES.find((b) => b.id === 'biome.void_dimension')!;
+    const run = new RunState(77, 'char.kaizz', [], [], 0, [{ biomeId: voidBiome.id, kind: 'floor' }]);
+    run.riftOpen = true;
+    run.previousLoom = ['sigil.element.ice', 'sigil.multishot', 'sigil.spark_bolt', 'sigil.glyph_mine'];
+    run.loom = ['sigil.twin_cast', 'sigil.multishot', 'sigil.element.fire', 'sigil.spark_bolt', 'sigil.element.lightning', 'sigil.orbit_shards'];
+    run.recompile();
+    const w = new World(generateFloor(77, voidBiome, 'floor', { rift: true }), run);
+    const room = w.floor.rooms.find((r) => r.type === 'secret')!;
+    w.rooms.state[room.index].phase = 'cleared';
+    const p = w.player;
+    p.x = room.cx + 0.5;
+    p.y = room.cy + 4.5;
+    const echo = w.spawnEnemy('enemy.echo', room.cx + 0.5, room.cy - 2.5, { room: room.index });
+    echo.ai!.state = 'chase';
+    echo.ai!.timer = 0;
+    echo.phase = 3;
+    const counts = { cast: 0, dash: 0, mirror: 0 };
+    w.events.on('echo', (e) => { if (e.kind === 'cast' || e.kind === 'dash' || e.kind === 'mirror') counts[e.kind]++; });
+    const inp: SimInput = { ...EMPTY_INPUT, castHeld: true };
+    const input = (t: number): SimInput => {
+      const ang = t * 0.02;
+      inp.moveX = Math.cos(ang); inp.moveY = Math.sin(ang);
+      inp.aimX = echo.x; inp.aimY = echo.y;
+      inp.dashPressed = t % 90 === 0; // a dash every 1.5 s, for the phase-3 mirror
+      echo.hp = echo.maxHp; // immortal: stays in phase 3 for the whole measurement
+      return inp;
+    };
+    runTicks(w, 240, input);
+    await flushGc();
+    const gc0 = gcCount; const gcMs0 = gcMs;
+    const samples = runTicks(w, 1800, input);
+    await flushGc();
+    const s = stats(samples);
+    report.push(`echo phase 3          avg ${fmt(s.avg)} ms  p50 ${fmt(s.p50)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  ` +
+      `(2040 ticks, ${counts.cast} copies, ${counts.dash} dashes, ${counts.mirror} mirrored, ${gcCount - gc0} GCs = ${fmt(gcMs - gcMs0)} ms)`);
+    expect(echo.alive).toBe(true);
+    expect(counts.dash).toBeGreaterThan(0);
+    expect(counts.mirror).toBeGreaterThan(0);
+    expect(s.avg).toBeLessThan(4);
+    expect(s.p99).toBeLessThan(10);
+  });
 });

@@ -1,6 +1,7 @@
 // KAIZZESCAPE render workload: draw calls, triangles, particles (points), shader programs and memory
 // objects per frame, for each quality preset, in fixed scenes driven by the debug capture stage.
-// Usage: npm run build && node e2e/renderstats.mjs [--out path.json] [--biome biome.abyssal_catacombs]
+// Usage: npm run build && node e2e/renderstats.mjs [--out path.json] [--biome biome.abyssal_catacombs] [--rift]
+// `--rift` (with --biome biome.void_dimension) opens the Void rift and adds a Your Echo scene on its own page.
 // These counters are GPU-independent (they describe what is submitted, not how fast it runs), so they
 // are meaningful under SwiftShader. Frame time on real hardware is not measured here.
 import { spawn } from 'node:child_process';
@@ -17,6 +18,7 @@ const OUT = outArg >= 0 ? process.argv[outArg + 1] : path.join(root, 'e2e', 'art
 const biomeArg = process.argv.indexOf('--biome');
 const BIOME = biomeArg >= 0 ? process.argv[biomeArg + 1] : null;
 const HEART = BIOME === 'biome.prison_heart';
+const RIFT = process.argv.includes('--rift');
 /** The 10-enemy scene per biome (the Forest list is the historical baseline; keep it unchanged). */
 const CHAOS = {
   default: ['enemy.thornling', 'enemy.thornling', 'enemy.sporecaster', 'enemy.shaman', 'enemy.gloomwing', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.bramblebomb', 'enemy.thornling', 'enemy.sporecaster'],
@@ -41,7 +43,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const results = [];
 for (const q of PRESETS) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
-  await page.goto(`${BASE}?debug=1&seed=8919${BIOME ? `&biome=${BIOME}` : ''}`, { waitUntil: 'load' });
+  await page.goto(`${BASE}?debug=1&seed=8919${BIOME ? `&biome=${BIOME}` : ''}${RIFT ? '&rift=1' : ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__kzs?.stage);
   await stage(page, 'quality', q);
   await stage(page, 'start');
@@ -75,6 +77,26 @@ for (const q of PRESETS) {
   await frame(page);
   results.push({ preset: q, scene: HEART ? 'boss phase 3 (5 rings, reel)' : 'boss phase 3', ...(await stats(page)) });
   await page.close();
+  if (RIFT) {
+    // Your Echo in its last phase (both Looms) against the same multishot Loom, mid-dash.
+    const ep = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
+    await ep.goto(`${BASE}?debug=1&seed=8919&biome=${BIOME}&rift=1`, { waitUntil: 'load' });
+    await ep.waitForFunction(() => !!window.__kzs?.stage);
+    await stage(ep, 'quality', q);
+    await stage(ep, 'start');
+    await stage(ep, 'freeze', true);
+    await stage(ep, 'setGod', true);
+    await stage(ep, 'loom', ['sigil.twin_cast', 'sigil.multishot', 'sigil.element.fire', 'sigil.spark_bolt', 'sigil.element.lightning', 'sigil.orbit_shards']);
+    await stage(ep, 'echo', 'enter', 3);
+    await stage(ep, 'seconds', 1.5);
+    await stage(ep, 'script', { castHeld: true, aimDx: 0, aimDy: -6 });
+    await stage(ep, 'seconds', 2);
+    await stage(ep, 'echo', 'dash');
+    await stage(ep, 'step', 6);
+    await frame(ep);
+    results.push({ preset: q, scene: 'Your Echo phase 3 + twin multishot (dash)', ...(await stats(ep)) });
+    await ep.close();
+  }
 }
 await browser.close();
 mkdirSync(path.dirname(OUT), { recursive: true });

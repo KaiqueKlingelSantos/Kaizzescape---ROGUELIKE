@@ -4,9 +4,9 @@ import type { AttackDef, EnemyDef } from '../data/enemies';
 import { applyDamage, canAct, hasStatus, inFront, inflictStatus, makePacket, speedFactor } from '../combat/damage';
 import { ELEMENTS } from '../data/elements';
 import { addBubble, drawGlyphs, raiseWax, segmentDistance, startRingWaves, tilesAlong, tracePrism } from './arena';
-import { landCut, landSever, onArchivistRead, recordMark, severAvailable, startEchoReplay, startReel, startSever } from './bossRules';
+import { landCut, landSever, onArchivistRead, onEchoCast, recordMark, severAvailable, startEchoReplay, startReel, startSever } from './bossRules';
 import { explode } from './deliveries';
-import { adoptedElement, damageMulOf, isFleeing, playerHeld, ruleState, spendCharges, startLatch, stealEchoes } from './enemyRules';
+import { damageMulOf, imposedElement, isFleeing, playerHeld, ruleState, spendCharges, startLatch, stealEchoes } from './enemyRules';
 import { hasLineOfSight, moveActor } from './motion';
 import { DMG_NO_STATUS, TEAM_ENEMY, type Actor, type AIState } from './types';
 import type { World } from './world';
@@ -80,6 +80,7 @@ function updateEnemy(world: World, a: Actor, ai: AIState, dt: number): void {
   if (a.rally > 0) a.rally -= dt;
   if (ai.state === 'dormant') return; // snuffed Wax Twin: bossRules owns its timer
   if (ai.state === 'latched') return; // gargoyle riding the player: enemyRules owns it
+  if (ai.state === 'dash' || ai.state === 'hesitate') return; // Your Echo's dash and hesitation: bossRules owns them
 
   if (ai.state === 'spawning' || ai.state === 'transition') {
     ai.timer -= dt;
@@ -209,6 +210,8 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
   const p = world.player;
   if (!continuing) ai.chainLeft = (atk.chain ?? 1) - 1;
   ai.attack = atk;
+  // Your Echo sets the copied element before any strike or packet of this cast is made.
+  if (atk.mimic && a.def?.boss?.rules === 'echo') onEchoCast(world, a);
   ai.state = 'windup';
   ai.hitDone = false;
   ai.extraTelegraphs = 0;
@@ -300,8 +303,12 @@ function scheduleRootSlams(world: World, a: Actor, atk: AttackDef, telegraph: nu
     if (!a.alive) return;
     const p = world.player;
     const id = world.nextId();
-    const element = atk.strikeElement === undefined ? 'nature' : atk.strikeElement;
-    world.strikes.push({ id, x: p.x, y: p.y, radius: atk.radius, timer: telegraph, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element, telegraphId: id });
+    const imposed = imposedElement(a);
+    const element = imposed !== undefined ? imposed : atk.strikeElement === undefined ? 'nature' : atk.strikeElement;
+    world.strikes.push({
+      id, x: p.x, y: p.y, radius: atk.radius, timer: telegraph, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element, telegraphId: id,
+      flags: imposed !== undefined ? DMG_NO_STATUS : 0,
+    });
     world.events.emit('telegraph', { id, kind: 'circle', x: p.x, y: p.y, radius: atk.radius, angle: 0, arcDeg: 360, width: 0, duration: telegraph, actorId: 0 });
     if (atk.echo) recordMark(a, 'strike', p.x, p.y, atk.radius);
   };
@@ -310,12 +317,12 @@ function scheduleRootSlams(world: World, a: Actor, atk: AttackDef, telegraph: nu
 }
 
 function enemyPacket(a: Actor, atk: AttackDef, x = a.x, y = a.y) {
-  // A Wandering Glyph's bolts carry its adopted element (damage type and color only: no status on the player).
-  const adopted = adoptedElement(a);
-  const element = adopted ?? atk.projectile?.element ?? (atk.kind === 'rootSlam' ? null : atk.strikeElement) ?? null;
+  // A Wandering Glyph's adopted element and Your Echo's copied one: damage type and color only, no status on the player.
+  const imposed = imposedElement(a);
+  const element = imposed !== undefined ? imposed : atk.projectile?.element ?? (atk.kind === 'rootSlam' ? null : atk.strikeElement) ?? null;
   return makePacket({
     amount: atk.damage * damageMulOf(a), sourceTeam: TEAM_ENEMY, elements: element ? [element] : [], sourceX: x, sourceY: y,
-    knockback: atk.kind === 'charge' ? 10 : 5, flags: adopted ? DMG_NO_STATUS : 0,
+    knockback: atk.kind === 'charge' ? 10 : 5, flags: imposed !== undefined ? DMG_NO_STATUS : 0,
   });
 }
 
@@ -333,15 +340,17 @@ function spawnEnemyProjectiles(world: World, a: Actor, atk: AttackDef, baseAngle
   const spec = atk.projectile!;
   const n = count;
   const full = spreadTotalDeg >= 360;
-  const adopted = adoptedElement(a);
-  const color = adopted ? ELEMENTS[adopted].color : spec.color;
+  const imposed = imposedElement(a);
+  const color = imposed ? ELEMENTS[imposed].color : spec.color;
+  // Your Echo's copies show the copied element on their rim (spec C7c); other enemies keep the hostile magenta.
+  const tint = !!imposed && !!a.rule?.echo;
   for (let i = 0; i < n; i++) {
     const t = n === 1 ? 0 : full ? i / n : i / (n - 1) - 0.5;
     const ang = baseAngle + (full ? t * Math.PI * 2 : t * (spreadTotalDeg * Math.PI) / 180);
     world.spawnProjectile({
       team: TEAM_ENEMY, x: a.x + Math.cos(ang) * (a.radius + 0.2), y: a.y + Math.sin(ang) * (a.radius + 0.2),
       vx: Math.cos(ang) * spec.speed, vy: Math.sin(ang) * spec.speed, radius: spec.radius, life: spec.life,
-      shape: 'orb', color, packet: enemyPacket(a, atk),
+      homing: spec.homing ?? 0, shape: 'orb', color, tint, packet: enemyPacket(a, atk),
     });
   }
 }
@@ -552,7 +561,9 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       // Beams stop at walls and obstacles; vines sweep over them (unchanged Thornveil rule).
       const reach = atk.kind === 'beamSweep' ? rayReach(world, a.x, a.y, ai.emitAngle, atk.radius) : atk.radius;
       if ((world.tick & 1) === 0) {
-        world.events.emit('enemyBeam', { x0: a.x, y0: a.y, x1: a.x + Math.cos(ai.emitAngle) * reach, y1: a.y + Math.sin(ai.emitAngle) * reach, color: a.def!.accent, width: atk.kind === 'beamSweep' ? 0.32 : 0.5 });
+        const imposed = imposedElement(a);
+        const color = imposed ? ELEMENTS[imposed].color : a.def!.accent;
+        world.events.emit('enemyBeam', { x0: a.x, y0: a.y, x1: a.x + Math.cos(ai.emitAngle) * reach, y1: a.y + Math.sin(ai.emitAngle) * reach, color, width: atk.kind === 'beamSweep' ? 0.32 : 0.5, tint: !!imposed && !!a.rule?.echo });
       }
       const d = length(p.x - a.x, p.y - a.y);
       if (!ai.hitDone && d <= reach) {
