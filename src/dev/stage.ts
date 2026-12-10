@@ -24,6 +24,8 @@ export interface StageHost {
   openScreen(name: 'loom' | 'map' | 'pause'): void;
   /** Applies a render quality preset as if chosen in Settings (not saved to the profile). */
   setQuality(q: QualityPreset): void;
+  /** Applies a UI scale (0.8–1.5) as if chosen in Settings (not saved to the profile). */
+  setUiScale(k: number): void;
 }
 
 /** Input held by the stage each step; aim is relative to the player. */
@@ -467,6 +469,11 @@ export class Stage {
   /** Render quality preset for captures and render-cost measurements. */
   quality(q: QualityPreset): void {
     this.host.setQuality(q);
+  }
+
+  /** UI scale for the resolution matrix (`e2e/uimatrix.mjs`), clamped to the Settings range. */
+  uiScale(k: number): void {
+    this.host.setUiScale(Math.max(0.8, Math.min(1.5, k)));
   }
 
   /** The floor's boss (the Sovereign's Crown, not its Mantle), else any living boss. */

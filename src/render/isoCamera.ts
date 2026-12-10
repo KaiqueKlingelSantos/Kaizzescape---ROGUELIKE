@@ -68,6 +68,11 @@ export class IsoCamera {
     c.updateProjectionMatrix();
   }
 
+  /** Visible width of the ground view in world units (it follows the window aspect). */
+  get viewWidth(): number {
+    return (ISO.viewHeight / this.zoom) * this.aspect;
+  }
+
   setZoom(z: number): void {
     this.zoom = z;
     this.applyProjection();

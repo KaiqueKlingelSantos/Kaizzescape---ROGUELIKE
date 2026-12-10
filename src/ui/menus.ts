@@ -9,7 +9,7 @@ import type { Language, Settings } from '../save/save';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { BIOME_BY_ID } from '../data/biomes';
 import { ENEMY_BY_ID } from '../data/enemies';
-import { clear, confirmDialog, focusFirst, h, navButton, type Screen } from './dom';
+import { clear, confirmDialog, focusFirst, focusQuietly, h, navButton, type Screen } from './dom';
 import { contentDescription, contentName, contentTitle, formatNumber, formatTime, t, type StringKey } from './i18n';
 import { icon, sigilIcon } from './icons';
 import type { UiContext } from './context';
@@ -77,7 +77,7 @@ export class CharacterSelect implements Screen {
         h('div', { class: 'char-swatch', style: { background: `linear-gradient(90deg, #${c.color.toString(16).padStart(6, '0')}, #${c.accent.toString(16).padStart(6, '0')})` } }),
         h('span', { class: 'char-name', text: contentName(c.id, c.name) }),
         h('span', { class: 'small muted', text: contentTitle(c.id, c.title) }),
-        unlocked ? null : h('span', { class: 'small', style: { display: 'flex', gap: '0.3rem', alignItems: 'center', color: 'var(--warn)' } }, icon('lock'), t('common.locked')),
+        unlocked ? null : h('span', { class: 'small', style: { display: 'flex', gap: 'var(--sp-1)', alignItems: 'center', color: 'var(--warn)' } }, icon('lock'), t('common.locked')),
       );
       card.addEventListener('focus', () => { if (this.selected !== c) { this.selected = c; this.renderDetail(); this.markSelected(); this.onPreview(c.id); } });
       card.addEventListener('click', () => this.primary());
@@ -126,7 +126,7 @@ export class CharacterSelect implements Screen {
       const btn = navButton([icon('echoes'), t('char.unlockFor', { cost: c.unlock.cost })], () => this.primary(), 'btn big');
       btn.disabled = this.ctx.profile.echoes < c.unlock.cost;
       action = btn;
-    } else action = h('p', { class: 'muted', style: { display: 'flex', gap: '0.4rem', alignItems: 'center' } }, icon('lock'), t('char.unlockAchievement', { text: c.unlock.kind === 'achievement' ? c.unlock.text : '' }));
+    } else action = h('p', { class: 'muted', style: { display: 'flex', gap: 'var(--sp-2)', alignItems: 'center' } }, icon('lock'), t('char.unlockAchievement', { text: c.unlock.kind === 'achievement' ? c.unlock.text : '' }));
     this.detail.append(
       h('h2', { class: 'title-l', text: contentName(c.id, c.name) }),
       h('div', { class: 'muted', text: contentTitle(c.id, c.title) }),
@@ -191,7 +191,8 @@ export class SettingsScreen implements Screen {
   }
 
   onShow(): void {
-    if (this.lastFocusId) this.body.querySelector<HTMLElement>(`#${this.lastFocusId}`)?.focus({ preventScroll: true });
+    const el = this.lastFocusId ? this.body.querySelector<HTMLElement>(`#${this.lastFocusId}`) : null;
+    if (el) focusQuietly(el);
   }
 
   private get s(): Settings {
@@ -278,7 +279,7 @@ export class SettingsScreen implements Screen {
     if (dec.disabled) dec.setAttribute('data-nav-disabled-ok', '');
     if (inc.disabled) inc.setAttribute('data-nav-disabled-ok', '');
     const meter = h('div', { class: 'meter' }, h('i', { style: { width: `${((v - min) / (max - min)) * 100}%` } }));
-    this.row(key, h('div', { class: 'stepper' }, dec, h('div', { class: 'col', style: { gap: '0.2rem', alignItems: 'center' } }, h('span', { class: 'value', text: fmt(v) }), meter), inc));
+    this.row(key, h('div', { class: 'stepper' }, dec, h('div', { class: 'col', style: { gap: 'var(--sp-1)', alignItems: 'center' } }, h('span', { class: 'value', text: fmt(v) }), meter), inc));
   }
 
   private toggle(id: string, key: StringKey, get: () => boolean, set: (v: boolean) => void): void {
@@ -333,7 +334,7 @@ export class ResultScreen implements Screen {
   readonly root: HTMLElement;
 
   constructor(ctx: UiContext, run: RunState, victory: boolean, outcome: RunOutcome, onNewRun: () => void) {
-    const stat = (key: StringKey, value: string, i: number) => h('div', { class: 'result-stat', style: { animationDelay: `${300 + i * 90}ms` } }, h('b', { text: value }), h('span', { text: t(key) }));
+    const stat = (key: StringKey, value: string, i: number) => h('div', { class: 'result-stat', style: { animationDelay: `calc(var(--normal) + var(--stagger) * ${i})` } }, h('b', { text: value }), h('span', { text: t(key) }));
     const total = outcome.echoes + outcome.achievementEchoes;
     const achievements = outcome.newAchievements.length
       ? h('div', { class: 'col', style: { alignItems: 'center' } }, h('div', { class: 'section-title', text: t('result.achievements') }),
@@ -345,18 +346,22 @@ export class ResultScreen implements Screen {
       : null;
     this.root = h('div', { class: 'result-screen dim' },
       h('div', { class: 'panel result-panel' },
-        h('h1', { class: `result-title ${victory ? 'victory' : 'defeat'}`, text: victory ? t('result.victory') : t('result.defeat') }),
-        h('p', { class: 'muted', text: victory ? t('result.victorySub', { boss: lastBossName(run) }) : t('result.defeatSub') }),
-        h('p', { class: 'small muted', 'data-floor': run.floorIndex + 1, text: t('result.floorReached', { n: run.floorIndex + 1, total: run.plan.length, name: biomeName(run) }) }),
-        h('div', { class: 'result-stats' },
-          stat('result.time', formatTime(run.time), 0), stat('result.rooms', String(run.roomsCleared), 1), stat('result.kills', String(run.kills), 2),
-          stat('result.elites', String(run.elitesKilled), 3), stat('result.damage', formatNumber(run.damageDealt), 4), stat('result.reactions', String(run.reactions), 5),
+        h('div', { class: 'result-head' },
+          h('h1', { class: `result-title ${victory ? 'victory' : 'defeat'}`, text: victory ? t('result.victory') : t('result.defeat') }),
+          h('p', { class: 'muted', text: victory ? t('result.victorySub', { boss: lastBossName(run) }) : t('result.defeatSub') }),
+          h('p', { class: 'small muted', 'data-floor': run.floorIndex + 1, text: t('result.floorReached', { n: run.floorIndex + 1, total: run.plan.length, name: biomeName(run) }) }),
         ),
-        h('div', { class: 'echo-total' }, icon('echoes', 'icon lg'), `+${total} ${t('common.echoes')}`),
-        outcome.achievementEchoes ? h('p', { class: 'small muted', text: t('result.achievementEchoes', { n: outcome.achievementEchoes }) }) : null,
-        achievements,
-        unlocks,
-        h('div', { class: 'row', style: { justifyContent: 'center', marginTop: '0.6rem' } },
+        h('div', { class: 'result-body' },
+          h('div', { class: 'result-stats' },
+            stat('result.time', formatTime(run.time), 0), stat('result.rooms', String(run.roomsCleared), 1), stat('result.kills', String(run.kills), 2),
+            stat('result.elites', String(run.elitesKilled), 3), stat('result.damage', formatNumber(run.damageDealt), 4), stat('result.reactions', String(run.reactions), 5),
+          ),
+          h('div', { class: 'echo-total' }, icon('echoes', 'icon lg'), `+${total} ${t('common.echoes')}`),
+          outcome.achievementEchoes ? h('p', { class: 'small muted', text: t('result.achievementEchoes', { n: outcome.achievementEchoes }) }) : null,
+          achievements,
+          unlocks,
+        ),
+        h('div', { class: 'row result-actions' },
           navButton(t('result.newRun'), onNewRun, 'btn primary big', { 'data-autofocus': true, id: 'btn-result-new' }),
           navButton(t('result.sanctum'), () => ctx.openSanctum('constellation'), 'btn big'),
           navButton(t('result.menu'), () => ctx.goToMenu(), 'btn big ghost'),
@@ -444,7 +449,7 @@ export function loomPadHint(ctx: UiContext): string {
 
 /** Small helper so other modules can show a key glyph with a label. */
 export function glyphLabel(ctx: UiContext, action: Action, text: string): HTMLElement {
-  return h('span', { class: 'row', style: { gap: '0.4rem' } }, kbd(ctx.input.glyph(action)), text);
+  return h('span', { class: 'row', style: { gap: 'var(--sp-2)' } }, kbd(ctx.input.glyph(action)), text);
 }
 
 function lastBossName(run: RunState): string {

@@ -1,4 +1,5 @@
 import type { UiNav } from '../input/input';
+import { UI_TOKENS } from '../data/artDirection';
 
 /**
  * Minimal DOM toolkit for the game UI: element builder, a screen stack with transitions, spatial
@@ -47,10 +48,21 @@ type TipSource = () => HTMLElement | string;
 const tips = new WeakMap<Element, TipSource>();
 let tipEl: HTMLElement | null = null;
 let tipOwner: Element | null = null;
+/** True while a screen focuses an element by itself (on open, or when a screen above closes). */
+let quietFocus = false;
+
+/**
+ * Focuses an element without opening its tooltip (ART_BIBLE §10.1): tooltips open on navigation, never when a
+ * screen focuses its own first element, so a tooltip never covers a screen title on open.
+ */
+export function focusQuietly(el: HTMLElement): void {
+  quietFocus = true;
+  try { el.focus({ preventScroll: true }); } finally { quietFocus = false; }
+}
 
 export function setTip(el: HTMLElement, source: TipSource): void {
   tips.set(el, source);
-  el.addEventListener('focus', () => showTip(el));
+  el.addEventListener('focus', () => { if (!quietFocus) showTip(el); });
   el.addEventListener('blur', () => hideTip(el));
   el.addEventListener('mouseenter', () => {
     // Hovering focuses (hover and focus are one state), so the tooltip also works with a mouse.
@@ -145,7 +157,7 @@ export function moveFocus(root: HTMLElement, dir: 'up' | 'down' | 'left' | 'righ
 export function focusFirst(root: HTMLElement, selector = '[data-autofocus]'): void {
   const preferred = root.querySelector<HTMLElement>(selector);
   const target = preferred && !(preferred as HTMLButtonElement).disabled ? preferred : navigables(root)[0];
-  target?.focus({ preventScroll: true });
+  if (target) focusQuietly(target);
 }
 
 // ------------------------------------------------------------------ screens
@@ -220,13 +232,13 @@ export class ScreenStack {
     // A screen fading out must not take clicks or focus during its exit transition.
     screen.root.inert = true;
     const el = screen.root;
-    window.setTimeout(() => { if (!this.stack.includes(screen)) el.remove(); }, 220);
+    window.setTimeout(() => { if (!this.stack.includes(screen)) el.remove(); }, UI_TOKENS.motionMs.normal);
     const top = this.top;
     if (top) {
       top.root.classList.remove('covered', 'under-full');
       top.root.inert = false;
       const f = this.lastFocus.get(top);
-      if (f && top.root.contains(f)) f.focus({ preventScroll: true });
+      if (f && top.root.contains(f)) focusQuietly(f);
       else focusFirst(top.root);
     }
     return screen;

@@ -2,6 +2,38 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-10 — Visual mastering Phase 7: premium UI (type scale, spacing grid, motion, focus, loading screen, menu framing)
+
+The spec was written first, from an audit, in ART_BIBLE §10.1 ("The UI system", tokens `UI_TOKENS` ↔ CSS custom properties). Where the build differs from the draft, §10.1 says so.
+
+**Audit first: the resolution matrix** (`e2e/uimatrix.mjs`, new). Ten configurations — 1280×800, 1920×1080, 2560×1440, 3840×2160, 2560×1080 (21:9), 80% and 150% UI scale at 1920×1080, PT-BR at 1920×1080, PT-BR at 150% on 1280×800, 80% on 1280×800 — times ten screens (menu, character select, Sanctum, settings, HUD, HUD with the boss, Loom, map, pause, victory). Each screen is audited in the DOM: clipped text, nowrap text spilling out, text or controls off screen (outside scroll areas), text under 9 px, overlap between HUD widgets, and (added in this phase) whether the focused control draws the focus ring and whether a tooltip opened by itself. Before: 100 screens, **34 failing** (`docs/visual/phase7-before/`).
+
+**Built**
+- **Type scale:** eight tokens (`--fs-caption` 0.72 rem … `--fs-display` 3.4 rem). The 25 sizes in `styles.css` map to the nearest token (table in §10.1); the logo, the boss card and the loading wordmark use `clamp()` between tokens. Inline sizes in the UI modules use the tokens too.
+- **Text floor:** `uiRootPx` (`ui/scale.ts`, new) computes the root size; it never goes under 12.5 px, so a caption is ≥ 9 px even at 80% on 1280×800 (KZS-037).
+- **Spacing grid:** nine steps (`--sp-0` 0.125 rem hairline, then 0.25 … 4 rem). The 116 gap and padding declarations (19 different gap values, 32 different paddings) moved to the nearest step, each by 0.15 rem at most (0.2 rem for the two 1.2 rem gaps); new rules use the steps.
+- **Motion:** `--reveal` and `--stagger` join the duration tokens, `--ease-loop` eases every loop, and loop periods come from `UI_TOKENS.loops`. No raw duration is left in `styles.css`; the result stats' stagger and the screen-removal delay use the tokens from code.
+- **Focus:** one ring (`--focus-ring`: dark gap, then accent) on every navigable component, on top of its own focus look; drawn inside the border on rarity frames (`--focus-ring-inset`), whose clipped corners cut outer rings (KZS-040).
+- **Tooltips:** `focusQuietly` — a screen's own first focus, the focus given back when a screen above closes, and the settings screen's restored focus no longer open tooltips (KZS-039).
+- **HUD top column:** the boss bar and the toasts stack in one column sized to the free space between the side widgets; toasts wrap; a long boss name is centered (KZS-038).
+- **Results:** header (title, subtitle, floor), a body that scrolls only when needed (stats in one row of six, the Echo total, achievements in a wrapping row, unlocks) and actions that stay on screen (KZS-038).
+- **Loading screen:** wordmark with the logo gradient, an indeterminate accent thread (1.8 s glide, static under reduced motion) and the tagline in the browser language, from the game's own strings (tested).
+- **Menu framing:** `UI_TOKENS.framing` places the hero at 70% of the visible width on the main menu and 36% on character select, eased (KZS-041). `IsoCamera.viewWidth` gives the visible width.
+- **Dev:** `stage.uiScale(k)` (80–150%) for the matrix.
+
+**Verified**
+- Resolution matrix on the Phase 7 build: 100 screens, **0 failing** (was 34), 567 s (`e2e/artifacts/uimatrix/phase7`, sheets in `docs/visual/phase7/`). The focus and tooltip checks are part of that run. Reviewed by eye: character select at 1920×1080 and at 1280×800 150% PT-BR, the Loom with no tooltip on open, victory at 1280×800 150% PT-BR (body scrolls for the fourth achievement), the HUD with boss and toasts at 150%.
+- `tests/ui-system.test.ts` (new, 16 tests): token parity between `UI_TOKENS` and the CSS, climbing scales, every font size a token (or a clamp between tokens) in the CSS and in inline styles, the 9 px floor of `uiRootPx`, gaps and paddings on the grid, no raw durations, loop periods from the tokens and ≥ 1/3 s, the focus ring on every `:focus` rule, quiet focus wiring, the loading tagline matching the game strings in both languages, the static thread under reduced motion, framing ranges.
+- `npm run typecheck` clean · `npm test` 409 passed, 1 skipped (30 files) · `npm run bench`: stress 60 enemies avg 0.170 ms / p99 0.409 ms, 1500 projectiles avg 0.171 ms / p99 0.573 ms (sim only; this phase changes no sim code) · `npm run build && npm run e2e` 41/41.
+- `node e2e/renderstats.mjs` on the Phase 7 build: identical to Phase 6 (§7.15 in PERFORMANCE_REPORT: Low 42/116/67, Medium 55/129/80, High 83/192/114 draw calls; 37/37/52 programs). The menu framing moves the camera, not the scene.
+- Tooling: every e2e script now passes `--bypass-lock` to `vite preview` (KZS-042), which is why renderstats could not reach its server in Phase 6.
+
+**Not done / known limits**
+- The settings panel keeps its fixed height, so short tabs (Audio: four rows) leave empty space at the bottom. A side panel describing the focused setting would use it; not built.
+- On 1280×800 at 150%, the run summary's achievements can sit below the fold of its scrolling body. The mouse wheel scrolls it; a gamepad cannot (the body has no focusable element).
+- The loading screen's tagline follows the browser language, not a language saved in the profile (the profile loads with the game code, after the loading screen is painted).
+- No physical gamepad, Steam Deck or real 4K display pass: the matrix runs headless Chromium at those viewport sizes.
+
 ## 2026-12-10 — Visual mastering Phase 6: game feel (feedback tiers, camera kick, death pop, reward pillars, boss card)
 
 Design and acceptance criteria were written first, in ART_BIBLE §8.2 ("Feedback tiers and game feel", token `FEEDBACK` in `data/artDirection.ts`). Changes made after the capture review are written there too.

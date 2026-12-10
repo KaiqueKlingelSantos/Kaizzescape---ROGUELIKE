@@ -274,7 +274,7 @@ export class LoomScreen implements Screen {
       const r = getRelic(id);
       grid.append(h('div', { class: 'relic-card', tabindex: 0, 'data-nav': true },
         h('div', { class: `relic-icon ${rarityClass(r.rarity)}` }, h('span', { text: r.glyph, style: { color: r.color } })),
-        h('div', { class: 'col', style: { gap: '0.15rem' } },
+        h('div', { class: 'col', style: { gap: 'var(--sp-0)' } },
           h('b', { text: relicName(id), style: { fontFamily: 'var(--title)' } }),
           h('span', { class: `rlabel rl-${r.rarity}`, text: t(`rarity.${r.rarity}` as StringKey) }),
           r.category === 'cursed' ? h('span', { class: 'small cursed-tag', text: t('relic.cursed') }) : r.category === 'boss' ? h('span', { class: 'small muted', text: t('relic.boss') }) : null,

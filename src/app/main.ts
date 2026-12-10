@@ -31,6 +31,8 @@ import { CharacterSelect, ChoiceScreen, loomPadHint, MainMenu, PauseScreen, Resu
 import { FusionScreen } from '../ui/fusion';
 import { SanctumScreen, type SanctumTab } from '../ui/sanctum';
 import type { UiContext } from '../ui/context';
+import { uiRootPx } from '../ui/scale';
+import { UI_TOKENS } from '../data/artDirection';
 import { AudioBinder } from './audioBinder';
 import { RunTracker } from './runTracker';
 
@@ -108,6 +110,7 @@ class App implements UiContext {
     startRun: (id) => this.startRun(id),
     openScreen: (name) => { if (name === 'loom') this.openLoom(); else if (name === 'map') this.openMap(); else this.openPause(); },
     setQuality: (q) => { this.profile.settings.quality = q; this.applySettings(); },
+    setUiScale: (k) => { this.profile.settings.uiScale = k; this.applySettings(); },
   }) : null;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
@@ -272,6 +275,11 @@ class App implements UiContext {
   }
 
   // ---------------------------------------------------------------- sessions
+  /** Where the menu backdrop frames the hero: in the free part of the screen on top (ART_BIBLE §10.1). */
+  private backdropFraming(): number {
+    return this.stack.top instanceof CharacterSelect ? UI_TOKENS.framing.chars : UI_TOKENS.framing.menu;
+  }
+
   private showMenuBackdrop(characterId: string): void {
     if (this.session?.demo && this.session.world.run.character.id === characterId) return;
     const run = new RunState(20271, characterId, [], []);
@@ -289,9 +297,7 @@ class App implements UiContext {
     const view = new WorldView(this.renderer, world, this.numbers, this.feel());
     const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, floorTimer: -1, ended: false, unsubs: [] };
     if (demo) {
-      // Frame the hero on the right-hand side of the screen, away from the menu column.
-      view.cameraOffset.x = -this.renderer.iso.right.x * 6;
-      view.cameraOffset.y = -this.renderer.iso.right.y * 6;
+      view.framing = this.backdropFraming();
     } else {
       if (next?.tracker) { next.tracker.attach(world); session.tracker = next.tracker; } else session.tracker = new RunTracker(world);
       session.binder = new AudioBinder(this.audio, world);
@@ -433,8 +439,7 @@ class App implements UiContext {
   }
 
   private updateUiScale(): void {
-    const k = Math.max(0.74, Math.min(2.2, window.innerHeight / 1080)) * this.profile.settings.uiScale;
-    document.documentElement.style.fontSize = `${(18 * k).toFixed(2)}px`;
+    document.documentElement.style.fontSize = `${uiRootPx(window.innerHeight, this.profile.settings.uiScale).toFixed(2)}px`;
   }
 
   private buildInput(world: World): SimInput {
@@ -564,6 +569,7 @@ class App implements UiContext {
         this.acc = 0;
       }
       if (s.demo) {
+        s.view.framing = this.backdropFraming();
         // Slow drift around the hero for the menu backdrop.
         this.aim.x = w.player.x + Math.cos(this.time * 0.15) * 10;
         this.aim.y = w.player.y + Math.sin(this.time * 0.15) * 10;
@@ -687,7 +693,7 @@ function boot(): void {
   }
   if (loading) {
     loading.classList.add('hide');
-    window.setTimeout(() => loading.remove(), 500);
+    window.setTimeout(() => loading.remove(), UI_TOKENS.motionMs.slow + UI_TOKENS.motionMs.fast);
   }
 }
 

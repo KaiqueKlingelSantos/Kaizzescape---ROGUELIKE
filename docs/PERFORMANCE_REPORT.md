@@ -340,3 +340,18 @@ Reading:
 - Death pops, soul motes, relief motes and the legendary gather are pooled particles: they draw inside the existing `Points` call and are capped by the preset's particle budget (§8). The elite and boss rings use the pooled shock rings.
 - `npm run bench` on the final Phase 6 simulation code (the boss-kill hit stop and the two removed shake events are the only simulation changes): stress 60 enemies avg 0.190 ms, p99 0.490 ms; catacombs 0.079 / 0.250; citadel 0.129 / 0.342; ruins 0.128 / 0.364; void 0.078 / 0.338; 1,500 projectiles 0.183 / 0.615; reel 0.296 / 0.928; forest 0.096 / 0.268; Thornveil phase 3 0.026 / 0.165; Echo phase 3 0.153 / 0.268. All inside their budgets. The run inside the full `npm test` (30 workers in parallel, so noisier) had p99 up to 2.311 ms (reel), also inside budget.
 - Not measured: frame time on real hardware, and the cost of the boss card (a DOM layer whose opacity changes for at most 2.2 s; its text and display change only when it shows).
+
+### 7.15 Visual mastering Phase 7 (premium UI) — measured
+
+`node e2e/renderstats.mjs` on the Phase 7 build (Forest, Kaizz, seed 8919):
+
+| Preset | Empty / 10 enemies / boss p3 | Programs |
+|---|---|---|
+| Low | 42 / 116 / 67 | 37 |
+| Medium | 55 / 129 / 80 | 37 |
+| High | 83 / 192 / 114 | 52 |
+
+- Identical to §7.14 (draw calls, programs, and triangles to the unit): Phase 7 changes the DOM and CSS, and the 3D scene only through the menu backdrop's camera framing, which these game scenes do not use.
+- The UI work runs on layout and style, not per frame: the HUD top column, the results layout and the focus ring are static CSS; the loading thread is one CSS transform animation, gone once the game starts.
+- The resolution matrix itself is a functional check, not a timing one: it measures layout in headless Chromium at each viewport size (`node e2e/uimatrix.mjs`, about 9 minutes for 100 screens in this container).
+- Not measured: layout and style recalculation cost on real hardware, and how the UI reads on a physical Steam Deck screen or a real 4K monitor.

@@ -13,7 +13,15 @@
   <body>
     <canvas id="game" tabindex="-1"></canvas>
     <div id="ui"></div>
-    <div id="loading" class="loading"><div class="spinner"></div><span>KAIZZESCAPE</span></div>
+    <div id="loading" class="loading" role="status">
+      <div class="loading-mark">KAIZZESCAPE</div>
+      <div class="loading-thread"><i></i></div>
+      <p class="loading-tag" data-en="Weave your escape from the prison between worlds" data-pt="Teça sua fuga da prisão entre mundos"></p>
+    </div>
+    <script>
+      // Tagline in the browser language, as detectLanguage() picks it (the saved setting loads with the game).
+      (function () { var el = document.querySelector('.loading-tag'); if (el) el.textContent = /^pt/i.test(navigator.language || '') ? el.dataset.pt : el.dataset.en; })();
+    </script>
     <script type="module" src="/src/app/main.ts"></script>
   </body>
 </html>

@@ -17,7 +17,7 @@ export class SanctumScreen implements Screen {
   readonly root: HTMLElement;
   private readonly tabs = h('div', { class: 'tabs', role: 'tablist' });
   private readonly body = h('div', { class: 'sanctum-body' });
-  private readonly balance = h('span', { class: 'echo-total', style: { fontSize: '1.3rem' } });
+  private readonly balance = h('span', { class: 'echo-total', style: { fontSize: 'var(--fs-h3)' } });
   private selected: ConstellationNode = CONSTELLATION[0];
 
   constructor(private readonly ctx: UiContext, private tab: SanctumTab) {
@@ -161,7 +161,7 @@ export class SanctumScreen implements Screen {
       const done = p.achievements.includes(a.id);
       grid.append(h('div', { class: `ach-card${done ? ' done' : ''}`, tabindex: 0, 'data-nav': true },
         icon(done ? 'star' : 'lock'),
-        h('div', { class: 'col', style: { gap: '0.1rem' } },
+        h('div', { class: 'col', style: { gap: 'var(--sp-0)' } },
           h('b', { text: contentName(a.id, a.name) }),
           h('span', { class: 'small muted', text: contentDescription(a.id, a.description) }),
           h('span', { class: 'small', style: { color: 'var(--accent)' }, text: t('sanctum.achievementReward', { n: a.echoes }) }),

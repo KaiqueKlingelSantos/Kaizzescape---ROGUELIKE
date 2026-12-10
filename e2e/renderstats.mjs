@@ -33,9 +33,12 @@ const PORT = 4182;
 const BASE = `http://localhost:${PORT}/`;
 const PRESETS = ['low', 'medium', 'high'];
 
-const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore' });
+const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
 process.on('exit', () => { try { server.kill(); } catch { /* gone */ } });
-for (let i = 0; i < 80; i++) { try { if ((await fetch(BASE)).ok) break; } catch { /* retry */ } await new Promise((r) => setTimeout(r, 250)); }
+// Vite 8 refuses a second preview server per project unless --bypass-lock is given (KZS-042).
+let up = false;
+for (let i = 0; i < 240 && !up; i++) { try { up = (await fetch(BASE)).ok; } catch { /* retry */ } if (!up) await new Promise((r) => setTimeout(r, 250)); }
+if (!up) throw new Error(`preview server did not answer on ${BASE}`);
 
 const stage = (page, fn, ...args) => page.evaluate(([f, a]) => window.__kzs.stage[f](...a), [fn, args]);
 const frame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

@@ -862,8 +862,31 @@ export const UI_TOKENS = {
     gold: 0xffd36b,
     danger: 0xff4d6d,
   },
-  motionMs: { fast: 120, normal: 220, slow: 400 },
+  /** One-shot durations: hover and focus, screen transitions, exits and one-shot pulses, title reveals, card stagger. */
+  motionMs: { fast: 120, normal: 220, slow: 400, reveal: 1200, stagger: 80 },
+  /** Entrance easing (decelerating) and the symmetric easing of looping animations. */
   ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+  easeLoop: 'cubic-bezier(0.45, 0, 0.55, 1)',
+  /** Periods (s) of every looping UI animation. None is under 1/3 s, the flash limit of ART_BIBLE §11. */
+  loops: { legend: 2.4, sever: 1.4, lowHp: 1.1, held: 0.9, thread: 1.8 },
+  /** Type scale in rem (ART_BIBLE §10.1): every font size in styles.css is one of these, or a clamp() from them. */
+  type: { caption: 0.72, small: 0.85, body: 1, lead: 1.15, h3: 1.3, h2: 1.6, title: 2, display: 3.4 },
+  /** Spacing grid in rem: every gap and padding is one of these steps (index = --sp-N), or 0. */
+  space: [0.125, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4],
+  /**
+   * Root size: 1 rem = rootPx at referenceHeight and 100% UI scale, following the window height within
+   * [minFit, maxFit], times the UI scale (80–150%). Never under minRootPx, so a caption stays ≥ minTextPx
+   * (Steam Deck legibility guideline: 9 px at 1280×800).
+   */
+  scale: { rootPx: 18, referenceHeight: 1080, minFit: 0.74, maxFit: 2.2, minRootPx: 12.5, minTextPx: 9, uiMin: 0.8, uiMax: 1.5 },
+  /** Focus ring: a dark gap, then the accent ring (px). */
+  focus: { gapPx: 2, ringPx: 2 },
+  /**
+   * Menu backdrop framing: where the hero stands across the visible width (0.5 = centered), in the free part of
+   * each screen — right of the menu column, and between the hero list and the detail panel on character select.
+   * The camera eases between the two (exponential, `sharpness` per second).
+   */
+  framing: { menu: 0.7, chars: 0.36, sharpness: 3.5 },
   /** Minimum WCAG contrast: body text 4.5:1, large text (≥ 24 px or ≥ 18.7 px bold) 3:1. */
   contrast: { body: 4.5, large: 3 },
 } as const;

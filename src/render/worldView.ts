@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { biomeLook, FEEDBACK, hdrFor, POST, VFX, type BiomeLook, type RoomMood } from '../data/artDirection';
+import { biomeLook, FEEDBACK, hdrFor, POST, VFX, type BiomeLook, type RoomMood, UI_TOKENS } from '../data/artDirection';
 import { ELEMENTS, STATUS_INDEX } from '../data/elements';
 import { BOSS_RULES } from '../data/balance';
 import type { Unsubscribe } from '../core/events';
@@ -53,6 +53,9 @@ export class WorldView {
   private clearedTimer = 0;
   /** Extra camera focus offset in sim space (menu backdrop framing). */
   readonly cameraOffset = { x: 0, y: 0 };
+  /** Menu backdrop framing (UI_TOKENS.framing): the hero's place across the visible width, 0.5 = centered. */
+  framing = 0.5;
+  private framingNow = Number.NaN;
   /** Pending boss-death bursts (fixed slots: no allocation per kill). */
   private readonly bossBursts = [0, 1].map(() => ({ active: false, wait: 0, x: 0, y: 0, color: 0 }));
   /** Boss intro camera pull (art bible §8.2): target, seconds elapsed (negative = off). */
@@ -518,8 +521,12 @@ export class WorldView {
   update(dt: number, aimX: number, aimY: number): void {
     const w = this.world;
     const p = w.player;
-    let ox = this.cameraOffset.x;
-    let oy = this.cameraOffset.y;
+    // The first frame takes the framing as is; a later change (menu ↔ character select) eases over.
+    if (Number.isNaN(this.framingNow)) this.framingNow = this.framing;
+    else this.framingNow += (this.framing - this.framingNow) * (1 - Math.exp(-UI_TOKENS.framing.sharpness * dt));
+    const shift = -(this.framingNow - 0.5) * this.r.iso.viewWidth;
+    let ox = this.cameraOffset.x + this.r.iso.right.x * shift;
+    let oy = this.cameraOffset.y + this.r.iso.right.y * shift;
     if (this.pull.t >= 0) {
       // Boss intro: ease part of the way toward the boss room center and back (never takes control).
       const total = FEEDBACK.bossCard.maxIntro;

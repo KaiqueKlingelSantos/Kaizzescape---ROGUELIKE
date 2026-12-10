@@ -154,8 +154,8 @@ export class Hud {
         this.trait,
       ),
       h('div', { class: 'hud-tr' }, this.gold, this.minimap.canvas, this.relicRow),
-      this.boss,
-      this.toasts,
+      // Boss bar and toasts share one top-center column, so a long name or a big UI scale stacks them, never overlaps.
+      h('div', { class: 'hud-top' }, this.boss, this.toasts),
       this.prompt,
       h('div', { class: 'hud-bottom' }, this.loomBar),
       this.hints,

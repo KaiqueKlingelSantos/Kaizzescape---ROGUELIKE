@@ -356,22 +356,52 @@ Each archetype reads by outline alone at the gameplay camera distance; the darke
 ## 10. UI
 
 - **Type:** Cinzel (display) and Inter (text), both OFL and shipped locally. 1 rem = 18 px at 1080p and 100% UI scale.
-- **Type scale target:**
-
-| Role | Size |
-|---|---|
-| caption | 0.72 rem |
-| small | 0.85 rem |
-| body | 1 rem |
-| h3 | 1.3 rem |
-| h2 | 1.6 rem |
-| title | 2.4 rem |
-
-  Nothing smaller than 0.72 rem (≥ 9.6 px at 1280×800, above the Steam Deck 9 px minimum). Phase 7 removes the current 0.62 rem slot index.
-- **Spacing grid:** 0.3 / 0.6 / 1 / 1.6 / 2.4 rem.
-- **Motion:** fast 120 ms, normal 220 ms, slow 400 ms. Easing `cubic-bezier(0.2, 0.8, 0.2, 1)`. Screens fade and slide 12 px. `prefers-reduced-motion` disables the slides.
 - **Contrast:** every text color meets AA (4.5:1) on every panel surface (tested). `--faint` was raised from `#6b7392` (4.0:1) to `#858ea9` (≥ 4.75:1).
 - **No information by color alone:** rarity has frame, letter and label; elements have icons; HP and mana have numbers.
+
+### 10.1 The UI system (Phase 7, tokens `UI_TOKENS` ↔ CSS custom properties)
+
+Written before the code from the Phase 7 audit, then corrected to what was built. The audit (`node e2e/uimatrix.mjs --label phase7-before`, 100 screens, 34 failing) found 25 different font sizes, 19 different gap values and 32 different padding values, durations written by hand, a different focus treatment per component (on tabs and some cards only a color change, and none on the history rows), a rarity letter and a slot index at 0.62 rem (8.3 px at 1280×800, 6.6 px at 80%), the version footer and the result labels under 9 px at 80%, the boss bar and the toasts overlapping the HUD column at 150%, the victory title and buttons off screen at 150%, a tooltip that opens by itself over the Loom title, and a bare spinner as the loading screen.
+
+**Type scale** (`--fs-*`, `UI_TOKENS.type`). Every `font-size` in `styles.css` is one of these tokens, or a `clamp()` whose minimum is a token (the logo and the boss card):
+
+| Token | Size | Use |
+|---|---|---|
+| `caption` | 0.72 rem | rarity letters, slot indexes, key caps, fine print |
+| `small` | 0.85 rem | secondary text, stat labels, footers, tags |
+| `body` | 1 rem | body text, list items, settings rows |
+| `lead` | 1.15 rem | HUD names, emphasized lines, buttons in Cinzel |
+| `h3` | 1.3 rem | card and panel subtitles |
+| `h2` | 1.6 rem | big numbers (result stats, the Echo total), critical damage numbers |
+| `title` | 2 rem | screen titles (The Loom, Choose your Weaver, Settings) |
+| `display` | 3.4 rem | the result title, choice glyphs; the logo and the boss card scale fluidly from here |
+
+**Text floor.** No text renders under 9 px (the Steam Deck guideline). The caption is 0.72 rem, so the root size never goes under 12.5 px: on a 1280×800 screen the 80% UI scale stops at about 94%. Tested in code (`uiRootPx`) and measured by the matrix.
+
+**Spacing grid** (`--sp-0` … `--sp-8`, `UI_TOKENS.space`): a 0.125 rem hairline, then steps of 0.25 rem (4.5 px at 1080p): 0.25 / 0.5 / 0.75 / 1 / 1.5 / 2 / 3 / 4 rem. Every `gap` and `padding` uses these tokens, 0, or a viewport inset (the menu's 7 vw column). Margins stay free for optical offsets. The first draft (0.15 / 0.3 / 0.6 / 1 / 1.6 / 2.4 / 3.2) moved too many existing values by 20% or more; the 0.25 rem grid moved each by 0.15 rem at most.
+
+**Motion** (`--fast` 120 ms, `--normal` 220 ms, `--slow` 400 ms, `--reveal` 1200 ms for the logo reveal, `--stagger` 80 ms between cards; `--ease` `cubic-bezier(0.2, 0.8, 0.2, 1)` for entrances, `--ease-loop` `cubic-bezier(0.45, 0, 0.55, 1)` for loops):
+- one-shot transitions and animations use the duration tokens;
+- looping animations (legendary glow 2.4 s, sever mark 1.4 s, low-HP vignette 1.1 s, held sigil 0.9 s, loading thread 1.8 s) take their period from `UI_TOKENS.loops` (`--loop-*`), and no period is shorter than 1/3 s, the flash limit of §11 (tested);
+- screens fade and slide 12 px; `prefers-reduced-motion` and Reduce flashing stop the slides and loops.
+
+**Focus.** One focus ring for every navigable element: `--focus-ring`, a 2 px accent ring outside a 2 px dark gap, so it reads on light and dark surfaces. It sits on top of each component's own hover look (lift, glow, fill, the menu's inset bar), never instead of it. Rare, epic and legendary frames are clipped polygons that would cut an outer ring, so every rarity frame draws the same two rings inside its colored border (`--focus-ring-inset`); the rarity color stays visible as the outer border. Hover and focus stay one state (hovering focuses), so mouse, keyboard and gamepad see the same thing. The matrix checks that the focused control of every screen draws the ring.
+
+**Tooltips** open on navigation (arrow keys, d-pad, stick, hover), not when a screen focuses its first element by itself or gets focus back when a screen above it closes (`focusQuietly`), so a tooltip never covers a screen title on open. The matrix fails a screen whose tooltip is open on arrival.
+
+**Loading screen.** The KAIZZESCAPE wordmark in Cinzel with the logo's gradient, an accent thread under it with a light gliding along it as an indeterminate loop (steady, no blink, 1.8 s), and the tagline. The page is static HTML shown before the game code runs, so the tagline follows the browser language, as `detectLanguage()` does for a new profile; both texts are the game's own `app.tagline` (tested). Under reduced motion the thread is static. It fades out with `--slow`.
+
+**HUD top column.** The boss bar and the toasts share one top-center column, as wide as the space between the 22 rem HUD column and the right-hand widgets (`min(44rem, 50vw, 100vw − 49rem)`). A long boss name or a 150% UI scale stacks them; toasts wrap instead of running under the HUD column.
+
+**Results.** The run summary keeps its title and its actions on screen at any UI scale: the stats sit in one row of six when there is room, and only the middle of the panel scrolls when the summary is long.
+
+**Menu framing.** The live backdrop frames the hero in the free part of each screen, as a fraction of the visible width (`UI_TOKENS.framing`, so 16:10, 16:9 and 21:9 match): 0.70 on the main menu, right of the menu column; 0.36 on character select, above the hero list and clear of the detail panel. The camera eases between the two (exponential, 3.5 per second). Before, the hero stood under the edge of the detail panel on character select.
+
+**Acceptance criteria:**
+- Tests: every font size is a token or a clamp from a token, and none is under the caption; every `gap` and `padding` is a grid token; one-shot durations are tokens and loops have periods ≥ 1/3 s; the root size floor gives ≥ 9 px captions at 1280×800 and 80%; the focus ring rule exists; token parity between `UI_TOKENS` and the CSS.
+- `node e2e/uimatrix.mjs --label phase7` passes on all ten configurations (1280×800, 1920×1080, 2560×1440, 3840×2160, 2560×1080 at 21:9, 80% and 150% UI scale, PT-BR at 100% and at 150% on 1280×800), on all ten screens: no clipped or spilled text, nothing off screen, no HUD widget overlap, no text under 9 px, a visible focus ring.
+- Before and after sheets in `docs/visual/phase7-before/` and `docs/visual/phase7/`.
+- `npm test`, `npm run bench`, `npm run build && npm run e2e` green.
 
 ## 11. Photosensitivity
 
