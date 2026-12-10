@@ -6,6 +6,7 @@ import { SIGILS } from '../src/data/sigils';
 import { compileLoom } from '../src/magic/compiler';
 import { Rng } from '../src/core/rng';
 import { startReel } from '../src/sim/bossRules';
+import { applyDamage, makePacket } from '../src/combat/damage';
 import { RunState } from '../src/sim/run';
 import { TEAM_ENEMY, TEAM_PLAYER } from '../src/sim/types';
 import { EMPTY_INPUT, World, type SimInput } from '../src/sim/world';
@@ -49,6 +50,9 @@ const CITADEL_KINDS = ['enemy.shieldbearer', 'enemy.gargoyle', 'enemy.standard_b
 
 /** Ruins mechanics under load: element adoption, reflected prism traces, paper swarms (summons) and glyph traps. */
 const RUINS_KINDS = ['enemy.wandering_glyph', 'enemy.prism_sentinel', 'enemy.bibliophage', 'enemy.scribe', 'enemy.wandering_glyph', 'enemy.prism_sentinel'];
+
+/** Forest C8 under load: Lantern Stags mending wounded packs (ally scans), next to every other forest archetype. */
+const FOREST_C8_KINDS = ['enemy.thornling', 'enemy.lantern_stag', 'enemy.barkhide', 'enemy.sporecaster', 'enemy.lantern_stag', 'enemy.duskstalker'];
 
 /** Void mechanics under load: implode pulls, swallowing (the player casts Arcane and Light), weaver links (shared damage) and time bubbles. */
 const VOID_KINDS = ['enemy.inverse_shard', 'enemy.light_devourer', 'enemy.unthreaded_weaver', 'enemy.broken_hourglass', 'enemy.inverse_shard', 'enemy.light_devourer'];
@@ -337,6 +341,77 @@ describe('Simulation performance benchmark', () => {
     expect(h.closes).toBeGreaterThan(0);
     expect(s.avg).toBeLessThan(6);
     expect(s.p99).toBeLessThan(12);
+  });
+
+  it('holds the budget with 60 forest enemies (Lantern Stags mending) and Thornveil uprooted with a full thorn trail', async () => {
+    // Part 1: twenty stags among forty allies kept wounded (half health), the player casting into them.
+    const w = stressWorld(60, FOREST_C8_KINDS);
+    const wound = () => { for (const a of w.actors) if (a.alive && a.team === TEAM_ENEMY && a.def?.id !== 'enemy.lantern_stag') a.hp = a.maxHp * 0.5; };
+    wound();
+    const inp: SimInput = { ...EMPTY_INPUT, castHeld: true };
+    const input = (t: number): SimInput => {
+      const ang = t * 0.05;
+      if (t % 120 === 0) wound();
+      inp.moveX = Math.cos(ang * 0.3) * 0.5; inp.moveY = Math.sin(ang * 0.3) * 0.5;
+      inp.aimX = w.player.x + Math.cos(ang) * 6; inp.aimY = w.player.y + Math.sin(ang) * 6;
+      return inp;
+    };
+    let mends = 0;
+    let healed = 0;
+    w.events.on('mend', (e) => { if (e.state === 'heal') mends++; });
+    w.events.on('enemyHealed', () => { healed++; });
+    runTicks(w, 240, input);
+    await flushGc();
+    let gc0 = gcCount; let gcMs0 = gcMs;
+    const samples = runTicks(w, 1800, input);
+    await flushGc();
+    const s = stats(samples);
+    report.push(`stress forest 60     avg ${fmt(s.avg)} ms  p50 ${fmt(s.p50)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  ` +
+      `(1800 ticks, ${mends} mends, ${healed} allies healed, ${gcCount - gc0} GCs = ${fmt(gcMs - gcMs0)} ms)`);
+    expect(mends).toBeGreaterThan(0);
+    expect(s.avg).toBeLessThan(4);
+    expect(s.p99).toBeLessThan(10);
+
+    // Part 2: Thornveil in phase 3 (uprooted) chasing a circling player, its trail at the 24-patch cap.
+    const b = makeWorld(4242);
+    const room = b.floor.rooms[b.floor.bossRoom];
+    b.rooms.state[room.index].phase = 'cleared';
+    b.player.x = room.cx + 3.5;
+    b.player.y = room.cy + 3.5;
+    const boss = b.spawnEnemy('enemy.warden', room.cx + 0.5, room.cy - 3.5, { room: room.index });
+    boss.ai!.state = 'chase';
+    boss.ai!.timer = 0;
+    while (boss.phase < 3) {
+      b.player.invuln = 1e9;
+      applyDamage(b, boss, makePacket({ amount: 1e6, sourceTeam: TEAM_PLAYER, elements: [], flags: 0, critChance: 0, sourceX: boss.x, sourceY: boss.y }));
+      for (let i = 0; i < Math.ceil(2.4 / DT); i++) b.update(DT, EMPTY_INPUT);
+    }
+    const binp: SimInput = { ...EMPTY_INPUT, castHeld: true };
+    const binput = (t: number): SimInput => {
+      const ang = t * 0.012;
+      binp.moveX = -Math.sin(ang); binp.moveY = Math.cos(ang);
+      binp.aimX = boss.x; binp.aimY = boss.y;
+      boss.hp = Math.max(boss.hp, boss.maxHp * 0.3); // stays in phase 3
+      return binp;
+    };
+    let patches = 0;
+    let peak = 0;
+    b.events.on('rootPatch', (e) => { if (e.raised) patches++; });
+    runTicks(b, 240, binput);
+    await flushGc();
+    gc0 = gcCount; gcMs0 = gcMs;
+    const bs = stats(runTicks(b, 1800, (t) => {
+      if ((t & 31) === 0) { let n = 0; for (const r of b.rootPatches) if (r.life > 0) n++; peak = Math.max(peak, n); }
+      return binput(t);
+    }));
+    await flushGc();
+    report.push(`thornveil phase 3    avg ${fmt(bs.avg)} ms  p50 ${fmt(bs.p50)} ms  p99 ${fmt(bs.p99)} ms  max ${fmt(bs.max)} ms  ` +
+      `(1800 ticks, ${patches} patches, peak ${peak} live, ${gcCount - gc0} GCs = ${fmt(gcMs - gcMs0)} ms)`);
+    expect(boss.alive).toBe(true);
+    expect(boss.phase).toBe(3);
+    expect(patches).toBeGreaterThan(10); // the stride makes it walk between attacks (2 patches in 30 s without it)
+    expect(bs.avg).toBeLessThan(4);
+    expect(bs.p99).toBeLessThan(10);
   });
 
   it('keeps Your Echo cheap in its last phase (both Looms, dashes, mirrored dashes) against a multishot Loom', async () => {

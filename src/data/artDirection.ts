@@ -252,8 +252,11 @@ export interface EnvironmentKit {
   obstacle: 'stump' | 'coffin' | 'block' | 'crystal';
   /** Dressing of hazard tiles. */
   hazard: 'spikes' | 'pool' | 'glyph' | 'rift';
-  /** Look of temporary boss walls (Tile.Wax): wax pillars by default, coagulated blood in the Citadel, bookshelves in the Ruins. */
-  raised?: 'wax' | 'blood' | 'shelf' | 'threads';
+  /**
+   * Look of temporary boss walls (Tile.Wax): wax pillars by default, coagulated blood in the Citadel, bookshelves
+   * in the Ruins, woven blocks in the Heart, gnarled roots in the Forest (Thornveil's Rootwall; they rise and sink).
+   */
+  raised?: 'wax' | 'blood' | 'shelf' | 'threads' | 'roots';
 }
 
 const NEUTRAL_MOOD: MoodShift = { saturation: 1, exposure: 1, tint: 0xffffff, tintAmount: 0, vignette: 1 };
@@ -312,7 +315,7 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       boss: { saturation: 1.0, exposure: 0.95, tint: 0xd8e6ff, tintAmount: 0.05, vignette: 1.35 },
       bossPhase3: { saturation: 1.1, exposure: 0.93, tint: 0xffb0a0, tintAmount: 0.08, vignette: 1.5 },
     },
-    kit: { ring: 'trees', scatter: 'grass', glow: 'mushrooms', obstacle: 'stump', hazard: 'spikes' },
+    kit: { ring: 'trees', scatter: 'grass', glow: 'mushrooms', obstacle: 'stump', hazard: 'spikes', raised: 'roots' },
   },
   // Drowned ossuary: cold blue-violet stone over a deep black abyss, ghost-candle light, black water.
   'biome.abyssal_catacombs': {

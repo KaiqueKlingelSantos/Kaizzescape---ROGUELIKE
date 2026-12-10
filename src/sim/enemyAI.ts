@@ -4,7 +4,7 @@ import type { AttackDef, EnemyDef } from '../data/enemies';
 import { applyDamage, canAct, hasStatus, inFront, inflictStatus, makePacket, speedFactor } from '../combat/damage';
 import { ELEMENTS } from '../data/elements';
 import { addBubble, drawGlyphs, raiseWax, segmentDistance, startRingWaves, tilesAlong, tracePrism } from './arena';
-import { landCut, landSever, onArchivistRead, onEchoCast, recordMark, severAvailable, startEchoReplay, startReel, startSever } from './bossRules';
+import { landCut, landSever, onArchivistRead, onEchoCast, planRootwall, raiseRootwall, recordMark, severAvailable, startEchoReplay, startReel, startSever } from './bossRules';
 import { explode } from './deliveries';
 import { damageMulOf, imposedElement, isFleeing, playerHeld, ruleState, spendCharges, startLatch, stealEchoes } from './enemyRules';
 import { hasLineOfSight, moveActor } from './motion';
@@ -18,6 +18,8 @@ import { length } from '../core/math';
  * attack is telegraphed, attack tokens cap simultaneous attackers, and spawns have a grace period.
  */
 const tmp = { x: 0, y: 0 };
+/** Covers tick rounding so a cast's cage stays open until beginRecover shuts it (two ticks at 60 Hz, plus margin). */
+const CAGE_SLACK = 0.05;
 
 export function releaseToken(world: World, a: Actor): void {
   const ai = a.ai;
@@ -127,7 +129,12 @@ function updateEnemy(world: World, a: Actor, ai: AIState, dt: number): void {
       if (ai.chainLeft > 0 && ai.attack && a.alive) {
         ai.chainLeft--;
         startWindup(world, a, ai, ai.attack, true);
-      } else ai.state = 'chase';
+      } else {
+        ai.state = 'chase';
+        // Thornveil uprooted strides before its next attack (the brain only picks attacks; locomotion keeps running).
+        const up = a.def?.boss?.uproot;
+        if (up && a.phase >= up.phase) ai.brainTimer = Math.max(ai.brainTimer, up.stride);
+      }
       break;
     default:
       break;
@@ -166,6 +173,11 @@ function grimoireTurn(a: Actor, atk: AttackDef): boolean {
 }
 
 function cancelAttack(world: World, a: Actor, ai: AIState): void {
+  // A stun or freeze during a Mend's windup interrupts it like a stagger (full cooldown, then a short stagger).
+  if (ai.state === 'windup' && ai.attack?.kind === 'mend') {
+    interruptMend(world, a);
+    return;
+  }
   cancelTelegraphs(world, ai);
   releaseToken(world, a);
   if (ai.attack) setCooldown(world, ai, ai.attack.id, ai.attack.cooldown * 0.5);
@@ -194,6 +206,7 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
     if (atk.grimoire && !grimoireTurn(a, atk)) continue;
     if (atk.mimic && (a.rule?.mimic ?? null) !== atk.mimic) continue;
     if (atk.kind === 'sever' && !severAvailable(world)) continue;
+    if (atk.kind === 'mend' && !mendWanted(world, a, atk.radius)) continue;
     if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive' || atk.kind === 'beamSweep' || atk.kind === 'charge' || atk.kind === 'prism' || atk.kind === 'bubble') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
     OPTIONS[n] = atk;
     WEIGHTS[n] = atk.weight;
@@ -217,6 +230,11 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
   ai.extraTelegraphs = 0;
   const phaseSpeed = isBoss(a) && a.phase >= 3 ? 0.85 : 1;
   ai.timer = atk.telegraph * phaseSpeed * (hasStatus(a, 'exposed') ? 1.25 : 1);
+  // Thornveil's cage opens for the whole cast: windup and active time (beginRecover shuts it).
+  if (atk.cageOpen && isBoss(a)) {
+    a.coreExposed = Math.max(a.coreExposed, ai.timer + atk.active + CAGE_SLACK);
+    world.events.emit('bossCore', { exposed: true });
+  }
   // Intentional aim error for ranged attacks: never perfect.
   const err = atk.kind === 'volley' ? (world.rngAi.next() - 0.5) * 0.12 : 0;
   const ang = Math.atan2(p.y - a.y, p.x - a.x) + err;
@@ -284,6 +302,22 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
       world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 1.2 });
       startSever(world, a);
       break;
+    case 'mend': {
+      // A support telegraph: the heal ring, drawn in the stag's lantern green (never a threat color).
+      const st = ruleState(a);
+      st.mendDamage = 0;
+      st.mendId = ai.telegraphId;
+      world.events.emit('telegraph', { ...base, kind: 'ring', radius: atk.radius, support: true });
+      world.events.emit('mend', { actorId: a.id, x: a.x, y: a.y, state: 'start', count: 0, radius: atk.radius });
+      break;
+    }
+    case 'rootwall': {
+      // One line telegraph per run of wall tiles, so the gap shows; ids follow `telegraphId` for cancels.
+      const n = planRootwall(world, a, ai.telegraphId, ai.timer);
+      if (n === 0) world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 0.7 });
+      ai.extraTelegraphs = Math.max(0, n - 1);
+      break;
+    }
     case 'wall': {
       // The wall rises across the player's position, perpendicular to the twin's line of sight.
       const len = BOSS_RULES.waxTwins.wallLength;
@@ -322,7 +356,7 @@ function enemyPacket(a: Actor, atk: AttackDef, x = a.x, y = a.y) {
   const element = imposed !== undefined ? imposed : atk.projectile?.element ?? (atk.kind === 'rootSlam' ? null : atk.strikeElement) ?? null;
   return makePacket({
     amount: atk.damage * damageMulOf(a), sourceTeam: TEAM_ENEMY, elements: element ? [element] : [], sourceX: x, sourceY: y,
-    knockback: atk.kind === 'charge' ? 10 : 5, flags: imposed !== undefined ? DMG_NO_STATUS : 0,
+    knockback: atk.knockback ?? (atk.kind === 'charge' ? 10 : 5), flags: imposed !== undefined ? DMG_NO_STATUS : 0,
   });
 }
 
@@ -421,6 +455,8 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       break;
     }
     case 'sever': landSever(world, a); break;
+    case 'mend': mend(world, a, atk); break;
+    case 'rootwall': raiseRootwall(world, a, atk); break;
     default: break;
   }
   if (atk.grimoire) world.events.emit('grimoire', { actorId: a.id, x: a.x, y: a.y, state: 'cast', school: a.rule?.school ?? 0, fill: 0 });
@@ -487,6 +523,58 @@ export function summonAround(world: World, a: Actor, enemyId: string, count: num
   }
 }
 
+// ------------------------------------------------------------------ Lantern Stag's Mend
+/** A Mend reaches living allies within `radius` m: never the caster, never a boss. */
+function mendTarget(a: Actor, o: Actor, radius: number): boolean {
+  return o !== a && o.alive && o.def?.archetype !== 'boss' && length(o.x - a.x, o.y - a.y) <= radius;
+}
+
+/** A Mend starts only while an ally it would reach is below `woundedBelow` of its max HP. */
+function mendWanted(world: World, a: Actor, radius: number): boolean {
+  const near = world.queryTeamInto(TEAM_ENEMY, a.x, a.y, radius, NEIGHBOURS);
+  for (let i = 0; i < near.count; i++) {
+    const o = near.items[i];
+    if (mendTarget(a, o, radius) && o.hp < o.maxHp * ENEMY_RULES.mend.woundedBelow) return true;
+  }
+  return false;
+}
+
+/** The Mend lands: each wounded ally in reach heals `healFraction` of its max HP (capped at full). */
+function mend(world: World, a: Actor, atk: AttackDef): void {
+  const near = world.queryTeamInto(TEAM_ENEMY, a.x, a.y, atk.radius, NEIGHBOURS);
+  let count = 0;
+  for (let i = 0; i < near.count; i++) {
+    const o = near.items[i];
+    if (!mendTarget(a, o, atk.radius) || o.hp >= o.maxHp) continue;
+    const before = o.hp;
+    o.hp = Math.min(o.maxHp, o.hp + o.maxHp * ENEMY_RULES.mend.healFraction);
+    world.events.emit('enemyHealed', { actorId: o.id, x: o.x, y: o.y, amount: o.hp - before });
+    count++;
+  }
+  ruleState(a).mendId = 0;
+  world.events.emit('mend', { actorId: a.id, x: a.x, y: a.y, state: 'heal', count, radius: atk.radius });
+}
+
+/**
+ * Interrupts a Mend in its windup (damage threshold in enemyRules.onMendHit, a stagger, a stun or a freeze): nobody is
+ * healed, the stag staggers `interruptStagger` s and the Mend goes on its full cooldown.
+ */
+export function interruptMend(world: World, a: Actor): void {
+  const ai = a.ai;
+  if (!ai) return;
+  const atk = ai.attack;
+  cancelTelegraphs(world, ai);
+  releaseToken(world, a);
+  if (atk) setCooldown(world, ai, atk.id, atk.cooldown);
+  ai.state = 'stagger';
+  ai.timer = ENEMY_RULES.mend.interruptStagger;
+  ai.attack = null;
+  ai.chainLeft = 0;
+  if (a.rule) a.rule.mendId = 0;
+  world.events.emit('mend', { actorId: a.id, x: a.x, y: a.y, state: 'interrupted', count: 0, radius: atk?.radius ?? 0 });
+  world.events.emit('stagger', { actorId: a.id, x: a.x, y: a.y });
+}
+
 function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
   const atk = ai.attack!;
   const p = world.player;
@@ -549,7 +637,7 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       ai.emitTimer -= dt;
       if (ai.emitTimer <= 0) {
         ai.emitTimer = 0.13;
-        ai.emitAngle += 0.37;
+        ai.emitAngle += atk.projectile?.spin ?? 0.37;
         spawnEnemyProjectiles(world, a, atk, ai.emitAngle, 360);
       }
       break;
@@ -588,6 +676,10 @@ function beginRecover(world: World, a: Actor, ai: AIState): void {
   const atk = ai.attack!;
   releaseToken(world, a);
   ai.state = 'recover';
+  if (atk.cageOpen && isBoss(a) && a.coreExposed > 0) {
+    a.coreExposed = 0;
+    world.events.emit('bossCore', { exposed: false });
+  }
   // Between the links of a chain the recovery is short and nothing opens; the last link pays it all.
   const last = ai.chainLeft <= 0;
   ai.timer = last ? (atk.finalRecovery ?? atk.recovery) : atk.recovery;
@@ -609,8 +701,12 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
     holdAnchor(world, a, ai, dt);
     return;
   }
-  let minR = def.preferredRange[0];
-  let maxR = def.preferredRange[1];
+  // Thornveil uprooted (phase 3): its own speed and range band from data (BossConfig.uproot).
+  const up = def.boss?.uproot;
+  const uprooted = up !== undefined && a.phase >= up.phase;
+  const band = uprooted ? up.preferredRange : def.preferredRange;
+  let minR = band[0];
+  let maxR = band[1];
   const fleeing = isFleeing(a);
   const meleeNoToken = !fleeing && meleeOnly(def) && world.tokens.melee >= COMBAT.enemyMeleeTokens;
   if (meleeNoToken) { minR = 2.4; maxR = 3.4; }
@@ -646,7 +742,8 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
   }
   const len = length(mx, my);
   if (len > 1) { mx /= len; my /= len; }
-  const speed = def.speed * a.speedMul * speedFactor(a) * (isBoss(a) && a.phase >= 3 ? 1.25 : 1) * (fleeing ? ENEMY_RULES.thiefFleeSpeedMul : 1)
+  const base = uprooted ? up.speed : def.speed * (isBoss(a) && a.phase >= 3 ? 1.25 : 1);
+  const speed = base * a.speedMul * speedFactor(a) * (fleeing ? ENEMY_RULES.thiefFleeSpeedMul : 1)
     * (a.rally > 0 ? ENEMY_RULES.rally.speedMul : 1);
   const k = Math.min(1, dt * 8);
   a.vx += (mx * speed - a.vx) * k;

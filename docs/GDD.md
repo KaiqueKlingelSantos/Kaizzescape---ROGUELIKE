@@ -111,13 +111,15 @@ Lightning's *shocked* status arcs to 2 nearby enemies on the next hit and is con
 | Hollow Shaman | Summoner | Summons Thornlings, hollow bolts | Prioritize |
 | Gloomwing | Flyer | Flies over obstacles, dive attack | Gravity, lightning |
 | Bramblebomb | Exploder | Rushes and detonates (hurts enemies too) | Kill early or bait into groups |
+| Lantern Stag (C8) | Support (healer) | Hangs back 7–10 m; its Mend (1.2 s windup, 6 m ring) heals wounded allies 30%; tosses its antlers at a player within 2 m | Burst it during the windup (20% of its HP), stun, freeze or stagger it to snuff the Mend |
 
 Elite variants (bigger, +HP/poise/damage, more gold) appear in elite rooms.
 
-**Boss — Thornveil, the Rootbound Warden (3 phases):**
-1. Root slams (3 telegraphed strikes at the player's position), thorn ring, heavy swipe. Core exposed after big attacks.
-2. (≤ 66% HP) adds Bramblebomb brood and a 180° vine sweep; the arena edge grows thornbramble (warned 1.5 s before it lands).
-3. (≤ 33% HP) bloom spiral bullet pattern, faster cadence; the hazard ring widens.
+**Boss — Thornveil, the Rootbound Warden (3 phases; redesigned in content step C8):**
+- **Weak point, the cage:** its heart hangs in a cage of root ribs. Every cast (thorn ring, rootwall, brood, thorn spiral) opens the cage from windup to the end of its active time (core exposed, +60% damage taken); melee attacks keep it shut.
+1. Root slams (3 telegraphed strikes at the player's position), thorn ring, heavy swipe, and the **Rootwall**: roots burst up across the room through its center, with one 3-tile gap, alternating orientation, standing 7 s.
+2. (≤ 66% HP) adds Bramblebomb brood, a 180° vine sweep and a four-arm nature **thorn spiral** with safe lanes; the arena edge grows thornbramble (warned 1.5 s before it lands).
+3. (≤ 33% HP) it **uproots**: it chases at 3.2 m/s, strides 1.6 s after each attack and trails root patches that hurt and slow like thornbramble (4 s each, at most 24); the hazard ring widens.
 - Phases are never skipped (damage clamps at thresholds); transitions are immune and clear hostile projectiles.
 
 ## 8. Dungeon Generation (implemented, validated on 500 seeds)

@@ -67,7 +67,7 @@
 
 ## M3 — Content expansion
 
-- Biomes 2–5 (Abyssal Catacombs, Crimson Citadel, Arcane Ruins, Void Dimension), each with 4+ enemies and a 3-phase Warden. **Partial:** the Catacombs (C4), Citadel (C5), Ruins (C6) and Void Dimension with the Unraveler (C7a) are implemented and tested (`docs/specs/CONTENT_EXPANSION.md`); the Prison Heart floor with the Hollow Sovereign (C7b) is implemented and tested, so a normal run has six floors; the Void rift with the secret boss Your Echo (C7c) is implemented and tested. The Forest pass (C8: Lantern Stag, Thornveil redesign, model pass) is not started.
+- Biomes 2–5 (Abyssal Catacombs, Crimson Citadel, Arcane Ruins, Void Dimension), each with 4+ enemies and a 3-phase Warden. **Partial:** the Catacombs (C4), Citadel (C5), Ruins (C6) and Void Dimension with the Unraveler (C7a) are implemented and tested (`docs/specs/CONTENT_EXPANSION.md`); the Prison Heart floor with the Hollow Sovereign (C7b) is implemented and tested, so a normal run has six floors; the Void rift with the secret boss Your Echo (C7c) is implemented and tested. The Forest pass (C8: Lantern Stag, Thornveil redesign with the cage, root walls and phase-3 uproot, model pass on every Forest enemy) is implemented and tested (`tests/forest.test.ts`, captures in `docs/visual/c8/`).
 - More sigils (target 60+), relic synergies, events, curses and a heat/difficulty ladder.
 - Daily seeded run and leaderboards (Steam).
 

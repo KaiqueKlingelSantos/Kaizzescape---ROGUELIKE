@@ -517,7 +517,57 @@ function updateBubbles(world: World, dt: number): void {
   }
 }
 
+// ------------------------------------------------------------------ Thornveil's root trail
+/**
+ * A root patch bursts up at (x, y) for BOSS_RULES.warden.trail.life s. The pool holds `max` patches: when all are
+ * live, the oldest (least life left) withers to make room.
+ */
+export function addRootPatch(world: World, x: number, y: number): void {
+  const T = BOSS_RULES.warden.trail;
+  let slot = world.rootPatches[0];
+  for (const r of world.rootPatches) {
+    if (r.life <= 0) { slot = r; break; }
+    if (r.life < slot.life) slot = r;
+  }
+  if (slot.life > 0) world.events.emit('rootPatch', { id: slot.id, x: slot.x, y: slot.y, radius: slot.radius, raised: false });
+  slot.id = world.nextId();
+  slot.x = x;
+  slot.y = y;
+  slot.radius = T.radius;
+  slot.life = T.life;
+  world.events.emit('rootPatch', { id: slot.id, x, y, radius: slot.radius, raised: true });
+}
+
+/** True when (x, y) lies inside a live root patch (the player's hazard check, every tick: no allocation). */
+export function inRootPatch(world: World, x: number, y: number): boolean {
+  for (const r of world.rootPatches) {
+    if (r.life <= 0) continue;
+    const dx = x - r.x;
+    const dy = y - r.y;
+    if (dx * dx + dy * dy <= r.radius * r.radius) return true;
+  }
+  return false;
+}
+
+/** Withers every live root patch at once (Thornveil slain). */
+export function clearRootPatches(world: World): void {
+  for (const r of world.rootPatches) {
+    if (r.life <= 0) continue;
+    r.life = 0;
+    world.events.emit('rootPatch', { id: r.id, x: r.x, y: r.y, radius: r.radius, raised: false });
+  }
+}
+
+function updateRootPatches(world: World, dt: number): void {
+  for (const r of world.rootPatches) {
+    if (r.life <= 0) continue;
+    r.life -= dt;
+    if (r.life <= 0) world.events.emit('rootPatch', { id: r.id, x: r.x, y: r.y, radius: r.radius, raised: false });
+  }
+}
+
 export function updateArena(world: World, dt: number): void {
+  updateRootPatches(world, dt);
   if (world.waves.length) updateRingWaves(world, dt);
   if (world.glyphs.length) updateGlyphs(world, dt);
   if (world.bubbles.length) updateBubbles(world, dt);

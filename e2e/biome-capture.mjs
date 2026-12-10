@@ -36,6 +36,7 @@ const VIEW = { width: 1280, height: 720 };
 
 /** Per-biome cast: the regular enemies for the lineup and fight, in encounter order. */
 const CAST = {
+  'biome.forgotten_forest': ['enemy.thornling', 'enemy.sporecaster', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.shaman', 'enemy.lantern_stag', 'enemy.gloomwing', 'enemy.bramblebomb'],
   'biome.abyssal_catacombs': ['enemy.lamplighter', 'enemy.carillon', 'enemy.crawler', 'enemy.echo_thief', 'enemy.crawler_half'],
   'biome.crimson_citadel': ['enemy.shieldbearer', 'enemy.gargoyle', 'enemy.standard_bearer', 'enemy.executioner', 'enemy.blood_hound'],
   'biome.arcane_ruins': ['enemy.wandering_glyph', 'enemy.prism_sentinel', 'enemy.bibliophage', 'enemy.scribe', 'enemy.paper_bird'],
@@ -166,6 +167,33 @@ async function riftScenes(browser) {
   await fight('char.vessa', 1, '46-echo-vessa', 'Drawn from the hero: Vessa\'s Echo', async () => {});
 }
 
+/**
+ * The Forest's C8 rules: the Lantern Stag mid-Mend (pale-green support ring over a wounded pack), then Thornveil's
+ * Rootwall (telegraph, then standing), its cage open on the heart while it casts, and the phase-3 thorn trail.
+ */
+async function forestScenes(browser) {
+  let page = await begin(browser);
+  const rooms = await stage(page, 'rooms');
+  const combat = rooms.find((r) => r.type === 'combat');
+  await stage(page, 'teleport', combat.index, { quiet: true });
+  await stage(page, 'forest', 'mend');
+  await shot(page, '11-mend', 'Lantern Stag mid-Mend: pale-green support ring, wounded thornlings');
+  await page.close();
+
+  const boss = async (phase, action, name, title) => {
+    page = await begin(browser);
+    await stage(page, 'boss', phase);
+    await stage(page, 'seconds', 1.2);
+    await stage(page, 'forest', action);
+    await shot(page, name, title);
+    await page.close();
+  };
+  await boss(1, 'wallWarn', '24-rootwall-warn', 'Rootwall telegraph: one line, a 3-tile gap');
+  await boss(1, 'wall', '25-rootwall', 'Rootwall standing (gnarled roots, 7 s)');
+  await boss(2, 'cage', '26-cage-open', 'Cage open on the heart while it casts (Thorn Ring windup)');
+  await boss(3, 'trail', '27-thorn-trail', 'Phase 3: uprooted, a trail of thorn patches');
+}
+
 async function scenes(browser) {
   if (RIFT) return riftScenes(browser);
   if (BIOME === 'biome.prison_heart') return heartScenes(browser);
@@ -183,7 +211,9 @@ async function scenes(browser) {
   page = await begin(browser);
   await stage(page, 'teleport', 'combat', { quiet: true });
   await stage(page, 'hud', false);
-  for (let i = 0; i < cast.length; i++) await stage(page, 'spawn', cast[i], -6 + i * 3, 4, false);
+  // Centered row: 3 m apart, 2.4 m when the cast is long (the Forest's eight).
+  const gap = cast.length > 7 ? 2.4 : 3;
+  for (let i = 0; i < cast.length; i++) await stage(page, 'spawn', cast[i], -((cast.length - 1) * gap) / 2 + i * gap, 4, false);
   await stage(page, 'seconds', 1.3);
   await stage(page, 'holdEnemies');
   await shot(page, '02-lineup', `Enemy lineup: ${cast.map((c) => c.replace('enemy.', '')).join(', ')}`);
@@ -213,6 +243,8 @@ async function scenes(browser) {
     await shot(page, `2${phase}-boss-phase${phase}`, `Boss, phase ${phase}`);
     await page.close();
   }
+
+  if (BIOME === 'biome.forgotten_forest') await forestScenes(browser);
 
   // The secret boss, if the biome has one: walk into the secret room so it seals and spawns.
   page = await begin(browser);

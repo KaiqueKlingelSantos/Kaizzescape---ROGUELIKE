@@ -98,6 +98,30 @@ export interface RuleState {
   charges: number;
   /** Your Echo: its repertoires, rotation and dash (null for every other actor, and until its first tick). */
   echo: EchoState | null;
+  /** Lantern Stag: damage taken during the current Mend's windup and that windup's telegraph id (0: none). */
+  mendDamage: number;
+  mendId: number;
+  /** Thornveil: the orientation of its next Rootwall (0 north–south, 1 east–west). */
+  wallAxis: number;
+  /** Thornveil: the planned Rootwall's tiles (map indices, gap left out) and the world time the standing wall withers. */
+  wallTiles: number[];
+  wallEnd: number;
+  /** Thornveil: wall tiles that rose, and tiles still waiting for an actor to step off them. */
+  wallRaised: number[];
+  wallPending: number[];
+  /** Thornveil uprooted: where its last root patch formed (trailSet false until the first one is placed). */
+  trailX: number;
+  trailY: number;
+  trailSet: boolean;
+}
+
+/** A root patch of Thornveil's phase-3 trail: hurts and slows the player like the biome hazard while `life` > 0. */
+export interface RootPatch {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
 }
 
 /** One entry of Your Echo's repertoire: a delivery it copies and the element it carries (null: raw). */
@@ -469,6 +493,8 @@ export interface TelegraphShape {
   duration: number;
   /** For attached telegraphs (follows the actor). */
   actorId: number;
+  /** A support telegraph (the Lantern Stag's Mend ring): drawn in the caster's accent, never in the threat colors. */
+  support?: boolean;
 }
 
 export interface BeamSegment {
@@ -611,4 +637,17 @@ export interface SimEvents {
   handClose: { ring: number; x: number; y: number; landed: boolean };
   /** An actor was moved inside the closing ring before its walls rose. */
   shoved: { actorId: number; x: number; y: number };
+  /**
+   * The Lantern Stag's Mend: the windup started (`start`), it healed `count` allies (`heal`), or damage or a stagger
+   * interrupted it (`interrupted`). `radius` is the heal ring's.
+   */
+  mend: { actorId: number; x: number; y: number; state: 'start' | 'heal' | 'interrupted'; count: number; radius: number };
+  /** An enemy was healed by `amount` (a Mend). */
+  enemyHealed: { actorId: number; x: number; y: number; amount: number };
+  /** Thornveil's Rootwall rose (`raised`, with the tiles that rose now) or withered. */
+  rootwall: { actorId: number; tiles: number[]; raised: boolean };
+  /** Thornveil tore its roots free (phase 3). */
+  uproot: { actorId: number; x: number; y: number };
+  /** A root patch of Thornveil's trail burst up (`raised`) or withered. */
+  rootPatch: { id: number; x: number; y: number; radius: number; raised: boolean };
 }

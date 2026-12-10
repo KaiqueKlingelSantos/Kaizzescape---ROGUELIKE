@@ -6,7 +6,7 @@ import type { World } from '../sim/world';
  * Ground telegraph decals. The outline appears instantly at full size; the inner fill grows to the
  * edge exactly when the attack lands (driven by the attack's data duration, not by the effect).
  * Shapes match the hit tests in enemyAI (same radius/arc/width data). A colorblind-safe mode swaps
- * to a high-contrast yellow-white palette with stripes.
+ * to a high-contrast yellow-white palette with stripes. Support casts (shape.support) are pale green.
  */
 const VERT = /* glsl */ `
 varying vec2 vUv;
@@ -21,6 +21,7 @@ uniform float uArc;
 uniform float uAlpha;
 uniform float uStripes;
 uniform float uTime;
+uniform float uSoft;
 void main() {
   vec2 p = vUv * 2.0 - 1.0;
   float d = length(p);
@@ -38,17 +39,29 @@ void main() {
     inside = step(abs(p.y), 1.0) * step(abs(p.x), 1.0);
     edge = max(smoothstep(0.78, 0.92, abs(p.y)), smoothstep(0.94, 0.99, abs(p.x))) * inside;
     fill = step((p.x + 1.0) * 0.5, uProgress);
-  } else {                      // ring: angular sweep around the actor
-    inside = step(0.78, d) * step(d, 1.0);
+  } else {                      // ring: angular sweep around the actor (support rings are a thin band)
+    inside = step(uSoft > 0.5 ? 0.95 : 0.78, d) * step(d, 1.0);
     float ang = (atan(p.y, p.x) + 3.14159265) / 6.2831853;
     edge = inside;
     fill = step(ang, uProgress);
   }
   if (inside < 0.5) discard;
   float stripes = uStripes > 0.5 ? step(0.5, fract((p.x + p.y) * 4.0 - uTime * 2.0)) * 0.5 + 0.5 : 1.0;
-  float a = (edge * 0.95 + fill * 0.42 * stripes + 0.1) * uAlpha;
+  float a = (edge * 0.95 + fill * 0.42 * stripes + 0.1) * uAlpha * (uSoft > 0.5 ? 0.55 : 1.0);
   gl_FragColor = vec4(uColor * (0.6 + edge * 0.8 + fill * 0.5), a);
 }`;
+
+/** Threat telegraphs: hot red (colorblind: yellow-white with stripes). */
+const THREAT = new THREE.Color(1.5, 0.28, 0.12);
+const THREAT_CB = new THREE.Color(1.6, 1.5, 0.9);
+/**
+ * Support casts (a Lantern Stag's Mend: no damage, interruptible): pale green, a thin translucent band (uSoft),
+ * kept below the threat red's luminance (green weighs ~3.4× red in luminance: an HDR green ring of the threat's
+ * width bloomed over the whole room in the first C8 capture), so threats stay on top of the hierarchy. In colorblind
+ * mode a cool blue without stripes (every threat there is striped): hue, width and pattern all differ.
+ */
+const SUPPORT = new THREE.Color(0.3, 0.55, 0.35);
+const SUPPORT_CB = new THREE.Color(0.35, 0.6, 0.95);
 
 interface Live {
   id: number;
@@ -72,7 +85,7 @@ export class TelegraphView {
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.NormalBlending,
-      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uStripes: { value: 0 }, uTime: { value: 0 } },
+      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 } },
     });
     const mesh = new THREE.Mesh(geo, mat);
     // Telegraphs draw after every player effect (particles 10, transients 0): a spell never covers a threat (§8).
@@ -99,8 +112,10 @@ export class TelegraphView {
     u.uArc.value = ((shape.arcDeg || 360) * Math.PI) / 360;
     u.uProgress.value = 0;
     u.uAlpha.value = 1;
-    u.uStripes.value = this.colorblind ? 1 : 0;
-    (u.uColor.value as THREE.Color).set(this.colorblind ? new THREE.Color(1.6, 1.5, 0.9) : new THREE.Color(1.5, 0.28, 0.12));
+    const support = shape.support === true;
+    u.uStripes.value = this.colorblind && !support ? 1 : 0;
+    u.uSoft.value = support ? 1 : 0;
+    (u.uColor.value as THREE.Color).copy(support ? (this.colorblind ? SUPPORT_CB : SUPPORT) : this.colorblind ? THREAT_CB : THREAT);
     this.live.push({ id: shape.id, mesh, shape: { ...shape }, elapsed: 0, flash: 0 });
     this.place(this.live[this.live.length - 1], shape.x, shape.y);
   }

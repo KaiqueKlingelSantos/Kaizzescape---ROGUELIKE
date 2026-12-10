@@ -2,6 +2,69 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-10 — Content expansion C8: the Forgotten Forest pass (Lantern Stag, Thornveil redesigned, model pass)
+
+Spec: `docs/specs/CONTENT_EXPANSION.md` §3.3. The design and acceptance criteria were written before the code, under "Design for C8". The differences are written under "As built in C8".
+
+**Built**
+- **Lantern Stag** (`enemy.lantern_stag`, new `support` archetype; 46 HP, speed 3, keeps 7–10 m; Forest table from depth 2):
+  - **Mend** (new attack kind `mend`, 1.2 s windup, 6 m, cooldown 6 s): heals every living ally within 6 m by 30% of its max HP. Never itself, never a boss, and only when an ally in reach is below 90%.
+  - **Interrupt:** 20% of its max HP dealt during the windup (DoT at half weight), a stagger, a stun or a freeze cancels the Mend. It staggers 1 s and the full cooldown starts.
+  - **Antler Toss:** a 140° swipe for 8 damage at a player within 2 m, 0.5 s telegraph, strong knockback (new optional `AttackDef.knockback`).
+  - It counts as back line in encounter rolls and never leads a wave alone.
+- **Thornveil** (same id `enemy.warden`):
+  - **The cage:** casts (Thorn Ring, Rootwall, Call Brood, Thorn Spiral; new `AttackDef.cageOpen`) expose its core from windup to the end of the active time. Melee attacks no longer do.
+  - **Rootwall** (new kind `rootwall`, 1.2 s telegraph, phases 1–2): a wall of roots across the room through its center. It alternates orientation, leaves one 3-tile gap away from door lines and stands 7 s. A player on the line takes 12 nature damage and is shoved off. No wall tile rises under an actor; a held tile rises once the actor steps off.
+  - **Thorn Spiral** (phases 2–3): four slow nature arms with lanes at least 2.5 m wide at 5 m. It replaces the fire Bloom Spiral, which is removed.
+  - **Phase 3, uprooted:** 3.2 m/s, keeps 0–3 m, strides 1.6 s after each attack (`BossConfig.uproot.stride`). Behind it, it leaves root patches about 0.9 m apart: 0.7 m, 4 s, at most 24, never near a door. A patch hurts and slows the player like Thornbramble.
+  - Its death clears the wall, the held tiles and every patch.
+- **Model pass** (every Forest enemy, the stag and Thornveil; outlined, within the 12/16 mesh budgets):
+  - seed-pod thornling;
+  - spotted sporecaster with gills and root feet;
+  - digitigrade duskstalker with spine ridge and scarf strips;
+  - stump-golem barkhide brute;
+  - hollow shaman with charms, hem and carved mask;
+  - gloomwing with ruff, feathered antennae and abdomen;
+  - bramblebomb with seed plates and a sprout fuse;
+  - the stag, with a lantern on a forward tine;
+  - Thornveil: twisted root ribs whose cage halves swing open while it casts, an antler crown, root arms and tendrils.
+- **Presentation:**
+  - the `roots` raised kit: gnarled columns that grow with an overshoot and sink, animated only while moving;
+  - root patches as thorn clusters over a dark disc (the hazard dressing; new `RootPatchView`, two instanced meshes);
+  - the support telegraph: a thin translucent pale-green band (`uSoft`), cool blue in colorblind mode;
+  - lantern brighten, green heal motes, snuff sparks, uproot ring and shake;
+  - HUD toasts, once per floor (Mend, snuffed lantern, cage open, uproot), EN and PT-BR (Cervo-Lanterna);
+  - procedural `forestCue` audio; in the Forest, raised tiles use the root cues.
+- **Dev:** `stage.forest('mend' | 'wallWarn' | 'wall' | 'cage' | 'trail')`; Forest scenes in `e2e/biome-capture.mjs` (the stag added to the lineup); "stress forest 60" and "thornveil phase 3" bench cases.
+- **Docs:** spec as-built, PERFORMANCE_REPORT §7.13, ART_BIBLE (roots kit, support band, root patches); GDD and ROADMAP list C8 as implemented.
+
+**Verified**
+- `npm run typecheck` is clean.
+- `npm test`: 381 passed, 1 skipped (28 files passed, 1 skipped; bench included):
+  - `tests/forest.test.ts` holds 16 tests that cover every C8 acceptance criterion:
+    - the stag: its data; the table rolls it from depth 2 and never alone; a Mend heals each wounded ally within 6 m by 30% (capped at full) and nobody else; no Mend while every ally is at 90% or more; 20% damage in the windup (DoT at half) cancels it with a 1 s stagger, full cooldown and no heal; any stagger, stun or freeze does the same; the antler toss only within 2 m, telegraphed, 8 damage, a hard shove;
+    - Thornveil: the C8 pool (Bloom Spiral gone); the core exposed through windup and active time of every cast and never in a melee attack; a Rootwall spans the room through the center with one 3-tile gap away from doors, alternates and stands 7 s; a player on the line takes 12 and ends off it, and no tile rises under an actor until it steps off; the spiral has four nature arms with lanes of 2.5 m or more at 5 m; phase 3 moves at 3.2 m/s, keeps 0–3 m and trails patches about 0.9 m apart away from doors; the 1.6 s stride; a patch hurts and slows like Thornbramble, lasts 4 s, at most 24; three phases always seen, and wall and roots gone on death.
+  - `tests/level-view.test.ts` builds every enemy, the stag and Thornveil included, within its mesh budget; `tests/audio.test.ts` plays every Forest cue before audio unlock.
+- `npm run bench`, and the bench inside two full `npm test` runs: "stress forest 60" avg 0.063–0.089 ms, p99 0.137–0.525 ms; "thornveil phase 3" avg 0.018–0.026 ms, p99 0.103–0.124 ms, 35 patches (§7.13). Every case is inside its budget.
+- `npm run build && npm run e2e` passes 41/41 on the final code. The run before the fix failed 40/41 (Brann's lantern, below).
+- `node e2e/renderstats.mjs`: the Forest costs 42/116/67 draw calls on Low and 83/192/114 on High (before C8: 42/110/62 and 83/178/108), with no new shader program; the Void is unchanged (§7.13).
+- `node e2e/biome-capture.mjs --biome biome.forgotten_forest --label c8`: the environment, the lineup, four fight frames, the three boss phases and the staged C8 scenes (Mend, rootwall warning, rootwall, cage open, thorn trail), color and grayscale, no console error (`docs/visual/c8/`, next to the `docs/visual/c8-before/` baseline). The sheets were reviewed after each fix below.
+
+**Found and fixed during C8**
+- **Phase 3 barely moved.** The bench showed the uprooted boss attacking almost back to back: it chased 5% of the time and left 2 patches in 30 s. Fixed with the 1.6 s stride; now 35 patches, at most 8 alive.
+- **The Mend ring blew out the room.** The first capture drew the heal ring at the threat ring's width and HDR level; green weighs far more in luminance, so its bloom covered the room. Lowering the color helped only partly; the ring is now a thin translucent band (`uSoft`).
+- **The stag's lantern could not be seen.** Between the antlers the head hid it, and a wide hood covered the flame from above. It now hangs from a forward tine with a small cap; the windup brighten was lowered from ×3.2 to ×2.2.
+- **Staging overlaps.** The capture stage put actors on rocks and the player in the hazard rim. `stage.forest` now picks open spots (3 × 3 floor).
+- **Regression caught by e2e:** Brann's back lantern is also a `lantern` part, so the stag's lantern animation threw "Cannot read properties of undefined (reading 'material')" on his rig. It now drives only rigs that also have a `lanternLight`.
+- **Pre-existing bug:** the boss-phase toast read "Thornveil grows wilder" for every boss since C4. It now names the boss on screen.
+- A stride test first placed the player in a wall (relative to the boss); it now places the player relative to the room center.
+
+**Not done in C8 (honest list)**
+- The fight and the stag were not playtested by a person; only unit tests, the bench, the e2e autopilot and staged captures exercised them.
+- No recorded audio: the seven Forest cues are procedural and were not reviewed by ear (no audio output in the container).
+- The model pass is procedural three.js geometry, reviewed in captures only from the game camera.
+- The boss scene's triangle drop (§7.13) was not broken down.
+
 ## 2026-12-10 — Content expansion C7c: the Void rift and Your Echo (secret boss)
 
 Spec: `docs/specs/CONTENT_EXPANSION.md` §3.3. The design and acceptance criteria were written before the code, under "Design for C7c". The differences are written under "As built in C7c".

@@ -300,3 +300,26 @@ Reading:
   - the other cases: stress void 60 p99 0.342–0.658 ms; reel 1500 p99 1.085–2.433 ms (2.433 inside the full `npm test`);
   - every case stays inside the 4 ms average and 10 ms p99 budgets.
 - Per tick the Echo rule is arithmetic on its state (no allocation, inferred from the code); its repertoire arrays are built on its first tick and at each phase change, and its dash probe walks at most 45 circle tests, only when a dash starts.
+
+### 7.13 Content expansion C8 (the Forgotten Forest pass) — measured
+
+`node e2e/renderstats.mjs` (the Forest) on the C8 build (Kaizz, seed 8919). The busy scene holds ten Forest enemies, now including Lantern Stags, under the twin multishot Loom; the boss scene is Thornveil in phase 3 (uprooted, with its root trail when patches are alive).
+
+| Preset | Forest: empty / 10 enemies / boss p3 | Programs | Triangles (empty / 10 enemies / boss p3) |
+|---|---|---|---|
+| Low | 42 / 116 / 67 | 37 | 179,813 / 189,493 / 190,363 |
+| Medium | 55 / 129 / 80 | 37 | 179,826 / 189,506 / 190,376 |
+| High | 83 / 192 / 114 | 52 | 196,368 / 210,444 / 208,382 |
+
+- Before C8 (§7.12, the same scenes): 42/110/62 on Low and 83/178/108 on High. The empty room is unchanged. The busy scene costs 6 more draw calls on Low and 14 more on High; the boss scene 5 and 6 more. Inferred from what changed, not broken down per draw: the model pass replaced box models with several animated parts per enemy (mesh counts in the spec's "As built in C8"; each part is also drawn into the shadow map on High), and the root patch pool adds two instanced draws while patches are alive. Root walls are one instanced mesh, as the wax kit was.
+- Programs are unchanged (37 on Low, 52 on High): the new models, patches and root columns reuse existing materials, and the support band is a uniform on the existing telegraph shader.
+- Triangles: the busy scene has about 3k more on Low and 5k more on High. The boss scene has about 2.7k fewer on Low and 1.6k fewer on High; the cause was not isolated (both the boss model and its phase-3 arena changed in C8).
+- The Forest stays the cheapest five-room biome in draw calls (the Void's busy scene is 150 on Low and 235 on High).
+- The Void was re-measured on the same build: unchanged from §7.10 (42/150/68 on Low, 83/235/116 on High, same triangles).
+- `npm run bench`, three runs on the C8 simulation code (two inside the full `npm test`, the last one on the final code):
+  - new "stress forest 60" case: twenty Lantern Stags among forty allies held at half health (re-wounded every 2 s), the player casting into them. avg 0.063–0.089 ms, p99 0.137–0.525 ms over 1,800 measured ticks; in each `npm test` run, 96 Mends and 592 allies healed. The higher numbers are the runs inside the full `npm test`, with the other test files sharing the CPU;
+  - new "thornveil phase 3" case: Thornveil uprooted (held above 30% HP so it stays in phase 3), chasing a circling player who casts at it, striding after each attack and laying its trail. avg 0.018–0.026 ms, p99 0.103–0.124 ms; 35 patches laid, at most 8 alive at once;
+  - the other cases, from the two runs inside the full `npm test` (p99): stress 60 enemies 0.830–1.890 ms; stress catacombs 0.218–1.023; stress citadel 0.271–0.289; stress ruins 0.275–0.338; stress void 0.705–0.905; 1,500 projectiles 0.616–1.729; reel 1500 3.660–4.341; echo phase 3 0.223–0.388;
+  - every case stays inside its budget (4 ms average and 10 ms p99; the projectile case is held to a 6 ms average, the reel case to 6 ms and 12 ms).
+- The first phase-3 build left 2 patches in 30 s because the boss attacked almost back to back and chased 5% of the time. That bench result led to the 1.6 s stride (spec, "As built in C8").
+- Per tick the Mend and root patch checks are arithmetic on pooled state (inferred from the code: the 24 patches are a fixed array on the world, the Mend scans the actor list), and the root columns write their instance matrices only while a column is rising or sinking.

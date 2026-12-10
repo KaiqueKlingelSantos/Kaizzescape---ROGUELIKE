@@ -76,8 +76,7 @@ export class Hud {
   /** Ruins hints shown once per floor (adoption and grimoire reads repeat often). */
   private adoptHinted = false;
   private readHinted = false;
-  /** Void one-time hints (per floor): swallowing, weaver links, time bubbles, the chasm. */
-  /** Once-per-floor rule hints (bit flags): Void 1–8, Prison's Heart 16–64. */
+  /** Once-per-floor rule hints (bit flags): Void 1–8, Prison's Heart 16–64, Your Echo 128, Forest 256–2048. */
   private voidHints = 0;
   /** Loom slot elements by slot index (the sever mark and the cut slot are classes on them). */
   private slotEls: HTMLElement[] = [];
@@ -119,6 +118,8 @@ export class Hud {
   private relicCount = -1;
   private dashCount = -1;
   private bossId = -1;
+  /** The current boss's short name (before the first comma) for the phase toast. */
+  private bossShort = '';
   private promptId: number | null = null;
   private lastPromptText = '';
   private lowHp = false;
@@ -215,13 +216,16 @@ export class Hud {
       ev.on('fusionFailed', (e) => { if (e.reason === 'gold') this.toast(t('toast.fusionNoGold'), 'warn'); }),
       ev.on('playerDeath', (e) => { if (e.revived) this.toast(t('toast.revived'), 'good big'); }),
       ev.on('bossIntro', (e) => {
-        this.bossName.textContent = contentName(e.id, e.name);
+        const name = contentName(e.id, e.name);
+        this.bossName.textContent = name;
+        this.bossShort = name.split(',')[0];
         this.boss.classList.add('visible');
         this.bossId = -1;
       }),
       ev.on('bossPhase', (e) => {
         this.bossPhase.textContent = t('hud.phase', { n: e.phase });
-        if (e.phase > 1) this.toast(t('toast.bossPhase'), 'warn big');
+        // Named after the boss on screen (it read "Thornveil grows wilder" for every boss before C8).
+        if (e.phase > 1) this.toast(t('toast.bossPhase', { name: this.bossShort || t('room.boss') }), 'warn big');
       }),
       ev.on('interactPrompt', (e) => { this.promptId = e.id; this.lastPromptText = ''; }),
       ev.on('kill', (e) => {
@@ -292,6 +296,16 @@ export class Hud {
         if (e.kind === 'repertoire') this.toast(t(e.phase >= 3 ? 'toast.echoMirror' : e.phase === 2 ? 'toast.echoPrevious' : 'toast.echoLoom'), 'warn big');
         else if (e.kind === 'hesitate') this.voidHint(128, 'toast.echoHesitate');
       }),
+      // Forest: the Mend, the cage and the uproot explain themselves once per floor; so does the first snuffed lantern.
+      ev.on('mend', (e) => {
+        if (e.state === 'start') this.voidHint(256, 'toast.mend');
+        else if (e.state === 'interrupted') this.voidHint(512, 'toast.mendSnuffed', 'good');
+      }),
+      ev.on('bossCore', (e) => {
+        if (!e.exposed || this.voidHints & 1024) return;
+        if (world.actors.some((a) => a.alive && a.def?.boss?.rules === 'warden')) this.voidHint(1024, 'toast.cageOpen', 'good');
+      }),
+      ev.on('uproot', () => this.voidHint(2048, 'toast.uproot', 'warn big')),
     );
     this.bossPhase.textContent = t('hud.phase', { n: 1 });
   }
@@ -310,10 +324,10 @@ export class Hud {
     while (this.toastList.length > 4) this.toastList.shift()!.el.remove();
   }
 
-  private voidHint(bit: number, key: StringKey): void {
+  private voidHint(bit: number, key: StringKey, kind = 'warn'): void {
     if (this.voidHints & bit) return;
     this.voidHints |= bit;
-    this.toast(t(key), 'warn');
+    this.toast(t(key), kind);
   }
 
   /** Sever state as one code: the cut slot (≥ 0), else the marked slot offset by 100, else -1. */

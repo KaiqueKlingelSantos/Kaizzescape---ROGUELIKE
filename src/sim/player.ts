@@ -4,7 +4,7 @@ import { applyDamage, canAct, makePacket, speedFactor } from '../combat/damage';
 import { length, moveTowards } from '../core/math';
 import { Tile } from '../world/tilemap';
 import { moveActor, moveActorWith } from './motion';
-import { inBubble, settleAfterDash } from './arena';
+import { inBubble, inRootPatch, settleAfterDash } from './arena';
 import { spawnCast } from './spells';
 import { adjustRecharge, beginCast, dashContactReach, endCast, onDashContact, onDashStart, payShortfall, planCast } from './traits';
 import { DMG_DOT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER, type Actor } from './types';
@@ -84,7 +84,8 @@ export function updatePlayer(world: World, input: SimInput, dt: number): void {
   ps.bufferDash = input.dashPressed ? FEEL.inputBuffer : ps.bufferDash - dt;
   ps.bufferStrike = input.strikePressed ? FEEL.inputBuffer : ps.bufferStrike - dt;
 
-  const onHazard = world.map.get(Math.floor(p.x), Math.floor(p.y)) === Tile.Hazard;
+  // Thornveil's root patches (phase 3) act as the biome hazard too.
+  const onHazard = world.map.get(Math.floor(p.x), Math.floor(p.y)) === Tile.Hazard || inRootPatch(world, p.x, p.y);
   updateHazard(world, onHazard, dt);
 
   if (ps.dashTime > 0) updateDash(world, dt);

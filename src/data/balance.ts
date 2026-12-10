@@ -178,9 +178,29 @@ export const ENEMY_RULES = {
   link: { interval: 5, duration: 6, radius: 7, breakRange: 10, maxLinks: 3, keep: 0.5 },
   /** Broken Hourglass: a `radius` m time bubble for `life` s; inside, the player moves × `moveMul` and player projectiles fly × `projectileMul`. */
   bubble: { radius: 3, life: 5, moveMul: 0.55, projectileMul: 0.5, maxPerOwner: 2 },
+  /**
+   * Lantern Stag's Mend: allies (never itself, never a boss) within the attack's radius heal `healFraction` of their max
+   * HP when the windup ends; it only starts while one of them is below `woundedBelow` of its max HP. Damage taken during
+   * the windup adding up to `interruptFraction` of its max HP (DoT × `dotWeight`), or any stagger, stun or freeze,
+   * cancels it: the stag staggers `interruptStagger` s and the Mend goes on its full cooldown.
+   */
+  mend: { healFraction: 0.3, woundedBelow: 0.9, interruptFraction: 0.2, dotWeight: 0.5, interruptStagger: 1 },
 } as const;
 
 export const BOSS_RULES = {
+  warden: {
+    /**
+     * Rootwall: a line of roots across the arena through its center (alternating north–south and east–west) with one
+     * `gap`-tile opening never within `gapDoorClearance` tiles of a door. It stands `life` s. A player on the line when it
+     * rises takes the attack's damage and is shoved `shoveMargin` m clear of it; tiles under an actor rise once it leaves.
+     */
+    rootwall: { gap: 3, gapDoorClearance: 3, life: 7, shoveMargin: 0.05 },
+    /**
+     * Phase 3 (uprooted): a root patch every `spacing` m it moves, `radius` m, lasting `life` s, at most `max` (the oldest
+     * withers first), never within `doorClearance` tiles of a door. A patch hurts and slows the player as the biome hazard.
+     */
+    trail: { spacing: 0.9, radius: 0.7, life: 4, max: 24, doorClearance: 3 },
+  },
   morvane: {
     /** Impacts remembered for the phase-3 echo (oldest dropped first). */
     echoMarks: 6,

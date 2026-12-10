@@ -4,7 +4,7 @@ import type { World } from '../sim/world';
 import { length } from '../core/math';
 import { onPlayerHitEnemy } from '../sim/traits';
 import { crownGuarded, onArchivistHit, onHemoraHit } from '../sim/bossRules';
-import { applyLinkShares, onAdoptingHit, resistOf, shareLinkedDamage } from '../sim/enemyRules';
+import { applyLinkShares, onAdoptingHit, onMendHit, resistOf, shareLinkedDamage } from '../sim/enemyRules';
 import {
   DMG_DOT, DMG_GUARANTEED_CRIT, DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC,
   TEAM_PLAYER, type Actor, type DamagePacket,
@@ -259,6 +259,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   if (fromPlayer && target.def) {
     if (target.def.boss?.rules === 'archivist') onArchivistHit(world, target, amount, p);
     if (target.def.adopts) onAdoptingHit(world, target, p);
+    if (target.ai?.attack?.kind === 'mend') onMendHit(world, target, amount, p);
   }
   if (!(p.flags & DMG_DOT)) target.flash = 0.1;
   const secondary: ElementId | null = p.elements.length > 1 && p.elements[0] !== primary ? p.elements[0] : null;

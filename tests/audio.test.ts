@@ -24,6 +24,7 @@ describe('AudioEngine before unlock', () => {
       for (const k of ['implode', 'swallow', 'spit', 'link', 'bubble', 'bubblePop', 'cut', 'riftClose', 'severMark', 'severCut', 'severRestore'] as const) a.voidCue(k);
       for (const k of ['mantleOpen', 'mantleKnit', 'throneDown', 'throneFall', 'reel', 'absorb', 'handWarn', 'handLand'] as const) a.heartCue(k);
       for (const k of ['rift', 'dash', 'hesitate'] as const) a.echoCue(k);
+      for (const k of ['mendStart', 'mendHeal', 'mendSnuff', 'rootRise', 'rootWither', 'cageOpen', 'uproot'] as const) a.forestCue(k);
     }).not.toThrow();
   });
 });

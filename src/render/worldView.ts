@@ -13,6 +13,7 @@ import { ISO } from './isoCamera';
 import { FxView } from './fx';
 import { LevelView } from './level';
 import { roomMood } from './mood';
+import { RootPatchView } from './rootPatches';
 import { ParticleSystem } from './particles';
 import { SpellVfx } from './spellVfx';
 import type { GameRenderer } from './renderer';
@@ -43,6 +44,8 @@ export class WorldView {
   readonly particles: ParticleSystem;
   readonly vfx: SpellVfx;
   readonly traits: TraitView;
+  /** Thornveil's phase-3 trail of thorn patches (empty and hidden on every other floor). */
+  readonly rootPatches: RootPatchView;
   private readonly subs: Unsubscribe[] = [];
   private ambientTimer = 0;
   private readonly look: BiomeLook;
@@ -60,10 +63,11 @@ export class WorldView {
     this.fx = new FxView(this.particles);
     this.vfx = new SpellVfx(this.particles, this.fx);
     this.traits = new TraitView(world, this.particles, this.fx);
+    this.rootPatches = new RootPatchView(this.look);
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent);
     r.setBiomeLook(this.look);
-    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group);
+    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group);
     this.applyFeel(feel);
     r.iso.snap(world.player.x, world.player.y);
     this.bind();
@@ -191,9 +195,18 @@ export class WorldView {
       }
     }));
     s.push(ev.on('waxChanged', (e) => {
-      if (!e.raised) return;
       const width = w.map.width;
-      const dust = this.look.kit.raised === 'blood' ? 0x7a1a28 : 0xb8a882;
+      const roots = this.look.kit.raised === 'roots';
+      if (!e.raised) {
+        // Rootwall withering: a few dark crumbs as the roots sink (other kits melt away without dressing).
+        if (!roots) return;
+        for (let i = 0; i < e.tiles.length; i += 2) {
+          const idx = e.tiles[i];
+          this.particles.burst((idx % width) + 0.5, ((idx / width) | 0) + 0.5, 0.5, 0x3b2c20, { count: 3, speed: 0.8, life: 0.45, size: 0.16, gravity: 3, drag: 2 }, 0.8);
+        }
+        return;
+      }
+      const dust = this.look.kit.raised === 'blood' ? 0x7a1a28 : roots ? 0x6a5638 : 0xb8a882;
       for (let i = 0; i < e.tiles.length; i += 2) {
         const idx = e.tiles[i];
         this.particles.burst((idx % width) + 0.5, ((idx / width) | 0) + 0.5, 0.3, dust, { count: 4, speed: 1.4, life: 0.4, size: 0.2, drag: 3 }, 0.9);
@@ -389,6 +402,36 @@ export class WorldView {
         if (a) this.particles.ring(a.x, a.y, 2.3, 0.45, color, 10, { out: 0.6, up: -0.4, life: 0.7, size: 0.12, drag: 1.5 }, 1.6);
       }
     }));
+    // ---- C8: the Forest (Lantern Stag's Mend, Thornveil's Rootwall, uproot and thorn trail)
+    s.push(ev.on('mend', (e) => {
+      if (e.state === 'start') {
+        // The lantern gathers light: a few pale-green motes drift up into it (soft, no flash).
+        this.particles.burst(e.x, e.y, 1.9, 0xc8ffb0, { count: 6, speed: 0.4, life: 0.9, size: 0.12, gravity: -1.2, drag: 1.5, spread: 0.6 }, 1.6);
+      } else if (e.state === 'heal') {
+        // The pulse: a soft green ring at the Mend radius (no floor flash; it is not a threat).
+        this.fx.shockwave(e.x, e.y, e.radius, 0x9dff7a, false, false, false, 1.1);
+      } else {
+        // Interrupted: the flame sputters, dim sparks fall from the lantern.
+        this.particles.burst(e.x, e.y, 1.9, 0xb8a060, { count: 10, speed: 1.6, life: 0.45, size: 0.12, gravity: 5, drag: 2 }, 1.3);
+      }
+    }));
+    s.push(ev.on('enemyHealed', (e) => {
+      // Mended ally: green motes rise around it (bosses are never mended).
+      this.particles.burst(e.x, e.y, 0.6, 0x9dff7a, { count: 8, speed: 0.6, life: 0.8, size: 0.14, gravity: -2.2, drag: 1.5, spread: 0.7 }, 1.5);
+    }));
+    s.push(ev.on('rootwall', (e) => {
+      if (e.raised) this.r.iso.addTrauma(0.2);
+    }));
+    s.push(ev.on('uproot', (e) => {
+      // Thornveil tears its roots out of the floor: an earth ring and a heavy shake (phase 3 begins on top of it).
+      this.particles.ring(e.x, e.y, 0.2, 1.1, 0x5b4630, 22, { out: 3.2, up: 2.2, life: 0.7, size: 0.22, drag: 2, gravity: 6 }, 1.1);
+      this.fx.shockwave(e.x, e.y, 3, 0x6a5638, false, true, false, 1.0);
+      this.r.iso.addTrauma(0.45);
+    }));
+    s.push(ev.on('rootPatch', (e) => {
+      if (e.raised) this.particles.burst(e.x, e.y, 0.15, 0x5b4630, { count: 3, speed: 1, life: 0.35, size: 0.14, drag: 3, up: 1 }, 0.9);
+      else this.particles.burst(e.x, e.y, 0.2, 0x3b2c20, { count: 2, speed: 0.5, life: 0.4, size: 0.12, gravity: 3, drag: 2 }, 0.8);
+    }));
     s.push(ev.on('bossPhase', () => {
       this.r.iso.addTrauma(0.7);
       this.r.kickAberration(POST.aberration.bossPhase);
@@ -408,6 +451,7 @@ export class WorldView {
     this.telegraphs.update(dt, w);
     this.waves.update(w);
     this.traits.update(dt);
+    this.rootPatches.update(w);
     this.clearedTimer = Math.max(0, this.clearedTimer - dt);
     this.r.setMood(this.currentMood());
     this.r.update(dt);
@@ -463,9 +507,10 @@ export class WorldView {
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }
-    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group);
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group);
     this.waves.dispose();
     this.traits.dispose();
+    this.rootPatches.dispose();
     this.level.dispose();
     this.entities.clear();
     this.fx.clear();

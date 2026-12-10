@@ -23,7 +23,7 @@ Each biome has **one dominant color, one supporting color and one accent** (`BIO
 
 | Biome | Dominant | Support | Accent | Status |
 |---|---|---|---|---|
-| Forgotten Forest | `#2f4f45` deep moss teal | `#5a4330` warm umber (trunks, stumps, earth) | `#9dff5c` spectral weave lime (door runes, secret cracks, motes) | Art-directed |
+| Forgotten Forest | `#2f4f45` deep moss teal | `#5a4330` warm umber (trunks, stumps, earth) | `#9dff5c` spectral weave lime (door runes, secret cracks, motes) | Art-directed. C8: Thornveil's root walls use the `roots` raised kit (gnarled bark columns `#3b2c20`, about 1.5 m, dark like the room walls, so a wall reads as wall); its phase-3 root patches use the hazard dressing (thorn clusters in the spike material over a dark disc of the patch radius), because they hurt like a Thornbramble tile |
 | Abyssal Catacombs | `#3d4152` cold slate | `#5a5546` bone and wax | `#b7a8ff` echo violet | Art-directed (C4) |
 | Crimson Citadel | `#544648` dusk masonry | `#7a1e2c` oxblood | `#ff3a55` crimson | Art-directed (C5) |
 | Arcane Ruins | `#434860` blue-violet slate | `#6a5a3a` old walnut (shelves) | `#8fa8ff` periwinkle glyph light | Art-directed (C6). The accent is periwinkle, not cyan: decor stays ≥ 25° of hue from the hero's cyan (`tests/art-direction.test.ts`) |
@@ -103,6 +103,7 @@ Hostile threats are carried by **structure**, not hue alone, so any element the 
 |---|---|---|
 | Hostile projectile | dark core `#12030a` + magenta HDR rim. Exception (C7c): Your Echo's copies draw the rim in the copied element's color; the dark core stays, so they still read as hostile | `ROLE_COLORS.hostileRim / hostileCore`; `Projectile.tint`, `enemyBeam.tint` |
 | Ground telegraph | outline at full size immediately, inner fill grows to the edge exactly at activation, same shape as the hitbox | `telegraph` (colorblind mode: `telegraphColorblind`, plus stripes) |
+| Support telegraph (C8) | a cast that heals instead of hurting (the Lantern Stag's Mend): a thin translucent band (inner edge at 0.95 of the radius, opacity ×0.55, no stripes) in pale green, linear `(0.3, 0.55, 0.35)`, kept below the threat red's luminance so its bloom never covers the room. Colorblind mode: cool blue `(0.35, 0.6, 0.95)`, still without stripes (every threat there is striped) | `uSoft` uniform on the shared telegraph shader; `SUPPORT / SUPPORT_CB` in `render/telegraphs.ts` |
 | Arena warning | slow, shallow red pulse (≤ 1.2 Hz, ±22%) | `arenaWarning`, `PULSES.arenaWarning` |
 | Spawn portal | indigo `#8a7dff`, outside the element hues (Arcane `#c77dff`, Shadow `#7b4dff` are close; separation by motion: portals rise, Arcane rings spin) | `spawnPortal` |
 | Elite | gold ground aura | `eliteAura` |

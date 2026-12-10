@@ -325,6 +325,59 @@ export class Stage {
     return echo.id;
   }
 
+  /**
+   * Forest staging (C8 captures, render-cost scenes). `mend` spawns a Lantern Stag and two half-health thornlings
+   * beside the player (all held in place) and stops halfway through its Mend (the pale-green ring half filled).
+   * After `boss(1)` or `boss(2)` on the Forest: `wallWarn` has Thornveil start its Rootwall now and stops inside the
+   * telegraph; `wall` lets it rise and stops while it stands; `cage` stops inside a Thorn Ring windup with the cage
+   * open. After `boss(3)`: `trail` moves the player to the far side of the room and lets the uprooted boss walk for
+   * 2.5 s, so its thorn trail is down. Returns the stag's or the boss's id. Attacks are forced through the real AI
+   * (every other attack waits), never by calling a rule directly.
+   */
+  forest(action: 'mend' | 'wallWarn' | 'wall' | 'cage' | 'trail'): number {
+    const w = this.world();
+    const only = (a: Actor, id: string): void => {
+      for (const atk of a.def!.attacks) a.ai!.cooldowns.set(atk.id, atk.id === id ? 0 : 1e9);
+    };
+    const until = (pred: () => boolean, steps: number, what: string): void => {
+      for (let i = 0; i < steps && !pred(); i++) this.step(1);
+      if (!pred()) throw new Error(`stage: ${what}`);
+    };
+    const winding = (a: Actor, id: string): boolean => a.ai?.state === 'windup' && a.ai.attack?.id === id;
+    if (action === 'mend') {
+      const p = w.player;
+      const room = w.rooms.current;
+      // On open floor (a generated rock under an offset would hide the stag).
+      const spot = (dx: number, dy: number): [number, number] => this.openSpot(w, p.x + dx, p.y + dy);
+      const stag = w.spawnEnemy('enemy.lantern_stag', ...spot(3, -2.5), { room });
+      const pack = [w.spawnEnemy('enemy.thornling', ...spot(-1.5, -4), { room }), w.spawnEnemy('enemy.thornling', ...spot(1.8, -5.5), { room })];
+      for (const a of [stag, ...pack]) { a.ai!.state = 'chase'; a.ai!.timer = 0; a.speedMul = 0; }
+      for (const a of pack) a.hp = Math.round(a.maxHp * 0.5);
+      only(stag, 'atk.mend');
+      until(() => winding(stag, 'atk.mend'), 300, 'the Lantern Stag did not start its Mend');
+      this.seconds(0.6);
+      return stag.id;
+    }
+    const boss = this.findBoss(w);
+    if (!boss || boss.def?.boss?.rules !== 'warden') throw new Error('stage: no Thornveil in play (call boss(...) on the Forest first)');
+    if (action === 'trail') {
+      if (boss.phase < 3) throw new Error('stage: the trail needs phase 3 (boss(3))');
+      const r = w.floor.rooms[w.rooms.current];
+      const side = boss.x < r.cx ? 1 : -1;
+      // Inside the phase-3 Thornbramble rim (the edge ring of hazard tiles), on open floor.
+      [w.player.x, w.player.y] = this.openSpot(w, r.cx + 0.5 + side * (r.w / 2 - 5), r.cy + 0.5 + (r.h / 2 - 5));
+      for (const atk of boss.def.attacks) boss.ai!.cooldowns.set(atk.id, 1e9);
+      this.seconds(2.5);
+      return boss.id;
+    }
+    const id = action === 'cage' ? 'atk.thorn_ring' : 'atk.rootwall';
+    only(boss, id);
+    until(() => winding(boss, id), 900, `Thornveil did not start ${id}`);
+    if (action === 'cage') { this.seconds(0.45); return boss.id; }
+    this.seconds(action === 'wallWarn' ? 0.7 : 1.2 + 0.1 + 0.5);
+    return boss.id;
+  }
+
   /** Ends the run with a win (boss killed by the regular kill path) or a loss. */
   finish(victory: boolean): void {
     const w = this.world();
@@ -353,6 +406,20 @@ export class Stage {
   }
 
   /** The floor's boss (the Sovereign's Crown, not its Mantle), else any living boss. */
+  /** The nearest tile centre to (x, y) whose 3×3 neighbourhood is plain floor (staging only; falls back to (x, y)). */
+  private openSpot(w: World, x0: number, y0: number): [number, number] {
+    for (let r = 0; r <= 4; r++) {
+      for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) {
+        const x = Math.floor(x0) + ox;
+        const y = Math.floor(y0) + oy;
+        let open = true;
+        for (let ny = -1; ny <= 1 && open; ny++) for (let nx = -1; nx <= 1; nx++) if (w.map.get(x + nx, y + ny) !== Tile.Floor) { open = false; break; }
+        if (open) return [x + 0.5, y + 0.5];
+      }
+    }
+    return [x0, y0];
+  }
+
   private findBoss(w: World): Actor | null {
     let any: Actor | null = null;
     for (const a of w.actors) {

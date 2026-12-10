@@ -1,7 +1,8 @@
 import type { ElementId, StatusId } from './elements';
 import type { DeliveryKind } from './sigils';
 
-export type Archetype = 'melee' | 'ranged' | 'assassin' | 'tank' | 'summoner' | 'flyer' | 'exploder' | 'boss';
+/** `support`: heals or buffs allies from the back line (Lantern Stag); waves never lead with one. */
+export type Archetype = 'melee' | 'ranged' | 'assassin' | 'tank' | 'summoner' | 'support' | 'flyer' | 'exploder' | 'boss';
 /**
  * Attack timelines. `rootSlam` drops telegraphed ground strikes on the player's position; `vineSweep` and
  * `beamSweep` sweep a line across the telegraphed arc; `ringWave` launches expanding rings with safe gaps;
@@ -10,15 +11,17 @@ export type Archetype = 'melee' | 'ranged' | 'assassin' | 'tank' | 'summoner' | 
  * `prism` fires a beam that reflects off crystal obstacles (every segment telegraphed); `glyph` draws lightning glyph
  * traps across the player's position (sim/arena.ts); `implode` pulls the player in during its windup, then bursts;
  * `bubble` forms a time bubble at the player's position; `cut` slashes a straight line through the player that can
- * leave a chasm; `sever` cuts one Loom slot the player picks (the Unraveler).
+ * leave a chasm; `sever` cuts one Loom slot the player picks (the Unraveler); `mend` heals wounded allies around the
+ * caster when its windup ends and can be interrupted (Lantern Stag, sim/enemyAI.ts); `rootwall` raises a line of roots
+ * across the arena through its center with one gap (Thornveil, sim/bossRules.ts).
  */
 export type AttackKind =
   | 'swipe' | 'lunge' | 'volley' | 'slam' | 'summon' | 'dive' | 'explode' | 'radial' | 'spiral' | 'rootSlam' | 'vineSweep'
   | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay' | 'charge' | 'prism' | 'glyph' | 'implode' | 'bubble' | 'cut' | 'sever'
-  | 'reel';
+  | 'reel' | 'mend' | 'rootwall';
 export type TokenType = 'melee' | 'ranged' | 'none';
 export type EnemyShape =
-  | 'thornling' | 'sporecaster' | 'duskstalker' | 'barkhide' | 'shaman' | 'gloomwing' | 'bramblebomb' | 'warden'
+  | 'thornling' | 'sporecaster' | 'duskstalker' | 'barkhide' | 'shaman' | 'gloomwing' | 'bramblebomb' | 'warden' | 'lanternStag'
   | 'lamplighter' | 'carillon' | 'crawler' | 'crawlerHalf' | 'echoThief' | 'morvane' | 'waxTwin'
   | 'standardBearer' | 'shieldbearer' | 'executioner' | 'gargoyle' | 'bloodHound' | 'hemora'
   | 'wanderingGlyph' | 'prismSentinel' | 'bibliophage' | 'paperBird' | 'scribe' | 'archivist'
@@ -58,6 +61,12 @@ export interface BossConfig {
    * off the boss bar, and at 0 HP it falls open instead of dying (bossRules.ts).
    */
   role?: 'mantle';
+  /**
+   * From `phase` on the boss moves at `speed` m/s (replacing the shared phase-3 ×1.25) and keeps `preferredRange` from
+   * the player (Thornveil tears its roots free in phase 3; its root trail is in BOSS_RULES.warden.trail). After each
+   * attack it strides (chases without choosing a new attack) for `stride` seconds, so the chase and its trail happen.
+   */
+  uproot?: { phase: number; speed: number; preferredRange: readonly [number, number]; stride: number };
 }
 
 export interface ProjectileSpec {
@@ -70,6 +79,8 @@ export interface ProjectileSpec {
   element?: ElementId;
   /** Turn rate (rad/s) toward the player; 0 or absent flies straight (Your Echo's homing wisps). */
   homing?: number;
+  /** `spiral`: how far the arms turn between two emissions (rad, default 0.37); smaller turns more slowly. */
+  spin?: number;
 }
 
 /** One attack timeline: telegraph → active → recovery → cooldown. Drives logic, telegraph VFX and audio. */
@@ -103,6 +114,10 @@ export interface AttackDef {
   steal?: number;
   /** The boss's weak point opens during this attack's recovery. */
   exposesCore?: boolean;
+  /** The boss's weak point opens from the start of this attack's windup to the end of its active time (Thornveil's cage). */
+  cageOpen?: boolean;
+  /** Knockback of the attack's hits on the player (default 5; a charge's 10). */
+  knockback?: number;
   /** Element of `rootSlam` strikes and sweep hits (strikes default to nature, sweeps to none); null for physical. */
   strikeElement?: ElementId | null;
   /** The boss records where this attack landed, for an `echoReplay` attack to strike there again. */
@@ -226,16 +241,28 @@ export const ENEMIES: EnemyDef[] = [
     id: 'enemy.warden', name: 'Thornveil, the Rootbound Warden', archetype: 'boss', shape: 'warden',
     hp: 2400, speed: 1.7, radius: 1.7, height: 4.2, poise: 420, armor: 0.1, resist: { nature: 0.6, poison: 0.4, fire: -0.4 },
     cost: 0, gold: 120, color: 0x3b2a1c, accent: 0x9dff5c, flying: false, preferredRange: [3, 8], knockbackResist: 1,
-    boss: { rules: 'warden' },
+    boss: { rules: 'warden', uproot: { phase: 3, speed: 3.2, preferredRange: [0, 3], stride: 1.6 } },
     attacks: [
-      { id: 'atk.root_slam', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 4.5, damage: 20, radius: 2.2, arcDeg: 0, token: 'none', weight: 3, repeats: 3, phases: [1, 2, 3], exposesCore: true },
-      { id: 'atk.thorn_ring', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 0.8, active: 0.1, recovery: 1.0, cooldown: 5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3],
+      // Melee attacks keep its cage shut; casts (cageOpen) open it from windup to the end of their active time (spec C8).
+      { id: 'atk.root_slam', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 4.5, damage: 20, radius: 2.2, arcDeg: 0, token: 'none', weight: 3, repeats: 3, phases: [1, 2, 3] },
+      { id: 'atk.thorn_ring', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 0.8, active: 0.1, recovery: 1.0, cooldown: 5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3], cageOpen: true,
         projectile: { speed: 6.5, radius: 0.38, count: 18, spreadDeg: 360, life: 4, color: 0xb6ff4a, element: 'nature' } },
-      { id: 'atk.warden_swipe', kind: 'swipe', minRange: 0, maxRange: 4.2, telegraph: 0.7, active: 0.15, recovery: 0.8, cooldown: 2.5, damage: 22, radius: 4.4, arcDeg: 140, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true },
-      { id: 'atk.call_brood', kind: 'summon', minRange: 0, maxRange: 22, telegraph: 1.1, active: 0.1, recovery: 1.0, cooldown: 11, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2, summonId: 'enemy.bramblebomb', summonCount: 3, phases: [2, 3] },
-      { id: 'atk.vine_sweep', kind: 'vineSweep', minRange: 0, maxRange: 22, telegraph: 1.0, active: 1.6, recovery: 1.0, cooldown: 8, damage: 16, radius: 13, arcDeg: 180, token: 'none', weight: 2, phases: [2, 3] },
-      { id: 'atk.bloom_spiral', kind: 'spiral', minRange: 0, maxRange: 22, telegraph: 0.9, active: 2.6, recovery: 1.0, cooldown: 9, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [3], exposesCore: true,
-        projectile: { speed: 6, radius: 0.34, count: 3, spreadDeg: 120, life: 4.5, color: 0xff9d3a, element: 'fire' } },
+      { id: 'atk.warden_swipe', kind: 'swipe', minRange: 0, maxRange: 4.2, telegraph: 0.7, active: 0.15, recovery: 0.8, cooldown: 2.5, damage: 22, radius: 4.4, arcDeg: 140, token: 'none', weight: 3, phases: [1, 2, 3] },
+      { id: 'atk.rootwall', kind: 'rootwall', minRange: 0, maxRange: 30, telegraph: 1.2, active: 0.1, recovery: 0.9, cooldown: 9, damage: 12, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2], cageOpen: true, strikeElement: 'nature' },
+      { id: 'atk.call_brood', kind: 'summon', minRange: 0, maxRange: 22, telegraph: 1.1, active: 0.1, recovery: 1.0, cooldown: 11, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2, summonId: 'enemy.bramblebomb', summonCount: 3, phases: [2, 3], cageOpen: true },
+      { id: 'atk.vine_sweep', kind: 'vineSweep', minRange: 0, maxRange: 22, telegraph: 1.0, active: 1.6, recovery: 1.0, cooldown: 8, damage: 16, radius: 13, arcDeg: 180, token: 'none', weight: 2, phases: [2] },
+      { id: 'atk.thorn_spiral', kind: 'spiral', minRange: 0, maxRange: 22, telegraph: 0.9, active: 3, recovery: 1.0, cooldown: 9, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], cageOpen: true,
+        projectile: { speed: 6, radius: 0.34, count: 4, spreadDeg: 360, life: 4.5, color: 0xc6ff5a, element: 'nature', spin: 0.12 } },
+    ],
+  },
+  {
+    // Spec C8: a back-line healer. Its Mend heals wounded allies around it and is interrupted by damage or any stagger.
+    id: 'enemy.lantern_stag', name: 'Lantern Stag', archetype: 'support', shape: 'lanternStag',
+    hp: 46, speed: 3.0, radius: 0.55, height: 2.1, poise: 22, armor: 0, resist: { nature: 0.4, fire: -0.3 },
+    cost: 4, gold: 5, color: 0x5b4630, accent: 0xc8ffb0, flying: false, preferredRange: [7, 10], knockbackResist: 0.2,
+    attacks: [
+      { id: 'atk.mend', kind: 'mend', minRange: 0, maxRange: 40, telegraph: 1.2, active: 0.1, recovery: 0.6, cooldown: 6, damage: 0, radius: 6, arcDeg: 0, token: 'none', weight: 3 },
+      { id: 'atk.antler_toss', kind: 'swipe', minRange: 0, maxRange: 2, telegraph: 0.5, active: 0.12, recovery: 0.6, cooldown: 3, damage: 8, radius: 2.2, arcDeg: 140, token: 'melee', weight: 2, knockback: 12 },
     ],
   },
   // ---------------------------------------------------------------- Abyssal Catacombs (content step C4)

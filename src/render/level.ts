@@ -9,6 +9,9 @@ import { applyWind, buildDecalAtlas, decalMaterial, setWindTime } from './envSha
 
 /** Arena-warning overlay base opacity; it pulses slowly around this value (PULSES.arenaWarning). */
 const WARN_OPACITY = 0.42;
+/** Forest Rootwall (raised kit 'roots'): seconds for a root column to burst up and to sink back when it withers. */
+const ROOT_RISE = 0.28;
+const ROOT_SINK = 0.45;
 
 /**
  * Builds the floor's static geometry from the tile map with instanced meshes (a handful of draw calls
@@ -23,6 +26,34 @@ function hash2(x: number, y: number, salt = 0): number {
   let h = Math.imul(x * 374761393 + y * 668265263 + salt * 2147483647, 1274126177);
   h = Math.imul(h ^ (h >>> 13), 1103515245);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Ease-out with a small overshoot (a root bursting up), 0 → 1 over k ∈ [0, 1]. */
+function riseCurve(k: number): number {
+  const c = 1.6;
+  const t = k - 1;
+  return 1 + (c + 1) * t * t * t + c * t * t;
+}
+
+/**
+ * Thornveil's Rootwall block (raised kit 'roots'): three twisted root strands around a core, a knotted crown and a few
+ * thorns, about 1.5 m tall and inside one tile (so a run of blocks reads as one gnarled wall). Flat-shaded, non-indexed.
+ */
+function rootColumnGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(0.22, 0.4, 1.45, 6).translate(0, 0.72, 0)];
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.4;
+    const strand = new THREE.CylinderGeometry(0.08, 0.17, 1.55, 5).translate(0, 0.77, 0);
+    strand.rotateZ(0.22).rotateY(-a).translate(Math.cos(a) * 0.24, 0, Math.sin(a) * 0.24);
+    parts.push(strand);
+    // A splayed foot where the strand meets the floor.
+    parts.push(new THREE.ConeGeometry(0.13, 0.5, 4).rotateZ(Math.PI / 2 - 0.35).rotateY(-a).translate(Math.cos(a) * 0.36, 0.1, Math.sin(a) * 0.36));
+  }
+  parts.push(new THREE.DodecahedronGeometry(0.24, 0).scale(1, 0.8, 1).translate(0.04, 1.5, -0.02));
+  for (const [y, a] of [[0.55, 0.9], [0.95, 3.1], [1.25, 5.0]] as const) {
+    parts.push(new THREE.ConeGeometry(0.045, 0.26, 4).rotateZ(-Math.PI / 2).rotateY(-a).translate(Math.cos(a) * 0.3, y, Math.sin(a) * 0.3));
+  }
+  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 function isWalkable(t: number): boolean {
@@ -143,6 +174,11 @@ export class LevelView {
   private waxMesh: THREE.InstancedMesh | null = null;
   private waxGeo: THREE.BufferGeometry | null = null;
   private waxMat: THREE.MeshStandardMaterial | null = null;
+  /** Roots kit only: render time each raised tile rose at, the tiles still sinking, and whether a frame must animate. */
+  private readonly waxRose = new Map<number, number>();
+  private waxSinking: { idx: number; t: number }[] = [];
+  private waxCells: number[] = [];
+  private waxAnimating = false;
   /** The Unraveler's chasm (Tile.Rift): an unlit lightless cover per tile plus pale thread strips on its rims. */
   private riftMesh: THREE.InstancedMesh | null = null;
   private riftEdgeMesh: THREE.InstancedMesh | null = null;
@@ -891,14 +927,23 @@ export class LevelView {
     const cells: number[] = [];
     for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === Tile.Wax) cells.push(i);
     if (this.waxMesh) { this.group.remove(this.waxMesh); this.waxMesh.dispose(); this.waxMesh = null; }
-    if (cells.length === 0) return;
+    const roots = this.look.kit.raised === 'roots';
+    // Roots rise and sink (spec C8): remember when each tile rose; tiles that went away keep sinking for a moment.
+    if (roots) this.trackRoots(cells);
+    this.waxCells = cells;
+    const total = cells.length + this.waxSinking.length;
+    if (total === 0) { this.waxAnimating = false; return; }
     const blood = this.look.kit.raised === 'blood';
     const shelf = this.look.kit.raised === 'shelf';
     const threads = this.look.kit.raised === 'threads';
     // Wax: pale pillars with a drip. Blood (Hemora's maze): glossy coagulated blocks with a crusted lip. They are
     // dark like the room walls (a clear value step below the granite floor, also for colorblind players) and only
     // faintly crimson, so telegraphs and hostile projectiles stay the strongest reds on screen (C5 capture review).
-    this.waxGeo ??= threads
+    this.waxGeo ??= roots
+      // Thornveil's Rootwall: a gnarled column of three twisted roots with a knotted crown and a few thorns, as dark
+      // as the room walls (bark) so a closed line reads as wall; 1.5 m tall like the room walls so the camera sees it.
+      ? rootColumnGeometry()
+      : threads
       // The Sovereign's closing hand: woven blocks bound by three bands of thread with a knot on top, dark like the
       // room walls so the shrinking ring reads as wall, not as hazard.
       // Tall enough (1.9 m) that the camera sees their sides and shadows: at 1.3 m a closed ring read as a darker
@@ -925,27 +970,78 @@ export class LevelView {
         new THREE.CylinderGeometry(0.42, 0.48, 1.1, 8).translate(0, 0.55, 0),
         new THREE.CylinderGeometry(0.12, 0.09, 0.4, 5).translate(0.3, 0.9, 0.2),
       ].map((g) => g.toNonIndexed()));
-    this.waxMat ??= threads
+    this.waxMat ??= roots
+      // Dark bark with only a breath of the forest's green accent (the boss's lit veins), well under telegraphs.
+      ? new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.92, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.02, flatShading: true })
+      : threads
       ? new THREE.MeshStandardMaterial({ color: 0x2e2030, roughness: 0.9, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.012, flatShading: true })
       : shelf
       ? new THREE.MeshStandardMaterial({ color: 0x2a2434, roughness: 0.85, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.025, flatShading: true })
       : blood
       ? new THREE.MeshStandardMaterial({ color: 0x3a1018, roughness: 0.28, metalness: 0.15, emissive: new THREE.Color(0xff4a5a), emissiveIntensity: 0.03, flatShading: true })
       : new THREE.MeshStandardMaterial({ color: 0xb8a882, roughness: 0.45, emissive: new THREE.Color(0xff9a4a), emissiveIntensity: 0.08 });
-    this.waxMesh = new THREE.InstancedMesh(this.waxGeo, this.waxMat, cells.length);
+    this.waxMesh = new THREE.InstancedMesh(this.waxGeo, this.waxMat, total);
     this.waxMesh.castShadow = true;
-    cells.forEach((idx, i) => {
-      const x = idx % map.width;
-      const y = (idx / map.width) | 0;
-      this.dummy.position.set(x + 0.5, 0, y + 0.5);
-      // Square blocks (shelves, woven blocks) stay grid-aligned so a closed ring reads as one wall.
-      const square = shelf || threads;
-      this.dummy.rotation.set(0, square ? 0 : hash2(x, y, 150) * Math.PI * 2, 0);
-      this.dummy.scale.set(1, square ? 1 : 0.85 + hash2(x, y, 151) * 0.3, 1);
-      this.dummy.updateMatrix();
-      this.waxMesh!.setMatrixAt(i, this.dummy.matrix);
-    });
+    if (roots) this.waxMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.writeWax();
     this.group.add(this.waxMesh);
+  }
+
+  /** Roots kit: stamps the rise time of new tiles and starts the sink of tiles that went back to floor. */
+  private trackRoots(cells: number[]): void {
+    const now = this.time;
+    const present = new Set(cells);
+    for (const [idx] of this.waxRose) {
+      if (present.has(idx)) continue;
+      this.waxRose.delete(idx);
+      this.waxSinking.push({ idx, t: now });
+    }
+    for (const idx of cells) if (!this.waxRose.has(idx)) this.waxRose.set(idx, now);
+    this.waxSinking = this.waxSinking.filter((s) => now - s.t < ROOT_SINK && !present.has(s.idx));
+  }
+
+  /**
+   * Writes every wall block's matrix. Roots grow from the floor (eased, a small overshoot) and sink back; other kits
+   * appear at once. Allocation-free, so it can run per frame while a root animation plays.
+   */
+  private writeWax(): void {
+    const mesh = this.waxMesh;
+    if (!mesh) return;
+    const roots = this.look.kit.raised === 'roots';
+    // Square blocks (shelves, woven blocks) stay grid-aligned so a closed ring reads as one wall.
+    const square = this.look.kit.raised === 'shelf' || this.look.kit.raised === 'threads';
+    let animating = false;
+    let n = 0;
+    for (const idx of this.waxCells) {
+      let grow = 1;
+      if (roots) {
+        const k = (this.time - (this.waxRose.get(idx) ?? -1e9)) / ROOT_RISE;
+        if (k < 1) { animating = true; grow = riseCurve(Math.max(0, k)); }
+      }
+      this.placeWax(mesh, n++, idx, grow, square);
+    }
+    for (const s of this.waxSinking) {
+      const k = (this.time - s.t) / ROOT_SINK;
+      if (k < 1) animating = true;
+      const left = Math.max(0, 1 - k);
+      this.placeWax(mesh, n++, s.idx, left * left, square);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    this.waxAnimating = animating;
+  }
+
+  /** One wall block: grown (0..1, may overshoot) from the floor; footprint narrows a little while small. */
+  private placeWax(mesh: THREE.InstancedMesh, i: number, idx: number, grow: number, square: boolean): void {
+    const x = idx % this.map.width;
+    const y = (idx / this.map.width) | 0;
+    this.dummy.position.set(x + 0.5, 0, y + 0.5);
+    this.dummy.rotation.set(0, square ? 0 : hash2(x, y, 150) * Math.PI * 2, 0);
+    const h = square ? 1 : 0.85 + hash2(x, y, 151) * 0.3;
+    const g = Math.max(0.0001, grow);
+    const w = 0.6 + 0.4 * Math.min(1, g);
+    this.dummy.scale.set(w, h * g, w);
+    this.dummy.updateMatrix();
+    mesh.setMatrixAt(i, this.dummy.matrix);
   }
 
   /** Thin emissive strips where hazards meet safe floor (audit R6: a value step, not only a hue). */
@@ -1035,6 +1131,7 @@ export class LevelView {
     setWindTime(this.time);
     this.warnMat.opacity = WARN_OPACITY * (1 + pulse(this.time, 'arenaWarning', rf));
     this.mushroomMat.emissiveIntensity = m.decorGlowIntensity * (1 + pulse(this.time, 'decorGlow', rf));
+    if (this.waxAnimating) this.writeWax();
   }
 
   /** Frees every geometry, material and texture of the floor (materials and the decal atlas leaked before). */

@@ -6,7 +6,11 @@ import { DELIVERY_KINDS, SIGIL_BY_ID, type DeliveryKind } from '../data/sigils';
 import { compileLoom, type CompileResult } from '../magic/compiler';
 import { length } from '../core/math';
 import { moveActor } from './motion';
-import { closeRifts, hazardFraction, hostilePacket, launchRingWave, lowerWax, nearRoomDoor, openRift, raiseWax, tilesAlong, warnThenHazard, warnThenRift } from './arena';
+import { applyDamage } from '../combat/damage';
+import {
+  addRootPatch, clearRootPatches, closeRifts, hazardFraction, hostilePacket, launchRingWave, lowerWax, nearRoomDoor, openRift, raiseWax, tilesAlong,
+  warnThenHazard, warnThenRift,
+} from './arena';
 import { cancelTelegraphs, releaseToken, summonAround } from './enemyAI';
 import { ruleState } from './enemyRules';
 import { DMG_DOT, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket, type EchoEntry, type EchoState, type Shelf } from './types';
@@ -17,7 +21,8 @@ import type { World } from './world';
  * transition invulnerability, threat clearing) lives in rooms.ts; each boss adds its arena change per phase
  * and its own rules here, selected by `def.boss.rules`.
  *
- * - warden (Thornveil): thornbramble grows along the arena edge in phases 2 and 3.
+ * - warden (Thornveil): thornbramble grows along the arena edge in phases 2 and 3; its Rootwall splits the arena with
+ *   one gap (phases 1–2); in phase 3 it uproots, chases and trails root patches that act as the biome hazard.
  * - morvane: phase 2 floods half of the arena; phase 3 replays recorded impacts as echoes.
  * - waxTwins: two actors share phases; phase 2 melts slowing puddles near the player; phase 3 the twins stand
  *   back to back at the center. A twin put out relights unless the other is put out within the snuff window.
@@ -53,7 +58,10 @@ export function onBossPhase(world: World, boss: Actor): void {
   const room = bossRoom(world, boss);
   if (!room) return;
   switch (boss.def?.boss?.rules) {
-    case 'warden': thornRing(world, room, boss.phase === 2 ? 2 : 3); break;
+    case 'warden':
+      thornRing(world, room, boss.phase === 2 ? 2 : 3);
+      if (boss.phase === boss.def.boss.uproot?.phase) uproot(world, boss);
+      break;
     case 'morvane': if (boss.phase === 2) flood(world, room); break;
     case 'hemora':
       if (boss.phase === 2) summonAround(world, boss, 'enemy.blood_hound', BOSS_RULES.hemora.hounds);
@@ -94,6 +102,187 @@ function thornRing(world: World, room: Room, width: number): void {
     }
   }
   warnThenHazard(world, room, tiles, ROOMS.bossTransition * 0.85);
+}
+
+/** Thornveil tears its roots free: from now on locomotion uses BossConfig.uproot and it trails root patches. */
+function uproot(world: World, boss: Actor): void {
+  ruleState(boss).trailSet = false;
+  world.events.emit('uproot', { actorId: boss.id, x: boss.x, y: boss.y });
+}
+
+/**
+ * Plans a Rootwall as its windup starts: the room's floor tiles on the line through the arena center (north–south and
+ * east–west in turn), minus one gap of `gap` consecutive tiles placed at random (AI stream) where no gap tile lies within
+ * `gapDoorClearance` tiles of a door. Emits one line telegraph per run of wall tiles (the first with `id`, the others
+ * with the ids right after it) and returns how many it emitted.
+ */
+export function planRootwall(world: World, boss: Actor, id: number, duration: number): number {
+  const st = ruleState(boss);
+  st.wallTiles.length = 0;
+  const room = bossRoom(world, boss);
+  if (!room) return 0;
+  const R = BOSS_RULES.warden.rootwall;
+  const map = world.map;
+  const vertical = st.wallAxis === 0;
+  st.wallAxis = vertical ? 1 : 0;
+  // Floor tiles along the line and their positions along it (solid tiles already block and are left out).
+  const line: number[] = [];
+  const along: number[] = [];
+  const n = vertical ? room.h : room.w;
+  for (let k = 0; k < n; k++) {
+    const x = vertical ? room.cx : room.x + k;
+    const y = vertical ? room.y + k : room.cy;
+    if (map.get(x, y) !== Tile.Floor) continue;
+    line.push(y * map.width + x);
+    along.push(k);
+  }
+  const starts: number[] = [];
+  for (let i = 0; i + R.gap <= line.length; i++) {
+    if (along[i + R.gap - 1] - along[i] !== R.gap - 1) continue;
+    let clear = true;
+    for (let j = i; j < i + R.gap && clear; j++) {
+      if (nearRoomDoor(room, line[j] % map.width, (line[j] / map.width) | 0, R.gapDoorClearance)) clear = false;
+    }
+    if (clear) starts.push(i);
+  }
+  const gapAt = starts.length ? starts[Math.floor(world.rngAi.next() * starts.length)] : -1;
+  let emitted = 0;
+  let runFrom = -1;
+  for (let i = 0; i <= line.length; i++) {
+    const wall = i < line.length && (gapAt < 0 || i < gapAt || i >= gapAt + R.gap);
+    if (wall) st.wallTiles.push(line[i]);
+    const continues = wall && runFrom >= 0 && along[i] === along[i - 1] + 1;
+    if (wall && runFrom < 0) { runFrom = i; continue; }
+    if (continues) continue;
+    if (runFrom >= 0) {
+      // Close the run [runFrom, i - 1]: a line telegraph one tile wide along it.
+      const a0 = along[runFrom];
+      const len = along[i - 1] - a0 + 1;
+      world.events.emit('telegraph', {
+        id: emitted === 0 ? id : world.nextId(), kind: 'line', duration, actorId: 0, arcDeg: 0, width: 1, radius: len,
+        x: vertical ? room.cx + 0.5 : room.x + a0, y: vertical ? room.y + a0 : room.cy + 0.5, angle: vertical ? Math.PI / 2 : 0,
+      });
+      emitted++;
+    }
+    runFrom = wall ? i : -1;
+  }
+  return emitted;
+}
+
+/** True when the actor's circle overlaps any of the tiles (the same test raiseWax uses to keep walls off actors). */
+function touchesTiles(world: World, a: Actor, tiles: readonly number[]): boolean {
+  const w = world.map.width;
+  for (const idx of tiles) {
+    if (Math.abs(a.x - ((idx % w) + 0.5)) < 0.5 + a.radius && Math.abs(a.y - (((idx / w) | 0) + 0.5)) < 0.5 + a.radius) return true;
+  }
+  return false;
+}
+
+/**
+ * The Rootwall rises. A player on its line takes the attack's damage and is shoved clear of it first (to the side they
+ * stand on, else the other); tiles still under an actor wait and rise once it steps off. The wall stands
+ * `rootwall.life` s (the shared wax timers lower it).
+ */
+export function raiseRootwall(world: World, boss: Actor, atk: AttackDef): void {
+  const st = ruleState(boss);
+  if (st.wallTiles.length === 0) return;
+  const R = BOSS_RULES.warden.rootwall;
+  const p = world.player;
+  if (p.alive && touchesTiles(world, p, st.wallTiles)) {
+    applyDamage(world, p, hostilePacket(boss, atk.damage, atk.strikeElement ?? 'nature'));
+    shoveOffLine(world, p, st.wallTiles, R.shoveMargin);
+  }
+  const raised = raiseWax(world, st.wallTiles, R.life);
+  st.wallEnd = world.time + R.life;
+  st.wallRaised = raised;
+  st.wallPending = st.wallTiles.filter((idx) => !raised.includes(idx));
+  world.events.emit('rootwall', { actorId: boss.id, tiles: raised, raised: true });
+}
+
+/** Moves `a` off a straight line of tiles, perpendicular to it, to `margin` m beyond its edge. */
+function shoveOffLine(world: World, a: Actor, tiles: readonly number[], margin: number): void {
+  const w = world.map.width;
+  const vertical = tiles.length < 2 || tiles[0] % w === tiles[1] % w;
+  const centre = vertical ? (tiles[0] % w) + 0.5 : ((tiles[0] / w) | 0) + 0.5;
+  const pos = vertical ? a.x : a.y;
+  const clear = 0.5 + a.radius + margin;
+  const first = pos >= centre ? 1 : -1;
+  for (const side of [first, -first]) {
+    const d = centre + side * clear - (vertical ? a.x : a.y);
+    moveActor(world.map, a, vertical ? d : 0, vertical ? 0 : d);
+    if (!touchesTiles(world, a, tiles)) break;
+  }
+  world.events.emit('shoved', { actorId: a.id, x: a.x, y: a.y });
+}
+
+/** Thornveil every tick: wall tiles waiting under an actor rise once free; uprooted, it trails root patches. */
+function updateWarden(world: World, boss: Actor): void {
+  const st = boss.rule;
+  if (st) {
+    if (st.wallPending.length) risePendingWall(world, boss, st.wallPending);
+    if (st.wallRaised.length && world.time >= st.wallEnd) {
+      st.wallRaised = [];
+      world.events.emit('rootwall', { actorId: boss.id, tiles: [], raised: false });
+    }
+  }
+  const up = boss.def!.boss!.uproot;
+  if (up && boss.phase >= up.phase && boss.ai?.state !== 'transition') updateTrail(world, boss);
+}
+
+function risePendingWall(world: World, boss: Actor, pending: number[]): void {
+  const st = ruleState(boss);
+  const left = st.wallEnd - world.time;
+  if (left <= BOSS_RULES.warden.rootwall.life * 0.1) {
+    pending.length = 0;
+    return;
+  }
+  // Allocation-free check first: raiseWax runs (and allocates) only when a waiting tile is actually free.
+  const w = world.map.width;
+  let free = false;
+  for (const idx of pending) {
+    let taken = false;
+    const cx = (idx % w) + 0.5;
+    const cy = ((idx / w) | 0) + 0.5;
+    for (const a of world.actors) {
+      if (a.alive && Math.abs(a.x - cx) < 0.5 + a.radius && Math.abs(a.y - cy) < 0.5 + a.radius) { taken = true; break; }
+    }
+    if (!taken) { free = true; break; }
+  }
+  if (!free) return;
+  const raised = raiseWax(world, pending, left);
+  for (const idx of raised) st.wallRaised.push(idx);
+  st.wallPending = pending.filter((idx) => !raised.includes(idx) && world.map.tiles[idx] === Tile.Floor);
+  if (raised.length) world.events.emit('rootwall', { actorId: boss.id, tiles: raised, raised: true });
+}
+
+/** A root patch every `trail.spacing` m Thornveil moves, never within `trail.doorClearance` tiles of a door. */
+function updateTrail(world: World, boss: Actor): void {
+  const st = ruleState(boss);
+  const T = BOSS_RULES.warden.trail;
+  if (!st.trailSet) {
+    st.trailX = boss.x;
+    st.trailY = boss.y;
+    st.trailSet = true;
+    return;
+  }
+  if (length(boss.x - st.trailX, boss.y - st.trailY) < T.spacing) return;
+  st.trailX = boss.x;
+  st.trailY = boss.y;
+  const room = bossRoom(world, boss);
+  if (room && nearRoomDoor(room, Math.floor(boss.x), Math.floor(boss.y), T.doorClearance)) return;
+  addRootPatch(world, boss.x, boss.y);
+}
+
+/** Thornveil slain: its Rootwall and root patches go at once, so nothing stands between the player and the exit. */
+export function onWardenKilled(world: World, boss: Actor): void {
+  const st = boss.rule;
+  if (st) {
+    lowerWax(world, st.wallRaised);
+    st.wallRaised = [];
+    st.wallPending.length = 0;
+    world.events.emit('rootwall', { actorId: boss.id, tiles: [], raised: false });
+  }
+  clearRootPatches(world);
 }
 
 /** Morvane: black water floods the west or east half of the arena (AI stream picks the side). */
@@ -585,7 +774,8 @@ function updateTwin(world: World, a: Actor, dt: number): void {
 export function updateBossRules(world: World, dt: number): void {
   for (const a of world.actors) {
     if (!a.alive || a.team !== TEAM_ENEMY || !a.ai) continue;
-    if (isTwin(a)) updateTwin(world, a, dt);
+    if (a.def?.boss?.rules === 'warden') updateWarden(world, a);
+    else if (isTwin(a)) updateTwin(world, a, dt);
     else if (a.ai.state === 'dormant' && isMantle(a)) updateOpenMantle(world, a, dt);
     else if (isEcho(a)) updateEcho(world, a, dt);
   }

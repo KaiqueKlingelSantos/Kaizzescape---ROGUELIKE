@@ -42,6 +42,8 @@ export type RuinsCue = 'adopt' | 'prism' | 'swarm' | 'glyphDraw' | 'glyphFuse' |
 export type HeartCue = 'mantleOpen' | 'mantleKnit' | 'throneDown' | 'throneFall' | 'reel' | 'absorb' | 'handWarn' | 'handLand';
 /** Your Echo and the Void rift (spec C7c). */
 export type EchoCue = 'rift' | 'dash' | 'hesitate';
+/** The Forest (spec C8): the Lantern Stag's Mend and Thornveil's Rootwall, cage and uproot. */
+export type ForestCue = 'mendStart' | 'mendHeal' | 'mendSnuff' | 'rootRise' | 'rootWither' | 'cageOpen' | 'uproot';
 export type VoidCue = 'implode' | 'swallow' | 'spit' | 'link' | 'bubble' | 'bubblePop' | 'cut' | 'riftClose' | 'severMark' | 'severCut' | 'severRestore';
 
 export class AudioEngine {
@@ -623,6 +625,58 @@ export class AudioEngine {
         // A held, wavering breath: the moment to strike.
         this.tone(this.sfxBus, 392, 0.6, { wave: 'sine', gain: 0.035, endFreq: 370, attack: 0.02 });
         this.tone(this.sfxBus, 587, 0.5, { wave: 'triangle', gain: 0.02, endFreq: 554, attack: 0.02, delay: 0.05 });
+        break;
+    }
+  }
+
+  /**
+   * Forest cues (procedural, voice-limited like every other SFX). The Mend is a warm bell swell (support, not threat:
+   * no harsh partials), its interruption a sputter that falls; roots creak and grind (wood), the uproot tears.
+   */
+  forestCue(kind: ForestCue): void {
+    if (!this.ready) return;
+    switch (kind) {
+      case 'mendStart':
+        if (!this.allow('mendstart', 2, 0.25, 1.2)) return;
+        // The lantern gathers light over the 1.2 s windup: two soft bells rising a fifth (audible, interruptible cue).
+        this.tone(this.sfxBus, 523, 1.1, { wave: 'sine', gain: 0.035, endFreq: 587, attack: 0.35 });
+        this.tone(this.sfxBus, 784, 0.9, { wave: 'sine', gain: 0.02, endFreq: 880, attack: 0.4, delay: 0.2 });
+        break;
+      case 'mendHeal':
+        if (!this.allow('mendheal', 1, 0.3, 0.6)) return;
+        // The pulse: a gentle major chord, quick to fade.
+        for (const [i, n] of [0, 4, 7].entries()) this.tone(this.sfxBus, 587 * Math.pow(2, n / 12), 0.5, { wave: 'triangle', gain: 0.03, delay: i * 0.03 });
+        break;
+      case 'mendSnuff':
+        if (!this.allow('mendsnuff', 1, 0.2, 0.5)) return;
+        // Snuffed: a short crackle and the bell bending down (the player's success, readable without the screen).
+        this.hiss(this.sfxBus, 0.18, { gain: 0.09, type: 'highpass', freq: 2500, endFreq: 900 });
+        this.tone(this.sfxBus, 587, 0.4, { wave: 'sine', gain: 0.04, endFreq: 220, delay: 0.04 });
+        break;
+      case 'rootRise':
+        if (!this.allow('rootrise', 1, 0.3, 0.5)) return;
+        // Roots burst up: a low wooden grind with a creak on top.
+        this.hiss(this.sfxBus, 0.35, { gain: 0.11, type: 'lowpass', freq: 600, endFreq: 200 });
+        this.tone(this.sfxBus, 82, 0.35, { wave: 'triangle', gain: 0.08, endFreq: 55 });
+        this.tone(this.sfxBus, 330, 0.25, { wave: 'sawtooth', gain: 0.015, endFreq: 260, filter: 900, delay: 0.08 });
+        break;
+      case 'rootWither':
+        if (!this.allow('rootwither', 1, 0.3, 0.4)) return;
+        // Dry crumble as the wall sinks.
+        this.hiss(this.sfxBus, 0.35, { gain: 0.06, type: 'bandpass', freq: 900, endFreq: 400, q: 0.9 });
+        break;
+      case 'cageOpen':
+        if (!this.allow('cageopen', 1, 0.8, 0.5)) return;
+        // The rib cage creaks open on the heart: a wooden groan and a faint green chime (the opening to strike).
+        this.tone(this.sfxBus, 147, 0.4, { wave: 'sawtooth', gain: 0.02, endFreq: 196, filter: 700 });
+        this.tone(this.sfxBus, 880, 0.35, { wave: 'sine', gain: 0.02, delay: 0.12 });
+        break;
+      case 'uproot':
+        if (!this.allow('uproot', 1, 1, 1.2)) return;
+        // Tearing free: a long rumble, roots snapping, a falling groan.
+        this.hiss(this.sfxBus, 1.0, { gain: 0.14, type: 'lowpass', freq: 450, endFreq: 120 });
+        for (let i = 0; i < 4; i++) this.hiss(this.sfxBus, 0.08, { gain: 0.08, type: 'highpass', freq: 1800, delay: 0.1 + i * 0.17 });
+        this.tone(this.sfxBus, 110, 0.9, { wave: 'triangle', gain: 0.07, endFreq: 46 });
         break;
     }
   }

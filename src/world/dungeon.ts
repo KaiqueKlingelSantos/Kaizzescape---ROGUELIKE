@@ -1,6 +1,6 @@
 import { Rng, streamFor } from '../core/rng';
 import type { BiomeDef } from '../data/biomes';
-import { getEnemy } from '../data/enemies';
+import { getEnemy, type Archetype } from '../data/enemies';
 import { floorKindOf, type FloorKind } from '../data/runPlan';
 import { Tile, TileMap } from './tilemap';
 
@@ -321,6 +321,11 @@ export function encounterBudget(depth: number, type: RoomType): number {
   return type === 'elite' ? base * 0.8 : base;
 }
 
+/** Enemies that fight from behind the front line count toward a wave's ranged share. */
+function isBackLine(archetype: Archetype): boolean {
+  return archetype === 'ranged' || archetype === 'summoner' || archetype === 'support';
+}
+
 function rollWave(biome: BiomeDef, depth: number, budget: number, rng: Rng): string[] {
   const pool = biome.encounters.filter((e) => e.minDepth <= depth);
   const picked: string[] = [];
@@ -332,14 +337,15 @@ function rollWave(biome: BiomeDef, depth: number, budget: number, rng: Rng): str
     const maxRanged = Math.ceil((picked.length + 1) * 0.4);
     const weights = affordable.map((e) => {
       const def = getEnemy(e.enemyId);
-      const isRanged = def.archetype === 'ranged' || def.archetype === 'summoner';
-      if (isRanged && ranged >= maxRanged) return 0;
+      if (isBackLine(def.archetype) && ranged >= maxRanged) return 0;
+      // A support (Lantern Stag) has nothing to do alone: a wave never leads with one.
+      if (picked.length === 0 && def.archetype === 'support') return 0;
       if (picked.length === 0 && def.archetype !== 'melee' && def.archetype !== 'tank') return e.weight * 0.3; // lead with pressure
       return e.weight;
     });
     const choice = affordable[rng.weightedIndex(weights)];
     const def = getEnemy(choice.enemyId);
-    if (def.archetype === 'ranged' || def.archetype === 'summoner') ranged++;
+    if (isBackLine(def.archetype)) ranged++;
     picked.push(choice.enemyId);
     remaining -= def.cost;
   }

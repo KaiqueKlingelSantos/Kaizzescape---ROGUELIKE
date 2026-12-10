@@ -80,6 +80,7 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'enemy.gloomwing': { name: 'Asa-Sombria' },
   'enemy.bramblebomb': { name: 'Bomba-Sarça' },
   'enemy.warden': { name: 'Thornveil, o Guardião Enraizado' },
+  'enemy.lantern_stag': { name: 'Cervo-Lanterna' },
   'enemy.lamplighter': { name: 'Acendedor Afogado' },
   'enemy.carillon': { name: 'Carrilhão de Ossos' },
   'enemy.crawler': { name: 'Rastejante de Vértebras' },

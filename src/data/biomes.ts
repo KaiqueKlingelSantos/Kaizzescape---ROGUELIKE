@@ -54,6 +54,7 @@ export const BIOMES: BiomeDef[] = [
       { enemyId: 'enemy.bramblebomb', weight: 2, minDepth: 1 },
       { enemyId: 'enemy.gloomwing', weight: 3, minDepth: 1 },
       { enemyId: 'enemy.duskstalker', weight: 2, minDepth: 2 },
+      { enemyId: 'enemy.lantern_stag', weight: 1.4, minDepth: 2 },
       { enemyId: 'enemy.barkhide', weight: 1.5, minDepth: 3 },
       { enemyId: 'enemy.shaman', weight: 1.2, minDepth: 3 },
     ],

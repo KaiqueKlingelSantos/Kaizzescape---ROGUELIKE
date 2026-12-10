@@ -44,7 +44,10 @@ export class AudioBinder {
       ev.on('echoReturned', () => a.echoes('returned')),
       ev.on('thiefEscaped', () => a.echoes('escaped')),
       ev.on('twinFlame', (e) => a.twinFlame(e.relit)),
-      ev.on('waxChanged', (e) => { if (e.raised && world.biome.id !== 'biome.crimson_citadel' && world.biome.id !== 'biome.arcane_ruins') a.wax(); }),
+      ev.on('waxChanged', (e) => {
+        if (world.biome.id === 'biome.forgotten_forest') a.forestCue(e.raised ? 'rootRise' : 'rootWither');
+        else if (e.raised && world.biome.id !== 'biome.crimson_citadel' && world.biome.id !== 'biome.arcane_ruins') a.wax();
+      }),
       ev.on('guarded', () => a.citadel('clang')),
       ev.on('chargeImpact', () => a.citadel('wallSlam')),
       ev.on('latch', (e) => a.citadel(e.drain > 0 ? 'drain' : e.attached ? 'latch' : 'unlatch')),
@@ -89,6 +92,11 @@ export class AudioBinder {
         if (e.kind === 'dash' || e.kind === 'mirror') a.echoCue('dash');
         else if (e.kind === 'hesitate') a.echoCue('hesitate');
       }),
+      ev.on('mend', (e) => a.forestCue(e.state === 'start' ? 'mendStart' : e.state === 'heal' ? 'mendHeal' : 'mendSnuff')),
+      ev.on('bossCore', (e) => {
+        if (e.exposed && world.actors.some((x) => x.alive && x.def?.boss?.rules === 'warden')) a.forestCue('cageOpen');
+      }),
+      ev.on('uproot', () => a.forestCue('uproot')),
       ev.on('loot', (e) => {
         if (e.kind === 'sigil' && e.id) a.loot(RARITIES.indexOf(getSigil(e.id).rarity));
         else if (e.kind === 'relic' && e.id) a.loot(RARITIES.indexOf(getRelic(e.id).rarity));

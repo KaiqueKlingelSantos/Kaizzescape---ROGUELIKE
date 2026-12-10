@@ -7,7 +7,8 @@ import {
   type Actor, type DamagePacket, type Projectile, type RuleState,
 } from './types';
 import type { World } from './world';
-import { meltRoomWax, onArchivistKilled, onSovereignKilled, onUnravelerKilled } from './bossRules';
+import { meltRoomWax, onArchivistKilled, onSovereignKilled, onUnravelerKilled, onWardenKilled } from './bossRules';
+import { interruptMend } from './enemyAI';
 
 /**
  * Rules of regular enemies that go beyond an attack timeline:
@@ -19,7 +20,8 @@ import { meltRoomWax, onArchivistKilled, onSovereignKilled, onUnravelerKilled } 
  *   enough damage, its timer or a stun knocks it off;
  * - the Wandering Glyph's element adoption (it resists the element of the last direct player hit that carried one);
  * - the Bibliophage's swarm, which falls with it;
- * - the Unthreaded Weaver's threads (linked allies share player damage) and the Light Devourer's swallowing.
+ * - the Unthreaded Weaver's threads (linked allies share player damage) and the Light Devourer's swallowing;
+ * - the Lantern Stag's Mend interrupt (damage during the windup).
  */
 export function ruleState(a: Actor): RuleState {
   return (a.rule ??= {
@@ -27,6 +29,7 @@ export function ruleState(a: Actor): RuleState {
     latchTimer: 0, drainTimer: 0, latchHp: 0, coag: 0, coagAt: -99, breakReadyAt: 0,
     adopted: a.def?.adopts ?? null, path: [], pathCount: 0, readIndex: 0, readDamage: 0, readId: 0, school: 0, mimic: null, shelves: [],
     linkOwner: 0, linkTimer: 0, linkPulse: 0, charges: 0, echo: null,
+    mendDamage: 0, mendId: 0, wallAxis: 0, wallTiles: [], wallEnd: 0, wallRaised: [], wallPending: [], trailX: 0, trailY: 0, trailSet: false,
   });
 }
 
@@ -48,6 +51,7 @@ export function onEnemyKilled(world: World, a: Actor): void {
   const def = a.def;
   if (!def) return;
   if (def.boss?.rules === 'hemora') meltRoomWax(world, a);
+  if (def.boss?.rules === 'warden') onWardenKilled(world, a);
   if (def.boss?.rules === 'archivist') onArchivistKilled(world, a);
   if (def.boss?.rules === 'unraveler') onUnravelerKilled(world, a);
   if (def.boss?.rules === 'sovereign' && def.boss.role !== 'mantle') onSovereignKilled(world, a);
@@ -355,4 +359,19 @@ export function spendCharges(world: World, a: Actor, base: number): number {
   world.events.emit('swallow', { actorId: a.id, x: a.x, y: a.y, charges: 0, released: true, color: a.def.accent });
   st.charges = 0;
   return n;
+}
+
+// ------------------------------------------------------------------ Lantern Stag
+/**
+ * Player damage taken during a Mend's windup adds up (DoT × `dotWeight`); at `interruptFraction` of the stag's max HP
+ * the Mend is interrupted (enemyAI.interruptMend). A hit that kills it needs no interrupt.
+ */
+export function onMendHit(world: World, a: Actor, amount: number, p: DamagePacket): void {
+  const ai = a.ai;
+  if (!ai || ai.state !== 'windup' || ai.attack?.kind !== 'mend' || a.hp <= 0) return;
+  const st = ruleState(a);
+  if (st.mendId !== ai.telegraphId) return;
+  const M = ENEMY_RULES.mend;
+  st.mendDamage += amount * ((p.flags & DMG_DOT) !== 0 ? M.dotWeight : 1);
+  if (st.mendDamage >= a.maxHp * M.interruptFraction) interruptMend(world, a);
 }

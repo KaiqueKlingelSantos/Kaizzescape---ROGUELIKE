@@ -2,7 +2,7 @@ import { EventBus } from '../core/events';
 import { QueryBuffer, SpatialHash } from '../core/spatialHash';
 import { streamFor, type Rng } from '../core/rng';
 import { BIOME_BY_ID, type BiomeDef } from '../data/biomes';
-import { COMBAT, FEEL, FLOORS } from '../data/balance';
+import { BOSS_RULES, COMBAT, FEEL, FLOORS } from '../data/balance';
 import { ELITE_AFFIX, getEnemy } from '../data/enemies';
 import type { PlayerStats } from '../data/relics';
 import { tickStatuses, type QueuedReaction } from '../combat/damage';
@@ -10,7 +10,7 @@ import { processReactions } from '../combat/reactions';
 import type { Floor } from '../world/dungeon';
 import type { TileMap } from '../world/tilemap';
 import { updateDeliveries } from './deliveries';
-import { cancelTelegraphs, updateEnemies, releaseToken } from './enemyAI';
+import { cancelTelegraphs, interruptMend, updateEnemies, releaseToken } from './enemyAI';
 import { FlowField } from './flowField';
 import { createPlayerState, updatePlayer, type PlayerState } from './player';
 import { updateProjectiles } from './projectiles';
@@ -23,7 +23,7 @@ import type { RunState } from './run';
 import {
   StatusSet, TEAM_ENEMY, TEAM_PLAYER,
   type Actor, type AIState, type AreaZone, type DamagePacket, type GlyphTrap, type GroundStrike, type HeartState, type Interactable, type Orbital,
-  type Pickup, type Projectile, type RingWave, type SeverState, type SimEvents, type Summon, type TimeBubble, type Trap,
+  type Pickup, type Projectile, type RingWave, type RootPatch, type SeverState, type SimEvents, type Summon, type TimeBubble, type Trap,
 } from './types';
 import { DELIVERY_KINDS, type DeliveryKind } from '../data/sigils';
 
@@ -84,6 +84,8 @@ export class World {
   readonly riftPending: Array<{ idx: number; life: number }> = [];
   /** Time bubbles (Broken Hourglass). */
   readonly bubbles: TimeBubble[] = [];
+  /** Thornveil's phase-3 root trail: a fixed pool (BOSS_RULES.warden.trail.max); a patch with `life` ≤ 0 is free. */
+  readonly rootPatches: RootPatch[] = Array.from({ length: BOSS_RULES.warden.trail.max }, () => ({ id: 0, x: 0, y: 0, radius: 0, life: 0 }));
   /** The Unraveler's sever (mark and cut Loom slot). */
   readonly sever: SeverState = { ownerId: 0, mark: -1, slot: -1, timer: 0 };
   /** The Hollow Sovereign's throne, reel and closing hand (Prison Heart). */
@@ -305,6 +307,11 @@ export class World {
     if (a.def.archetype === 'exploder') return;
     if (a.ai.state === 'latched') detachLatch(this, a);
     const boss = a.def.archetype === 'boss';
+    // A stagger during a Lantern Stag's Mend windup interrupts it (its own stagger time and full cooldown).
+    if (a.ai.state === 'windup' && a.ai.attack?.kind === 'mend') {
+      interruptMend(this, a);
+      return;
+    }
     if (a.ai.state === 'windup' || a.ai.state === 'active') {
       cancelTelegraphs(this, a.ai);
     }

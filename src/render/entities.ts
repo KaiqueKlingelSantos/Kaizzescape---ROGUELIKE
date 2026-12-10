@@ -17,6 +17,9 @@ import { buildActorModel } from './actorModels';
 import type { ParticleSystem } from './particles';
 import { attackSquash, breath, castPose, impactSquash, leanAngle, leanAxes, volumeScale, type LeanAxes, type SquashScale } from './procAnim';
 
+/** Thornveil's cage halves swing this far open (rad); the stag's lantern stays dim this long after an interrupt (s). */
+const CAGE_OPEN = 1.05;
+const LANTERN_SPUTTER = 0.6;
 const FROST = new THREE.Color(0xcfe8ff);
 /** Grimoire glow per school of the Archivist's reads (Fire, Ice, Storm), in data order. */
 export const SCHOOL_GLOW = [0xff8a3a, 0x8fdcff, 0xd8f0ff];
@@ -58,6 +61,14 @@ interface ActorView {
   /** Shield lowering (0 raised, 1 lowered) and the gear's turn (eased so they never snap). */
   guardDown: number;
   gearSpeed: number;
+  /**
+   * C8: Thornveil's cage opening and its tendrils pulling up (0–1, eased), the Lantern Stag's lantern sputter (s left
+   * after an interrupted Mend) and whether a Mend was winding up on the last frame.
+   */
+  cage: number;
+  uproot: number;
+  sputter: number;
+  mending: boolean;
   dying: number;
   /** Edge color of the death dissolve (the killing element or the enemy accent). */
   deathColor: number;
@@ -167,7 +178,7 @@ export class EntityView {
       rallyRing = new THREE.Mesh(this.rallyGeo, new THREE.MeshBasicMaterial({ color: a.def.accent, transparent: true, opacity: 0.28, depthWrite: false }));
       this.group.add(rallyRing);
     }
-    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, gearSpeed: 0.6, dying: 0, deathColor: a.def?.accent ?? 0xffffff, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
+    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, gearSpeed: 0.6, cage: 0, uproot: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
       accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y };
     this.actors.set(a.id, v);
     return v;
@@ -415,6 +426,34 @@ export class EntityView {
         m.emissive.copy(baseE);
         // A snuffed Wax Twin keeps only a faint ember of its glow.
         m.emissiveIntensity = baseI * (1 + anticipation * 1.5) * (ai?.state === 'dormant' ? 0.15 : 1);
+      }
+    }
+    // Thornveil (C8): the cage's rib halves swing open while its core is exposed (its casts, a stagger), and its
+    // tendrils pull up once it uproots. Eased, never snapped; no flashing.
+    if (rig.parts.cageL) {
+      v.cage += ((a.alive && a.coreExposed > 0 ? 1 : 0) - v.cage) * Math.min(1, dt * 7);
+      rig.parts.cageL.rotation.y = -v.cage * CAGE_OPEN;
+      rig.parts.cageR.rotation.y = v.cage * CAGE_OPEN;
+    }
+    if (rig.parts.tendrils) {
+      const up = a.def?.boss?.uproot;
+      v.uproot += ((up && a.phase >= up.phase ? 1 : 0) - v.uproot) * Math.min(1, dt * 2.5);
+      rig.parts.tendrils.scale.set(1 - 0.55 * v.uproot, 1 + 0.8 * v.uproot, 1 - 0.55 * v.uproot);
+      rig.parts.tendrils.position.y = 0.2 * v.uproot;
+    }
+    // Lantern Stag (C8): the lantern sways as it walks, brightens through a Mend's windup and sputters when a Mend is
+    // interrupted (dims for a moment; the sparks come from worldView).
+    if (rig.parts.lantern && rig.parts.lanternLight) {
+      const mendWindup = ai?.state === 'windup' && ai.attack?.kind === 'mend';
+      if (v.mending && !mendWindup && ai?.state === 'stagger') v.sputter = LANTERN_SPUTTER;
+      v.mending = mendWindup;
+      v.sputter = Math.max(0, v.sputter - dt);
+      rig.parts.lantern.rotation.z = Math.sin(t * 2.4 + a.id) * 0.08 + Math.sin(t * 7) * 0.14 * moving;
+      rig.parts.lantern.rotation.x = -0.12 * moving;
+      const light = (rig.parts.lanternLight as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      if (flash <= 0) {
+        const base = light.userData.baseIntensity as number;
+        light.emissiveIntensity = v.sputter > 0 ? base * 0.25 : base * (1 + (mendWindup ? 1.2 * anticipation : 0));
       }
     }
     // Boss phase/core.
