@@ -14,6 +14,7 @@ import { clear, confirmDialog, focusFirst, focusQuietly, h, navButton, type Scre
 import { contentDescription, contentName, contentTitle, formatNumber, formatTime, t, type StringKey } from './i18n';
 import { icon, sigilIcon } from './icons';
 import type { UiContext } from './context';
+import { heroStatRows } from './heroStats';
 import { kbd, rarityClass, relicDesc, relicName, setName, sigilChip, sigilDesc, sigilName, sigilTint } from './widgets';
 
 /** Menu screens: main menu, character select, pause, settings, run results, choices and shrine. */
@@ -51,36 +52,70 @@ export class MainMenu implements Screen {
 }
 
 // ------------------------------------------------------------------ character select
+/** What the hero select drives outside its DOM (the 3D lineup, spec D12). */
+export interface CharacterSelectHooks {
+  /** The focused hero changed. */
+  preview(id: string): void;
+  /** A hero was bought: the lineup swaps its statue for the hero. */
+  unlocked(id: string): void;
+  /** Back to the title menu. */
+  back(): void;
+}
+
+/**
+ * The hero select (spec HUB_AND_PROGRESSION §8, D9, D12) over the 3D lineup: a row of six hero cards at the
+ * bottom (left/right or the stick move between them, confirm chooses), and a detail panel on the right with
+ * the lock condition and progress, the stat bars with their numbers, complexity, trait and starting kit.
+ */
 export class CharacterSelect implements Screen {
   readonly root: HTMLElement;
   private selected: CharacterDef;
-  private readonly list = h('div', { class: 'char-list' });
-  private readonly detail = h('div', { class: 'panel char-detail' });
+  private readonly list = h('div', { class: 'char-list', role: 'listbox', 'aria-label': t('char.navHint') });
+  private readonly detail = h('div', { class: 'panel char-detail', 'aria-live': 'polite', 'data-scroll': '' });
+  private shownId = '';
 
-  constructor(private readonly ctx: UiContext, private readonly onPreview: (id: string) => void) {
-    const last = ctx.profile.history[ctx.profile.history.length - 1]?.character;
-    this.selected = CHARACTER_BY_ID.get(last && characterUnlocked(ctx.profile, last) ? last : 'char.kaizz')!;
+  constructor(private readonly ctx: UiContext, private readonly hooks: CharacterSelectHooks) {
+    const p = ctx.profile;
+    const last = p.lastCharacter ?? p.history[p.history.length - 1]?.character;
+    this.selected = CHARACTER_BY_ID.get(last && characterUnlocked(p, last) ? last : 'char.kaizz')!;
     this.root = h('div', { class: 'char-screen' },
-      h('div', { class: 'col', style: { justifyContent: 'space-between' } },
-        h('div', { class: 'row' }, navButton(['‹ ', t('common.back')], () => ctx.stack.pop(), 'btn ghost'), h('h2', { class: 'title-l', text: t('char.title') })),
-        this.list,
+      h('div', { class: 'char-top' },
+        navButton(['‹ ', t('common.back')], () => this.onBack(), 'btn ghost'),
+        h('h2', { class: 'title-l', text: t('char.title') }),
       ),
       this.detail,
+      this.list,
     );
     this.render();
+  }
+
+  /** The hero the screen opened on (the lineup focuses it before the first frame). */
+  get selectedId(): string {
+    return this.selected.id;
+  }
+
+  onBack(): void {
+    this.ctx.stack.pop();
+    this.hooks.back();
   }
 
   private render(): void {
     clear(this.list);
     for (const c of CHARACTERS) {
       const unlocked = characterUnlocked(this.ctx.profile, c.id);
-      const card = h('button', { class: `char-card${c === this.selected ? ' selected' : ''}${unlocked ? '' : ' locked'}`, type: 'button', 'data-nav': true, 'data-char': c.id, 'data-autofocus': c === this.selected ? true : undefined },
-        h('div', { class: 'char-swatch', style: { background: `linear-gradient(90deg, #${c.color.toString(16).padStart(6, '0')}, #${c.accent.toString(16).padStart(6, '0')})` } }),
+      const card = h('button', { class: `char-card${c === this.selected ? ' selected' : ''}${unlocked ? '' : ' locked'}`, type: 'button', role: 'option', 'aria-selected': c === this.selected ? 'true' : 'false', 'data-nav': true, 'data-char': c.id, 'data-autofocus': c === this.selected ? true : undefined },
+        h('div', { class: 'char-swatch', style: { background: `linear-gradient(90deg, ${hex(c.color)}, ${hex(c.accent)})` } }),
         h('span', { class: 'char-name', text: contentName(c.id, c.name) }),
-        h('span', { class: 'small muted', text: contentTitle(c.id, c.title) }),
-        unlocked ? null : h('span', { class: 'small', style: { display: 'flex', gap: 'var(--sp-1)', alignItems: 'center', color: 'var(--warn)' } }, icon('lock'), t('common.locked')),
+        h('span', { class: 'small muted char-card-title', text: contentTitle(c.id, c.title) }),
+        unlocked ? null : h('span', { class: 'char-lock small' }, icon('lock'), t('common.locked')),
       );
-      card.addEventListener('focus', () => { if (this.selected !== c) { this.selected = c; this.renderDetail(); this.markSelected(); this.onPreview(c.id); } });
+      card.addEventListener('focus', () => {
+        if (this.selected === c) return;
+        this.selected = c;
+        this.renderDetail();
+        this.markSelected();
+        this.hooks.preview(c.id);
+      });
       card.addEventListener('click', () => this.primary());
       this.list.append(card);
     }
@@ -88,7 +123,11 @@ export class CharacterSelect implements Screen {
   }
 
   private markSelected(): void {
-    for (const el of Array.from(this.list.children)) el.classList.toggle('selected', (el as HTMLElement).dataset.char === this.selected.id);
+    for (const el of Array.from(this.list.children)) {
+      const on = (el as HTMLElement).dataset.char === this.selected.id;
+      el.classList.toggle('selected', on);
+      el.setAttribute('aria-selected', on ? 'true' : 'false');
+    }
   }
 
   private primary(): void {
@@ -102,6 +141,7 @@ export class CharacterSelect implements Screen {
       this.ctx.sound('confirm');
       this.ctx.saveProfile();
       this.render();
+      this.hooks.unlocked(c.id);
       this.root.querySelector<HTMLElement>(`[data-char="${c.id}"]`)?.focus();
       return;
     }
@@ -110,39 +150,72 @@ export class CharacterSelect implements Screen {
 
   private renderDetail(): void {
     const c = this.selected;
-    const s = c.stats;
-    const unlocked = characterUnlocked(this.ctx.profile, c.id);
+    const p = this.ctx.profile;
+    const unlocked = characterUnlocked(p, c.id);
     clear(this.detail);
-    const stats = h('div', { class: 'stat-grid' });
-    const rows: Array<[StringKey, string]> = [
-      ['char.stat.hp', String(s.maxHp)], ['char.stat.mana', String(s.maxMana)], ['char.stat.regen', `${s.manaRegen}/s`],
-      ['char.stat.speed', s.moveSpeed.toFixed(1)], ['char.stat.crit', `${Math.round(s.critChance * 100)}%`], ['char.stat.slots', String(c.loomSlots)],
-    ];
-    for (const [k, v] of rows) stats.append(h('span', { text: t(k) }), h('span', { text: v }));
+    const stats = h('div', { class: 'stat-bars' });
+    for (const r of heroStatRows(c)) {
+      stats.append(
+        h('span', { class: 'stat-label', text: t(r.label) }),
+        h('span', { class: 'stat-bar', 'aria-hidden': 'true' }, h('i', { style: { transform: `scaleX(${r.fill.toFixed(3)})` } })),
+        h('span', { class: 'stat-value', text: r.text }),
+      );
+    }
+    const pips = h('span', { class: 'complexity-pips', 'aria-hidden': 'true' }, ...[1, 2, 3].map((n) => h('i', { class: n <= c.complexity ? 'on' : '' })));
+    const complexity = h('div', { class: 'char-complexity' },
+      h('span', { class: 'muted', text: t('char.complexity') }), pips,
+      h('b', { text: t(`char.complexity.${c.complexity}` as StringKey) }),
+    );
     const loom = h('div', { class: 'chip-row' }, ...c.startLoom.filter((x): x is string => !!x).map((id) => sigilChip(id, 'mini-sigil', 'div', { tabindex: -1 })));
     const bag = h('div', { class: 'chip-row' }, ...c.startBag.map((id) => sigilChip(id, 'mini-sigil', 'div', { tabindex: -1 })));
+    let lock: HTMLElement | null = null;
     let action: HTMLElement;
     if (unlocked) action = navButton(t('char.start'), () => this.primary(), 'btn primary big', { id: 'btn-start-run' });
     else if (c.unlock.kind === 'echoes') {
-      const btn = navButton([icon('echoes'), t('char.unlockFor', { cost: c.unlock.cost })], () => this.primary(), 'btn big');
-      btn.disabled = this.ctx.profile.echoes < c.unlock.cost;
+      const cost = c.unlock.cost;
+      const have = Math.min(p.echoes, cost);
+      lock = h('div', { class: 'char-lockbox' },
+        h('div', { class: 'section-title' }, icon('lock'), ` ${t('char.lockedCondition')}`),
+        h('div', { class: 'echo-progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(cost), 'aria-valuenow': String(have) },
+          h('i', { style: { transform: `scaleX(${(have / cost).toFixed(3)})` } })),
+        h('span', { class: 'small' }, icon('echoes'), ` ${t('char.progress', { have: formatNumber(p.echoes), cost: formatNumber(cost) })}`),
+      );
+      const btn = navButton([icon('echoes'), t('char.unlockFor', { cost })], () => this.primary(), 'btn big', { id: 'btn-buy-hero' });
+      btn.disabled = p.echoes < cost;
       action = btn;
-    } else action = h('p', { class: 'muted', style: { display: 'flex', gap: 'var(--sp-2)', alignItems: 'center' } }, icon('lock'), t('char.unlockAchievement', { text: c.unlock.kind === 'achievement' ? c.unlock.text : '' }));
+    } else {
+      const text = c.unlock.kind === 'achievement' ? contentDescription(c.unlock.id, c.unlock.text) : '';
+      lock = h('div', { class: 'char-lockbox' },
+        h('div', { class: 'section-title' }, icon('lock'), ` ${t('char.lockedCondition')}`),
+        h('p', { class: 'char-condition', text }),
+      );
+      action = h('span');
+    }
     this.detail.append(
       h('h2', { class: 'title-l', text: contentName(c.id, c.name) }),
-      h('div', { class: 'muted', text: contentTitle(c.id, c.title) }),
-      h('p', { class: 'lore', text: contentDescription(c.id, c.lore) }),
+      h('div', { class: 'muted char-epithet', text: contentTitle(c.id, c.title) }),
+      ...(lock ? [lock] : []),
+      h('div', { class: 'section-title', text: t('char.stats') }),
+      stats,
+      complexity,
       h('div', { class: 'char-trait' },
         h('div', { class: 'section-title', text: `${t('char.trait')} · ${contentName(c.traitText.id, c.traitText.name)}` }),
         h('p', { class: 'small', text: contentDescription(c.traitText.id, c.traitText.description) }),
       ),
-      stats,
-      h('div', { class: 'section-title', text: t('char.startingLoom') }), loom,
-      h('div', { class: 'section-title', text: t('char.startingBag') }), bag,
-      h('div', { class: 'row', style: { marginTop: '0.6rem' } }, action, h('span', { class: 'small muted' }, icon('echoes'), ` ${formatNumber(this.ctx.profile.echoes)}`)),
+      h('div', { class: 'char-kit' },
+        h('div', null, h('div', { class: 'section-title', text: t('char.startingLoom') }), loom),
+        h('div', null, h('div', { class: 'section-title', text: t('char.startingBag') }), bag),
+      ),
+      h('p', { class: 'small muted char-lore', text: contentDescription(c.id, c.lore) }),
+      h('div', { class: 'row char-actions' }, action, h('span', { class: 'small muted' }, icon('echoes'), ` ${formatNumber(p.echoes)}`)),
     );
+    // A new hero starts at the top of the panel; a purchase re-render keeps the reader's place.
+    if (this.shownId !== c.id) this.detail.scrollTop = 0;
+    this.shownId = c.id;
   }
 }
+
+const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 
 // ------------------------------------------------------------------ pause
 export class PauseScreen implements Screen {

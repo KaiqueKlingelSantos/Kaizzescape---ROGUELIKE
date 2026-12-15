@@ -259,6 +259,16 @@ export class ScreenStack {
     while (this.stack.length) this.pop();
   }
 
+  /**
+   * Scrolls the top screen's detail region (the element marked `data-scroll`) by a signed fraction of its
+   * visible height. Keyboard (PageUp/PageDown) and gamepad (right stick) reach text that has no focusable
+   * control, such as a hero's trait when the panel overflows at UI scale 150%.
+   */
+  scroll(fraction: number): void {
+    const region = this.top?.root.querySelector<HTMLElement>('[data-scroll]');
+    if (region && region.scrollHeight > region.clientHeight) region.scrollTop += fraction * region.clientHeight;
+  }
+
   nav(n: UiNav): void {
     const top = this.top;
     if (!top) return;

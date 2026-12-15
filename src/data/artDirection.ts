@@ -622,6 +622,31 @@ export function biomeLook(biomeId: string): BiomeLook {
   return BIOME_LOOK[biomeId] ?? BIOME_LOOK['biome.forgotten_forest'];
 }
 
+/**
+ * The hero select stage (spec HUB_AND_PROGRESSION D12): a dark hall lit from above, so the heroes, their accent
+ * rims and the pedestal rings carry the frame. Only light, fog, grade and bloom are read (no floor is generated).
+ */
+export const SELECT_STAGE_LOOK: BiomeLook = {
+  ...BIOME_LOOK['biome.forgotten_forest'],
+  scheme: { dominant: 0x10131c, support: 0x2a2f3c, accent: 0x7cf3ff },
+  light: {
+    exposure: 1.0,
+    sky: 0x8a96b8,
+    ground: 0x141824,
+    hemiIntensity: 0.95,
+    key: 0xffe2bc,
+    keyIntensity: 3.1,
+    keyOffset: [-6, 26, 7],
+    rim: 0x8fb4ff,
+    rimIntensity: 1.4,
+    rimOffset: [12, 12, -16],
+  },
+  fog: { color: 0x07080f, near: 52, far: 96, height: 0x0b0e17, heightDensity: 0, heightFalloff: 1, heightTop: -2 },
+  grade: { contrast: 1.06, saturation: 0.96, lift: [0.01, 0.012, 0.02], gamma: [1, 1, 1.02], gain: [1.02, 1, 0.98], vignette: 0.42, vignetteSoftness: 0.5 },
+  bloom: { strength: 0.6, strengthReduced: 0.4, radius: 0.5, threshold: 1.0 },
+  moods: { explore: NEUTRAL_MOOD, combat: NEUTRAL_MOOD, cleared: NEUTRAL_MOOD, boss: NEUTRAL_MOOD, bossPhase3: NEUTRAL_MOOD },
+};
+
 // ------------------------------------------------------------------ actors
 export const ACTOR_LOOK = {
   /** Fresnel rim on every actor (player uses its accent, enemies a cool neutral), added as emission. */
@@ -889,4 +914,37 @@ export const UI_TOKENS = {
   framing: { menu: 0.7, chars: 0.36, sharpness: 3.5 },
   /** Minimum WCAG contrast: body text 4.5:1, large text (≥ 24 px or ≥ 18.7 px bold) 3:1. */
   contrast: { body: 4.5, large: 3 },
+  /** Hero select stat bars: the lowest hero's bar keeps this fill, so no bar ever reads as empty (the number sits next to it). */
+  statBar: { floor: 0.12 },
+} as const;
+
+/**
+ * The 3D hero select (`render/heroLineup.ts`, spec HUB_AND_PROGRESSION D12): six pedestals in a shallow arc along
+ * the camera's screen-right axis, the focused hero framed where the old select framed it, under a soft light beam.
+ * Locked heroes stand as dark stone statues with a pale outline (never just greyed out).
+ */
+export const HERO_LINEUP = {
+  /** Meters between pedestals along screen-right, and how far each step from the middle pushes a pedestal back. */
+  spacing: 2.7,
+  arc: 0.32,
+  pedestal: { radiusTop: 0.95, radiusBottom: 1.12, height: 0.45, sides: 6, color: 0x2b2f3a, ringIntensity: 1.2, lockedRing: 0x3a3f4c },
+  /** Statue look of a locked hero: stone body and a pale inverted-hull outline. */
+  statue: { stone: 0x464a55, outline: 0x9aa4b8 },
+  floor: { radius: 18, color: 0x0d1017, thread: 0x7cf3ff, threadOpacity: 0.22, threadRadii: [4.2, 9.5] as readonly number[] },
+  /**
+   * The light beam over the focused hero: additive, fading out toward its top, below the bloom threshold, eased
+   * in (never a flash). Kept faint: at 0.14 it washed the hero out in front of it (H2 review).
+   */
+  beam: { height: 7, radiusTop: 0.35, radiusBottom: 1.15, opacity: 0.07, fadePerSecond: 3 },
+  contactShadowOpacity: 0.38,
+  zoom: 2.8,
+  framing: UI_TOKENS.framing.chars,
+  /** Meters the camera focus sits past the focused hero along the camera's forward axis: the hero stands lower on screen, above the card row. */
+  drop: 0.65,
+  /** Camera ease toward the focused hero (exponential, per second); cut instantly with reduced motion. */
+  sharpness: 4.2,
+  /** Models are authored facing +z; this yaw faces them to the isometric camera. */
+  facingYaw: Math.PI / 4,
+  /** The focused hero's greeting: a quarter turn toward the panel and a raised hand, once per focus. */
+  gesture: { duration: 0.9, turn: 0.3, handLift: 0.42 },
 } as const;

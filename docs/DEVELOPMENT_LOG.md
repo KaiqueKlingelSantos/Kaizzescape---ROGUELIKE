@@ -2,6 +2,40 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-15 — Hub H2: 3D hero select (lineup, statues, stat bars, unlocks); no title screen
+
+Step H2 of `docs/specs/HUB_AND_PROGRESSION.md`. **Changed by the owner on 2026-12-15:** no "Press any key" title. The menu options show at boot, and from H3 Play will land in the Hearth, with the 3D select moved to the Hall of Weavers. D9, D14, the flow diagram and the H3, H5 and H6 rows of the spec were revised. A title state was started in this step and removed again; nothing of it remains. Until H3, Play still opens the select and "Begin the Escape" starts a Traversal run.
+
+**Built**
+- **`src/render/heroLineup.ts` (`HeroLineupView`):** a presentation-only stage shown while no session runs:
+  - stage floor with two thread rings, six hexagonal pedestals on an arc, a per-hero accent ring, blob shadows;
+  - unlocked heroes are full rigs with the actor shader; locked heroes are stone statues (`petrify`: one stone, one double-sided cloth stone and a pale outline replace their materials);
+  - a vertex-alpha focus beam in the hero's accent, the key light following the focused hero, a focus gesture (turn and hand lift), breath and halo spin;
+  - the iso camera eases to the focused hero (zoom 2.8, framing 0.36, dropped 0.65 m), and cuts under reduced motion;
+  - `refreshUnlocks()` turns a statue into the hero after a purchase; `dispose()` releases rigs, statues and the stage and restores zoom 1;
+  - the scene is precompiled when the select opens.
+- **Data:** `SELECT_STAGE_LOOK`, `HERO_LINEUP` and `UI_TOKENS.statBar` in `src/data/artDirection.ts`; `complexity` (1–3) per hero in `src/data/characters.ts`.
+- **`src/ui/heroStats.ts`:** eight stats (health, mana, mana regen, speed, critical chance, strike damage, dash charges, Loom slots) with labels, formats and bar fills normalized across the roster.
+- **New `CharacterSelect`:** title row with Back; a right panel with name, epithet, a lock box (Echo progress bar, or the boss condition), stat bars with numbers, complexity diamonds, trait, starting Loom and bag, the hero's lore line (kept from the old select, with a new smoke check), and the action ("Begin the Escape" or the Echo purchase); a bottom row of six cards. The last hero played (`profile.lastCharacter`, saved on run start) is focused first. EN and PT-BR texts.
+- **`main.ts`:** opens and disposes the lineup around the select; the frame loop updates it while no session runs; `__kzs.state().lineup` reports focus and zoom for tests.
+- **Keyboard and gamepad scrolling:** PageUp/PageDown and the right stick in menus scroll the top screen's `[data-scroll]` region (`InputManager.onUiScroll`, `ScreenStack.scroll`); the hero panel is one.
+
+**Bugs found and fixed**
+- **KZS-046 (S2):** Enter on "New Run" opened the select and started a run at once (the browser's own Enter activation clicked the newly focused card). Enter is now `preventDefault`ed like Space and the arrows.
+- **KZS-047 (S3):** at 150% UI scale the hero panel hid "Begin the Escape" and its trait could not be reached without a mouse; PT-BR epithets were clipped. The action row is pinned to the panel's bottom, the panel scrolls from keyboard and gamepad, and epithets wrap.
+
+**Verified**
+- **Tests** (the camera drop rule, the Enter fix and the scroll rules were each seen failing before their code): `tests/hero-select.test.ts` (9: stat values and fills; lineup layout and facing, statues, camera ease, reduced-motion cut, framing and drop, unlock refresh, disposal with no geometry leak and zoom restored) and `tests/input-nav.test.ts` (3: Enter, PageUp/PageDown, right stick with dead zone and off in gameplay).
+- **Gates:** typecheck clean; `npm test` 465 passed, 1 skipped (463 before the scroll tests); `npm run bench` on the final build: stress 60 avg 0.244 ms, p99 0.534 ms; 1500 projectiles avg 0.324 ms, p99 0.891 ms (an earlier run the same day read 0.247 / 0.846 ms for the projectiles; the simulation did not change, so the spread is the shared container); `npm run build && npm run e2e` 42/42 (keyboard, mouse and gamepad walk menu → select → run; the new check is the hero lore line); `node e2e/renderstats.mjs --check` OK.
+- **Select draw calls:** low 67/180, medium 80/195, high 164/280, ultra 164/280. **Open/close soak**, 12 cycles: geometries 43–46 against 46–48 for the idle menu backdrop alone, textures 17 and programs 44 flat; no lineup left after starting a run. Details in `docs/PERFORMANCE_REPORT.md` §7.17.
+- **Resolution matrix:** `node e2e/uimatrix.mjs --label h2`, 100 screens (ten configurations × ten screens), 0 failing, then the select's ten again after the lore fix, 0 failing. It has two new checks (a top screen's primary action must be fully visible; an overflowing `[data-scroll]` region must move on PageDown/PageUp). Both new checks were seen failing on the broken build before the fix. Sheets in `docs/visual/h2/`.
+- **Captures:** `docs/visual/h2/menu-1920.jpg`, `select-1920.jpg`, `select-orin-1920.jpg`, `select-1280.jpg`, `select-orin-1280.jpg`. Before: `docs/visual/phase7/uimatrix-chars.jpg` (one hero over the demo floor, DOM cards with a color swatch).
+
+**Not done**
+- The Hearth, Play landing in it and the Hall of Weavers (H3); the menu backdrop is still the demo floor.
+- No real-hardware frame times for the select (SwiftShader only).
+- Hero portraits and icons: the cards still show color swatches (see `docs/characters/CHARACTER_ROSTER.md`, finding F6).
+
 ## 2026-12-10 — Hub H1: Hearth data, seam and shop rules, tier scaling, save v3
 
 Step H1 of `docs/specs/HUB_AND_PROGRESSION.md`: the rules under the Weavers' Hearth, with no screen yet. Tests were written first and failed for the expected reasons (missing module, missing save fields, v3 envelopes refused as "newer") before any code.

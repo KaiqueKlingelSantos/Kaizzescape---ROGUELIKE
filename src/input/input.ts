@@ -42,6 +42,8 @@ export function padLabel(index: number): string {
 }
 
 const DEADZONE = 0.22;
+/** Menu scrolling of a screen's detail region, in fractions of that region's visible height. */
+export const UI_SCROLL = { pageFraction: 0.8, stickViewsPerSecond: 1.5, stickDeadzone: 0.35 } as const;
 
 export class InputManager {
   bindings: Bindings = cloneBindings(DEFAULT_BINDINGS);
@@ -51,6 +53,8 @@ export class InputManager {
   readonly mouseNdc = { x: 0, y: 0 };
   readonly mouseClient = { x: 0, y: 0 };
   onUiNav: ((nav: UiNav) => void) | null = null;
+  /** Scrolls the top screen's detail region by a signed fraction of its visible height (PageUp/PageDown, right stick in menus). */
+  onUiScroll: ((fraction: number) => void) | null = null;
   onDeviceChange: ((d: Device) => void) | null = null;
   /** While false, gameplay actions are ignored (menus open). */
   gameplayEnabled = true;
@@ -95,7 +99,9 @@ export class InputManager {
       r.done(e.code !== 'Escape');
       return;
     }
-    if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) {
+    // Enter is the UI confirm below: the browser must not also click whatever is focused once the confirm has
+    // opened a screen (Enter on "New Run" used to open the hero select and start a run at once, KZS-046).
+    if (e.code === 'Tab' || e.code === 'Space' || e.code === 'Enter' || e.code === 'PageUp' || e.code === 'PageDown' || e.code.startsWith('Arrow')) {
       if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
     }
     if (!e.repeat) {
@@ -105,6 +111,8 @@ export class InputManager {
     const nav: Record<string, UiNav> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'confirm', Escape: 'back', KeyQ: 'tabPrev', KeyR: 'tabNext' };
     const n = nav[e.code];
     if (n) this.onUiNav?.(n);
+    if (e.code === 'PageDown') this.onUiScroll?.(UI_SCROLL.pageFraction);
+    else if (e.code === 'PageUp') this.onUiScroll?.(-UI_SCROLL.pageFraction);
   };
 
   private onKeyUp = (e: KeyboardEvent): void => {
@@ -223,6 +231,8 @@ export class InputManager {
         if (dir !== this.navDir) { this.navDir = dir; this.navRepeat = 0.38; this.onUiNav?.(dir); }
         else if ((this.navRepeat -= dt) <= 0) { this.navRepeat = 0.12; this.onUiNav?.(dir); }
       } else if (!dir) this.navDir = null;
+      // Right stick scrolls a menu's detail region (it aims during gameplay).
+      if (!this.gameplayEnabled && Math.abs(ry) > UI_SCROLL.stickDeadzone) this.onUiScroll?.(ry * UI_SCROLL.stickViewsPerSecond * dt);
       for (const a of ['moveUp', 'moveDown', 'moveLeft', 'moveRight'] as const) {
         if (this.bindings.pad[a].some((i) => this.padDown.has(i))) {
           if (a === 'moveUp') my += 1;

@@ -23,7 +23,7 @@
 - **Kaizz, the Last Weaver**, wakes in the Unwoven with a cracked Loom and a stolen name. Each floor is a layer of the prison; each boss is a **Warden** bound to keep the Weavers in.
 - Biomes (layers of the prison): **The Forgotten Forest**, **The Abyssal Catacombs**, **The Crimson Citadel**, **The Arcane Ruins** and **The Void Dimension**, then **The Prison Heart**, where the Hollow Sovereign waits (all implemented, in that run order; the Heart is a boss-only sixth floor, content step C7b, see `docs/specs/CONTENT_EXPANSION.md`). Once the Sovereign has fallen, the Void hides a rift where **Your Echo** waits: a shadow of the Weaver that fights with the Weaver's own Loom and remembers the last one (implemented, C7c).
 - **Echoes** are fragments of escaped memories. Weavers carry them back to **the Sanctum**, a pocket of the Weave between runs, to rebuild the **Weaver's Constellation** (meta progression).
-- Characters: **Kaizz** (The Last Weaver, balanced), **Vessa** (The Bloodbinder, durable, lifesteal), **Orin** (The Starwright, glass cannon, extra Loom slot).
+- Characters (six, `src/data/characters.ts`, content step C3): **Kaizz** (The Last Weaver, balanced), **Brann** (The Repentant Jailer, durable, binds groups), **Vessa** (The Bloodbinder, pays casts in health, lifesteal), **Orin** (The Starwright, glass cannon, extra Loom slot), **Sefa** (The Inverted Anchor, turns enemy projectiles around), **Ilunë** (The First Weaver, fuses casts, eight Loom slots). Expanded lore and the character art direction proposal: `docs/characters/`.
 
 All names, characters, creatures, art, UI and audio are original. Reference games are quality bars only.
 
@@ -35,7 +35,7 @@ Sanctum (spend Echoes, pick Weaver) → Floor (procedural rooms) → fight / loo
       └──────────── Run summary: Echoes earned, unlocks, achievements ◄─────────────────┘
 ```
 **Planned loop (spec `docs/specs/HUB_AND_PROGRESSION.md`, not implemented yet):**
-- Title → 3D hero select → **the Weavers' Hearth**, a walkable hub, the "pocket of the Weave between runs" of §2 made into a place. It has the Threadsmith's forge, the Echo Peddler, the Star Table (Constellation), the Hall of Weavers and one **seam** per biome.
+- Menu → Play → **the Weavers' Hearth** (no title screen, by the owner's decision of 2026-12-15), a walkable hub, the "pocket of the Weave between runs" of §2 made into a place. It has the Threadsmith's forge, the Echo Peddler, the Star Table (Constellation), the Hall of Weavers (the 3D hero select, built in H2) and one **seam** per biome.
 - An **expedition** is one biome floor:
   - its clear opens the next seam;
   - the tier, and so the enemy scaling, equals that biome's old floor depth;

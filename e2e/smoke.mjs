@@ -80,6 +80,7 @@ async function keyboardMouseFlow(browser) {
   await page.waitForSelector('.char-card');
   check('character select lists 6 heroes', (await page.locator('.char-card').count()) === 6);
   check('character select shows the hero trait', (await page.locator('.char-detail .char-trait').count()) === 1);
+  check('character select shows the hero lore', ((await page.locator('.char-detail .char-lore').textContent()) ?? '').trim().length > 20);
   await page.screenshot({ path: path.join(artifacts, '02-character-select.png') });
   await page.click('#btn-start-run');
   let s = await waitState(state, (x) => x.state === 'run', 5000);

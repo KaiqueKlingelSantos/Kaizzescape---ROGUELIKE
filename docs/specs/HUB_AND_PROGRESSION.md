@@ -43,24 +43,26 @@
 | D6 | The Void rift (Your Echo) | Unchanged: `riftOpen` comes from the profile on every Void expedition and in the Traversal. | No feature removed. |
 | D7 | Replays | Cleared seams stay open, marked **Cleared** with the best time. The **first clear** pays a bonus of `25 + 15 × tier` Echoes once; later clears pay the normal run Echoes. | Replays are worth playing without farming the bonus. |
 | D8 | Constellation | **The Star Table**, a Hearth station, opens the existing `SanctumScreen` (Constellation tab). The main menu "Sanctum" and "Collection" items keep working. | No duplicated logic, nothing removed. |
-| D9 | Changing hero | The 3D select after the title, and **the Hall of Weavers** station in the Hearth (same screen, which returns to the Hearth). Echo unlocks are bought there. | No trip back to the menu. |
+| D9 | Changing hero | The 3D select lives in **the Hall of Weavers** station in the Hearth and returns to the Hearth. Echo unlocks are bought there. Until H3 builds the Hearth, the select opens from **Play** on the menu (see D14). | No trip back to the menu. Revised 2026-12-15 by the owner (D14). |
 | D10 | Currency | Echoes only. Boss materials are on the cut list. | One readable economy. |
 | D11 | How the Hearth is built | A `World` on a new floor kind `'hub'`: biome `biome.hearth` (not in `RUN_PLAN`), an authored layout, no enemies, hazards, traps or doors. Movement, dash, camera, prompts and the view lifecycle are reused. Casting and strikes are off in the Hearth. | It reuses the controller, camera and interaction code players already know. Disabling casting keeps the hub calm and cheap. |
 | D12 | How the 3D select is built | A presentation-only `HeroLineupView` (`render/heroLineup.ts`): six pedestals with hero rigs (`buildHero`), stage lights and the iso camera eased to the focused hero. It is shown when no session is active and disposed with `disposeRig` / `disposeTree` on leave. | No `World` is needed; the lifecycle follows KZS-043. |
 | D13 | Names (original, lore-bound) | **The Weavers' Hearth** (PT *O Lar dos Tecelões*): a pocket of the Weave that Kaizz anchors between the prison's layers. Stations and characters: **Garrow Vane, the Threadsmith** (PT *o Ferreiro de Fios*), who hammers prison thread into gear; **Sel Marrow, the Echo Peddler** (PT *a Mercadora de Ecos*); **the Star Table**; **the Hall of Weavers**; **the Seams** (PT *Costuras*), cuts into each prison layer. | Coherent with GDD §2. No name, layout or character copies any other game's hub. |
-| D14 | Start screen | The main menu becomes the **title**: logo and "Press any key / button". After the first input the menu list appears: **Play** (`#btn-new-run`, goes to the 3D select), Sanctum, Collection, Settings, Quit. The select's primary button (`#btn-start-run`) goes **to the Hearth**, not into a run. | Keeps the E2E ids. The tests are updated in the same commits to walk the new flow. |
+| D14 | Start screen | **Revised 2026-12-15 by the owner:** no title gate. The menu options show at boot: **Play** (`#btn-new-run`), Sanctum, Collection, Settings, Quit. From H3, Play lands **in the Hearth** with the last hero played (`profile.lastCharacter`, else Kaizz), and the menu backdrop is the Hearth itself, so the player sees its stations and seams at once. The 3D select moves to the Hall of Weavers (D9). In H2, before the Hearth exists, Play still opens the 3D select and `#btn-start-run` starts a Traversal run. | Owner's request: "options at boot, Play drops into the hub". Keeps the E2E ids; the tests walk the new flow in the same commits. |
 
 ## 3. Flow
 
 ```
-Boot → Title ─(any input)→ Menu ─Play→ 3D Hero select ─Choose→ Weavers' Hearth
-                                                        ▲                │  Hall of Weavers ⇄ 3D select
-                                                        │                │  Star Table → Constellation
-                                                        │                │  Threadsmith → Forge
-                                                        │                │  Peddler → Shop
-                                                        │                ▼  Seam (confirm)
-                                    Results ──"Return to the Hearth"──── Expedition (one biome floor)
-                                    (first clear: next seam opens)       clear / death / abandon
+Boot → Menu (backdrop: the Hearth) ─Play→ Weavers' Hearth (last hero played)
+                                            ▲         │  Hall of Weavers ⇄ 3D select
+                                            │         │  Star Table → Constellation
+                                            │         │  Threadsmith → Forge
+                                            │         │  Peddler → Shop
+                                            │         ▼  Seam (confirm)
+          Results ──"Return to the Hearth"──┘    Expedition (one biome floor)
+          (first clear: next seam opens) ◄────── clear / death / abandon
+
+H2 interim (until H3): Boot → Menu (demo floor backdrop) ─Play→ 3D select ─Begin→ Traversal run
 ```
 
 ## 4. Content and rules (data, `src/data/hearth.ts`)
@@ -141,11 +143,11 @@ Boot → Title ─(any input)→ Menu ─Play→ 3D Hero select ─Choose→ Wea
 |---|---|---|
 | **H0** | This spec; GDD §3, §10 and ROADMAP updated; "before" captures of the menu and select | Reviewed against the code. Before: `docs/visual/phase7/uimatrix-menu.jpg` and `uimatrix-chars.jpg` (Phase 7 build, 10 configurations each: one hero over a demo floor, DOM cards, a lock line on locked heroes). |
 | **H1** | `data/hearth.ts`. `meta/hearth.ts` rules: `seamState`, `seamOpen`, `completeExpedition`, `buyUpgrade`, `hearthModifiers`, `expeditionPlan`, `expeditionKit`. `RunState.difficultyIndex`. Save v3 + migration. Tests. | Unit tests for: unlock order; nothing out of order; first-clear paid once; purchases with and without funds; caps; modifiers stacking; tier scaling equal to floor scaling; migration fixtures (fresh, mid-progress, finished); expedition determinism; rift condition unchanged. **Done:** `tests/hearth.test.ts` (18) and the save tests in `tests/meta.test.ts` (7, with v2 fixtures in `tests/fixtures/save/`); all gates green (see DEVELOPMENT_LOG). |
-| **H2** | Title state; `HeroLineupView`; new select screen (pedestals, locked statues, stat bars, unlock progress, Echo purchase); i18n EN/PT; `#btn-new-run` / `#btn-start-run` kept | Gamepad/keyboard/mouse; reduced motion; uimatrix 0 failing; draw calls measured and within the preset ceiling; no leak over repeated open/close (soak). |
-| **H3** | Floor kind `'hub'`; biome look `biome.hearth`; authored layout; props (cabin, forge, anvil, stall, Star Table, Hall, seams); Threadsmith and Peddler rigs with idle loops; hub interactables and prompts; casting off | Walkable, every station reachable, prompts readable; renderstats hub scene within ceilings on all presets; soak hub ↔ expedition without growth. |
+| **H2** | ~~Title state~~ (dropped by D14 revision); `HeroLineupView`; new select screen (pedestals, locked statues, stat bars, unlock progress, Echo purchase); i18n EN/PT; `#btn-new-run` / `#btn-start-run` kept | Gamepad/keyboard/mouse; reduced motion; uimatrix 0 failing; draw calls measured and within the preset ceiling; no leak over repeated open/close (soak). **Done:** `tests/hero-select.test.ts` (9) and `tests/input-nav.test.ts` (KZS-046); select draws low 67/180, medium 80/195, high 164/280, ultra 164/280; 12 open/close cycles: geometries 43–46 against a 46–48 idle backdrop, textures 17 and programs 44 flat; E2E 42/42 (keyboard, mouse, gamepad); `uimatrix --label h2` 100 screens, 0 failing; captures `docs/visual/h2/`. |
+| **H3** | Menu backdrop becomes the Hearth; Play lands in the Hearth; the Hall of Weavers opens the 3D select (D9, D14). Floor kind `'hub'`; biome look `biome.hearth`; authored layout; props (cabin, forge, anvil, stall, Star Table, Hall, seams); Threadsmith and Peddler rigs with idle loops; hub interactables and prompts; casting off | Walkable, every station reachable, prompts readable; renderstats hub scene within ceilings on all presets; soak hub ↔ expedition without growth. |
 | **H4** | Forge and Peddler screens (shared widgets and tokens); economy simulation script with its output in this spec | Exact before → after values; caps; saved immediately; pacing reported. |
-| **H5** | Seam confirm → expedition; results → Hearth; first-clear unlock moment; Traversal seam; pause "Abandon"; autopilot tier sweep to tune D4b; new E2E path | E2E: title → select → Hearth → Forest seam → clear (debug) → Hearth with the Catacombs seam open → reload → kept. |
-| **H6** | Audio (title, Hearth ambience, forge, seam hums, purchase and unlock stingers); VFX (forge sparks, seam veils); grayscale and CVD review | All within 3 Hz, honoring "Reduce flashing" and "Reduce motion". |
+| **H5** | Seam confirm → expedition; results → Hearth; first-clear unlock moment; Traversal seam; pause "Abandon"; autopilot tier sweep to tune D4b; new E2E path | E2E: menu → Play → Hearth → Forest seam → clear (debug) → Hearth with the Catacombs seam open → reload → kept. |
+| **H6** | Audio (menu, Hearth ambience, forge, seam hums, purchase and unlock stingers); VFX (forge sparks, seam veils); grayscale and CVD review | All within 3 Hz, honoring "Reduce flashing" and "Reduce motion". |
 | **H7** | Full gates; preset sheets; docs (ART_BIBLE, DEVELOPMENT_LOG, BUG_TRACKER, PERFORMANCE_REPORT, ASSET_LICENSES) | §8 all checked. |
 
 ## 7. Out of scope (this spec)
@@ -162,7 +164,7 @@ Boot → Title ─(any input)→ Menu ─Play→ 3D Hero select ─Choose→ Wea
 3. Traversal seam visuals (keep the seam with a plain veil).
 
 ## 8. Acceptance criteria (whole feature)
-- [ ] Fresh save: title → select (only Kaizz open; Brann and Vessa show Echo costs; Orin, Sefa and Ilunë show their boss conditions) → Hearth with only the Forest seam open.
+- [ ] Fresh save: menu → Play → Hearth with Kaizz and only the Forest seam open; the Hall of Weavers shows only Kaizz open, Brann and Vessa with Echo costs, Orin, Sefa and Ilunë with their boss conditions.
 - [ ] Stats on the select come from `CharacterDef` and match the stats in game (test), with numbers next to the bars.
 - [ ] Each first clear opens the next seam, in order, up to the Heart and then the Traversal. Progress survives a reload.
 - [ ] Tier scaling equals the old floor scaling for every tier (test). The catch-up kit is in data and measured.

@@ -4,7 +4,9 @@
 //   - spilled text (nowrap text wider than its box);
 //   - visible text or controls outside the viewport (scroll containers excepted);
 //   - the smallest rendered font size (the Steam Deck guideline asks for at least 9 px);
-//   - overlaps between the HUD corner widgets.
+//   - overlaps between the HUD corner widgets;
+//   - a primary action (.btn.primary) hidden by the viewport or a scroll container;
+//   - an overflowing detail region ([data-scroll]) that PageDown/PageUp cannot scroll.
 // Usage: npm run build && node e2e/uimatrix.mjs [--label phase7] [--only cfg1,cfg2] [--screens menu,hud]
 // Output: e2e/artifacts/uimatrix/<label>/ (PNGs + report.json) and docs/visual/<label>/uimatrix-*.jpg (sheets).
 // Exit code 1 when any check fails, so it can gate a commit.
@@ -141,6 +143,21 @@ function audit() {
   const tip = document.querySelector('.tooltip.show');
   const hovered = document.activeElement && document.activeElement.matches(':hover');
   out.tip = tip && !hidden(tip) && !hovered ? label(tip) : '';
+  // The top screen's primary action (.btn.primary) must be fully visible without scrolling: inside the
+  // viewport and inside the visible box of every scroll container around it (hub spec H2, UI scale 150%).
+  out.hiddenPrimary = '';
+  const primary = top ? [...top.querySelectorAll('.btn.primary')].find((b) => !hidden(b)) : null;
+  if (primary) {
+    const r = primary.getBoundingClientRect();
+    let box = { left: 0, top: 0, right: W, bottom: H };
+    for (let e = primary.parentElement; e && e !== ui; e = e.parentElement) {
+      const c = getComputedStyle(e);
+      if (!/(auto|scroll|hidden|clip)/.test(`${c.overflowX} ${c.overflowY}`)) continue;
+      const q = e.getBoundingClientRect();
+      box = { left: Math.max(box.left, q.left), top: Math.max(box.top, q.top), right: Math.min(box.right, q.right), bottom: Math.min(box.bottom, q.bottom) };
+    }
+    if (r.left < box.left - 1 || r.top < box.top - 1 || r.right > box.right + 1 || r.bottom > box.bottom + 1) out.hiddenPrimary = label(primary);
+  }
   if (out.minFont === Infinity) out.minFont = 0;
   return out;
 }
@@ -149,14 +166,34 @@ const report = [];
 const shots = [];
 let failures = 0;
 
+/** A screen's overflowing detail region ([data-scroll]) must scroll from the keyboard (PageDown/PageUp, the
+ *  same path as the gamepad's right stick), since its text has no focusable control. Returns '' when fine. */
+async function scrollCheck(page) {
+  const region = () => {
+    const screens = [...document.querySelectorAll('#ui .screen')].filter((s) => !s.inert && !s.classList.contains('leaving'));
+    const r = screens[screens.length - 1]?.querySelector('[data-scroll]');
+    return r && r.scrollHeight > r.clientHeight + 1 ? r.scrollTop : null;
+  };
+  const before = await page.evaluate(region);
+  if (before === null) return '';
+  await page.keyboard.press('PageDown');
+  const down = await page.evaluate(region);
+  await page.keyboard.press('PageUp');
+  const up = await page.evaluate(region);
+  if (!(down > before)) return `PageDown did not scroll the detail region (${before} → ${down})`;
+  if (!(up < down)) return `PageUp did not scroll back (${down} → ${up})`;
+  return '';
+}
+
 async function shot(page, cfg, screen) {
   if (SCREENS && !SCREENS.has(screen)) return;
   await settle(page, 350);
   const file = path.join(outDir, `${cfg.id}--${screen}.png`);
   await page.screenshot({ path: file });
   const a = await page.evaluate(audit);
+  a.scroll = await scrollCheck(page);
   const fail = a.clipped.length + a.spilled.length + a.offscreen.length + a.overlaps.length + (a.minFont && a.minFont < MIN_FONT_PX ? 1 : 0)
-    + (a.focus ? 1 : 0) + (a.tip ? 1 : 0);
+    + (a.focus ? 1 : 0) + (a.tip ? 1 : 0) + (a.hiddenPrimary ? 1 : 0) + (a.scroll ? 1 : 0);
   failures += fail ? 1 : 0;
   report.push({ config: cfg.id, screen, ...a });
   shots.push({ cfg: cfg.id, screen, file, fail });
@@ -168,6 +205,8 @@ async function shot(page, cfg, screen) {
     ...(a.minFont && a.minFont < MIN_FONT_PX ? [`font ${a.minFont.toFixed(1)} px < ${MIN_FONT_PX} px: ${a.minFontEl}`] : []),
     ...(a.focus ? [`focus: ${a.focus}`] : []),
     ...(a.tip ? [`tooltip open by itself: ${a.tip}`] : []),
+    ...(a.hiddenPrimary ? [`primary action not fully visible: ${a.hiddenPrimary}`] : []),
+    ...(a.scroll ? [`scroll: ${a.scroll}`] : []),
   ];
   console.log(`${fail ? 'FAIL' : 'ok  '} ${cfg.id.padEnd(20)} ${screen.padEnd(10)} min font ${a.minFont.toFixed(1)} px${issues.length ? `\n       ${issues.slice(0, 8).join('\n       ')}` : ''}`);
 }

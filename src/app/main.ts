@@ -11,8 +11,9 @@ import { bossTitleOf, getEnemy } from '../data/enemies';
 import { Autopilot } from '../dev/autopilot';
 import { Stage } from '../dev/stage';
 import { cloneBindings, InputManager } from '../input/input';
-import { applyRun, metaModifiers, metaUnlockedSigils, previousLoomOf, riftOpenFor } from '../meta/progression';
+import { applyRun, characterUnlocked, metaModifiers, metaUnlockedSigils, previousLoomOf, riftOpenFor } from '../meta/progression';
 import { NullPlatform, type PlatformServices } from '../platform/platform';
+import { HeroLineupView } from '../render/heroLineup';
 import { GameRenderer } from '../render/renderer';
 import { WorldView, type FeelSettings } from '../render/worldView';
 import { defaultProfile, SaveStore, type KeyValueStore, type Profile } from '../save/save';
@@ -91,6 +92,8 @@ class App implements UiContext {
   private readonly numbers: DamageNumbers;
   private state: AppState = 'menu';
   private session: Session | null = null;
+  /** The hero select's 3D stage (spec D12): shown instead of a session while the select is open. */
+  private lineup: HeroLineupView | null = null;
   private acc = 0;
   private last = performance.now();
   private time = 0;
@@ -129,6 +132,8 @@ class App implements UiContext {
     this.input = new InputManager(canvas);
     this.profile = this.saves.load(detectLanguage());
     this.language = this.profile.settings.language;
+    const lastHero = this.profile.lastCharacter;
+    if (lastHero && characterUnlocked(this.profile, lastHero)) this.menuCharacter = lastHero;
     this.stack = new ScreenStack(uiRoot, (k) => this.audio.ui(k));
     const dmgLayer = h('div', { class: 'dmg-layer' });
     uiRoot.append(dmgLayer);
@@ -141,6 +146,9 @@ class App implements UiContext {
         // Escape is both UI "back" and the pause key: a press that closed a screen must not also pause.
         if (n === 'back') this.input.consume('pause');
       }
+    };
+    this.input.onUiScroll = (f) => {
+      if (this.stack.size > 0 && !this.input.rebinding) this.stack.scroll(f);
     };
     this.input.onDeviceChange = () => this.hud.refreshHints();
     const unlock = () => {
@@ -201,6 +209,7 @@ class App implements UiContext {
     const settings = top instanceof SettingsScreen ? { tab: top.currentTab, focus: top.lastFocusId } : null;
     if (this.state === 'menu') {
       this.stack.clear();
+      if (this.lineup) this.showMenuBackdrop(this.menuCharacter);
       this.stack.push(new MainMenu(this));
     } else if (this.state === 'run' && this.session) {
       this.stack.clear();
@@ -221,6 +230,10 @@ class App implements UiContext {
     run.riftOpen = riftOpenFor(this.profile) || (DEBUG && params.get('rift') === '1');
     run.previousLoom = previousLoomOf(this.profile);
     this.menuCharacter = characterId;
+    if (this.profile.lastCharacter !== characterId) {
+      this.profile.lastCharacter = characterId;
+      this.saveProfile();
+    }
     this.stack.clear();
     this.beginSession(run, false);
     this.state = 'run';
@@ -271,8 +284,27 @@ class App implements UiContext {
     this.stack.push(new SanctumScreen(this, tab));
   }
 
+  /**
+   * The hero select over the 3D lineup (spec D12): the menu backdrop session ends and the lineup takes the
+   * scene; the old view is released once the lineup has compiled its programs (KZS-032). Back rebuilds the
+   * backdrop; starting a run releases the lineup in `beginSession`.
+   */
   openCharacterSelect(): void {
-    this.stack.push(new CharacterSelect(this, (id) => this.showMenuBackdrop(id)));
+    const previous = this.detachSession();
+    previous?.detach();
+    this.lineup?.dispose();
+    this.lineup = new HeroLineupView(this.renderer, (id) => characterUnlocked(this.profile, id), { reduceMotion: prefersReducedMotion() });
+    previous?.dispose();
+    const select = new CharacterSelect(this, {
+      preview: (id) => {
+        this.lineup?.focus(id);
+        if (characterUnlocked(this.profile, id)) this.menuCharacter = id;
+      },
+      unlocked: () => this.lineup?.refreshUnlocks(),
+      back: () => this.showMenuBackdrop(this.menuCharacter),
+    });
+    this.lineup.focus(select.selectedId, true);
+    this.stack.push(select);
   }
 
   resetProgress(): void {
@@ -288,7 +320,7 @@ class App implements UiContext {
   // ---------------------------------------------------------------- sessions
   /** Where the menu backdrop frames the hero: in the free part of the screen on top (ART_BIBLE §10.1). */
   private backdropFraming(): number {
-    return this.stack.top instanceof CharacterSelect ? UI_TOKENS.framing.chars : UI_TOKENS.framing.menu;
+    return UI_TOKENS.framing.menu;
   }
 
   private showMenuBackdrop(characterId: string): void {
@@ -310,6 +342,9 @@ class App implements UiContext {
     // The previous view, already out of the scene, is released only now (KZS-032): the new view's prewarm has
     // taken the shader programs both share, so three.js keeps them instead of deleting and recompiling them.
     previous?.dispose();
+    // Leaving the hero select: the lineup goes once the new view holds the shared programs, like a view.
+    this.lineup?.dispose();
+    this.lineup = null;
     const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, floorTimer: -1, ended: false, unsubs: [] };
     if (demo) {
       view.framing = this.backdropFraming();
@@ -602,6 +637,9 @@ class App implements UiContext {
       s.view.update(viewDt, this.aim.x, this.aim.y);
       s.binder?.update();
       if (!s.demo && this.state === 'run') this.hud.update(viewDt, this.renderer.iso, window.innerWidth, window.innerHeight);
+    } else if (this.lineup) {
+      this.lineup.update(rawDt);
+      this.renderer.update(rawDt);
     }
     this.numbers.update(s && !s.demo && this.stage?.frozen ? 0 : rawDt, this.renderer.iso, window.innerWidth, window.innerHeight);
     this.stack.update(rawDt);
@@ -671,7 +709,7 @@ class App implements UiContext {
   debugState(): Record<string, unknown> {
     const w = this.session?.world;
     return {
-      state: this.state, demo: this.session?.demo ?? null, screens: this.stack.size, top: this.stack.top?.constructor.name ?? null,
+      state: this.state, demo: this.session?.demo ?? null, lineup: this.lineup ? { focused: this.lineup.focusedId, zoom: this.renderer.iso.zoom } : null, screens: this.stack.size, top: this.stack.top?.constructor.name ?? null,
       fps: Math.round(this.fps), hp: w?.player.hp, maxHp: w?.player.maxHp, px: w?.player.x, py: w?.player.y, mana: w?.ps.mana, kills: w?.run.kills, rooms: w?.run.roomsCleared,
       room: w?.rooms.current, gold: w?.run.gold, loom: w?.run.loom, bag: w?.run.bag, casts: w?.run.compiled.casts.length,
       victory: w?.victory, gameOver: w?.gameOver, floor: w?.run.floorIndex, floors: w?.run.plan.length, biome: w?.biome.id, echoes: this.profile.echoes, runs: this.profile.runs, time: w?.run.time,
@@ -679,6 +717,11 @@ class App implements UiContext {
       enemies: w ? w.actors.filter((a) => a.alive && a.team !== w.player.team).length : 0, projectiles: w ? w.projectiles.filter((p) => p.active).length : 0,
     };
   }
+}
+
+/** The OS "reduce motion" preference (the hero select's camera cuts instead of easing). */
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 /**

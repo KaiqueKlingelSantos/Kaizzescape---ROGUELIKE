@@ -423,3 +423,34 @@ The gain is largest in normal play, where far fewer particles are alive than the
 These are recorded as **Not started** in §5.
 
 `npm run bench` on the final Phase 8 build (simulation unchanged this phase): stress 60 enemies avg 0.162 ms, p99 0.425 ms; 1500 projectiles avg 0.266 ms, p99 1.044 ms; every biome stress under 0.16 ms average.
+
+### 7.17 Hub H2 (3D hero select) — measured
+
+**What it draws.** The select (`HeroLineupView`, spec `HUB_AND_PROGRESSION.md` D12) replaces the menu's demo floor while it is open: a stage floor with two thread rings, six pedestals (shared geometry, one ring material each), six hero rigs (locked heroes as stone statues), one spotlight beam and blob shadows. It uses the scene's existing key, rim and hemisphere lights, so no new light enters the program cache key (KZS-044). Everything is precompiled into the composer's HDR target when the select opens.
+
+**Draw calls in the select** (production build, 1920×1080, Kaizz focused, fresh profile: five statues; measured with a scratch script that opens the select on each preset and reads `__kzs.renderStats()`; not committed):
+
+| Preset | Draw calls / ceiling | Triangles | Programs | Geometries | Textures |
+|---|---|---|---|---|---|
+| Low | 67 / 180 | 6,720 | 19 | 59 | 3 |
+| Medium | 80 / 195 | 6,733 | 19 | 59 | 14 |
+| High | 164 / 280 | 14,709 | 25 | 92 | 16 |
+| Ultra | 164 / 280 | 14,709 | 26 | 92 | 16 |
+
+- High and Ultra roughly double Low because shadows are on: every hero, statue and pedestal is drawn again into the shadow map.
+- The worst case, High and Ultra at 164, is well under the 280 ceiling, so statue meshes were not re-merged after petrification. That optimization stays available if the Hall of Weavers (H3) needs the headroom.
+
+**Open and close soak** (High, 12 cycles of menu → select → move focus → back to the menu, then the counters on the menu):
+
+| | Geometries | Textures | Programs |
+|---|---|---|---|
+| Menu backdrop alone, idle, 14 samples | 46–48 | — | — |
+| After each of 12 select cycles | 43–46 (44, 44, 44, 43, 43, 43, 43, 43, 44, 44, 44, 46) | 17 every cycle | 44 every cycle |
+
+- The demo floor behind the menu changes its own geometry count as its fight plays (46–48 with no select at all). The cycle counts stay inside that band and do not climb, so the select releases what it builds.
+- Textures and programs are flat: reopening the select compiles nothing new.
+- Starting a run from the select leaves no lineup behind (`__kzs.state().lineup` is `null` in the run).
+
+**Gates on the H2 build:** `node e2e/renderstats.mjs --check` passed (12 combat scenes within their ceilings, unchanged from §7.16, as the run renderer did not change). `npm run bench` on the final build: stress 60 avg 0.244 ms, p99 0.534 ms; 1500 projectiles avg 0.324 ms, p99 0.891 ms. An earlier run the same day read 0.161 ms for the Citadel stress and 0.247 / 0.846 ms for the projectiles. The simulation did not change in H2, so the spread is load on the shared container.
+
+**Not measured:** frame time of the select on real hardware (the container reads 1–10 FPS under SwiftShader, §1).

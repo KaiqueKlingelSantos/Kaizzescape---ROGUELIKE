@@ -44,6 +44,8 @@ export interface CharacterDef {
   unlock: CharacterUnlock;
   trait: HeroTrait;
   traitText: TraitText;
+  /** How much the hero asks of the player, shown on the hero select: 1 simplest, 3 most advanced. */
+  complexity: 1 | 2 | 3;
 }
 
 const BASE: PlayerStats = {
@@ -60,6 +62,7 @@ export const CHARACTERS: CharacterDef[] = [
     stats: { ...BASE }, loomSlots: 6,
     startLoom: ['sigil.element.fire', 'sigil.spark_bolt', 'sigil.arc_chain', null, null, null],
     startBag: ['sigil.multishot', 'sigil.glyph_mine'],
+    complexity: 1,
     unlock: { kind: 'default' },
     trait: { kind: 'threads', dropChance: 0.2, pullRadius: 4, rechargeCutPerThread: 0.06, maxRechargeCut: 0.6, maxThreads: 10, life: 8 },
     traitText: {
@@ -73,6 +76,7 @@ export const CHARACTERS: CharacterDef[] = [
     stats: { ...BASE, maxHp: 150, maxMana: 95, manaRegen: 28, moveSpeed: 5.7, damageMul: 0.85, strikeDamage: 18, dashDamage: 4 }, loomSlots: 6,
     startLoom: ['sigil.element.light', 'sigil.heavy_orb', 'sigil.weave_lash', null, null, null],
     startBag: ['sigil.thread_snare', 'sigil.piercing'],
+    complexity: 1,
     unlock: { kind: 'echoes', cost: 30 },
     trait: { kind: 'chainLinks', maxBound: 3, duration: 4, share: 0.5, reach: 0.6 },
     traitText: {
@@ -86,6 +90,7 @@ export const CHARACTERS: CharacterDef[] = [
     stats: { ...BASE, maxHp: 125, maxMana: 85, manaRegen: 28, lifesteal: 0.03, strikeDamage: 16 }, loomSlots: 6,
     startLoom: ['sigil.element.blood', 'sigil.orbit_shards', 'sigil.spark_bolt', null, null, null],
     startBag: ['sigil.piercing', 'sigil.empower'],
+    complexity: 2,
     unlock: { kind: 'echoes', cost: 60 },
     trait: { kind: 'bloodPrice', hpPerMana: 0.5, reactionHeal: 6 },
     traitText: {
@@ -99,6 +104,7 @@ export const CHARACTERS: CharacterDef[] = [
     stats: { ...BASE, maxHp: 85, maxMana: 140, manaRegen: 40, critChance: 0.1 }, loomSlots: 7,
     startLoom: ['sigil.twin_cast', 'sigil.element.arcane', 'sigil.spark_bolt', 'sigil.prism_lance', null, null, null],
     startBag: ['sigil.echo'],
+    complexity: 2,
     unlock: { kind: 'achievement', id: 'ach.warden_slain', text: 'Defeat Thornveil, the Rootbound Warden.' },
     trait: { kind: 'constellation', alignTime: 0.8, maxStars: 3, damagePerStar: 0.25, critPerStar: 0.05 },
     traitText: {
@@ -112,6 +118,7 @@ export const CHARACTERS: CharacterDef[] = [
     stats: { ...BASE, maxHp: 100, maxMana: 115, manaRegen: 34, moveSpeed: 6.6, dashCharges: 3 }, loomSlots: 6,
     startLoom: ['sigil.element.gravity', 'sigil.boomerang_blade', 'sigil.gravity_well', null, null, null],
     startBag: ['sigil.inward_pull', 'sigil.homing'],
+    complexity: 3,
     unlock: { kind: 'achievement', id: 'ach.archivist_slain', text: 'Defeat the Archivist of a Thousand Hands.' },
     trait: { kind: 'invertedGravity', radius: 2.5, element: 'gravity', damageMul: 1.2, speed: 15, life: 1.4, spreadDeg: 9 },
     traitText: {
@@ -125,6 +132,7 @@ export const CHARACTERS: CharacterDef[] = [
     stats: { ...BASE, maxHp: 95, maxMana: 130, manaRegen: 38, critChance: 0.07 }, loomSlots: 8,
     startLoom: ['sigil.element.fire', 'sigil.spark_bolt', 'sigil.element.ice', 'sigil.coil_bolt', null, null, null, null],
     startBag: ['sigil.twin_cast'],
+    complexity: 3,
     unlock: { kind: 'achievement', id: 'ach.sovereign_slain', text: 'Defeat the Hollow Sovereign.' },
     trait: { kind: 'hybridWeave', costMul: 0.8 },
     traitText: {
