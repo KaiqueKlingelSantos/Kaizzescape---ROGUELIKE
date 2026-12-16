@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HERO_LINEUP, SELECT_STAGE_LOOK, UI_TOKENS } from '../src/data/artDirection';
 import { CHARACTERS } from '../src/data/characters';
+import type { HeroRig, HeroTemplate } from '../src/render/heroAssets';
 import { HeroLineupView, type LineupHost } from '../src/render/heroLineup';
 import { IsoCamera } from '../src/render/isoCamera';
 import { ENEMY_OUTLINE } from '../src/render/models';
 import { RunState } from '../src/sim/run';
 import { HERO_STATS, heroStatRows } from '../src/ui/heroStats';
 import { SINGLE_FOREST } from './helpers';
+import { fakeHeroTemplate } from './heroFixture';
 
 describe('Hero select stats (spec §8: numbers from CharacterDef, equal to the game)', () => {
   it('every row is the stat the hero starts a run with, next to its number', () => {
@@ -175,6 +177,50 @@ describe('HeroLineupView (spec D12)', () => {
     expect(view.rigOf('char.brann')).not.toBe(before);
     expect(materialsOf(view.rigOf('char.brann').root).some(glowing)).toBe(true);
     view.dispose();
+  });
+
+  it('swaps an unlocked hero for its authored file in place once it loads (LOD0, face, animated)', () => {
+    const template = fakeHeroTemplate();
+    let loaded: HeroTemplate | null = null;
+    const host = fakeHost();
+    const view = new HeroLineupView(host, onlyKaizz, { reduceMotion: false }, (id) => (id === 'char.kaizz' ? loaded : null));
+    const before = view.rigOf('char.kaizz');
+    view.focus('char.kaizz', true);
+    expect(view.animatorOf('char.kaizz')).toBeNull();
+    loaded = template;
+    const compiled = host.compiled;
+    view.refreshModels();
+    const rig = view.rigOf('char.kaizz') as HeroRig;
+    expect(rig).not.toBe(before);
+    expect(rig.skinned.length).toBe(3);
+    expect(rig.face).not.toBeNull();
+    expect(rig.root.position.y).toBeCloseTo(HERO_LINEUP.pedestal.height, 6);
+    expect(rig.root.rotation.y).toBeCloseTo(HERO_LINEUP.facingYaw, 6);
+    expect(host.compiled).toBe(compiled + 1);
+    // Statues and heroes without a file keep their procedural models.
+    expect(view.animatorOf('char.brann')).toBeNull();
+    expect(view.animatorOf('char.kaizz')).not.toBeNull();
+    view.dispose();
+  });
+
+  it('plays the entrance on the first view and the select clip on a later focus', () => {
+    const view = new HeroLineupView(fakeHost(), (id) => id === 'char.kaizz' || id === 'char.brann', { reduceMotion: false }, (id) => (id === 'char.kaizz' ? fakeHeroTemplate() : null));
+    view.focus('char.kaizz', true);
+    view.update(1 / 60);
+    expect(view.animatorOf('char.kaizz')!.base).toBe('entrance');
+    view.focus('char.brann');
+    for (let i = 0; i < 120; i++) view.update(1 / 60);
+    expect(view.animatorOf('char.kaizz')!.base).toBe('idle');
+    view.focus('char.kaizz');
+    view.update(1 / 60);
+    expect(view.animatorOf('char.kaizz')!.base).toBe('select');
+    view.dispose();
+
+    const calm = new HeroLineupView(fakeHost(), onlyKaizz, { reduceMotion: true }, () => fakeHeroTemplate());
+    calm.focus('char.kaizz', true);
+    calm.update(1 / 60);
+    expect(calm.animatorOf('char.kaizz')!.base).toBe('idle');
+    calm.dispose();
   });
 
   it('leaves the scene and releases every geometry and material it made (KZS-032)', () => {

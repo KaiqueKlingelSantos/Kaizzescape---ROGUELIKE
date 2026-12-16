@@ -6,3 +6,7 @@ e2e/artifacts/
 .vite/
 dist-single/
 release/
+
+# Python bytecode from the Blender build scripts (art/blender)
+__pycache__/
+*.pyc

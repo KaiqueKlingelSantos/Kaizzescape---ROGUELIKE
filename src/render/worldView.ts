@@ -8,6 +8,7 @@ import { TEAM_ENEMY } from '../sim/types';
 import type { World } from '../sim/world';
 import type { DamageNumbers } from '../ui/damageNumbers';
 import { EntityView, hexToCss, SCHOOL_GLOW, type DeathTier } from './entities';
+import type { HeroTemplate } from './heroAssets';
 import type { ModelRig } from './models';
 import { ISO } from './isoCamera';
 import { FxView } from './fx';
@@ -62,7 +63,9 @@ export class WorldView {
   private readonly pull = { x: 0, y: 0, t: -1 };
   private lockedRoom = -1;
 
-  constructor(private readonly r: GameRenderer, readonly world: World, private readonly numbers: DamageNumbers, feel: FeelSettings) {
+  /** `heroTemplate`: the run hero's authored file once loaded (render/heroAssetLoader.ts), else the procedural hero. */
+  constructor(private readonly r: GameRenderer, readonly world: World, private readonly numbers: DamageNumbers, feel: FeelSettings,
+    heroTemplate: HeroTemplate | null = null) {
     const q = r.currentSettings.quality;
     this.particles = new ParticleSystem(VFX.particleCap[q]);
     this.particles.density = VFX.density[q];
@@ -73,7 +76,7 @@ export class WorldView {
     this.traits = new TraitView(world, this.particles, this.fx);
     this.rootPatches = new RootPatchView(this.look);
     const ch = world.run.character;
-    this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent);
+    this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate);
     r.setBiomeLook(this.look);
     r.scene.add(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group);
     this.applyFeel(feel);
@@ -177,6 +180,7 @@ export class WorldView {
     }));
     s.push(ev.on('playerDash', (d) => this.particles.burst(d.x, d.y, 0.8, w.run.character.accent, { count: 18, speed: 2, life: 0.35, size: 0.3, drag: 3 }, 2)));
     s.push(ev.on('playerStrike', (st) => {
+      this.entities.onStrike();
       for (let i = 0; i < 9; i++) {
         const a = st.angle + ((i / 8) - 0.5) * (2 * Math.PI / 3);
         this.particles.emit(st.x + Math.cos(a) * 1.6, st.y + Math.sin(a) * 1.6, 0.9, Math.cos(a) * 3, Math.sin(a) * 3, 0, w.run.character.accent, 0.2, 0.3, 0.05, 0, 3, 2.2);

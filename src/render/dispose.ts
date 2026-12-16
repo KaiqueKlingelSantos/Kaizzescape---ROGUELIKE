@@ -34,7 +34,14 @@ export function disposeTree(root: THREE.Object3D, keep: ReadonlySet<THREE.Materi
  * including those it keeps out of `rig.materials` because the actor shader must not touch them (the heroes'
  * accent rim shells); the one module-level material models share, the outline shell, stays alive.
  */
-export function disposeRig(rig: { root: THREE.Object3D; materials: readonly THREE.Material[] }): void {
+export function disposeRig(rig: { root: THREE.Object3D; materials: readonly THREE.Material[]; skinned?: readonly THREE.SkinnedMesh[] }): void {
+  if (rig.skinned) {
+    // An authored hero instance (render/heroAssets.ts): its geometry and palette belong to the shared template,
+    // which outlives every instance; the instance owns its materials and its skeleton (and the bone texture).
+    for (const s of new Set(rig.skinned.map((m) => m.skeleton))) s.dispose();
+    for (const m of rig.materials) m.dispose();
+    return;
+  }
   disposeTree(rig.root, SHARED_MODEL_MATERIALS);
   for (const m of rig.materials) m.dispose();
 }

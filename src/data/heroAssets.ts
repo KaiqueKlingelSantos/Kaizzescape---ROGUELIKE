@@ -1,0 +1,209 @@
+/**
+ * Authored hero models (docs/characters/CHARACTER_ASSET_PIPELINE.md): one skinned glTF per hero, built by the
+ * Blender scripts in `art/blender/`. A hero without an entry, or whose file fails to load or validate, keeps its
+ * procedural model (`render/heroes.ts`). Budgets mirror the pipeline doc §9; the validator
+ * (`render/heroAssetSpec.ts`) enforces them in `npm test` and before the game uses a file.
+ */
+
+/** The shared skeleton (pipeline doc §5): every hero file must carry these bones, by these names. */
+export const SHARED_BONES: readonly string[] = [
+  'root', 'hips', 'spine', 'chest', 'neck', 'head',
+  'clavicle_L', 'upperarm_L', 'forearm_L', 'hand_L', 'thumb_01_L', 'thumb_02_L', 'index_01_L', 'index_02_L', 'fingers_01_L', 'fingers_02_L',
+  'clavicle_R', 'upperarm_R', 'forearm_R', 'hand_R', 'thumb_01_R', 'thumb_02_R', 'index_01_R', 'index_02_R', 'fingers_01_R', 'fingers_02_R',
+  'thigh_L', 'shin_L', 'foot_L', 'toe_L', 'thigh_R', 'shin_R', 'foot_R', 'toe_R',
+];
+
+/** Attachment points (pipeline doc §5): VFX and props hang from these, never from deforming bones. */
+export const SOCKETS: readonly string[] = ['socket_hand_L', 'socket_hand_R', 'socket_back', 'socket_head', 'socket_hip'];
+
+/**
+ * Face shapes on LOD0 (animation guidelines §6). The expressions follow the clips; the blink is driven by code
+ * through `blink_half` then `blink` (a straight morph of the whole lid turn would sink the lid into the eye).
+ */
+export const EXPRESSIONS = ['expr_determined', 'expr_hurt', 'expr_joy', 'expr_defeat', 'expr_surprise'] as const;
+export type Expression = (typeof EXPRESSIONS)[number];
+export const FACE_SHAPES: readonly string[] = ['blink', 'blink_half', ...EXPRESSIONS];
+
+export interface HeroClipSpec {
+  name: string;
+  /** Base clips replace each other; overlays are additive on top of the base (animation guidelines §3). */
+  layer: 'base' | 'overlay';
+  loop: boolean;
+  /** Seconds; the validator accepts ±1 frame at 30 fps. */
+  length: number;
+}
+
+/** Clips every hero file must carry (animation guidelines §3). */
+export const HERO_CLIPS: readonly HeroClipSpec[] = [
+  { name: 'idle', layer: 'base', loop: true, length: 3.2 },
+  { name: 'idle_flourish', layer: 'base', loop: false, length: 2.4 },
+  { name: 'run', layer: 'base', loop: true, length: 0.6 },
+  { name: 'dash', layer: 'base', loop: false, length: 0.32 },
+  { name: 'death', layer: 'base', loop: false, length: 1.2 },
+  { name: 'entrance', layer: 'base', loop: false, length: 1.4 },
+  { name: 'select', layer: 'base', loop: false, length: 1.2 },
+  { name: 'victory', layer: 'base', loop: false, length: 2.2 },
+  { name: 'defeat', layer: 'base', loop: false, length: 2.0 },
+  { name: 'cast', layer: 'overlay', loop: false, length: 0.3 },
+  { name: 'strike', layer: 'overlay', loop: false, length: 0.34 },
+  { name: 'hit', layer: 'overlay', loop: false, length: 0.3 },
+];
+export const REQUIRED_CLIPS: readonly string[] = HERO_CLIPS.map((c) => c.name);
+/** Frames per second the clips are authored and sampled at. */
+export const HERO_CLIP_FPS = 30;
+
+export interface HeroAssetBudget {
+  lod0Triangles: number;
+  lod1Triangles: number;
+  maxBones: number;
+  maxMaterials: number;
+  maxPaletteSize: number;
+  maxFileBytes: number;
+}
+
+export interface HeroAssetEntry {
+  characterId: string;
+  /** Short name used in file, mesh and material names (`<hero>_lod0`, `<hero>_body`, …). */
+  hero: string;
+  /** URL under the public folder. */
+  url: string;
+  /** Height of the model's top (health bar anchor), meters before the actor scale. */
+  top: number;
+  budget: HeroAssetBudget;
+  /** The rendered portrait (design guidelines §7), or none yet. */
+  portrait?: HeroPortraitSpec;
+}
+
+/**
+ * How a hero's portrait is framed (design guidelines §7, the roster's "Portrait" row): LOD0 in a held pose and
+ * expression, seen from a three-quarter angle, lit by the portrait key light and by the hero's own prop from below.
+ * `e2e/portraits.mjs` renders it through `portrait.html`; `tests/hero-portrait.test.ts` checks the file.
+ */
+export interface HeroPortraitSpec {
+  /** Output PNG under the public folder. */
+  url: string;
+  /** Held pose: a base clip at `t` seconds. */
+  clip: HeroBaseClip;
+  t: number;
+  expression: Expression;
+  weight: number;
+  /** Camera yaw from straight in front of the hero, degrees (positive: the hero's left side). */
+  yaw: number;
+  /** Height of the frame's center and the frame's height, meters in model space (before the actor scale). */
+  center: number;
+  height: number;
+  /** Socket whose bone carries the accent under-light (the prop that lights the face). */
+  lightSocket: string;
+}
+
+/** Portrait output and lighting, shared by every hero (design guidelines §7). */
+export const HERO_PORTRAIT = {
+  /** Square PNG, transparent background. */
+  size: 512,
+  maxBytes: 400_000,
+  /** Vertical field of view (degrees): long-lens, so the face is not distorted. */
+  fov: 22,
+  /** Warm key light from above, in front, on the camera's left (direction toward the light, camera space). */
+  key: { color: 0xffe2bc, intensity: 2.4, dir: [-0.55, 0.75, 0.9] as const },
+  /** Soft ambient so the shadow side keeps its form. */
+  sky: 0x8a96b8,
+  ground: 0x141824,
+  hemiIntensity: 0.8,
+  /**
+   * Accent-colored point light at the light socket, offset toward the camera (m); lights the face from below. Kept
+   * low: the socket sits a hand's width from the face, and a stronger light turned the skin green and the hand white.
+   */
+  under: { intensity: 0.25, distance: 0.9, decay: 2, forward: 0.12 },
+  exposure: 1.0,
+} as const;
+
+export const HERO_ASSET_BUDGET: HeroAssetBudget = {
+  lod0Triangles: 12_000,
+  lod1Triangles: 5_000,
+  maxBones: 64,
+  maxMaterials: 3,
+  maxPaletteSize: 256,
+  maxFileBytes: 1_500_000,
+};
+
+export const HERO_ASSETS = {
+  /** Seconds a run start waits for a hero file before it uses the procedural model for that run. */
+  loadTimeout: 4,
+  /**
+   * Emissive intensities of the rebuilt materials (pipeline doc §7.2). The eyes peak under the bloom threshold
+   * (animation guidelines §6): `eyesCast` × the brightest hero accent's luminance stays below it, with room for
+   * the scene light on top (tested).
+   */
+  accentIntensity: 2.2,
+  eyesRest: 0.3,
+  eyesCast: 1.1,
+  /** Body material roughness (the palette carries the color). */
+  bodyRoughness: 0.78,
+  entries: [
+    {
+      characterId: 'char.kaizz', hero: 'kaizz', url: 'models/heroes/kaizz.glb', top: 2.0, budget: HERO_ASSET_BUDGET,
+      // Roster §2.1: three-quarter bust, face lit from below by the forearm threads (the select pose raises them).
+      portrait: { url: 'portraits/kaizz.png', clip: 'select', t: 0.6, expression: 'expr_determined', weight: 0.4, yaw: 20,
+        center: 1.6, height: 0.95, lightSocket: 'socket_hand_L' },
+    },
+  ] as readonly HeroAssetEntry[],
+};
+
+export const HERO_ASSET_BY_CHARACTER: ReadonlyMap<string, HeroAssetEntry> = new Map(HERO_ASSETS.entries.map((e) => [e.characterId, e]));
+
+/** Base clips the animator plays from the game state, and the one-shots a screen can ask for. */
+export type HeroBaseClip = 'idle' | 'run' | 'dash' | 'death' | 'entrance' | 'select' | 'idle_flourish' | 'victory' | 'defeat';
+export type HeroOneShot = 'entrance' | 'select' | 'idle_flourish' | 'victory' | 'defeat';
+export type HeroOverlay = 'cast' | 'strike' | 'hit';
+
+/** What a clip does to the face (animation guidelines §4): an expression at a weight, optionally only early in the clip. */
+export interface ClipExpression {
+  expression: Expression;
+  weight: number;
+  /** Fraction of the clip after which the face returns to neutral (1 = the whole clip). */
+  until: number;
+}
+
+/** Runtime animation rules (animation guidelines §4 and §6); `render/heroAnimator.ts` applies them. */
+export const HERO_ANIMATION = {
+  /** Ground speed (m/s) above which the hero starts running and below which a run stops (hysteresis). */
+  runStart: 0.6,
+  runStop: 0.3,
+  /** The run clip's ground speed at rate 1 (m/s, measured from its stride), and the playback rate range. */
+  runClipSpeed: 6.0,
+  runRateMin: 0.6,
+  runRateMax: 1.5,
+  /** Crossfade seconds into a base clip: dash reads on the press frame, death almost as fast. */
+  fade: { base: 0.15, dash: 0.06, death: 0.1 } as Readonly<{ base: number; dash: number; death: number }>,
+  /** Overlays play at full weight and fade out over their last seconds. */
+  overlayFadeOut: 0.08,
+  /** Seconds to blend the face from one expression to the next. */
+  expressionBlend: 0.12,
+  /** Blink (LOD0): interval range and length, seconds. */
+  blink: { min: 2.6, max: 5.4, length: 0.14 },
+  /** `idle_flourish` interval while idle, where it is enabled (select and Hearth only), seconds. */
+  flourish: { min: 9, max: 14 },
+  /** One-shots that hold their last frame instead of returning to idle (results and Hearth scenes, Stage 6). */
+  holds: ['victory', 'defeat'] as readonly HeroOneShot[],
+  /**
+   * Eye glow envelope (0 rest … 1 casting): rises over `rise` s, falls over `fall` s, and asks for the cast
+   * level for `hold` s after each cast event. A 10% dip needs a gap of hold + 0.06 s between casts, so the glow
+   * cannot swing faster than 1 / (hold + 0.06) ≈ 2.4 Hz, under the 3 Hz flash limit (tested).
+   */
+  eyes: { rise: 0.05, fall: 0.6, hold: 0.35 },
+  /** Faces per base clip; base clips not listed keep the face neutral. */
+  baseFaces: {
+    select: { expression: 'expr_determined', weight: 1, until: 1 },
+    death: { expression: 'expr_defeat', weight: 1, until: 1 },
+    defeat: { expression: 'expr_defeat', weight: 1, until: 1 },
+    victory: { expression: 'expr_joy', weight: 1, until: 1 },
+    entrance: { expression: 'expr_surprise', weight: 1, until: 0.5 },
+    idle_flourish: { expression: 'expr_joy', weight: 0.4, until: 1 },
+  } as Readonly<Partial<Record<HeroBaseClip, ClipExpression>>>,
+  /** Faces per overlay, in priority order (a hit outranks a cast); used while the base clip keeps a neutral face. */
+  overlayFaces: [
+    { overlay: 'hit', expression: 'expr_hurt', weight: 1 },
+    { overlay: 'cast', expression: 'expr_determined', weight: 1 },
+    { overlay: 'strike', expression: 'expr_determined', weight: 1 },
+  ] as readonly { overlay: HeroOverlay; expression: Expression; weight: number }[],
+} as const;

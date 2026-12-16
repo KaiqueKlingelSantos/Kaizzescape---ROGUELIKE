@@ -131,6 +131,36 @@ export function elementIcon(e: ElementId, cls = 'icon'): SVGSVGElement {
   return icon(e, cls);
 }
 
+/**
+ * Hero profile icons (design guidelines §7, the "Profile icon" row of each hero in CHARACTER_ROSTER.md §2): a shape
+ * stroked in the text color and one stroke in the hero's accent. Original paths on the same 24×24 grid as the rest
+ * of the set, absolute commands only. Heroes without an entry keep their color swatch.
+ */
+export const HERO_ICON: Readonly<Record<string, { shape: string; thread: string }>> = {
+  // Kaizz: the cowl over the shoulders, its tip bent back (the long tail), the face opening; one thread across.
+  'char.kaizz': {
+    shape: 'M3 22 C4.5 19.5 6 18.5 7 18 C6.5 13 7 8 9.5 5.2 C11 3.6 13.5 3 16.5 2 C15.5 3.5 15.8 4.8 16.3 6 C17.5 9 17.6 13.5 17 18 C18 18.5 19.5 19.5 21 22 M9.8 17 C9.6 12.5 10.5 9.5 12.3 9 C14 8.6 15 11.5 14.8 16.5',
+    thread: 'M2 19.5 C8 17.5 15 15.5 22 12',
+  },
+};
+
+/** A hero's profile icon with its thread in the hero's accent, or null when the hero has none yet. */
+export function heroIcon(characterId: string, accent: number, cls = 'icon'): SVGSVGElement | null {
+  const ic = HERO_ICON[characterId];
+  if (!ic) return null;
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', cls);
+  svg.setAttribute('aria-hidden', 'true');
+  const shape = document.createElementNS(SVG_NS, 'path');
+  shape.setAttribute('d', ic.shape);
+  const thread = document.createElementNS(SVG_NS, 'path');
+  thread.setAttribute('d', ic.thread);
+  thread.setAttribute('stroke', `#${accent.toString(16).padStart(6, '0')}`);
+  svg.append(shape, thread);
+  return svg;
+}
+
 /** Raw path data (also used with Path2D on the map canvas). */
 export function iconPath(key: string): string {
   return P[key] ?? P.info;

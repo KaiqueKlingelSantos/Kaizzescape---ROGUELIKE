@@ -69,6 +69,8 @@ Fixes applied, each verified by the profiler:
 
 `vite build` (Phase 8): JS 1,195 kB (330 kB gzip), CSS 44 kB, plus fonts (woff/woff2 subsets); total `dist/` about 2.1 MB. No external model, texture or audio files. (At the first milestone build: JS 857 kB, 235 kB gzip, `dist/` 1.7 MB; the growth is the content expansion C1–C8.)
 
+Character step K5 (authored Kaizz): the main chunk is 1,275.72 kB (357.91 kB gzip). The glTF parser is a separate lazy chunk, `heroAssetParse`, 45.32 kB (13.28 kB gzip), fetched only when a hero file is first parsed; before that split the main chunk measured 1,317.95 kB. The model file `models/heroes/kaizz.glb` (1,205,696 bytes) and the portrait `portraits/kaizz.png` (157,061 bytes) are the first model and image files in `dist/`, now about 3.5 MB in total.
+
 ## 7. Visual mastering pass: measurements per phase
 
 Every phase of the visual pass (`docs/prompts/VISUAL_MASTERING_PROMPT.md`) re-runs `npm run bench` on the same container. The simulation budget must hold: average under 4 ms per tick, and GC pauses no worse than before. Render-side cost can only be judged on real hardware (§5); SwiftShader numbers are not reported as FPS.
@@ -448,9 +450,46 @@ These are recorded as **Not started** in §5.
 | After each of 12 select cycles | 43–46 (44, 44, 44, 43, 43, 43, 43, 43, 44, 44, 44, 46) | 17 every cycle | 44 every cycle |
 
 - The demo floor behind the menu changes its own geometry count as its fight plays (46–48 with no select at all). The cycle counts stay inside that band and do not climb, so the select releases what it builds.
-- Textures and programs are flat: reopening the select compiles nothing new.
+- Textures and the live program count are flat. **Correction (character step K5, KZS-048):** "reopening the select compiles nothing new" was wrong. The live count hides that programs are deleted and compiled again: the compiled-since-boot counter rises by about 38 per cycle (Low, procedural Kaizz), and by 42 with the authored Kaizz (§7.18). This is a cost at the screen change, not a leak.
 - Starting a run from the select leaves no lineup behind (`__kzs.state().lineup` is `null` in the run).
 
 **Gates on the H2 build:** `node e2e/renderstats.mjs --check` passed (12 combat scenes within their ceilings, unchanged from §7.16, as the run renderer did not change). `npm run bench` on the final build: stress 60 avg 0.244 ms, p99 0.534 ms; 1500 projectiles avg 0.324 ms, p99 0.891 ms. An earlier run the same day read 0.161 ms for the Citadel stress and 0.247 / 0.846 ms for the projectiles. The simulation did not change in H2, so the spread is load on the shared container.
 
 **Not measured:** frame time of the select on real hardware (the container reads 1–10 FPS under SwiftShader, §1).
+
+### 7.18 Character step K5 (authored Kaizz) — measured
+
+**What changed in the renderer.** In a run the player is the skinned LOD1 Kaizz (3 skinned meshes, one skeleton of 42 joints, 3,942 triangles) instead of the procedural rig with its outline shells; the hero select shows LOD0 (11,908 triangles, 7 morph targets). Everything below is from the production build under SwiftShader (§1): counters describe what is submitted, not how fast it runs.
+
+**Run draw calls** (`node e2e/renderstats.mjs --check`, and the same with `--query heroAsset=off`; every row names the model it measured since KZS-049):
+
+| Preset | Scene | Procedural → authored calls | Triangles (authored) | Programs (procedural → authored) |
+|---|---|---|---|---|
+| Low | empty combat room / 10 enemies + multishot / boss phase 3 | 42 → 22 / 116 → 96 / 67 → 47 | 181,641 / 191,321 / 192,191 (+1,828 each) | 37 → 39 |
+| Medium | same | 55 → 35 / 129 → 109 / 80 → 60 | 181,654 / 191,334 / 192,204 (+1,828) | 37 → 39 |
+| High, Ultra | same | 83 → 45 / 192 → 154 / 114 → 76 | 200,924 / 215,000 / 212,938 (+4,556) | 44 → 47 |
+
+- The authored hero saves 20 calls per scene, 38 with shadows on (the procedural rig drew every part and outline again into the shadow map). It costs about 1.8 k triangles more per pass and 2–3 more shader programs (skinned variants).
+- Both modes pass the per-preset ceilings.
+
+**Hero select** (1920×1080, Kaizz focused, fresh profile; scratch script that opens the select on each preset):
+
+| Preset | Calls procedural → authored | Triangles authored | Programs | Geometries | Textures |
+|---|---|---|---|---|---|
+| Low | 67 → 47 | 16,514 | 19 | 39 | 8 |
+| Medium | 80 → 60 | 16,527 | 19 | 39 | 19 |
+| High, Ultra | 164 → 126 | 35,197 | 27 | 72 | 21 |
+
+The procedural numbers repeat §7.17 exactly. The authored LOD0 adds about 9.8 k triangles per pass and 5 textures (palette and the morph-target texture).
+
+**Shader prewarm** (A9): a fight on the first combat room with the authored hero (6 enemies around the player, a twin multishot Loom, 8 s: 73 hits, 10 kills, 9 casts by the stage counters; hits taken by the player are not counted separately) compiled no program after the floor's prewarm: programs compiled since boot stayed at 39 on Low and 74 on High from the run start to the end of the fight.
+
+**Select open and close** (Low, 13 cycles of menu → select → back): with the authored Kaizz, the select holds 42 geometries, 8 textures and 19 programs from the second cycle on (39 geometries the first time), and the menu 27–29 geometries, 9 textures and 39 programs, with no growth. The procedural hero gives 59/3/19 and 44–46/4/37. Each cycle still compiles programs again: about 38 with the procedural hero and 42 with the authored one (KZS-048, which also corrects §7.17).
+
+**Floor soak** (`node e2e/soak.mjs`, Low, 3 runs × 6 floors, authored Kaizz checked on every floor since KZS-050): SOAK OK. Per floor, the same counts every run: geometries 25 / 33 / 33 / 32 / 30 / 31, textures 6, live programs 38–39; heap after GC 20.5–23.0 MB; the third run compiled 1–2 programs over its floor changes.
+
+**Load** (Chromium + SwiftShader, dev server, median of 5 loads): fetch 9.3 ms, validation 1.4 ms, parse 15 ms (57 ms on the first, cold load), LOD1 instance 0.9 ms, LOD0 instance 0.7 ms. A run start waits at most 4 s (`HERO_ASSETS.loadTimeout`) and then keeps the procedural model for that run. Under SwiftShader at Medium and above, the menu's own frames (0.4–0.8 s each) can push the load past that limit, which is why the measurement scripts call `stage.heroReady` first (KZS-049).
+
+**GPU memory (estimate from buffer sizes, not measured on a GPU):** about 2.4 MB for the hero: LOD0 geometry 0.43 MB, LOD1 0.14 MB, palette 0.26 MB, LOD0 morph-target texture 1.55 MB.
+
+**Not measured:** frame time, load time and memory on the Steam Deck or any real GPU.

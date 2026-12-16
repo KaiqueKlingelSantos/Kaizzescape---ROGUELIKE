@@ -20,7 +20,10 @@ export interface StageHost {
   stepOnce(input: SimInput): void;
   snapCamera(): void;
   setHudVisible(visible: boolean): void;
-  startRun(characterId: string): void;
+  /** Settles once the run is on (a hero file may load first, at most `HERO_ASSETS.loadTimeout` s). */
+  startRun(characterId: string): Promise<void>;
+  /** Loads a hero's authored file with no time limit; true when the hero has one and it loaded. */
+  loadHero(characterId: string): Promise<boolean>;
   openScreen(name: 'loom' | 'map' | 'pause'): void;
   /** Applies a render quality preset as if chosen in Settings (not saved to the profile). */
   setQuality(q: QualityPreset): void;
@@ -118,9 +121,18 @@ export class Stage {
     return w;
   }
 
-  start(characterId = 'char.kaizz'): void {
-    this.host.startRun(characterId);
+  async start(characterId = 'char.kaizz'): Promise<void> {
     this.tainted = true;
+    await this.host.startRun(characterId);
+  }
+
+  /**
+   * Waits for the hero's authored file with no time limit, so the next `start` uses it. A run start only waits
+   * `HERO_ASSETS.loadTimeout` s, which a software renderer can exceed at Medium and above (each frame of the menu is
+   * a long task); measurements call this first so they measure the authored model, not the fallback.
+   */
+  async heroReady(characterId = 'char.kaizz'): Promise<'authored' | 'procedural'> {
+    return (await this.host.loadHero(characterId)) ? 'authored' : 'procedural';
   }
 
   freeze(on = true): void {

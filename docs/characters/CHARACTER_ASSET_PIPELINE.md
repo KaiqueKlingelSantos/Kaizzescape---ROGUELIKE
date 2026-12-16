@@ -1,0 +1,169 @@
+# KAIZZESCAPE — Character Asset Pipeline (Blender → glTF → game)
+
+> Status: **spec for Stage 3** (owner approval 2026-12-15). Written before the code. The "Measured" column of §9 and the status of §12 are filled in from real runs, never from targets.
+> Read with `CHARACTER_DESIGN_GUIDELINES.md` (art rules and budgets), `CHARACTER_ANIMATION_GUIDELINES.md` (skeleton axes and clips) and `CHARACTER_ROSTER.md` §2 (the hero sheets).
+
+## 1. Goal and scope
+
+Turn each hero from procedural primitives in code into a skinned, animated model with a face, real hands and authored clips, **without** losing what the procedural models give today: instant availability, small size, the actor shader (hit flash, dissolve, status overlays, rim) and a model that can never be missing.
+
+Stage 3 covers the reference hero, **Kaizz**, and the shared parts every later hero reuses: the skeleton, the weight and palette tools, the exporter settings, the validator and the runtime loader. The other five heroes follow in Stage 5, after the owner validates Kaizz (Stage 4).
+
+Out of scope here: enemies and bosses (they stay procedural), Your Echo (it copies the hero's procedural body, see §10), cosmetics (`CHARACTER_DESIGN_GUIDELINES.md` §9), hand-sculpted or painted art (needs a human artist; `CHARACTER_ROSTER.md` §4).
+
+## 2. Tools
+
+| Tool | Version | Licence | Use |
+|---|---|---|---|
+| Blender, as the Python module `bpy` from PyPI | 5.3.1 (Python 3.13) | GPL-2.0-or-later. The licence covers the program; the models and files it produces belong to the project. | Modeling, rigging, weights, shape keys, clips and glTF export, all from scripts, in the background (no window) |
+| three.js `GLTFLoader` and `SkeletonUtils` | 0.187 (already a dependency) | MIT | Loading and cloning in the game |
+| Python standard library (`zlib`, `struct`) | 3.13 | PSF | Writing the palette PNG, no extra package |
+
+No asset, model, texture, animation or font from outside the project enters this pipeline. No AI generator is used.
+
+**Setup (once per machine):**
+
+```bash
+python3.13 -m venv .venv-blender
+.venv-blender/bin/pip install bpy==5.3.1
+```
+
+**Build a hero:**
+
+```bash
+.venv-blender/bin/python art/blender/build.py kaizz
+```
+
+This writes `public/models/heroes/kaizz.glb`. With `--blend out/kaizz.blend` it also saves the Blender scene so an artist can open it.
+
+## 3. Source of truth
+
+- **The scripts are the source:** `art/blender/build.py` (entry point and export), `art/blender/kzs/` (shared modules: skeleton, mesh helpers, weights, palette, clips) and `art/blender/heroes/<hero>.py` (one file per hero: proportions, palette, pieces, clips).
+- **The `.blend` file is not committed.** It is a reproducible output of the scripts (`--blend`). Committing it would add a binary that changes on every rebuild. *(Stage 3 change to `CHARACTER_DESIGN_GUIDELINES.md` §6, which planned a `.blend` in Git LFS.)* If a human artist later edits a hero by hand, their `.blend` becomes the source for that hero and is committed with Git LFS; the validator in §8 still applies.
+- **The exported `.glb` is committed** in `public/models/heroes/`, because the game and the tests read it and the build must not need Blender.
+- **Deterministic:** the scripts use no randomness, clock or machine state, so two builds of the same script give the same model. Checked by building twice and comparing hashes (criterion A1).
+
+## 4. File conventions
+
+| Rule | Value |
+|---|---|
+| Units | 1 Blender unit = 1 m |
+| Up and front | Blender Z up, the hero faces −Y. The glTF exporter's +Y-up conversion turns that into +Y up and +Z front, which is how every model in the game faces (`render/models.ts`). |
+| Feet | Soles at height 0 in the rest pose |
+| Rest pose | A-pose: arms 40° below horizontal, palms facing the thighs, legs straight, feet slightly apart |
+| Height | Kaizz: 1.95–2.02 m to the top of the cowl, the same as the procedural model (2.00 m), so gameplay scale and the hitbox do not change |
+| Objects | One armature `<hero>_rig`; two skinned meshes `<hero>_lod0` (close-up) and `<hero>_lod1` (gameplay), both bound to that armature |
+| Materials | At most three, named `<hero>_body` (palette texture), `<hero>_accent` (emissive: threads and other trait glows), `<hero>_eyes` (irises: dim at rest, glowing while casting). The game rebuilds them as actor materials (§7.3), so only their names, the palette texture and the accent color matter. |
+| Names | Lowercase with `_`, sides as `_L`/`_R` (three.js strips dots from node names) |
+
+## 5. Shared skeleton
+
+One humanoid skeleton for all six heroes, so shared clips (`CHARACTER_ANIMATION_GUIDELINES.md` §3) work on every hero. Heroes may differ in proportions (bone lengths), never in names or hierarchy, plus up to 16 named extras.
+
+| Bone | Parent | Deforms |
+|---|---|---|
+| `root` | — | no (ground point; the game moves and turns the model's group, never this bone) |
+| `hips` | `root` | yes |
+| `spine`, `chest`, `neck`, `head` | chain from `hips` | yes |
+| `clavicle_L/R` | `chest` | yes |
+| `upperarm_L/R` → `forearm_L/R` → `hand_L/R` | chain | yes |
+| `thumb_01/02_L/R`, `index_01/02_L/R`, `fingers_01/02_L/R` | `hand_L/R` | yes (`fingers` drives the middle, ring and little fingers together: at gameplay and select distance three finger groups read as a hand, at a third of the bone cost) |
+| `thigh_L/R` → `shin_L/R` → `foot_L/R` → `toe_L/R` | from `hips` | yes |
+| `socket_hand_L/R` | `hand_L/R` | no (cast origins; read by the game as `parts.handL/handR`) |
+| `socket_back` | `chest` | no |
+| `socket_head` | `head` | no |
+| `socket_hip` | `hips` | no |
+
+34 deforming bones + 5 sockets = 39, under the 48 + 16 budget. **Kaizz extras:** `cowl_tail_01/02/03` (a chain from `head` for the cowl's long tail, animated in the clips as secondary motion). Bone axes (rolls) are fixed so a rotation about a bone's local X always bends the joint forward (`CHARACTER_ANIMATION_GUIDELINES.md` §2).
+
+## 6. Mesh, weights, face and LODs
+
+- **Body:** built with Blender's Skin modifier on a stick figure of the proportions, then subdivided. This gives a closed, smooth body with real fingers and no intersections, from a dozen numbers per hero.
+- **Costume and props:** lathed and extruded shapes (coat, cowl, wraps, boots), hard-surface props from boxes and cylinders with bevels (Kaizz: the loom frame and the shuttle baton). Cloth that shows both sides is given thickness (Solidify), so every material stays single-sided.
+- **Weights:** computed by the script, not by Blender's automatic weights: each piece lists the bones that may move it; a vertex gets the inverse-distance weights of its nearest bone segments, at most four influences, normalized. Props are rigid (one bone). This is deterministic and cannot fail the way heat weighting fails on overlapping cloth.
+- **Face (LOD0 only):** a stylized face read at the select's close-up and in portraits: eyes in shallow sockets with lids, brows, a nose and a mouth line, each a separate piece of the same mesh so shape keys can move it. Shape keys (glTF morph targets): `expr_determined`, `expr_hurt`, `expr_joy`, `expr_defeat`, `expr_surprise`, `blink`. Neutral is all weights at zero. Exported as sparse targets with positions only (normals are recomputed by three.js), which keeps them small.
+- **LOD0:** the close-up model (select, Hearth, portraits): full face, two subdivision levels on the body, full fingers.
+- **LOD1:** the gameplay model, built by the same script at a lower detail setting (fewer segments, one subdivision level, no shape keys). Not decimated from LOD0, so its UVs and silhouette stay clean.
+
+## 7. Materials, palette and the game's material rebuild
+
+### 7.1 Palette texture
+
+One 256 × 256 sRGB PNG per hero, written by the script: a 16 × 16 grid of color cells. Each material zone (skin, hair, coat, lining, linen wraps, leather, brass, wood, …) owns a cell; its UVs point inside that cell. Inside a cell the color darkens slightly from top to bottom, and the script maps each vertex's height in its piece to that gradient, so tall pieces get a subtle painted gradient for free. *(Stage 3 change to the 1024² atlas of `CHARACTER_DESIGN_GUIDELINES.md` §4: a palette does not need more pixels, and 256² costs 256 KB of GPU memory without compression, so KTX2 is not needed for it.)* The game samples it with linear filtering and no mipmaps, so neighbouring cells never bleed into each other.
+
+### 7.2 Accent and eyes
+
+`<hero>_accent` and `<hero>_eyes` carry no texture: the game builds them from the hero's accent color in `src/data/characters.ts`. Their intensities are data in `src/data/heroAssets.ts` (eyes dim at rest, bright for the cast pose).
+
+### 7.3 Rebuild in the game
+
+The game does not render the glTF materials as loaded. It rebuilds them as the game's own materials (`std` and `glowMat` from `render/models.ts`) and applies the actor master shader (`render/actorShader.ts`), so the skinned hero gets the same hit flash, dissolve, status overlays and rim as every actor. The rim replaces the procedural heroes' inverted-hull shell, which saves one draw call. The actor shader needs no change for skinning: it reads the vertex after the skinning step.
+
+## 8. Validation
+
+`src/render/heroAssetSpec.ts` reads a `.glb` container (JSON and binary chunks) with no three.js and no browser, and checks it against the hero's entry in `src/data/heroAssets.ts`. It runs:
+
+- in `npm test`, on every committed hero file (a bad export fails the test suite), and
+- in the game before the model is used (a bad or truncated download falls back, §10).
+
+Checks: glTF 2.0 binary; one skin whose joints include every shared bone and socket by name; both LOD meshes present and skinned; triangle count per LOD within budget; at most three materials with the expected names; the palette image present and at most 256²; every required clip present with a positive duration; the six expressions and `blink` on LOD0, none on LOD1; file size within budget. Each failure is reported by name.
+
+### 8.1 Build determinism
+
+Two builds of the same scripts must give the same bytes (acceptance criterion A1), so a changed `.glb` in a diff always means a changed model. `art/blender/check_determinism.py <hero>` builds the hero twice, in two separate processes, into a temporary folder and compares the SHA-256 of both files (exit code 1 when they differ). Separate processes matter: Blender 5.3's `bmesh.ops.create_uvsphere` returns the same faces in a different order in each process, which a second build inside one process would not show. The mesh scripts therefore sort such faces into a canonical order (`kzs/mesh.py`, `ellipsoid`); any new primitive built by a Blender operator must do the same.
+
+## 9. Budgets (targets from `CHARACTER_DESIGN_GUIDELINES.md` §5)
+
+| Item | Target | Measured (Kaizz) |
+|---|---|---|
+| LOD0 triangles | ≤ 12,000 | 11,908 (3 primitives, 6,907 vertices as exported) |
+| LOD1 triangles | ≤ 5,000 | 3,942 (3 primitives, 2,321 vertices) |
+| Bones | ≤ 48 shared + ≤ 16 extras | 42 joints (36 deforming + 5 sockets + root); the validator's ceiling is 64 |
+| Materials / draw calls per LOD | ≤ 3 | 3 (`kaizz_body`, `kaizz_accent`, `kaizz_eyes`): 3 draw calls per instance |
+| Morph targets (LOD0) | ≤ 7: the design guidelines' "6 expressions + blink", neutral being the base shape | 7: five expressions, `blink`, `blink_half` (the two-step blink, animation guidelines §4) |
+| `.glb` file size | ≤ 1.5 MB | 1,205,696 bytes (1.15 MiB), no compression |
+| Palette | ≤ 256² | 256² RGB PNG, 2,651 bytes in the file |
+| GPU memory (geometry + palette + morph texture) | ≤ 4 MB | about 2.4 MB, computed from the file: LOD0 geometry 0.43 MB, LOD1 0.14 MB, palette 0.26 MB (RGBA, no mipmaps), LOD0 morph texture 1.55 MB (position + normal, float RGBA, 7 targets); the morph texture exists only while a LOD0 instance does (select) |
+| Load and parse time | measured in the browser here (SwiftShader) and to be measured on the Deck | Chromium + SwiftShader on the development container, local server, median of 5: fetch 9.3 ms, validate 1.4 ms, parse 15 ms (57 ms the first time, cold), instance 0.9 ms (LOD1) / 0.7 ms (LOD0). GPU upload and shader compile are not in these numbers (the floor's shader prewarm covers the compile). Not measured on the Steam Deck or a real GPU. |
+
+If the file goes over budget, meshopt compression (gltf-transform, MIT, used offline) is the planned fix; it is not added before it is needed.
+
+## 10. Runtime (`src/render/heroAssets.ts`, `heroAssetLoader.ts`, `heroAssetParse.ts`)
+
+- **Lazy loading:** nothing is fetched at boot. A hero's file is requested when the hero select opens (unlocked heroes with a file) and when a run starts with that hero. The select shows the procedural model until the file arrives, then swaps it in place. A run start waits for the file at most `HERO_ASSETS.loadTimeout` seconds, then uses the procedural model for that run; when the file is already loaded the run starts on the same frame as before.
+- **The parser is lazy too:** three.js's `GLTFLoader` lives in its own chunk (`heroAssetParse`, 45.3 kB, 13.3 kB gzip), imported the first time a hero file arrives. The boot bundle went from 1,317.95 kB to 1,275.36 kB (357.77 kB gzip) with it split out.
+- **One parse, many instances:** the file is parsed once; each use is a `SkeletonUtils.clone` of the scene with one LOD kept (LOD0 in the select and portraits, LOD1 in runs). Instances share geometry and the palette texture, never materials (each rig owns its actor uniforms).
+- **One skeleton per instance:** the glTF loader gives each primitive (one per material) its own `Skeleton`, so a clone would carry three skeletons over the same bones, each with its own bone matrices and bone texture. The instance rebinds every mesh whose bones and inverse bind matrices match to the first mesh's skeleton, so a hero updates and uploads one set of bone matrices per frame.
+- **Same contract as the procedural rig:** the instance is a `HeroRig`, which extends the procedural `ModelRig` (`render/models.ts`) with `parts.handL/handR` bound to the socket bones. Code that only knows the procedural rig keeps working. The view that owns the rig (the run's entity view, the hero lineup) creates its `HeroAnimator` (`CHARACTER_ANIMATION_GUIDELINES.md` §4).
+- **Fallback, always:** the procedural model (`render/heroes.ts`) is used when the hero has no file, the fetch fails or times out, the validator rejects the file, or the parse throws. In debug mode only (`npm run dev`, or `?debug` on a build), `?heroAsset=off` skips the files and `?heroAsset=fail` makes the loader fail on purpose (the E2E test uses `?debug=1&heroAsset=fail`). Debug mode logs one warning naming the file and the reason; outside debug mode both switches are ignored and nothing is logged, and players never see a missing hero.
+- **Debug state:** `window.__kzs.state().heroModel` is `authored`, `procedural`, or `null` outside a run and until the floor's view has drawn the player (`EntityView.modelOf`; KZS-050). The E2E smoke test, `e2e/renderstats.mjs` and `e2e/soak.mjs` read it, and the last two fail when they measured the wrong model.
+- **Measurements wait for the file:** a run start waits at most `HERO_ASSETS.loadTimeout` (4 s), which SwiftShader can exceed at Medium and above because the menu's frames are long tasks. Scripts that measure the authored hero call `__kzs.stage.heroReady(id)` first; it waits for the file with no limit (KZS-049).
+- **Player light:** the warm point light that follows the player (art bible §6) hangs at `ACTOR_LOOK.playerLight.height` (2.2 m) or `headClearance` (0.35 m) over the hero's head, whichever is higher, with its intensity raised by (height ÷ 2.2)² so the light pool on the floor keeps its brightness. The authored Kaizz is 2.16 m tall at gameplay scale, and a light 4 cm over the hood blew it out to white.
+- **Your Echo** keeps copying the hero's procedural body (C7c): it is a dark silhouette at gameplay distance, where the skinned model would add cost and nothing readable. Revisited in Stage 6.
+- **Disposal:** `disposeRig` releases an instance's materials and its one shared skeleton (bone texture) with the rig, and never the template's geometry or palette, which other instances still use; those are released when the template is released (never during a run).
+
+## 11. Replacing a hero model (for a human artist)
+
+1. Keep the bone names, socket names, clip names, material names and expression names of §4–§6 and the animation guidelines.
+2. Export with the settings in `art/blender/build.py` (`export_gltf()`), or run the script on your `.blend` with `--from-blend`.
+3. Run `npm test`. The validator lists anything that does not match; the game falls back to the procedural model until it passes.
+4. No code change is needed.
+
+## 12. Acceptance criteria — Kaizz reference (Stage 3)
+
+| # | Criterion | Evidence required | Status (character step K5) |
+|---|---|---|---|
+| A1 | `art/blender/build.py kaizz` rebuilds `public/models/heroes/kaizz.glb` from the scripts alone; two builds give the same file | command output and matching SHA-256 | **Done.** `check_determinism.py kaizz`: two separate processes give SHA-256 `bc97cb4b…c4962` (after the sphere face-order fix, §8.1) |
+| A2 | The file passes the validator of §8 inside `npm test`, and the validator fails broken files (missing bone, missing clip, over budget, truncated) | Vitest output; tests written first | **Done.** `tests/hero-asset-spec.test.ts` (written first; broken files rejected), run in `npm test` |
+| A3 | Every budget of §9 is met and the measured values are written in §9 | validator numbers, renderer draw-call counts | **Done.** §9 table; run and select draw calls in `PERFORMANCE_REPORT.md` §7.18 |
+| A4 | In runs, the player is the skinned LOD1 Kaizz with clips following the game state (idle, run scaled by speed, dash, cast on the cast event, strike on the strike event, hit, death), and the procedural lean and squash still apply | E2E run and captures | **Done.** E2E "Kaizz runs in the authored model"; `tests/entity-hero.test.ts` (clips from state and events, lean and squash kept); `docs/visual/k3/run-idle-run-cast-strike-hit.jpg` |
+| A5 | In the hero select, Kaizz is the skinned LOD0 model with a visible face, playing idle, and `select` with the determined expression when focused | captures at 1920×1080 and 1280×800 | **Done.** `docs/visual/k3/select-1920.jpg`, `select-1280.jpg`, `select-closeup.jpg` |
+| A6 | Hit flash, dissolve, status overlays and rim work on the skinned model | capture of each in a run | **Partial.** Rim and hit flash in a run (`run-idle-run-cast-strike-hit.jpg`); dissolve and status overlays on both LODs only in the dev viewer (`shader-checks.jpg`): the player never dissolves in a run by design, and no status on the player was captured in a run |
+| A7 | Fallback: with `?heroAsset=fail` the game uses the procedural Kaizz in the select and in a run, with no error | E2E check | **Partial.** The run is checked in the E2E with `?debug=1&heroAsset=fail` (procedural hero, one warning, no error). The select's fallback (no template, so the procedural model stays) is covered only by `tests/hero-select.test.ts`, not by the E2E |
+| A8 | Lazy loading: no hero file is requested before the select opens or a run starts | E2E network log | **Done.** E2E: no `models/heroes/` file or parser chunk requested on the menu, one `kaizz.glb` request at the run start (resource timing) |
+| A9 | Performance: draw-call ceilings per preset still pass (`e2e/renderstats.mjs --check`); the skinned programs are compiled during the floor's shader prewarm, not mid-fight; no geometry or texture growth across 12 select open/close cycles or across floors | renderstats, prewarm program counts, soak table | **Done.** `renderstats --check` passes with the authored and the procedural hero; a fight compiles no program after the prewarm; 13 select cycles and the 3-run soak show no geometry or texture growth (`PERFORMANCE_REPORT.md` §7.18). Open: each select cycle recompiles programs, as it already did with the procedural hero (KZS-048) |
+| A10 | Similarity: no distaff or spindle; the shuttle baton is the right-hand prop | capture and `CHARACTER_ROSTER.md` §2.1 | **Done.** The shuttle baton (`art/blender/heroes/kaizz.py`, `shuttle()`), `CHARACTER_ROSTER.md` §2.1, `docs/visual/k3/select-closeup.jpg` |
+| A11 | Portrait (512², transparent) rendered from LOD0, and the profile icon as an original SVG path | files in the repository | **Done.** `public/portraits/kaizz.png` (`tests/hero-portrait.test.ts`), `HERO_ICON` in `src/ui/icons.ts` (`tests/ui-data.test.ts`), `docs/visual/k3/portrait-icon.jpg`. Not shown in the UI yet (Stage 6) |
+| A12 | Before/after captures: the procedural and the skinned Kaizz in the select and in a fight | `docs/visual/k3/` | **Done.** `docs/visual/k3/select-before-after-1920.jpg`, `run-before-after.jpg` |
+
+Not measurable here and stated as such in the report: frame time on real GPUs and the Steam Deck, and the quality judgment itself, which is the owner's at Stage 4.

@@ -1,0 +1,331 @@
+import * as THREE from 'three';
+import {
+  EXPRESSIONS, HERO_ANIMATION, HERO_ASSETS, HERO_CLIPS, type HeroBaseClip, type HeroOneShot, type HeroOverlay,
+} from '../data/heroAssets';
+import { setBlink, setFaceShape, type HeroRig } from './heroAssets';
+
+/**
+ * Plays an authored hero's clips from the game state (docs/characters/CHARACTER_ANIMATION_GUIDELINES.md §4 and §6).
+ * The rules are pure functions over `HERO_ANIMATION` (tested on their own); `HeroAnimator` wraps one three.js
+ * mixer per hero instance: a base layer that crossfades between clips, additive overlays (cast, strike, hit) on
+ * top, the eye glow, the face and the blinks. Animation is cosmetic: the simulation never waits for it.
+ */
+
+const A = HERO_ANIMATION;
+
+export interface BaseChoice {
+  alive: boolean;
+  dashing: boolean;
+  /** The one-shot a screen asked for and that is still playing, or null. */
+  oneShot: HeroOneShot | null;
+  running: boolean;
+}
+
+/** The base clip for a game state: death > dash > a playing one-shot > run > idle. */
+export function chooseBaseClip(s: BaseChoice): HeroBaseClip {
+  if (!s.alive) return 'death';
+  if (s.dashing) return 'dash';
+  if (s.oneShot) return s.oneShot;
+  return s.running ? 'run' : 'idle';
+}
+
+/** Run hysteresis: a run starts above `runStart` m/s and stops only below `runStop` m/s. */
+export function nextRunning(wasRunning: boolean, speed: number): boolean {
+  return wasRunning ? speed >= A.runStop : speed > A.runStart;
+}
+
+/** Run playback rate: ground speed over the clip's own ground speed, clamped. */
+export function runRate(speed: number): number {
+  return Math.min(A.runRateMax, Math.max(A.runRateMin, speed / A.runClipSpeed));
+}
+
+/** Crossfade seconds into a base clip. */
+export function baseFade(to: HeroBaseClip): number {
+  return to === 'dash' ? A.fade.dash : to === 'death' ? A.fade.death : A.fade.base;
+}
+
+/** Overlay weight `t` s into a clip of `length` s: full, then a linear fade over the last `overlayFadeOut` s. */
+export function overlayWeight(t: number, length: number): number {
+  if (t < 0 || t >= length) return 0;
+  return Math.min(1, (length - t) / A.overlayFadeOut);
+}
+
+/** Eye envelope (0 rest … 1 cast): toward 1 for `hold` s after a cast, rising over `rise` s, falling over `fall` s. */
+export function stepEyeLevel(level: number, sinceCast: number, dt: number): number {
+  return sinceCast < A.eyes.hold ? Math.min(1, level + dt / A.eyes.rise) : Math.max(0, level - dt / A.eyes.fall);
+}
+
+/** Eye emissive intensity for an envelope level; constant and dim under Reduce flashing. */
+export function eyeIntensity(level: number, reduceFlashing: boolean): number {
+  if (reduceFlashing) return HERO_ASSETS.eyesRest;
+  return HERO_ASSETS.eyesRest + (HERO_ASSETS.eyesCast - HERO_ASSETS.eyesRest) * level;
+}
+
+/** Output of `faceTarget`: an index into `EXPRESSIONS` (-1 = neutral) and its weight. */
+export interface FaceTarget {
+  index: number;
+  weight: number;
+}
+
+/**
+ * The face for the base clip at `fraction` of its length: the clip's own face if it has one, else the face of the
+ * highest-priority active overlay (a hit before a cast), else neutral. Writes `out` (no allocation).
+ */
+export function faceTarget(base: HeroBaseClip, fraction: number, active: (o: HeroOverlay) => boolean, out: FaceTarget): void {
+  const f = A.baseFaces[base];
+  if (f && fraction < f.until) {
+    out.index = EXPRESSIONS.indexOf(f.expression);
+    out.weight = f.weight;
+    return;
+  }
+  for (const o of A.overlayFaces) {
+    if (active(o.overlay)) {
+      out.index = EXPRESSIONS.indexOf(o.expression);
+      out.weight = o.weight;
+      return;
+    }
+  }
+  out.index = -1;
+  out.weight = 0;
+}
+
+/** Moves every expression weight linearly toward its target (the chosen one to `weight`, the others to 0). */
+export function stepFace(weights: Float32Array, index: number, weight: number, dt: number): void {
+  const step = dt / A.expressionBlend;
+  for (let i = 0; i < weights.length; i++) {
+    const target = i === index ? weight : 0;
+    const w = weights[i];
+    weights[i] = w < target ? Math.min(target, w + step) : Math.max(target, w - step);
+  }
+}
+
+/**
+ * Fires once every `min`–`max` s, from its own small sequence (mulberry32 on `seed`): cosmetic timing never draws
+ * from the run's seed streams, which belong to the simulation, nor from `Math.random`.
+ */
+export class IntervalClock {
+  private state: number;
+  private left: number;
+
+  constructor(private readonly min: number, private readonly max: number, seed: number) {
+    this.state = seed >>> 0;
+    this.left = this.next();
+  }
+
+  private next(): number {
+    let t = (this.state = (this.state + 0x6d2b79f5) >>> 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    const u = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    return this.min + (this.max - this.min) * u;
+  }
+
+  /** Advances `dt` s; true on the step an interval ends. */
+  step(dt: number): boolean {
+    this.left -= dt;
+    if (this.left > 0) return false;
+    this.left += this.next();
+    return true;
+  }
+}
+
+/** The game state the animator reads each frame. */
+export interface HeroAnimState {
+  /** Ground speed, m/s. */
+  speed: number;
+  alive: boolean;
+  dashing: boolean;
+  /** Frozen heroes stop in place, like the procedural layer. */
+  frozen: boolean;
+  reduceFlashing: boolean;
+}
+
+const LENGTH = new Map(HERO_CLIPS.map((c) => [c.name, c.length]));
+const BASE_CLIPS = HERO_CLIPS.filter((c) => c.layer === 'base');
+const OVERLAY_CLIPS = HERO_CLIPS.filter((c) => c.layer === 'overlay');
+
+/** Additive copies of the overlay clips, made once per loaded clip and shared by every instance. */
+const additiveClips = new WeakMap<THREE.AnimationClip, THREE.AnimationClip>();
+export function additiveClip(clip: THREE.AnimationClip): THREE.AnimationClip {
+  let a = additiveClips.get(clip);
+  if (!a) {
+    // The delta from the clip's first frame is added on top of the base layer (guidelines §3).
+    a = THREE.AnimationUtils.makeClipAdditive(clip.clone(), 0);
+    additiveClips.set(clip, a);
+  }
+  return a;
+}
+
+interface OverlayState {
+  action: THREE.AnimationAction;
+  length: number;
+  /** Seconds into the overlay, or -1 when it is not playing. */
+  t: number;
+  pending: boolean;
+}
+
+export interface HeroAnimatorOptions {
+  /** Plays `idle_flourish` every `HERO_ANIMATION.flourish` s of idle (select and Hearth only). */
+  flourish?: boolean;
+}
+
+export class HeroAnimator {
+  private readonly mixer: THREE.AnimationMixer;
+  private readonly bases = new Map<string, THREE.AnimationAction>();
+  private readonly overlays = new Map<string, OverlayState>();
+  private current: HeroBaseClip = 'idle';
+  private baseTime = 0;
+  private oneShot: HeroOneShot | null = null;
+  private restart = false;
+  private running = false;
+  private eyeLevel = 0;
+  private sinceCast = 99;
+  private readonly faceWeights = new Float32Array(EXPRESSIONS.length);
+  private readonly face: FaceTarget = { index: -1, weight: 0 };
+  private readonly blink: IntervalClock;
+  private blinkT = -1;
+  private readonly flourish: IntervalClock | null;
+  /** Bound once: the face reads which overlays play without allocating a closure per frame. */
+  private readonly overlayActive = (o: HeroOverlay): boolean => (this.overlays.get(o)?.t ?? -1) >= 0;
+
+  constructor(private readonly rig: HeroRig, seed: number, options: HeroAnimatorOptions = {}) {
+    this.mixer = new THREE.AnimationMixer(rig.body);
+    const byName = new Map(rig.clips.map((c) => [c.name, c]));
+    for (const spec of BASE_CLIPS) {
+      const clip = byName.get(spec.name);
+      if (!clip) continue;
+      const action = this.mixer.clipAction(clip);
+      action.setLoop(spec.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+      action.clampWhenFinished = true;
+      this.bases.set(spec.name, action);
+    }
+    for (const spec of OVERLAY_CLIPS) {
+      const clip = byName.get(spec.name);
+      if (!clip) continue;
+      const action = this.mixer.clipAction(additiveClip(clip));
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
+      this.overlays.set(spec.name, { action, length: spec.length, t: -1, pending: false });
+    }
+    this.blink = new IntervalClock(A.blink.min, A.blink.max, seed * 2 + 1);
+    this.flourish = options.flourish ? new IntervalClock(A.flourish.min, A.flourish.max, seed * 2 + 2) : null;
+    this.bases.get('idle')?.play();
+  }
+
+  /** The base clip playing now. */
+  get base(): HeroBaseClip {
+    return this.current;
+  }
+
+  /** Asks for a one-shot (entrance, select, flourish, victory, defeat); it restarts if it is already playing. */
+  play(clip: HeroOneShot): void {
+    this.oneShot = clip;
+    this.restart = true;
+  }
+
+  /** Starts an overlay on the next update (the event's frame): cast, strike or hit. */
+  trigger(overlay: HeroOverlay): void {
+    const o = this.overlays.get(overlay);
+    if (o) o.pending = true;
+    if (overlay === 'cast') this.sinceCast = 0;
+  }
+
+  /** Effective weight of a clip's action (0 when it is not playing). */
+  weightOf(name: string): number {
+    const o = this.overlays.get(name);
+    if (o) return o.t >= 0 ? o.action.getEffectiveWeight() : 0;
+    const b = this.bases.get(name);
+    return b && b.isRunning() ? b.getEffectiveWeight() : 0;
+  }
+
+  /** Playback rate of a base clip's action. */
+  rateOf(name: string): number {
+    return this.bases.get(name)?.getEffectiveTimeScale() ?? 0;
+  }
+
+  /** Local time of a clip's action, seconds. */
+  timeOf(name: string): number {
+    return (this.bases.get(name) ?? this.overlays.get(name)?.action)?.time ?? 0;
+  }
+
+  update(dt: number, s: HeroAnimState): void {
+    const step = s.frozen ? 0 : dt;
+    this.running = nextRunning(this.running, s.speed);
+    const want = chooseBaseClip({ alive: s.alive, dashing: s.dashing, oneShot: this.oneShot, running: this.running });
+    // A one-shot that loses the base layer (to a dash or death) is dropped, not resumed mid-clip.
+    if (this.oneShot && want !== this.oneShot) this.oneShot = null;
+    if (want !== this.current || (this.restart && want === this.oneShot)) this.switchTo(want);
+    this.restart = false;
+    const rate = this.current === 'run' ? runRate(s.speed) : 1;
+    this.bases.get(this.current)?.setEffectiveTimeScale(rate);
+    this.baseTime += step * rate;
+
+    for (const o of this.overlays.values()) {
+      if (o.pending) {
+        o.pending = false;
+        o.t = 0;
+        o.action.reset().play();
+      }
+      if (o.t < 0) continue;
+      o.t += step;
+      const w = overlayWeight(o.t, o.length);
+      o.action.setEffectiveWeight(w);
+      if (o.t >= o.length) {
+        o.action.stop();
+        o.t = -1;
+      }
+    }
+    this.mixer.update(step);
+
+    const length = LENGTH.get(this.current) ?? 1;
+    if (this.oneShot && this.baseTime >= length && !A.holds.includes(this.oneShot)) this.oneShot = null;
+    if (this.flourish && this.current === 'idle' && !this.oneShot && this.flourish.step(step)) this.play('idle_flourish');
+
+    this.updateEyes(step, s.reduceFlashing);
+    this.updateFace(step, length);
+  }
+
+  private switchTo(to: HeroBaseClip): void {
+    const next = this.bases.get(to);
+    const prev = this.bases.get(this.current);
+    this.current = to;
+    this.baseTime = 0;
+    if (!next) return;
+    next.reset();
+    next.setEffectiveTimeScale(1);
+    next.setEffectiveWeight(1);
+    next.play();
+    if (prev && prev !== next) prev.crossFadeTo(next, baseFade(to), false);
+  }
+
+  private updateEyes(step: number, reduceFlashing: boolean): void {
+    this.eyeLevel = stepEyeLevel(this.eyeLevel, this.sinceCast, step);
+    this.sinceCast += step;
+    const eyes = this.rig.eyes;
+    if (!eyes) return;
+    const i = eyeIntensity(this.eyeLevel, reduceFlashing);
+    // The hit flash and i-frame glow write emissiveIntensity from baseIntensity (render/entities.ts).
+    eyes.userData.baseIntensity = i;
+    eyes.emissiveIntensity = i;
+  }
+
+  private updateFace(step: number, length: number): void {
+    if (!this.rig.face) return;
+    faceTarget(this.current, this.baseTime / length, this.overlayActive, this.face);
+    stepFace(this.faceWeights, this.face.index, this.face.weight, step);
+    for (let i = 0; i < EXPRESSIONS.length; i++) setFaceShape(this.rig, EXPRESSIONS[i], this.faceWeights[i]);
+    if (this.blink.step(step) && this.current !== 'death') this.blinkT = 0;
+    if (this.blinkT < 0) return;
+    this.blinkT += step;
+    const half = A.blink.length / 2;
+    const lid = this.blinkT >= A.blink.length ? 0 : 1 - Math.abs(this.blinkT - half) / half;
+    setBlink(this.rig, lid);
+    if (this.blinkT >= A.blink.length) this.blinkT = -1;
+  }
+
+  /** Stops every action and releases the mixer's bindings for this instance (the clips stay shared). */
+  dispose(): void {
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.rig.body);
+  }
+}

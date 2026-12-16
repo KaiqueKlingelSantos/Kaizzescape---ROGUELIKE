@@ -1,6 +1,7 @@
 // KAIZZESCAPE render workload: draw calls, triangles, particles (points), shader programs and memory
 // objects per frame, for each quality preset, in fixed scenes driven by the debug capture stage.
 // Usage: npm run build && node e2e/renderstats.mjs [--out path.json] [--biome biome.abyssal_catacombs] [--rift] [--feel] [--check]
+//   [--query 'heroAsset=off'] (extra URL parameters for the main page, e.g. to compare the procedural hero)
 // `--check` (Phase 8) fails (exit 1) when a scene draws more than its preset's budget (`DRAW_BUDGET` in
 // src/data/quality.ts, read from the build) or when the debug perf overlay disagrees with the renderer's count.
 // `--rift` (with --biome biome.void_dimension) opens the Void rift and adds a Your Echo scene on its own page.
@@ -24,6 +25,8 @@ const HEART = BIOME === 'biome.prison_heart';
 const RIFT = process.argv.includes('--rift');
 const FEEL = process.argv.includes('--feel');
 const CHECK = process.argv.includes('--check');
+const queryArg = process.argv.indexOf('--query');
+const EXTRA = queryArg >= 0 ? `&${process.argv[queryArg + 1]}` : '';
 /** The 10-enemy scene per biome (the Forest list is the historical baseline; keep it unchanged). */
 const CHAOS = {
   default: ['enemy.thornling', 'enemy.thornling', 'enemy.sporecaster', 'enemy.shaman', 'enemy.gloomwing', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.bramblebomb', 'enemy.thornling', 'enemy.sporecaster'],
@@ -45,7 +48,11 @@ if (!up) throw new Error(`preview server did not answer on ${BASE}`);
 
 const stage = (page, fn, ...args) => page.evaluate(([f, a]) => window.__kzs.stage[f](...a), [fn, args]);
 const frame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-const stats = (page) => page.evaluate(() => window.__kzs.renderStats());
+// Each result names the hero model it measured: a run start falls back to the procedural model when the hero's
+// file is not ready within HERO_ASSETS.loadTimeout, which SwiftShader can exceed at Medium and above.
+const stats = (page) => page.evaluate(() => ({ ...window.__kzs.renderStats(), heroModel: window.__kzs.state().heroModel }));
+/** The hero model the pages should measure: the procedural one only when the query turns the hero file off. */
+const EXPECTED_MODEL = /heroAsset=(off|fail)/.test(EXTRA) ? 'procedural' : 'authored';
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const results = [];
@@ -54,9 +61,10 @@ let budget = null;
 for (const q of PRESETS) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
   // The debug perf overlay is DOM only (it draws nothing in WebGL), so it is on for every page and cross-checked.
-  await page.goto(`${BASE}?debug=1&perf=1&seed=8919${BIOME ? `&biome=${BIOME}` : ''}${RIFT ? '&rift=1' : ''}`, { waitUntil: 'load' });
+  await page.goto(`${BASE}?debug=1&perf=1&seed=8919${BIOME ? `&biome=${BIOME}` : ''}${RIFT ? '&rift=1' : ''}${EXTRA}`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__kzs?.stage);
   await stage(page, 'quality', q);
+  await stage(page, 'heroReady');
   await stage(page, 'start');
   await stage(page, 'freeze', true);
   await stage(page, 'setGod', true);
@@ -100,6 +108,7 @@ for (const q of PRESETS) {
     await ep.goto(`${BASE}?debug=1&seed=8919&biome=${BIOME}&rift=1`, { waitUntil: 'load' });
     await ep.waitForFunction(() => !!window.__kzs?.stage);
     await stage(ep, 'quality', q);
+    await stage(ep, 'heroReady');
     await stage(ep, 'start');
     await stage(ep, 'freeze', true);
     await stage(ep, 'setGod', true);
@@ -120,6 +129,7 @@ for (const q of PRESETS) {
     await fp.goto(`${BASE}?debug=1&seed=8919${BIOME ? `&biome=${BIOME}` : ''}`, { waitUntil: 'load' });
     await fp.waitForFunction(() => !!window.__kzs?.stage);
     await stage(fp, 'quality', q);
+    await stage(fp, 'heroReady');
     await stage(fp, 'start');
     await stage(fp, 'freeze', true);
     await stage(fp, 'setGod', true);
@@ -135,13 +145,14 @@ for (const q of PRESETS) {
 await browser.close();
 mkdirSync(path.dirname(OUT), { recursive: true });
 writeFileSync(OUT, JSON.stringify(results, null, 2));
-console.log('| Preset | Scene | Draw calls | Budget | Triangles | Particles | Programs | Pixel ratio |');
-console.log('|---|---|---|---|---|---|---|---|');
-for (const r of results) console.log(`| ${r.preset} | ${r.scene} | ${r.calls} | ${budget?.[r.preset] ?? '?'} | ${r.triangles} | ${r.points} | ${r.programs} | ${r.pixelRatio} |`);
+console.log('| Preset | Scene | Hero model | Draw calls | Budget | Triangles | Particles | Programs | Pixel ratio |');
+console.log('|---|---|---|---|---|---|---|---|---|');
+for (const r of results) console.log(`| ${r.preset} | ${r.scene} | ${r.heroModel} | ${r.calls} | ${budget?.[r.preset] ?? '?'} | ${r.triangles} | ${r.points} | ${r.programs} | ${r.pixelRatio} |`);
 for (const o of overlay) console.log(`overlay ${o.preset}: ${(o.text ?? '(none)').replace(/\n/g, ' | ')}`);
 if (CHECK) {
   const failures = [];
   for (const r of results) if (budget && r.calls > budget[r.preset]) failures.push(`${r.preset} · ${r.scene}: ${r.calls} draw calls > budget ${budget[r.preset]}`);
+  for (const r of results) if (r.heroModel !== EXPECTED_MODEL) failures.push(`${r.preset} · ${r.scene}: measured the ${r.heroModel} hero, expected ${EXPECTED_MODEL}`);
   for (const o of overlay) {
     if (o.draws !== o.calls) failures.push(`${o.preset}: overlay shows ${o.draws} draws, renderer counted ${o.calls}`);
     if (budget && o.budget !== budget[o.preset]) failures.push(`${o.preset}: overlay budget ${o.budget} != ${budget[o.preset]}`);

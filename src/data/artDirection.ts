@@ -666,6 +666,12 @@ export const ACTOR_LOOK = {
   contactShadow: { opacity: 0.42, scale: 1.2 },
   /** Hero proportions: the player reads one notch bigger than a same-radius enemy. */
   playerScale: 1.08,
+  /**
+   * The warm point light that follows the player (readability, art bible §6). It hangs `height` m up, or
+   * `headClearance` m over a taller hero's head (an authored model), its intensity raised by (h / height)² so the
+   * light pool on the floor under the hero keeps its brightness: a light at the head blew the hood out to white.
+   */
+  playerLight: { intensity: 6, distance: 7, decay: 2, height: 2.2, headClearance: 0.35 },
 } as const;
 
 /** Procedural animation (art bible §9). Curves: `render/procAnim.ts`. Seconds, radians, scale fractions. */

@@ -321,12 +321,51 @@ async function heroFlow(browser) {
   await page.close();
 }
 
+/**
+ * Authored hero files (CHARACTER_ASSET_PIPELINE.md §10): Kaizz runs in its skinned model and its clips play on
+ * casts; with `?heroAsset=fail` the file fails for real and the run starts anyway with the procedural hero, one
+ * warning logged and no error.
+ */
+async function heroAssetFlow(browser) {
+  {
+    // Resource timing keeps every request since navigation (the buffer is raised before the page loads).
+    const { page, errors, state } = await newPage(browser, '?debug=1&seed=8919', () => performance.setResourceTimingBufferSize(5000));
+    const heroRequests = () => page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /models\/heroes\/|heroAssetParse/.test(n)));
+    await page.waitForTimeout(1500);
+    const atMenu = await heroRequests();
+    check('lazy loading: no hero file or glTF parser requested on the menu', atMenu.length === 0, atMenu.join(', '));
+    await page.evaluate(() => window.__kzs.startRun('char.kaizz'));
+    const s = await waitState(state, (x) => x.state === 'run' && x.heroModel !== null, 6000);
+    const glbs = (await heroRequests()).filter((n) => /kaizz\.glb/.test(n));
+    check('lazy loading: the run start fetches kaizz.glb once', glbs.length === 1, glbs.join(', '));
+    await page.mouse.move(1150, 420);
+    await page.mouse.down();
+    await page.waitForTimeout(600);
+    await page.mouse.up();
+    check('Kaizz runs in the authored model', s.heroModel === 'authored', String(s.heroModel));
+    check('no console errors with the authored hero', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await page.screenshot({ path: path.join(artifacts, 'hero-kaizz-authored.png') });
+    await page.close();
+  }
+  {
+    const { page, errors, state } = await newPage(browser, '?debug=1&seed=8919&heroAsset=fail');
+    const warnings = [];
+    page.on('console', (m) => { if (m.type() === 'warning' && /hero file/.test(m.text())) warnings.push(m.text()); });
+    await page.evaluate(() => window.__kzs.startRun('char.kaizz'));
+    const s = await waitState(state, (x) => x.state === 'run' && x.heroModel !== null, 6000);
+    check('?heroAsset=fail: the run starts with the procedural hero', s.state === 'run' && s.heroModel === 'procedural', String(s.heroModel));
+    check('?heroAsset=fail: one warning names the file, no error', warnings.length === 1 && /kaizz/.test(warnings[0]) && errors.length === 0, `${warnings.length} warnings · ${errors.slice(0, 2).join(' | ')}`);
+    await page.close();
+  }
+}
+
 try {
   if (!(await waitForServer(BASE))) { console.error(`vite preview did not start (did you run \`npm run build\`?)\n${serverErr}`); process.exit(2); }
   const browser = await chromium.launch({ args: gl });
   await keyboardMouseFlow(browser);
   await gamepadFlow(browser);
   await heroFlow(browser);
+  await heroAssetFlow(browser);
   if (!FAST) await autopilotRun(browser);
   await browser.close();
 } catch (e) {

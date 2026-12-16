@@ -57,6 +57,8 @@ const sample = () => page.evaluate(async () => {
 const samples = [];
 for (let run = 1; run <= RUNS; run++) {
   await stage('quality', 'low');
+  // The authored Kaizz is soaked: wait for its file (a run start alone gives up after HERO_ASSETS.loadTimeout).
+  await stage('heroReady', 'char.kaizz');
   await stage('start', 'char.kaizz');
   await page.waitForFunction(() => window.__kzs.state().state === 'run' && window.__kzs.state().demo === false);
   let floors = 0;
@@ -64,7 +66,9 @@ for (let run = 1; run <= RUNS; run++) {
     const st = await state();
     await page.waitForTimeout(600);
     const m = await sample();
-    samples.push({ run, floor: st.floor, biome: st.biome, ...m });
+    // The model is read after the floor has drawn (sample() waits two frames), not from `st`, taken at the switch.
+    const heroModel = (await state()).heroModel;
+    samples.push({ run, floor: st.floor, biome: st.biome, heroModel, ...m });
     console.log(`run ${run} floor ${st.floor + 1}/${st.floors} ${st.biome.padEnd(26)} geometries ${m.geometries} textures ${m.textures} programs ${m.programs} (compiled since boot ${m.programsCreated}) heap ${m.heapMb?.toFixed(1)} MB`);
     floors++;
     await stage('setGod', true);
@@ -98,8 +102,9 @@ if (lastRun.length && prevRunEnd) {
   const compiled = lastRun.at(-1).programsCreated - prevRunEnd.programsCreated;
   if (compiled > PROGRAMS_PER_FLOOR_MAX * lastRun.length) failures.push(`run ${RUNS}: ${compiled} shader programs compiled over ${lastRun.length} floor changes (max ${PROGRAMS_PER_FLOOR_MAX * lastRun.length})`);
 }
+for (const s of samples) if (s.heroModel !== 'authored') failures.push(`run ${s.run} floor ${s.floor + 1}: soaked the ${s.heroModel} hero, expected authored`);
 if (errors.length) failures.push(...errors.map((e) => `page error: ${e}`));
 mkdirSync(path.dirname(OUT), { recursive: true });
 writeFileSync(OUT, JSON.stringify({ runs: RUNS, heapToleranceMb: HEAP_TOLERANCE_MB, samples, failures }, null, 2));
-console.log(failures.length ? `SOAK FAIL\n  ${failures.join('\n  ')}` : `SOAK OK: ${RUNS} runs, ${samples.length} floor visits, no growth in geometries or textures, heap within ${HEAP_TOLERANCE_MB} MB, shader programs kept across floor changes`);
+console.log(failures.length ? `SOAK FAIL\n  ${failures.join('\n  ')}` : `SOAK OK: ${RUNS} runs, ${samples.length} floor visits, no growth in geometries or textures, heap within ${HEAP_TOLERANCE_MB} MB, shader programs kept across floor changes, authored hero on every floor`);
 process.exit(failures.length ? 1 : 0);

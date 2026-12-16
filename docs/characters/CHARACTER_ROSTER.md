@@ -1,14 +1,14 @@
 # KAIZZESCAPE — Character Roster: audit (Stage 1) and cast proposal (Stage 2)
 
-> Status: **proposal for the owner's approval.** No model, texture or animation has been produced for this brief yet. Nothing here is implemented unless a line says so with its evidence.
+> Status: **approved by the owner on 2026-12-15** (recommendations Q1–Q6 and the start of Stage 3). Stage 3 (Kaizz) is in production; see §5 for what exists and its evidence.
 > Brief: "KAIZZE — Heroes & Character Design Master Prompt" (owner, 2026-12-15), stages 1 and 2. Stage 3 (the first complete reference character) starts only after approval.
 > Companion documents: `CHARACTER_DESIGN_GUIDELINES.md` (art direction, budgets, pipeline, originality rules) and `CHARACTER_LORE.md` (story per hero).
 
-## 0. Decisions the owner needs to take first
+## 0. Owner decisions
 
-The brief was written for a different kind of game in places. These points change what gets built, so they are listed before the audit.
+The brief was written for a different kind of game in places. These points change what gets built, so they were listed before the audit. **The owner approved every recommendation below on 2026-12-15** ("Aprovar e iniciar Kaizz"). For Q6 the recommendation was to leave it to the owner, so pronouns stay as they are in the game texts until the owner says otherwise.
 
-| # | Brief says | KAIZZESCAPE today | Recommendation |
+| # | Brief says | KAIZZESCAPE today | Recommendation (approved) |
 |---|---|---|---|
 | Q1 | "Deduction game", "room", "lobby" | A single-player action roguelike. The closest things to a lobby are the hero select (built in hub step H2) and the Weavers' Hearth hub (H3, not built). | Read "lobby" as the Hearth and its Hall of Weavers. No multiplayer, rooms or deduction mechanics. |
 | Q2 | Mobile first | PC and Steam, with the Steam Deck as the low-power target. Keyboard, mouse and gamepad; no touch UI. | Use the Steam Deck (1280×800, about 15 W) as the low-power budget. It covers what "mobile first" protects (triangle, material and memory budgets, lazy loading, a fallback). A phone or tablet port is a separate decision, not in scope. |
@@ -137,14 +137,14 @@ The sheets below fill every field the brief asks for. Names, titles, traits, unl
 | Origin | The final apprentice of the Loomkeepers. Woke inside the Unwoven with a cracked Loom and a stolen name. |
 | Psychology | Want: to get out. Need: to recover who they were. Fear: being made into one of the prison's tools. Flaw: does everything alone. |
 | Appearance | Young adult, slight build. Face visible under a rounded cowl: tired eyes that glow cyan only while casting, a determined mouth. |
-| Silhouette | Asymmetric: the cowl's long tail behind, the loom-frame forearm on the left, the spool staff on the right. Readable as a black shape at 64 px. |
+| Silhouette | Asymmetric: the cowl's long tail behind, the loom-frame forearm on the left, a weaving shuttle held like a short baton in the right hand. Readable as a black shape at 64 px. (Stage 3 change: the spool-topped staff was a distaff, the prop the similarity review in `CHARACTER_DESIGN_GUIDELINES.md` §8 flagged; the shuttle is what passes the weft through the forearm's warp, so it also shows the trait.) |
 | Palette | Indigo coat `#2b3f6b`, cyan thread `#7cf3ff` (accent, emissive only), undyed linen `#d8ccb4` for patches and wraps (value contrast against the dark coat). |
 | Costume | A traveling coat of patched woven cloth, wrapped shins, a satchel of sigil cards. |
-| Accessories | The loom forearm with taut warp threads; the spool staff; a broken Loom ring on the belt. |
+| Accessories | The loom forearm with taut warp threads; the shuttle baton with a glowing bobbin of thread; a broken Loom ring on the belt. |
 | Expressions | Wary neutral, determined (casting), wince (hit), grin (victory), exhausted (defeat), surprised (pickup). |
 | Signature pose | Left forearm raised, warp threads taut and glowing, right hand plucking one thread. |
 | Entrance | Steps out of a seam of light; the threads stitch closed behind. |
-| Idle | Breath; plucks a warp thread now and then; the spool turns. |
+| Idle | Breath; plucks a warp thread now and then with the shuttle's tip. |
 | Victory | Snaps a thread taut; it rings and light motes rise (≤ 3 Hz, honoring Reduce flashing); a small grin. |
 | Defeat | Kneels; threads unravel from the forearm; the cowl falls back. |
 | Selection | Turns to the camera, raises the loom forearm, threads light up one after another. |
@@ -271,7 +271,7 @@ The sheets below fill every field the brief asks for. Names, titles, traits, unl
 
 The first complete reference character is **Kaizz**, the default hero and the one most players will see first. Deliverables, each with evidence:
 
-1. A versioned Blender source (`art/blender/kaizz.blend` in Git LFS, plus the generating script) and an exported `public/models/heroes/kaizz.glb`.
+1. A versioned Blender source and an exported `public/models/heroes/kaizz.glb`. *(Stage 3: the Blender scripts in `art/blender/` are the source; the `.blend` is rebuilt from them on demand and not committed. See `CHARACTER_ASSET_PIPELINE.md` §3.)*
 2. A shared humanoid skeleton (also used by the other five), skinned body, face rig with the six expressions, and the clips: idle, run, dash, cast, strike, hit, death, entrance, victory, defeat, selection.
 3. Two LODs (close-up and gameplay), a 1024² palette and detail atlas, at most 3 draw calls.
 4. A tested glTF loader: validates bone names, part names, clip names, triangle and texture budgets; falls back to the procedural model on any failure.
@@ -298,9 +298,9 @@ The honest expectation: scripted models will be clearly better than today's (rea
 |---|---|---|
 | 1 Audit | **Done** | §1 of this document; measurements from the production build |
 | 2 Art direction and cast proposal | **Done, awaiting approval** | §0 decisions, §2 sheets, `CHARACTER_DESIGN_GUIDELINES.md`, `CHARACTER_LORE.md` |
-| 3 Reference character (Kaizz) | Not started | Waits for approval |
-| 4 Validation | Not started | |
+| 3 Reference character (Kaizz) | **Done, awaiting the owner's validation** | `public/models/heroes/kaizz.glb` built by `art/blender/build.py` (deterministic), loaded lazily with a procedural fallback; 12 clips, 7 face shapes, portrait and icon. Acceptance: A1–A5 and A8–A12 Done, A6 and A7 Partial (`CHARACTER_ASSET_PIPELINE.md` §12); N1–N6 Done (`CHARACTER_ANIMATION_GUIDELINES.md` §7). Measurements: `PERFORMANCE_REPORT.md` §7.18. Captures: `docs/visual/k3/` |
+| 4 Validation | **Waiting for the owner** | The other five heroes are not started until the owner validates Kaizz |
 | 5 Remaining characters | Not started | |
 | 6 Integration | Not started | |
 | 7 Resolution and device tests | Not started | Physical devices needed for the Deck and GPUs |
-| 8 Docs and report | Partial | This document and its two companions. Asset pipeline, animation and performance documents follow Stage 3 |
+| 8 Docs and report | Partial | This document, the design guidelines, the lore, the asset pipeline and the animation guidelines. The asset provenance register is `docs/ASSET_LICENSES.md` (Kaizz model, portrait, icon and the Blender toolchain added). The mobile/low-power performance document is not written yet |

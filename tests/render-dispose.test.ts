@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EntityView } from '../src/render/entities';
 import { FxView } from '../src/render/fx';
 import { ENEMY_OUTLINE } from '../src/render/models';
@@ -7,6 +7,7 @@ import { ParticleSystem } from '../src/render/particles';
 import { TelegraphView } from '../src/render/telegraphs';
 import type { Interactable } from '../src/sim/types';
 import { makeWorld, readyEnemy } from './helpers';
+import { fakeHeroTemplate } from './heroFixture';
 
 // KZS-032: every floor builds a new world view. Whatever its layers created (props, effect pools, particles,
 // telegraph decals, the player ring) must be released when the floor ends, or GPU buffers pile up run after run.
@@ -70,6 +71,36 @@ describe('render layers release their GPU resources (KZS-032)', () => {
     for (const m of owned) expect(disposedMaterials.has(m), m.type).toBe(true);
     // The outline material is one module-level instance shared by every model: it must outlive the floor.
     expect(disposedMaterials.has(ENEMY_OUTLINE)).toBe(false);
+  });
+
+  it('EntityView with an authored hero: the instance materials and skeletons go, the shared template stays', () => {
+    const template = fakeHeroTemplate();
+    const templateGeometries = new Set<THREE.BufferGeometry>();
+    const templateMaterials = new Set<THREE.Material>();
+    template.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) { templateGeometries.add(m.geometry); templateMaterials.add(m.material as THREE.Material); }
+    });
+    const skeletonDispose = vi.spyOn(THREE.Skeleton.prototype, 'dispose');
+    const world = makeWorld(78);
+    const particles = new ParticleSystem(256);
+    const view = new EntityView(particles, new THREE.PerspectiveCamera(), 'char.kaizz', 0x7cf3ff, template);
+    view.update(1 / 60, world);
+    const skinned: THREE.SkinnedMesh[] = [];
+    view.group.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned.push(o as THREE.SkinnedMesh); });
+    expect(skinned.length).toBe(3);
+    const instanceMaterials = new Set(skinned.map((m) => m.material as THREE.Material));
+    const skeletons = new Set(skinned.map((m) => m.skeleton));
+    view.dispose();
+    particles.dispose();
+    for (const g of templateGeometries) expect(disposed.has(g)).toBe(false);
+    for (const m of templateMaterials) expect(disposedMaterials.has(m)).toBe(false);
+    for (const m of instanceMaterials) expect(disposedMaterials.has(m)).toBe(true);
+    // The three primitives of the kept LOD share one skeleton (one bone texture per hero), released with the rig.
+    expect(skeletons.size).toBe(1);
+    expect(skeletonDispose.mock.contexts).toContain([...skeletons][0]);
+    expect([...created].filter((g) => !disposed.has(g) && !templateGeometries.has(g))).toEqual([]);
+    skeletonDispose.mockRestore();
   });
 
   it('FxView: instanced pools and every lazily pooled transient', () => {

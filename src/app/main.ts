@@ -13,6 +13,8 @@ import { Stage } from '../dev/stage';
 import { cloneBindings, InputManager } from '../input/input';
 import { applyRun, characterUnlocked, metaModifiers, metaUnlockedSigils, previousLoomOf, riftOpenFor } from '../meta/progression';
 import { NullPlatform, type PlatformServices } from '../platform/platform';
+import { HERO_ASSET_BY_CHARACTER, HERO_ASSETS } from '../data/heroAssets';
+import { browserDelay, browserFetchBytes, HeroAssetLoader, heroAssetMode } from '../render/heroAssetLoader';
 import { HeroLineupView } from '../render/heroLineup';
 import { GameRenderer } from '../render/renderer';
 import { WorldView, type FeelSettings } from '../render/worldView';
@@ -94,6 +96,21 @@ class App implements UiContext {
   private session: Session | null = null;
   /** The hero select's 3D stage (spec D12): shown instead of a session while the select is open. */
   private lineup: HeroLineupView | null = null;
+  /**
+   * Authored hero files (CHARACTER_ASSET_PIPELINE.md §10): requested when the select opens or a run starts, never at
+   * boot. Debug builds honor `?heroAsset=off|fail` and log why a file was not used.
+   */
+  private readonly heroAssets = new HeroAssetLoader({
+    mode: DEBUG ? heroAssetMode(location.search) : 'on',
+    baseUrl: import.meta.env.BASE_URL,
+    fetchBytes: browserFetchBytes,
+    // The glTF loader is its own chunk, fetched with the first hero file (never at boot).
+    parse: async (entry, data) => (await import('../render/heroAssetParse')).parseHeroTemplate(entry, data),
+    warn: DEBUG ? (m) => console.warn(m) : () => {},
+    delay: browserDelay,
+  });
+  /** Only the latest run start goes ahead (a second click while a hero file loads replaces the first). */
+  private runStartToken = 0;
   private acc = 0;
   private last = performance.now();
   private time = 0;
@@ -122,6 +139,7 @@ class App implements UiContext {
     snapCamera: () => { const w = this.session?.world; if (w) this.renderer.iso.snap(w.player.x, w.player.y); },
     setHudVisible: (v) => this.hud.setVisible(v),
     startRun: (id) => this.startRun(id),
+    loadHero: (id) => this.heroAssets.request(id).then((t) => t !== null),
     openScreen: (name) => { if (name === 'loom') this.openLoom(); else if (name === 'map') this.openMap(); else this.openPause(); },
     setQuality: (q) => { this.profile.settings.quality = q; this.applySettings(); },
     setUiScale: (k) => { this.profile.settings.uiScale = k; this.applySettings(); },
@@ -223,7 +241,22 @@ class App implements UiContext {
     if (settings) this.stack.push(new SettingsScreen(this, settings.tab, settings.focus));
   }
 
-  startRun(characterId: string): void {
+  /**
+   * Starts a run. A hero with an authored file starts once the file is ready, waiting at most
+   * `HERO_ASSETS.loadTimeout` s (then the procedural model plays this run); the promise settles when the run is on.
+   */
+  startRun(characterId: string): Promise<void> {
+    const token = ++this.runStartToken;
+    if (!HERO_ASSET_BY_CHARACTER.has(characterId) || this.heroAssets.get(characterId)) {
+      this.beginRun(characterId);
+      return Promise.resolve();
+    }
+    return this.heroAssets.waitFor(characterId, HERO_ASSETS.loadTimeout).then(() => {
+      if (token === this.runStartToken) this.beginRun(characterId);
+    });
+  }
+
+  private beginRun(characterId: string): void {
     const seed = DEBUG && params.has('seed') ? Number(params.get('seed')) >>> 0 : (Math.floor(Math.random() * 0x7fffffff) ^ Date.now()) >>> 0;
     const run = new RunState(seed, characterId, metaModifiers(this.profile), metaUnlockedSigils(this.profile), 0, debugRunPlan());
     // The Void rift (spec C7c) opens once the Hollow Sovereign has fallen; debug `&rift=1` forces it for checks.
@@ -293,8 +326,15 @@ class App implements UiContext {
     const previous = this.detachSession();
     previous?.detach();
     this.lineup?.dispose();
-    this.lineup = new HeroLineupView(this.renderer, (id) => characterUnlocked(this.profile, id), { reduceMotion: prefersReducedMotion() });
+    const unlocked = (id: string) => characterUnlocked(this.profile, id);
+    this.lineup = new HeroLineupView(this.renderer, unlocked, { reduceMotion: prefersReducedMotion(), reduceFlashing: this.profile.settings.reduceFlashing },
+      (id) => this.heroAssets.get(id));
     previous?.dispose();
+    // Authored files of the unlocked heroes load now; each swaps in on its pedestal as it arrives.
+    for (const id of this.lineup.heroIds) {
+      if (!unlocked(id) || !HERO_ASSET_BY_CHARACTER.has(id) || this.heroAssets.get(id)) continue;
+      void this.heroAssets.request(id).then((t) => { if (t) this.lineup?.refreshModels(); });
+    }
     const select = new CharacterSelect(this, {
       preview: (id) => {
         this.lineup?.focus(id);
@@ -338,7 +378,7 @@ class App implements UiContext {
     previous?.detach();
     const world = next?.world ?? worldForRun(run);
     world.hitStopEnabled = this.profile.settings.hitStop;
-    const view = new WorldView(this.renderer, world, this.numbers, this.feel());
+    const view = new WorldView(this.renderer, world, this.numbers, this.feel(), this.heroAssets.get(run.character.id));
     // The previous view, already out of the scene, is released only now (KZS-032): the new view's prewarm has
     // taken the shader programs both share, so three.js keeps them instead of deleting and recompiling them.
     previous?.dispose();
@@ -715,6 +755,9 @@ class App implements UiContext {
       victory: w?.victory, gameOver: w?.gameOver, floor: w?.run.floorIndex, floors: w?.run.plan.length, biome: w?.biome.id, echoes: this.profile.echoes, runs: this.profile.runs, time: w?.run.time,
       achievements: this.profile.achievements.length, platformAchievements: this.platform instanceof NullPlatform ? this.platform.unlocked.length : null,
       enemies: w ? w.actors.filter((a) => a.alive && a.team !== w.player.team).length : 0, projectiles: w ? w.projectiles.filter((p) => p.active).length : 0,
+      // Which body the player wears (CHARACTER_ASSET_PIPELINE.md §10): the authored file, the procedural fallback, or
+      // null until the floor's view has drawn the player (a new floor's first frame; KZS-050).
+      heroModel: w && this.session ? this.session.view.entities.modelOf(w.player.id) : null,
     };
   }
 }

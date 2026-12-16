@@ -3,6 +3,8 @@ import { ACTOR_LOOK, HERO_LINEUP, SELECT_STAGE_LOOK, type BiomeLook } from '../d
 import { CHARACTERS, CHARACTER_BY_ID } from '../data/characters';
 import { applyActorShader, createActorUniforms } from './actorShader';
 import { disposeRig, disposeTree } from './dispose';
+import { HeroAnimator } from './heroAnimator';
+import { instantiateHero, type HeroTemplate } from './heroAssets';
 import { buildHero } from './heroes';
 import type { IsoCamera } from './isoCamera';
 import { ENEMY_OUTLINE, type ModelRig } from './models';
@@ -29,6 +31,8 @@ interface Slot {
   ring: THREE.Mesh;
   ringMat: THREE.MeshBasicMaterial;
   phase: number;
+  /** The authored hero's clip player (LOD0, with its face), or null for the procedural model and statues. */
+  animator: HeroAnimator | null;
 }
 
 const L = HERO_LINEUP;
@@ -60,8 +64,16 @@ export class HeroLineupView {
   private gestureT = Number.POSITIVE_INFINITY;
   private time = 0;
   private disposed = false;
+  /** False until the first focus: the first hero seen plays its entrance, later focuses the select clip. */
+  private entered = false;
 
-  constructor(readonly host: LineupHost, private readonly unlocked: (id: string) => boolean, private readonly opts: { reduceMotion: boolean }) {
+  /**
+   * `templateOf`: a hero's authored file once it has loaded (render/heroAssetLoader.ts), else null. An unlocked
+   * hero with a file stands as its skinned LOD0 with an animator; `refreshModels` swaps one in when it arrives.
+   */
+  constructor(readonly host: LineupHost, private readonly unlocked: (id: string) => boolean,
+    private readonly opts: { reduceMotion: boolean; reduceFlashing?: boolean },
+    private readonly templateOf: (id: string) => HeroTemplate | null = () => null) {
     host.setBiomeLook(SELECT_STAGE_LOOK);
     host.iso.setZoom(L.zoom);
     this.root.add(this.stage);
@@ -95,7 +107,8 @@ export class HeroLineupView {
       blob.scale.setScalar(0.55);
       this.stage.add(pedestal, ring, blob);
       const statue = !unlocked(id);
-      const slot: Slot = { id, x, y, rig: this.buildRig(id, statue), statue, ring, ringMat, phase: i * 0.17 };
+      const phase = i * 0.17;
+      const slot: Slot = { id, x, y, statue, ring, ringMat, phase, ...this.buildRig(id, statue, phase) };
       this.placeRig(slot);
       this.paintRing(slot);
       this.slots.set(id, slot);
@@ -125,6 +138,11 @@ export class HeroLineupView {
 
   rigOf(id: string): ModelRig {
     return this.slot(id).rig;
+  }
+
+  /** The hero's clip player, or null when it stands as a procedural model or a statue. */
+  animatorOf(id: string): HeroAnimator | null {
+    return this.slot(id).animator;
   }
 
   /** The focused hero ('' before the first focus). */
@@ -161,6 +179,9 @@ export class HeroLineupView {
     this.beamFade = cut ? 1 : 0;
     this.beamMat.opacity = L.beam.opacity * this.beamFade;
     this.gestureT = s.statue || this.opts.reduceMotion ? Number.POSITIVE_INFINITY : 0;
+    // An authored hero greets with its own clips: the entrance on the first view, then the select clip.
+    if (s.animator && !this.opts.reduceMotion) s.animator.play(this.entered ? 'select' : 'entrance');
+    this.entered = true;
   }
 
   /** Per render frame (unscaled presentation time). */
@@ -178,18 +199,28 @@ export class HeroLineupView {
       this.beamMat.opacity = L.beam.opacity * this.beamFade;
     }
     this.gestureT += dt;
-    for (const s of this.slots.values()) if (!s.statue) this.animate(s);
+    for (const s of this.slots.values()) if (!s.statue) this.animate(s, dt);
   }
 
   /** Rebuilds the heroes whose lock state changed (a hero bought on the select steps out of its statue). */
   refreshUnlocks(): void {
+    this.refresh();
+  }
+
+  /** Swaps in the authored models that have loaded since the heroes were built (in place, same pedestal). */
+  refreshModels(): void {
+    this.refresh();
+  }
+
+  private refresh(): void {
     let changed = false;
     for (const s of this.slots.values()) {
       const statue = !this.unlocked(s.id);
-      if (statue === s.statue) continue;
+      const upgrade = !statue && !s.animator && !!this.templateOf(s.id);
+      if (statue === s.statue && !upgrade) continue;
       this.releaseRig(s);
       s.statue = statue;
-      s.rig = this.buildRig(s.id, statue);
+      Object.assign(s, this.buildRig(s.id, statue, s.phase));
       this.placeRig(s);
       this.paintRing(s);
       changed = true;
@@ -230,15 +261,22 @@ export class HeroLineupView {
     }
   }
 
-  private buildRig(id: string, statue: boolean): ModelRig {
-    const rig = buildHero(id);
+  /**
+   * Builds the slot's model: a statue from the procedural hero when locked, else the authored LOD0 with an animator
+   * when its file has loaded, else the procedural hero.
+   */
+  private buildRig(id: string, statue: boolean, phase: number): { rig: ModelRig; animator: HeroAnimator | null } {
+    const accent = CHARACTER_BY_ID.get(id)!.accent;
+    const template = statue ? null : this.templateOf(id);
+    const authored = template ? instantiateHero(template, 0, accent) : null;
+    const rig = authored ?? buildHero(id);
     if (statue) this.petrify(rig);
     else {
-      const accent = CHARACTER_BY_ID.get(id)!.accent;
       const u = createActorUniforms(accent, ACTOR_LOOK.rim.playerStrength);
       for (const m of rig.materials) applyActorShader(m, u);
     }
-    return rig;
+    // Each pedestal blinks and flourishes on its own sequence.
+    return { rig, animator: authored ? new HeroAnimator(authored, Math.round(phase * 1000) + 1, { flourish: true }) : null };
   }
 
   /** Turns a hero into a stone statue: one stone for every surface and glow, a pale shell for every outline. */
@@ -267,6 +305,8 @@ export class HeroLineupView {
 
   private releaseRig(s: Slot): void {
     this.root.remove(s.rig.root);
+    s.animator?.dispose();
+    s.animator = null;
     if (s.statue) disposeTree(s.rig.root, this.statueKeep);
     else disposeRig(s.rig);
   }
@@ -276,9 +316,13 @@ export class HeroLineupView {
     else s.ringMat.color.setHex(CHARACTER_BY_ID.get(s.id)!.accent).multiplyScalar(L.pedestal.ringIntensity);
   }
 
-  /** Idle (breathing, hand bob, halo) plus the greeting of the focused hero. */
-  private animate(s: Slot): void {
+  /** Idle (breathing, hand bob, halo) plus the greeting of the focused hero; clips for an authored hero. */
+  private animate(s: Slot, dt: number): void {
     const rig = s.rig;
+    if (s.animator) {
+      s.animator.update(dt, { speed: 0, alive: true, dashing: false, frozen: false, reduceFlashing: this.opts.reduceFlashing ?? false });
+      return;
+    }
     volumeScale(-breath(this.time, s.phase), this.squash);
     rig.body.scale.set(this.squash.xz, this.squash.y, this.squash.xz);
     const g = s.id === this.focused ? gesture(this.gestureT) : 0;

@@ -1,6 +1,6 @@
 # KAIZZESCAPE — Character Design Guidelines
 
-> Status: **proposal for the owner's approval** (Stage 2 of the Heroes & Character Design brief). Budgets marked *target* are starting values to be confirmed with measurements in Stage 3 and on real hardware.
+> Status: **approved by the owner on 2026-12-15** (Stage 2 of the Heroes & Character Design brief). Budgets marked *target* are starting values to be confirmed with measurements in Stage 3 and on real hardware. Stage 3 corrections are marked *(Stage 3)*; the full pipeline is in `CHARACTER_ASSET_PIPELINE.md` and the animation rules in `CHARACTER_ANIMATION_GUIDELINES.md`.
 > Applies to the six playable heroes. Enemies and bosses follow `docs/ART_BIBLE.md` §5 and §9 and may adopt this pipeline later.
 > Read with `CHARACTER_ROSTER.md` (audit and per-hero sheets) and `docs/ART_BIBLE.md` (the game's look, value bands, flash limits).
 
@@ -52,9 +52,9 @@
 | File size (`.glb`, meshopt-compressed, both LODs and clips) | ≤ 1.5 MB per hero | |
 | GPU memory per hero (geometry + KTX2 textures) | ≤ 4 MB | |
 
-**Skeleton:** one shared humanoid skeleton with fixed bone names, so clips are shared (`root`, `hips`, `spine`, `chest`, `neck`, `head`, `clavicle.L/R`, `upperarm.L/R`, `forearm.L/R`, `hand.L/R`, finger chains, `thigh.L/R`, `shin.L/R`, `foot.L/R`). Hero extras hang off named sockets.
+**Skeleton:** one shared humanoid skeleton with fixed bone names, so clips are shared (`root`, `hips`, `spine`, `chest`, `neck`, `head`, `clavicle_L/R`, `upperarm_L/R`, `forearm_L/R`, `hand_L/R`, finger chains, `thigh_L/R`, `shin_L/R`, `foot_L/R`, `toe_L/R`). Hero extras hang off named sockets. *(Stage 3: names use `_L`/`_R`, not `.L`/`.R`. three.js removes dots from node names when it loads a glTF file, because a dot is a separator in its animation track paths, so `hand.L` would arrive as `handL`. Blender mirrors `_L`/`_R` names the same way.)*
 
-**Sockets** (empty bones the game attaches to): `socket.hand.L`, `socket.hand.R` (cast origin, today's `handL`/`handR`), `socket.back` (lantern, armillary sphere), `socket.head` (halo, ring), `socket.hip` (key, book). The game reads cast origins from these, as it reads `parts` today.
+**Sockets** (empty bones the game attaches to): `socket_hand_L`, `socket_hand_R` (cast origin, today's `handL`/`handR`), `socket_back` (lantern, armillary sphere), `socket_head` (halo, ring), `socket_hip` (key, book). The game reads cast origins from these, as it reads `parts` today.
 
 **Clips** (`CHARACTER_ANIMATION_GUIDELINES.md` will hold the full timing rules at Stage 3):
 - Shared: `idle`, `run`, `dash`, `cast`, `strike`, `hit`, `death`.
@@ -77,7 +77,7 @@ public/models/heroes/<hero>.glb                                  meshopt geometr
 - **Lazy loading:** a hero's file loads when it is first needed (select focus, Hearth, run start), not at boot. The select can show the procedural statue while the file streams.
 - **Fallback:** the procedural models in `render/heroes.ts` stay in the code as the fallback, so the game never shows a missing hero. A test makes the loader fail on purpose and checks the fallback.
 - **Validation tests:** the loader's checks run in Vitest against each committed `.glb` (budgets, names, clips), so a bad export fails `npm test`.
-- **Tools and licences to confirm when adopted** (to be recorded in `docs/ASSET_LICENSES.md` and `ASSET_LICENSE_REGISTER.md`):
+- **Tools and licences to confirm when adopted** (recorded in `docs/ASSET_LICENSES.md`, the project's provenance register):
   - Blender (GPL-2.0-or-later). The licence covers the program, not the files you make with it.
   - three.js `GLTFLoader`, `MeshoptDecoder`, `KTX2Loader` (MIT, part of the three.js already listed).
   - Basis Universal transcoder for KTX2 (Apache-2.0).
@@ -119,6 +119,7 @@ public/models/heroes/<hero>.glb                                  meshopt geometr
 - Authorship and rights in any outsourced art (work-for-hire or assignment contract; Brazilian copyright law 9.610/1998 treats author's moral rights as inalienable, so the contract has to be drafted for that).
 - Consumer-law duties (CDC 8.078/1990) only if anything is ever sold inside the game; nothing is planned.
 - Personal data: no character feature collects any (LGPD 13.709/2018); the game sends no telemetry.
+- Blender: that the generated hero files are the project's own work outside the GPL, and whether the `art/blender/` scripts, which call Blender's Python API, need a GPL-compatible licence if the repository is ever distributed (`docs/ASSET_LICENSES.md` §3).
 
 This review lowers risk; it does not replace a lawyer.
 

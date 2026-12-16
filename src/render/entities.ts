@@ -12,6 +12,8 @@ import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
 import type { World } from '../sim/world';
 import { applyActorShader, createActorUniforms, setActorShaderTime, type ActorUniforms } from './actorShader';
 import { buildProp, type ModelRig } from './models';
+import { HeroAnimator } from './heroAnimator';
+import { instantiateHero, type HeroTemplate } from './heroAssets';
 import { buildHero } from './heroes';
 import { buildActorModel } from './actorModels';
 import type { ParticleSystem } from './particles';
@@ -99,6 +101,12 @@ interface ActorView {
   breathPhase: number;
   /** Authored body height (flyers hover: the bob is added on top, never replacing it). */
   bodyY: number;
+  /**
+   * The authored hero's clip player (render/heroAnimator.ts), or null for procedural models. A rig with an animator
+   * takes its idle, run, breath, hand and cast motion from clips: the procedural bob, breath, hand bob and cast
+   * recoil skip it (animation guidelines §5).
+   */
+  animator: HeroAnimator | null;
 }
 
 interface PropView {
@@ -148,12 +156,18 @@ export class EntityView {
   private readonly playerRing: THREE.Mesh;
   private readonly reticle: THREE.Mesh;
   private readonly playerLight: THREE.PointLight;
+  private readonly playerLightY: number;
   private time = 0;
   playerId = 0;
   /** "Reduce flashing": pulses become steady (art bible §11). */
   reduceFlashing = false;
 
-  constructor(private readonly particles: ParticleSystem, private readonly camera: THREE.Camera, private readonly heroId: string, playerAccent: number) {
+  /**
+   * `heroTemplate`: the player hero's authored file, when it has loaded (render/heroAssetLoader.ts); the player is
+   * then a skinned LOD1 instance with an animator, else the procedural hero.
+   */
+  constructor(private readonly particles: ParticleSystem, private readonly camera: THREE.Camera, private readonly heroId: string, playerAccent: number,
+    private readonly heroTemplate: HeroTemplate | null = null) {
     this.shadowGeo.rotateX(-Math.PI / 2);
     const ringGeo = new THREE.RingGeometry(0.5, 0.6, 40);
     ringGeo.rotateX(-Math.PI / 2);
@@ -162,7 +176,10 @@ export class EntityView {
     retGeo.rotateZ(-Math.PI / 2);
     retGeo.rotateX(-Math.PI / 2);
     this.reticle = new THREE.Mesh(retGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(playerAccent).multiplyScalar(2), transparent: true, opacity: 0.85, depthWrite: false }));
-    this.playerLight = new THREE.PointLight(playerAccent, 6, 7, 2);
+    const PL = ACTOR_LOOK.playerLight;
+    // Over an authored hero's head when it stands taller than the light (see ACTOR_LOOK.playerLight).
+    this.playerLightY = Math.max(PL.height, heroTemplate ? heroTemplate.entry.top * ACTOR_LOOK.playerScale + PL.headClearance : 0);
+    this.playerLight = new THREE.PointLight(playerAccent, PL.intensity * (this.playerLightY / PL.height) ** 2, PL.distance, PL.decay);
     this.group.add(this.playerRing, this.reticle, this.playerLight);
     this.playerAccent = playerAccent;
   }
@@ -171,7 +188,8 @@ export class EntityView {
 
   private create(a: Actor, world: World): ActorView {
     const isPlayer = a.id === world.player.id;
-    const rig = isPlayer ? buildHero(this.heroId) : buildActorModel(a.def!, this.heroId);
+    const authored = isPlayer && this.heroTemplate ? instantiateHero(this.heroTemplate, 1, this.playerAccent) : null;
+    const rig = authored ?? (isPlayer ? buildHero(this.heroId) : buildActorModel(a.def!, this.heroId));
     const scale = isPlayer ? 1 : a.radius / a.def!.radius;
     rig.root.scale.setScalar(scale);
     const rim = ACTOR_LOOK.rim;
@@ -210,9 +228,26 @@ export class EntityView {
       this.group.add(rallyRing);
     }
     const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, gearSpeed: 0.6, cage: 0, uproot: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
-      accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y };
+      accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
+      animator: authored ? new HeroAnimator(authored, a.id) : null };
     this.actors.set(a.id, v);
     return v;
+  }
+
+  /** An actor's model while it is shown (tests and dev tools). */
+  rigOf(actorId: number): ModelRig | undefined {
+    return this.actors.get(actorId)?.rig;
+  }
+
+  /** The authored hero's clip player for an actor, or null (procedural models). */
+  animatorOf(actorId: number): HeroAnimator | null {
+    return this.actors.get(actorId)?.animator ?? null;
+  }
+
+  /** Which body an actor wears: the authored file, the procedural model, or null while the view has not drawn it. */
+  modelOf(actorId: number): 'authored' | 'procedural' | null {
+    const v = this.actors.get(actorId);
+    return v ? (v.animator ? 'authored' : 'procedural') : null;
   }
 
   private remove(v: ActorView): void {
@@ -220,6 +255,7 @@ export class EntityView {
     if (v.bar) this.group.remove(v.bar);
     if (v.aura) { this.group.remove(v.aura); disposeTree(v.aura); }
     if (v.rallyRing) { this.group.remove(v.rallyRing); (v.rallyRing.material as THREE.Material).dispose(); }
+    v.animator?.dispose();
     disposeRig(v.rig);
     this.actors.delete(v.actor.id);
   }
@@ -230,7 +266,8 @@ export class EntityView {
    */
   shaderSamples(): ModelRig[] {
     const rim = ACTOR_LOOK.rim;
-    const rigs: ModelRig[] = [buildHero(this.heroId)];
+    // The player's program: the skinned hero when its file has loaded (skinning is part of the program key).
+    const rigs: ModelRig[] = [this.heroTemplate ? instantiateHero(this.heroTemplate, 1, this.playerAccent) : buildHero(this.heroId)];
     for (const e of ENEMIES) rigs.push(buildActorModel(e, this.heroId));
     for (const r of rigs) {
       const u = createActorUniforms(rim.enemyColor, rim.enemyStrength);
@@ -255,6 +292,12 @@ export class EntityView {
     this.castPending = true;
   }
   private castPending = false;
+
+  /** Called on the player's strike event: starts the strike overlay of an authored hero (the hit already happened). */
+  onStrike(): void {
+    this.strikePending = true;
+  }
+  private strikePending = false;
 
   /**
    * Called on kill events: the view plays its death instead of vanishing (art bible §8.2): a lurch along the
@@ -308,10 +351,15 @@ export class EntityView {
     for (const a of world.actors) {
       if (!this.actors.has(a.id) && a.alive) this.create(a, world);
     }
-    if (this.castPending) {
+    if (this.castPending || this.strikePending) {
       const pv = this.actors.get(world.player.id);
-      if (pv) pv.castT = 0;
+      if (pv && this.castPending) {
+        pv.castT = 0;
+        pv.animator?.trigger('cast');
+      }
+      if (pv && this.strikePending) pv.animator?.trigger('strike');
       this.castPending = false;
+      this.strikePending = false;
     }
     for (const v of this.actors.values()) {
       const a = v.actor;
@@ -349,7 +397,7 @@ export class EntityView {
     this.reticle.position.set(p.x + ax * 1.15, 0.05, p.y + ay * 1.15);
     this.reticle.rotation.set(0, -Math.atan2(ay, ax), 0);
     this.reticle.visible = p.alive;
-    this.playerLight.position.set(p.x, 2.2, p.y);
+    this.playerLight.position.set(p.x, this.playerLightY, p.y);
   }
 
   private animate(v: ActorView, dt: number, world: World): void {
@@ -376,8 +424,9 @@ export class EntityView {
     const frozen = a.status.time[STATUS_INDEX.frozen] > 0;
     const t = frozen ? 0 : this.time;
     const moving = Math.min(1, v.speed / 4);
-    // Body bob on top of the authored height (flyers hover at their model height; KZS-033).
-    rig.body.position.y = v.bodyY + (rig.parts.wingL ? Math.sin(t * 3) * 0.12 : Math.abs(Math.sin(t * 10)) * 0.08 * moving);
+    const anim = v.animator;
+    // Body bob on top of the authored height (flyers hover at their model height; KZS-033). Clips carry their own.
+    rig.body.position.y = v.bodyY + (anim ? 0 : rig.parts.wingL ? Math.sin(t * 3) * 0.12 : Math.abs(Math.sin(t * 10)) * 0.08 * moving);
     const ai = a.ai;
     let anticipation = 0;
     if (ai && ai.state === 'windup' && ai.attack) anticipation = 1 - Math.max(0, ai.timer) / Math.max(0.01, ai.attack.telegraph);
@@ -385,9 +434,13 @@ export class EntityView {
     // volume-preserving body scale from impact squash + attack crouch/stretch/follow-through + breathing.
     v.castT += dt;
     v.hitT += dt;
-    if (a.flash > v.prevFlash + 1e-4) v.hitT = 0;
+    if (a.flash > v.prevFlash + 1e-4) {
+      v.hitT = 0;
+      anim?.trigger('hit');
+    }
     v.prevFlash = a.flash;
-    const cast = isPlayer ? castPose(v.castT) : 0;
+    // An authored hero casts through its additive `cast` clip instead of the procedural recoil and hand lift.
+    const cast = isPlayer && !anim ? castPose(v.castT) : 0;
     const leanTarget = frozen ? 0 : leanAngle(v.speed, v.accel);
     v.lean += (leanTarget - v.lean) * Math.min(1, dt * ANIMATION.lean.response);
     leanAxes(v.lean, v.velX, v.velY, rig.root.rotation.y, tmpLean);
@@ -395,7 +448,7 @@ export class EntityView {
     rig.body.rotation.z = tmpLean.z;
     let squash = 0;
     if (!frozen && v.dying <= 0) {
-      squash = impactSquash(v.hitT, a.def?.archetype === 'boss' ? ANIMATION.squash.bossScale : 1) - breath(this.time, v.breathPhase);
+      squash = impactSquash(v.hitT, a.def?.archetype === 'boss' ? ANIMATION.squash.bossScale : 1) - (anim ? 0 : breath(this.time, v.breathPhase));
       if (ai?.state === 'windup') squash += attackSquash('windup', anticipation);
       else if (ai?.state === 'active') squash += attackSquash('active', 0);
       else if (ai?.state === 'recover' && ai.attack) squash += attackSquash('recover', 1 - Math.max(0, ai.timer) / Math.max(0.01, ai.attack.recovery));
@@ -461,7 +514,10 @@ export class EntityView {
       v.gearSpeed += (want - v.gearSpeed) * Math.min(1, dt * 6);
       rig.parts.spin.rotation.z += v.gearSpeed * dt;
     }
-    if (rig.parts.handL) {
+    if (anim) {
+      // Clip speed is per model meter: the root scale stretches the stride, so the rate reads the unscaled speed.
+      anim.update(dt, { speed: v.speed / ACTOR_LOOK.playerScale, alive: a.alive, dashing: world.ps.dashTime > 0, frozen, reduceFlashing: this.reduceFlashing });
+    } else if (rig.parts.handL) {
       // Cast pose: the casting hand rises and reaches toward the aim; the other follows a little.
       const C = ANIMATION.cast;
       rig.parts.handL.position.y = 1.0 + Math.sin(this.time * 3) * 0.05 + cast * C.handLift * 0.35;

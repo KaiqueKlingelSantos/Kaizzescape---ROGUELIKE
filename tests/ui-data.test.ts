@@ -4,7 +4,8 @@ import { ELEMENTS } from '../src/data/elements';
 import { SIGILS } from '../src/data/sigils';
 import { Autopilot } from '../src/dev/autopilot';
 import { formatTime, setLanguage, STRING_TABLES, t, type StringKey } from '../src/ui/i18n';
-import { ICON_KEYS, iconKeyForSigil, iconPath } from '../src/ui/icons';
+import { HERO_ASSETS } from '../src/data/heroAssets';
+import { HERO_ICON, ICON_KEYS, iconKeyForSigil, iconPath } from '../src/ui/icons';
 import { DT, makeWorld } from './helpers';
 
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -56,6 +57,23 @@ describe('Icon set', () => {
   it('every element has an icon, and every icon path is a non-empty SVG path', () => {
     for (const id of Object.keys(ELEMENTS)) expect(ICON_KEYS).toContain(id);
     for (const k of ICON_KEYS) expect(iconPath(k), k).toMatch(/^[MmLlHhVvCcSsQqTtAaZz0-9.,\s-]+$/);
+  });
+
+  it('every hero with an authored model has a profile icon: a shape and an accent thread, inside the 24×24 box', () => {
+    const svgPath = /^[MmLlHhVvCcSsQqTtAaZz0-9.,\s-]+$/;
+    for (const e of HERO_ASSETS.entries) {
+      const ic = HERO_ICON[e.characterId];
+      expect(ic, e.characterId).toBeDefined();
+      for (const d of [ic.shape, ic.thread]) {
+        expect(d, e.characterId).toMatch(svgPath);
+        // Absolute commands only, so every number is a coordinate inside the view box.
+        expect(d, e.characterId).not.toMatch(/[mlhvcsqta]/);
+        for (const n of d.match(/-?\d+(\.\d+)?/g) ?? []) {
+          expect(Number(n)).toBeGreaterThanOrEqual(0);
+          expect(Number(n)).toBeLessThanOrEqual(24);
+        }
+      }
+    }
   });
 });
 

@@ -2,6 +2,29 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-16 — Character Stage 3: Kaizz, the reference hero (K1–K5: Blender model, 12 clips, lazy runtime, portrait, icon)
+
+Stage 3 of the heroes master prompt, approved by the owner on 2026-12-15 ("Aprovar e iniciar Kaizz"). Kaizz is the first hero with an authored model; the other five keep their procedural models until the owner validates Kaizz (Stage 4).
+
+**Built**
+- **K1 (docs):** `docs/characters/CHARACTER_ASSET_PIPELINE.md` (skeleton, sockets, budgets, validator, runtime, acceptance A1–A12) and `CHARACTER_ANIMATION_GUIDELINES.md` (12 clips, layering, expressions, eye-glow envelope, acceptance N1–N6).
+- **K2–K3 (Blender, `art/blender/`):** `build.py kaizz` builds `public/models/heroes/kaizz.glb` from scripts alone with bpy 5.3.1: one shared 42-joint skeleton (36 deforming, 5 sockets), LOD0 11,908 triangles with 7 face shapes, LOD1 3,942 triangles, three materials and a 256² palette, 12 clips with a floor pass and a sole check. `check_determinism.py` builds twice in separate processes and compares SHA-256.
+- **K4 (runtime, test first):** `heroAssetSpec.ts` (validator), `heroAssetLoader.ts` (lazy load, one parse, debug `?heroAsset=off|fail`, 4 s run-start wait, procedural fallback), `heroAssetParse.ts` (glTF parser in its own lazy chunk), `heroAssets.ts` (instances with one skeleton each), `heroAnimator.ts` (base clips, overlays, expressions, eye glow ≤ 3 Hz). The player in a run wears LOD1; the hero select shows LOD0.
+- **K5:** the 512² portrait (`src/dev/heroPortrait.ts`, `portrait.html`, `e2e/portraits.mjs` → `public/portraits/kaizz.png`), the profile icon (`HERO_ICON` in `src/ui/icons.ts`; neither is shown in the UI before Stage 6), dev viewer switches for dissolve, status and flash, captures in `docs/visual/k3/`, and the measurements in `docs/PERFORMANCE_REPORT.md` §7.18.
+- **Provenance:** the model, portrait, icon and Blender toolchain are in `docs/ASSET_LICENSES.md`, with two open points for human legal review (GPL scope of the build scripts).
+
+**Bugs found and fixed**
+- **Non-deterministic build:** two builds gave different bytes. Blender 5.3's `create_uvsphere` returns the same faces in a different order in each process; `ellipsoid` now sorts canonical faces (§8.1 of the pipeline).
+- **KZS-049 (S4, tooling):** `renderstats.mjs` measured the procedural fallback on High and Ultra without saying so, because the run start's 4 s wait ran out under SwiftShader. `stage.heroReady` waits for the file first, and every result names the model it measured.
+- **KZS-050 (S4, debug):** `heroModel` read "procedural" before a new floor had drawn the player, so the new soak check failed on floors 2–6. `EntityView.modelOf` answers `null` until the player is drawn.
+- **Found, not fixed: KZS-048 (S4):** each hero select open and close recompiles about 38 shader programs (42 with the authored Kaizz). It predates this step; §7.17's "compiles nothing new" is corrected.
+
+**Verified**
+- **Tests** (each rule seen failing first): hero spec, loader, animator, entity, select, portrait and icon tests; `npm test` 524 passed, 1 skipped (42 files).
+- **E2E** `npm run e2e` 48/48, including the authored run, the `?heroAsset=fail` fallback and two new lazy-loading checks (nothing requested on the menu, one `kaizz.glb` at the run start).
+- **Performance:** `renderstats --check` passes with the authored and with the procedural hero (the authored one saves 20 draw calls per scene, 38 with shadows); no program compiled during a fight after the prewarm; 13 select cycles and the 3-run soak show no geometry or texture growth (SOAK OK). `npm run bench` 11/11 (stress 60 avg 0.266 ms, p99 0.532 ms; 1500 projectiles avg 0.319 ms, p99 0.937 ms). Bundle: main chunk 1,275.72 kB, parser chunk 45.32 kB.
+- **Not verified:** frame time, load time and memory on the Steam Deck or a real GPU; the select's fallback under `?heroAsset=fail` in the E2E (unit test only, A7 Partial); dissolve and status overlays in a run (dev viewer only, A6 Partial). The quality judgment is the owner's (Stage 4).
+
 ## 2026-12-15 — Hub H2: 3D hero select (lineup, statues, stat bars, unlocks); no title screen
 
 Step H2 of `docs/specs/HUB_AND_PROGRESSION.md`. **Changed by the owner on 2026-12-15:** no "Press any key" title. The menu options show at boot, and from H3 Play will land in the Hearth, with the 3D select moved to the Hall of Weavers. D9, D14, the flow diagram and the H3, H5 and H6 rows of the spec were revised. A title state was started in this step and removed again; nothing of it remains. Until H3, Play still opens the select and "Begin the Escape" starts a Traversal run.
