@@ -92,7 +92,7 @@ export interface HeroPortraitSpec {
   /** Height of the frame's center and the frame's height, meters in model space (before the actor scale). */
   center: number;
   height: number;
-  /** Socket whose bone carries the accent under-light (the prop that lights the face). */
+  /** Socket or prop bone whose position carries the accent light (the prop that lights the face). */
   lightSocket: string;
 }
 
@@ -145,6 +145,12 @@ export const HERO_ASSETS = {
       // Roster §2.1: three-quarter bust, face lit from below by the forearm threads (the select pose raises them).
       portrait: { url: 'portraits/kaizz.png', clip: 'select', t: 0.6, expression: 'expr_determined', weight: 0.4, yaw: 20,
         center: 1.6, height: 0.95, lightSocket: 'socket_hand_L' },
+    },
+    {
+      characterId: 'char.brann', hero: 'brann', url: 'models/heroes/brann.glb', top: 2.25, budget: HERO_ASSET_BUDGET,
+      // Roster §2.2: three-quarter bust, half visor up, lit from the side by the lantern over his left shoulder.
+      portrait: { url: 'portraits/brann.png', clip: 'idle', t: 0, expression: 'expr_determined', weight: 0.5, yaw: 24,
+        center: 1.72, height: 0.84, lightSocket: 'lantern_02' },
     },
   ] as readonly HeroAssetEntry[],
 };

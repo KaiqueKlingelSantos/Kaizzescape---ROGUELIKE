@@ -114,17 +114,17 @@ Two builds of the same scripts must give the same bytes (acceptance criterion A1
 
 ## 9. Budgets (targets from `CHARACTER_DESIGN_GUIDELINES.md` §5)
 
-| Item | Target | Measured (Kaizz) |
-|---|---|---|
-| LOD0 triangles | ≤ 12,000 | 11,908 (3 primitives, 6,907 vertices as exported) |
-| LOD1 triangles | ≤ 5,000 | 3,942 (3 primitives, 2,321 vertices) |
-| Bones | ≤ 48 shared + ≤ 16 extras | 42 joints (36 deforming + 5 sockets + root); the validator's ceiling is 64 |
-| Materials / draw calls per LOD | ≤ 3 | 3 (`kaizz_body`, `kaizz_accent`, `kaizz_eyes`): 3 draw calls per instance |
-| Morph targets (LOD0) | ≤ 7: the design guidelines' "6 expressions + blink", neutral being the base shape | 7: five expressions, `blink`, `blink_half` (the two-step blink, animation guidelines §4) |
-| `.glb` file size | ≤ 1.5 MB | 1,205,696 bytes (1.15 MiB), no compression |
-| Palette | ≤ 256² | 256² RGB PNG, 2,651 bytes in the file |
-| GPU memory (geometry + palette + morph texture) | ≤ 4 MB | about 2.4 MB, computed from the file: LOD0 geometry 0.43 MB, LOD1 0.14 MB, palette 0.26 MB (RGBA, no mipmaps), LOD0 morph texture 1.55 MB (position + normal, float RGBA, 7 targets); the morph texture exists only while a LOD0 instance does (select) |
-| Load and parse time | measured in the browser here (SwiftShader) and to be measured on the Deck | Chromium + SwiftShader on the development container, local server, median of 5: fetch 9.3 ms, validate 1.4 ms, parse 15 ms (57 ms the first time, cold), instance 0.9 ms (LOD1) / 0.7 ms (LOD0). GPU upload and shader compile are not in these numbers (the floor's shader prewarm covers the compile). Not measured on the Steam Deck or a real GPU. |
+| Item | Target | Measured (Kaizz) | Measured (Brann) |
+|---|---|---|---|
+| LOD0 triangles | ≤ 12,000 | 11,908 (3 primitives, 6,907 vertices as exported) | 11,828 (3 primitives, 6,655 vertices) |
+| LOD1 triangles | ≤ 5,000 | 3,942 (3 primitives, 2,321 vertices) | 3,940 (3 primitives, 2,322 vertices) |
+| Bones | ≤ 48 shared + ≤ 16 extras | 42 joints (36 deforming + 5 sockets + root); the validator's ceiling is 64 | 44 joints (38 deforming: the 33 shared plus lantern ×2, coat tails ×2, key; + 5 sockets + root) |
+| Materials / draw calls per LOD | ≤ 3 | 3 (`kaizz_body`, `kaizz_accent`, `kaizz_eyes`): 3 draw calls per instance | 3 (`brann_body`, `brann_accent` = the lantern panes, `brann_eyes`) |
+| Morph targets (LOD0) | ≤ 7: the design guidelines' "6 expressions + blink", neutral being the base shape | 7: five expressions, `blink`, `blink_half` (the two-step blink, animation guidelines §4) | 7, same set (the beard's chin follows the jaw in surprise, hurt and joy) |
+| `.glb` file size | ≤ 1.5 MB | 1,205,696 bytes (1.15 MiB), no compression | 1,221,184 bytes (1.16 MiB), no compression |
+| Palette | ≤ 256² | 256² RGB PNG, 2,651 bytes in the file | 256² RGB PNG, 2,610 bytes |
+| GPU memory (geometry + palette + morph texture) | ≤ 4 MB | about 2.4 MB, computed from the file: LOD0 geometry 0.43 MB, LOD1 0.14 MB, palette 0.26 MB (RGBA, no mipmaps), LOD0 morph texture 1.55 MB (position + normal, float RGBA, 7 targets); the morph texture exists only while a LOD0 instance does (select) | about 2.3 MB by the same method: LOD0 geometry 0.41 MB, LOD1 0.14 MB, palette 0.26 MB, morph texture 1.49 MB |
+| Load and parse time | measured in the browser here (SwiftShader) and to be measured on the Deck | Chromium + SwiftShader on the development container, local server, median of 5: fetch 9.3 ms, validate 1.4 ms, parse 15 ms (57 ms the first time, cold), instance 0.9 ms (LOD1) / 0.7 ms (LOD0). GPU upload and shader compile are not in these numbers (the floor's shader prewarm covers the compile). Not measured on the Steam Deck or a real GPU. | Same method, median of 5: fetch 9.9 ms, validate 1.2 ms, parse 20 ms (49 ms cold), instance 0.8 ms (LOD1) / 1.0 ms (LOD0). Not measured on the Deck or a real GPU. |
 
 If the file goes over budget, meshopt compression (gltf-transform, MIT, used offline) is the planned fix; it is not added before it is needed.
 
@@ -210,3 +210,22 @@ Approved: Kaizz was validated by the owner on 2026-12-16; the other five follow 
 | S8 | The animation rules hold: clip lengths ±1 frame (N1), nothing below the floor in a base clip (N5), glow ≤ 3 Hz and constant under Reduce flashing (N4, and 13.2 for the veil) | build report, Vitest |
 | S9 | Portrait (512², transparent) and an original SVG profile icon from the sheet's "Profile icon" row | files, `tests/hero-portrait.test.ts`, `tests/ui-data.test.ts` |
 | S10 | `renderstats --check` passes with the hero in the run; the select with every hero unlocked stays within its draw-call ceiling | renderstats, select measurement |
+
+### 13.5 Status per hero
+
+**Brann** (`art/blender/heroes/brann.py`, `public/models/heroes/brann.glb`, captures in `docs/visual/s5/brann/`):
+
+| # | Status and evidence |
+|---|---|
+| S1 | **Done.** `check_determinism.py brann`: two builds in separate processes, the same SHA-256 (`dc8b5119…82be34`). |
+| S2 | **Done.** `tests/hero-asset-spec.test.ts` runs the validator on every entry of `HERO_ASSETS` and checks the entries follow the unlock order with none skipped (written first; it failed until the entry existed). |
+| S3 | **Done.** §9, column "Measured (Brann)". |
+| S4 | **Done.** `e2e/smoke.mjs` (`heroFlow`): every hero starts a run, and the heroes listed in `src/data/heroAssets.ts` must run in the authored model, the others in the procedural one; Brann runs as `authored` with no console error. In-run capture: `run-brann-1920.jpg`. |
+| S5 | **Done.** `select-brann-focused-1920.jpg`: with every hero unlocked, the focused Brann is the skinned LOD0 with his face, 0.7 s into `select`; `select-all-unlocked-1920.jpg`. |
+| S6 | **Partial.** Contact sheets `clip-entrance.jpg`, `clip-idle.jpg`, `clip-victory.jpg`, `clip-defeat.jpg`, `clip-select.jpg` (and `clip-death.jpg`) act out the sheet rows: the lantern swings in ahead of him, the hand tugs the chain while the lantern sways, the lantern is raised high, he goes down on one knee leaning on the key, he lifts the key and turns it. Not done: the sounds the rows name (the chain's rattle on entrance, the key's click on select) are audio work with no hero-specific SFX yet, and the lantern does not gutter in `defeat`: its glow is the constant accent material. |
+| S7 | Not applicable (no similarity mitigation listed for Brann). |
+| S8 | **Done.** Clip lengths are checked by the validator; build report: `sole_check_min_z` 0.0002–0.0005 m on every base clip, `floor_lift_max` lifts `death` 0.20 m, `defeat` 0.04 m, `entrance` 0.02 m, the others ≤ 0.003 m; the eyes use the shared glow envelope (no hero-specific flashing), the lantern panes are a constant accent. |
+| S9 | **Done.** `public/portraits/brann.png` (three-quarter bust, visor up, lit from the side by the lantern: `lightSocket: 'lantern_02'`), `HERO_ICON['char.brann']` (a lantern inside a key's bow, the flame in the accent); `tests/hero-portrait.test.ts`, `tests/ui-data.test.ts`. |
+| S10 | **Done.** `node e2e/renderstats.mjs --check --hero char.brann`: 12 scenes within budget, every scene measured the authored Brann (Low 22–92 draws, High 45–150 against 180/195/280/280). Select with every hero unlocked (1920×1080): Low 37, Medium 50, High 107, Ultra 107 draws (default profile: 47, 60, 126, 126). `PERFORMANCE_REPORT.md` §7.19. |
+
+The owner's quality review (Stage 4 style) of each hero is not part of these criteria and has not happened yet for Brann.

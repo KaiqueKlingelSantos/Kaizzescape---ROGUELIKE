@@ -60,8 +60,8 @@ function decodePng(buf: Buffer): Png {
 const withPortrait = HERO_ASSETS.entries.filter((e) => e.portrait);
 
 describe('hero portraits', () => {
-  it('the reference hero has a portrait', () => {
-    expect(withPortrait.map((e) => e.hero)).toContain('kaizz');
+  it('every authored hero has a portrait (Stage 5, criterion S9)', () => {
+    expect(withPortrait.map((e) => e.hero)).toEqual(HERO_ASSETS.entries.map((e) => e.hero));
   });
 
   for (const entry of withPortrait) {

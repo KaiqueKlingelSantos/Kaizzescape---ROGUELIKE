@@ -2,6 +2,7 @@
 // objects per frame, for each quality preset, in fixed scenes driven by the debug capture stage.
 // Usage: npm run build && node e2e/renderstats.mjs [--out path.json] [--biome biome.abyssal_catacombs] [--rift] [--feel] [--check]
 //   [--query 'heroAsset=off'] (extra URL parameters for the main page, e.g. to compare the procedural hero)
+//   [--hero char.brann] (the hero in the run; default char.kaizz)
 // `--check` (Phase 8) fails (exit 1) when a scene draws more than its preset's budget (`DRAW_BUDGET` in
 // src/data/quality.ts, read from the build) or when the debug perf overlay disagrees with the renderer's count.
 // `--rift` (with --biome biome.void_dimension) opens the Void rift and adds a Your Echo scene on its own page.
@@ -27,6 +28,8 @@ const FEEL = process.argv.includes('--feel');
 const CHECK = process.argv.includes('--check');
 const queryArg = process.argv.indexOf('--query');
 const EXTRA = queryArg >= 0 ? `&${process.argv[queryArg + 1]}` : '';
+const heroArg = process.argv.indexOf('--hero');
+const HERO = heroArg >= 0 ? process.argv[heroArg + 1] : 'char.kaizz';
 /** The 10-enemy scene per biome (the Forest list is the historical baseline; keep it unchanged). */
 const CHAOS = {
   default: ['enemy.thornling', 'enemy.thornling', 'enemy.sporecaster', 'enemy.shaman', 'enemy.gloomwing', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.bramblebomb', 'enemy.thornling', 'enemy.sporecaster'],
@@ -64,8 +67,8 @@ for (const q of PRESETS) {
   await page.goto(`${BASE}?debug=1&perf=1&seed=8919${BIOME ? `&biome=${BIOME}` : ''}${RIFT ? '&rift=1' : ''}${EXTRA}`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__kzs?.stage);
   await stage(page, 'quality', q);
-  await stage(page, 'heroReady');
-  await stage(page, 'start');
+  await stage(page, 'heroReady', HERO);
+  await stage(page, 'start', HERO);
   await stage(page, 'freeze', true);
   await stage(page, 'setGod', true);
   // The Prison Heart is boss-only (antechamber + throne arena): its "busy" scene is the boss fight itself.
@@ -108,8 +111,8 @@ for (const q of PRESETS) {
     await ep.goto(`${BASE}?debug=1&seed=8919&biome=${BIOME}&rift=1`, { waitUntil: 'load' });
     await ep.waitForFunction(() => !!window.__kzs?.stage);
     await stage(ep, 'quality', q);
-    await stage(ep, 'heroReady');
-    await stage(ep, 'start');
+    await stage(ep, 'heroReady', HERO);
+    await stage(ep, 'start', HERO);
     await stage(ep, 'freeze', true);
     await stage(ep, 'setGod', true);
     await stage(ep, 'loom', ['sigil.twin_cast', 'sigil.multishot', 'sigil.element.fire', 'sigil.spark_bolt', 'sigil.element.lightning', 'sigil.orbit_shards']);
@@ -129,8 +132,8 @@ for (const q of PRESETS) {
     await fp.goto(`${BASE}?debug=1&seed=8919${BIOME ? `&biome=${BIOME}` : ''}`, { waitUntil: 'load' });
     await fp.waitForFunction(() => !!window.__kzs?.stage);
     await stage(fp, 'quality', q);
-    await stage(fp, 'heroReady');
-    await stage(fp, 'start');
+    await stage(fp, 'heroReady', HERO);
+    await stage(fp, 'start', HERO);
     await stage(fp, 'freeze', true);
     await stage(fp, 'setGod', true);
     await stage(fp, 'teleport', 'combat', { quiet: true });
@@ -145,6 +148,7 @@ for (const q of PRESETS) {
 await browser.close();
 mkdirSync(path.dirname(OUT), { recursive: true });
 writeFileSync(OUT, JSON.stringify(results, null, 2));
+console.log(`Hero: ${HERO}`);
 console.log('| Preset | Scene | Hero model | Draw calls | Budget | Triangles | Particles | Programs | Pixel ratio |');
 console.log('|---|---|---|---|---|---|---|---|---|');
 for (const r of results) console.log(`| ${r.preset} | ${r.scene} | ${r.heroModel} | ${r.calls} | ${budget?.[r.preset] ?? '?'} | ${r.triangles} | ${r.points} | ${r.programs} | ${r.pixelRatio} |`);

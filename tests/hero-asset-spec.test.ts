@@ -70,6 +70,24 @@ describe('hero asset validator — committed files', () => {
   });
 });
 
+/**
+ * Stage 5 (pipeline doc §13): the heroes are authored one per commit in unlock order. This list grows with each
+ * commit; every hero on it must have an entry (so the validator, portrait and icon tests above and below cover it).
+ */
+const AUTHORED = ['char.kaizz', 'char.brann'];
+
+describe('authored heroes (Stage 5)', () => {
+  it.each(AUTHORED)('%s has a hero file entry', (id) => {
+    const e = HERO_ASSETS.entries.find((x) => x.characterId === id);
+    expect(e, `${id} has no HERO_ASSETS entry`).toBeDefined();
+    expect(e!.url).toBe(`models/heroes/${e!.hero}.glb`);
+  });
+
+  it('entries follow the unlock order, with no hero skipped', () => {
+    expect(HERO_ASSETS.entries.map((e) => e.characterId)).toEqual(AUTHORED);
+  });
+});
+
 describe('hero asset validator — broken files', () => {
   it('rejects a truncated download', () => {
     const r = validateHeroAsset(entry, file.subarray(0, file.length - 1000));

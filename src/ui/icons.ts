@@ -142,6 +142,11 @@ export const HERO_ICON: Readonly<Record<string, { shape: string; thread: string 
     shape: 'M3 22 C4.5 19.5 6 18.5 7 18 C6.5 13 7 8 9.5 5.2 C11 3.6 13.5 3 16.5 2 C15.5 3.5 15.8 4.8 16.3 6 C17.5 9 17.6 13.5 17 18 C18 18.5 19.5 19.5 21 22 M9.8 17 C9.6 12.5 10.5 9.5 12.3 9 C14 8.6 15 11.5 14.8 16.5',
     thread: 'M2 19.5 C8 17.5 15 15.5 22 12',
   },
+  // Brann (roster §2.2): a lantern (handle, roof, caged body, base) inside the bow of a long key; the flame is the thread.
+  'char.brann': {
+    shape: 'M5.4 8.6 A6.6 6.6 0 1 1 18.6 8.6 A6.6 6.6 0 1 1 5.4 8.6 M12 15.2 L12 22.6 M12 18.6 L15.2 18.6 L15.2 20.4 M12 21.6 L14.2 21.6 M10.9 5.2 C10.9 3.4 13.1 3.4 13.1 5.2 M9.4 7 L10.6 5.4 L13.4 5.4 L14.6 7 Z M10.1 7 C9.7 8.6 9.7 10 10.1 11.6 M13.9 7 C14.3 8.6 14.3 10 13.9 11.6 M9.3 12 L14.7 12',
+    thread: 'M12 8.1 C11.2 9.1 11.3 10.3 12 10.5 C12.7 10.3 12.8 9.1 12 8.1',
+  },
 };
 
 /** A hero's profile icon with its thread in the hero's accent, or null when the hero has none yet. */

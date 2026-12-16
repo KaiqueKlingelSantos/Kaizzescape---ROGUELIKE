@@ -4,7 +4,7 @@
 // Software GL (SwiftShader) is used by default so it runs on GPU-less CI; set E2E_GPU=1 to use the GPU.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -300,14 +300,29 @@ async function autopilotRun(browser) {
   await page.close();
 }
 
-/** Every hero starts a run under the real renderer: model, trait chip and casting, with no console error. */
+/**
+ * Heroes with an authored file (the entries of HERO_ASSETS in src/data/heroAssets.ts, read from the source so this
+ * list cannot drift from the data; CHARACTER_ASSET_PIPELINE.md §13.4 S4).
+ */
+const AUTHORED_HEROES = [...readFileSync(path.join(root, 'src/data/heroAssets.ts'), 'utf8').matchAll(/characterId: '(char\.\w+)'/g)].map((m) => m[1]);
+
+/**
+ * Every hero starts a run under the real renderer: model, trait chip and casting, with no console error. Heroes with
+ * an authored file run in it; the others in their procedural model.
+ */
 async function heroFlow(browser) {
   const heroes = ['char.kaizz', 'char.brann', 'char.vessa', 'char.orin', 'char.sefa', 'char.ilune'];
+  check('the authored hero list is read from the data', AUTHORED_HEROES.length > 0 && AUTHORED_HEROES.every((id) => heroes.includes(id)), AUTHORED_HEROES.join(', '));
   const { page, errors, state } = await newPage(browser, '?debug=1&seed=8919');
   await page.waitForTimeout(800);
   for (const id of heroes) {
+    const want = AUTHORED_HEROES.includes(id) ? 'authored' : 'procedural';
+    // The file is loaded first: under SwiftShader the run start's own wait (HERO_ASSETS.loadTimeout) can run out
+    // on the menu's slow frames (KZS-049). The real lazy path is checked with Kaizz in heroAssetFlow.
+    if (want === 'authored') await page.evaluate((h) => window.__kzs.stage.heroReady(h), id);
     await page.evaluate((h) => window.__kzs.startRun(h), id);
-    const s = await waitState(state, (x) => x.state === 'run', 5000);
+    const s = await waitState(state, (x) => x.state === 'run' && x.heroModel !== null, 6000);
+    check(`${id}: runs in its ${want} model`, s.heroModel === want, String(s.heroModel));
     await page.mouse.move(1150, 420);
     await page.mouse.down();
     await page.waitForTimeout(700);

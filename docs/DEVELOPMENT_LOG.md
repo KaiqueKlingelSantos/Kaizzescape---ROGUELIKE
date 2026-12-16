@@ -2,6 +2,35 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-16 — Character Stage 5 (1 of 5): Brann, the Lantern-Keeper (Blender model, 12 clips, portrait, icon)
+
+Stage 5 of the heroes master prompt, after the owner approved Kaizz (Stage 4, "Aprovar Kaizz"). Brann is the second authored hero and the first built on the shared pipeline without changing it. The owner has not reviewed Brann yet.
+
+**Built**
+- **Model (`art/blender/heroes/brann.py`, `build.py brann`):** the shared skeleton (33 deforming bones) plus five prop bones: two lantern links, two coat tails and the key. LOD0 has 11,828 triangles and LOD1 has 3,940. Faces use the shared expression set. The beard is a parametric shell with a smooth top edge and an opening for the lips. The hair keeps clear of the temples, and a shirt collar covers the chest. The file is 1,221,184 B. `check_determinism.py brann` reads DETERMINISTIC (sha256 `dc8b5119…`).
+- **12 clips:** all at their specified lengths. The floor pass and sole check pass: lift is ≤ 0.003 m except in death, defeat and entrance, where it is intended. In victory the lantern arm lifts to the side and no longer covers the face.
+- **Data and UI:** the `char.brann` entry in `HERO_ASSETS` (portrait lit from the side by `lantern_02`; `lightSocket` may now name a prop bone) and the `char.brann` icon in `HERO_ICON`: a lantern in the bow of a long key, with the flame as the thread.
+- **Portrait:** `public/portraits/brann.png` from `node e2e/portraits.mjs`. `kaizz.png` came out byte-identical.
+- **Tools:** `renderstats.mjs --hero <id>` measures any authored hero. The E2E hero loop reads the authored list from `heroAssets.ts` and checks that each hero runs in its expected model.
+- **Captures:** `docs/visual/s5/brann/` (12 images: clips, head, turnaround, LOD0/LOD1/procedural, select and run at 1920).
+
+**Bugs found and fixed**
+- **Face read as a grey mask** in the first captures: the beard reached the eyes, the hair covered the temples and the beard edge was a staircase. Fixed by the parametric beard, the narrower hair and the one-row lip opening.
+- **Loader test premise:** `hero-asset-loader` used `char.brann` as "a hero with no file". It now uses an id that is not in the catalog, and the test asserts that.
+- **E2E timing (KZS-049 again):** the first run start's 4 s wait ran out under SwiftShader, so Kaizz ran procedural in the six-hero loop (54/55). The loop now waits for the file with `stage.heroReady`. The real lazy path is still checked with Kaizz in `heroAssetFlow`.
+
+**Verified**
+- **Tests:** typecheck clean; `npm test` 531 passed, 1 skipped (43 files). New: an entry and a portrait for every authored hero, entries in unlock order.
+- **Benchmarks:** `npm run bench` 11/11 (stress 60 avg 0.193 ms, p99 0.535 ms; 1500 projectiles avg 0.232 ms, p99 0.694 ms).
+- **E2E:** `npm run build && npm run e2e` 55/55. Kaizz and Brann run authored; the other four run procedural.
+- **Render check:** `renderstats --check --hero char.brann` passes in all 12 scenes on the authored model and again under `?heroAsset=off`. The default check (Kaizz) passes after the script change.
+- **Draw calls, procedural → authored:** low 32→22, medium 45→35, high and ultra 64→45 in the empty room. The hero select with all heroes unlocked: 37 / 50 / 107 / 107. Details in `docs/PERFORMANCE_REPORT.md` §7.19.
+- **Bundle:** main chunk 1,275.97 kB, parser chunk 45.32 kB.
+- **Not verified:**
+  - Frame time, load time and memory on the Steam Deck or a real GPU (SwiftShader only).
+  - Criterion S6 is Partial: no chain-rattle or key-click sounds, and the lantern does not gutter in defeat.
+  - The owner's review.
+
 ## 2026-12-16 — Character Stage 3: Kaizz, the reference hero (K1–K5: Blender model, 12 clips, lazy runtime, portrait, icon)
 
 Stage 3 of the heroes master prompt, approved by the owner on 2026-12-15 ("Aprovar e iniciar Kaizz"). Kaizz is the first hero with an authored model; the other five keep their procedural models until the owner validates Kaizz (Stage 4).

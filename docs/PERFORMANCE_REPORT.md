@@ -493,3 +493,33 @@ The procedural numbers repeat §7.17 exactly. The authored LOD0 adds about 9.8 k
 **GPU memory (estimate from buffer sizes, not measured on a GPU):** about 2.4 MB for the hero: LOD0 geometry 0.43 MB, LOD1 0.14 MB, palette 0.26 MB, LOD0 morph-target texture 1.55 MB.
 
 **Not measured:** frame time, load time and memory on the Steam Deck or any real GPU.
+
+### 7.19 Character Stage 5 — Brann (authored) — measured
+
+**What changed.** Brann is the second hero with an authored file (`public/models/heroes/brann.glb`): in a run the player is his skinned LOD1 (3 meshes, 44 joints, 3,940 triangles), in the select his LOD0 (11,828 triangles, 7 morph targets). `e2e/renderstats.mjs` gained `--hero <id>` so the run scenes can be measured with any hero; production build under SwiftShader (§1).
+
+**Run draw calls** (`node e2e/renderstats.mjs --check --hero char.brann`, and the same with `--query heroAsset=off`):
+
+| Preset | Scene | Procedural → authored calls | Triangles (authored) | Programs (procedural → authored) |
+|---|---|---|---|---|
+| Low | empty combat room / 10 enemies + multishot / boss phase 3 | 32 → 22 / 102 → 92 / 58 → 48 | 181,639 / 190,047 / 198,571 | 37 → 39 |
+| Medium | same | 45 → 35 / 115 → 105 / 71 → 61 | 181,652 / 190,060 / 198,584 | 37 → 39 |
+| High, Ultra | same | 64 → 45 / 169 → 150 / 96 → 77 | 200,920 / 213,724 / 219,316 | 44 → 47 |
+
+- RENDER CHECK OK on the authored run: 12 scenes within budget, every row measured the authored Brann, the perf overlay matching the renderer. The authored Brann draws the same 22 / 35 / 45 calls as the authored Kaizz in the empty room; it saves 10 calls a scene (19 with shadows) over his procedural model.
+
+**Hero select with every hero unlocked** (1920×1080, Kaizz focused; a profile with all six heroes unlocked written in the save's own envelope before boot; scratch script):
+
+| Preset | Default profile (Kaizz + 5 statues) | Every hero unlocked (Kaizz and Brann authored, 4 procedural heroes) | Ceiling |
+|---|---|---|---|
+| Low | 47 calls · 16,514 tris | 37 calls · 26,994 tris | 180 |
+| Medium | 60 · 16,527 | 50 · 27,007 | 195 |
+| High, Ultra | 126 · 35,197 | 107 · 56,261 | 280 |
+
+Statues cost more calls than heroes (each statue part is drawn with its own material); the authored LOD0 adds triangles, not calls. Geometries 62 and textures 26 on High with everyone unlocked (72 and 21 by default).
+
+**Load** (Chromium + SwiftShader, dev server, median of 5): fetch 9.9 ms, validation 1.2 ms, parse 20 ms (49 ms cold), LOD1 instance 0.8 ms, LOD0 instance 1.0 ms.
+
+**GPU memory (estimate from buffer sizes):** about 2.3 MB: LOD0 geometry 0.41 MB, LOD1 0.14 MB, palette 0.26 MB, LOD0 morph-target texture 1.49 MB.
+
+**Not measured:** frame time, load time and memory on the Steam Deck or any real GPU.

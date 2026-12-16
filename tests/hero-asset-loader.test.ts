@@ -60,7 +60,10 @@ describe('HeroAssetLoader', () => {
 
   it('answers null without a fetch or a warning for a hero that has no file', async () => {
     const { d, calls } = deps();
-    expect(await new HeroAssetLoader(d).request('char.brann')).toBeNull();
+    // An id with no HERO_ASSETS entry (a real hero gains one as Stage 5 authors it, so none is used here).
+    const noFile = 'char.no_file';
+    expect(HERO_ASSETS.entries.some((e) => e.characterId === noFile)).toBe(false);
+    expect(await new HeroAssetLoader(d).request(noFile)).toBeNull();
     expect(calls.fetch).toEqual([]);
     expect(calls.warnings).toEqual([]);
   });
