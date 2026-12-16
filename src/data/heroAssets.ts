@@ -158,6 +158,12 @@ export const HERO_ASSETS = {
       portrait: { url: 'portraits/vessa.png', clip: 'idle', t: 0, expression: 'expr_determined', weight: 0.4, yaw: 65,
         center: 1.66, height: 0.74, lightSocket: 'thread_a' },
     },
+    {
+      characterId: 'char.orin', hero: 'orin', url: 'models/heroes/orin.glb', top: 2.15, budget: HERO_ASSET_BUDGET,
+      // Roster §2.4: three-quarter bust, lenses down, the sphere's rings behind the head, lavender light from its core.
+      portrait: { url: 'portraits/orin.png', clip: 'select', t: 0.7, expression: 'expr_determined', weight: 0.4, yaw: 30,
+        center: 1.65, height: 0.6, lightSocket: 'sphere_02' },
+    },
   ] as readonly HeroAssetEntry[],
 };
 

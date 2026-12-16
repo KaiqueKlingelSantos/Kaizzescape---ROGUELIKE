@@ -74,7 +74,7 @@ describe('hero asset validator — committed files', () => {
  * Stage 5 (pipeline doc §13): the heroes are authored one per commit in unlock order. This list grows with each
  * commit; every hero on it must have an entry (so the validator, portrait and icon tests above and below cover it).
  */
-const AUTHORED = ['char.kaizz', 'char.brann', 'char.vessa'];
+const AUTHORED = ['char.kaizz', 'char.brann', 'char.vessa', 'char.orin'];
 
 describe('authored heroes (Stage 5)', () => {
   it.each(AUTHORED)('%s has a hero file entry', (id) => {

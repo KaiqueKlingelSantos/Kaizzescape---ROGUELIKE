@@ -600,3 +600,37 @@ The authored Vessa replaces a procedural model of many parts: with everyone unlo
 **File and GPU memory.** The file is 1,333,532 B (budget 1,500,000), 112 KB more than Brann's: animation is 228 KB of it, because the post pass keys 15 extra bones (skirt panels, train, thread) on every frame. GPU memory, estimated from buffer sizes: about 2.3 MB (LOD0 geometry 0.42 MB, LOD1 0.10 MB, palette 0.26 MB, LOD0 morph-target texture 1.49 MB).
 
 **Not measured:** frame time, load time and memory on the Steam Deck or any real GPU.
+
+### 7.23 Character Stage 5 — Orin (authored) — measured
+
+**What changed.** Orin is the fourth hero with an authored file (`public/models/heroes/orin.glb`). In a run the player is the skinned LOD1 (3 meshes, 47 joints, 4,260 triangles). In the select the hero is the LOD0 (11,934 triangles, 7 morph targets). Production build under SwiftShader (§1); the run figures compare with §7.21 and §7.22.
+
+**Run draw calls** (`node e2e/renderstats.mjs --check --hero char.orin`, and the same with `--query heroAsset=off`):
+
+| Preset | Scene | Procedural → authored calls | Triangles (authored) | Programs (procedural → authored) |
+|---|---|---|---|---|
+| Low | empty combat room / 10 enemies + multishot / boss phase 3 | 34 → 23 / 101 → 90 / 60 → 49 | 27,471 / 36,967 / 34,745 | 38 → 40 |
+| Medium | same | 47 → 36 / 114 → 103 / 73 → 62 | 27,484 / 36,980 / 34,758 | 38 → 40 |
+| High, Ultra | same | 69 → 48 / 171 → 150 / 100 → 79 | 38,488 / 51,526 / 45,150 | 44 → 47 |
+
+- RENDER CHECK OK on both runs: 12 scenes within budget, every row measured the expected model, the perf overlay matching the renderer.
+- In the empty room the authored Orin draws the same 23 / 36 / 48 calls as the other authored heroes (§7.21, §7.22). It saves 11 calls a scene (21 with shadows) over the procedural model.
+- The authored LOD1 has 1,322 more triangles than Vessa's: the sphere (632 triangles), the cap's bands (192) and the lenses (304) are kept in LOD1, because they are what makes Orin recognizable at game distance. The empty room has 27,471 triangles at Low against 26,149 with Vessa.
+
+**Hero select with every hero unlocked** (1920×1080, Kaizz focused; a profile with all six heroes unlocked written in the save's own envelope before boot; scratch script, as in §7.19):
+
+| Preset | Default profile (Kaizz + 5 statues) | Every hero unlocked (Kaizz, Brann, Vessa, Orin authored; 2 procedural heroes) | Ceiling |
+|---|---|---|---|
+| Low | 47 calls · 16,514 tris | 28 calls · 48,459 tris | 180 |
+| Medium | 60 · 16,527 | 41 · 48,472 | 195 |
+| High, Ultra | 126 · 35,197 | 80 · 98,766 | 280 |
+
+With everyone unlocked, the authored Orin adds one call at Low and Medium (the accent material: the sphere's core and the stars) and saves 9 at High against Vessa as the last authored hero (§7.22: 27 / 40 / 89), and adds about 11,800 triangles (22,300 with shadows). Geometries 41 and textures 36 on High with everyone unlocked (72 and 21 by default).
+
+**Load** (Chromium + SwiftShader, dev server, median of 5): fetch 5.8 ms, validation 0.8 ms, parse 10.5 ms (28.7 ms cold), LOD1 instance 0.4 ms, LOD0 instance 0.4 ms.
+
+**File and GPU memory.** The file is 1,288,556 B (budget 1,500,000), 45 KB less than Vessa's: animation is 170 KB of it (the post pass keys the three sphere bones on every frame of the base clips, against Vessa's 15 bones). GPU memory, estimated from buffer sizes: about 2.4 MB (LOD0 geometry 0.43 MB, LOD1 0.15 MB, palette 0.26 MB, LOD0 morph-target texture 1.54 MB).
+
+**Soak** (`node e2e/soak.mjs`, 3 runs × 6 floors with the authored Kaizz as before): SOAK OK, no growth in geometries or textures, heap within 8 MB.
+
+**Not measured:** frame time, load time and memory on the Steam Deck or any real GPU.

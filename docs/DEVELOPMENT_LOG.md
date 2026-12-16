@@ -2,6 +2,40 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-16 — Character Stage 5 (3 of 5): Orin, the Starwright (Blender model, 12 clips, portrait, icon)
+
+Stage 5 continues in unlock order. Orin is the fourth authored hero. The owner has not reviewed Orin (or Brann and Vessa) yet.
+
+**Built**
+- **Model (`art/blender/heroes/orin.py`, `build.py orin`):** the shared skeleton with slight, stooped proportions (about 1.70 m without the cap) plus 8 extra bones: the armillary sphere (3: the frame, the meridians, the ecliptic), the lenses, two back robe panels, the book and its cover. LOD0 has 11,934 triangles and LOD1 has 4,260. A tall round-topped cap with two brass bands; round lenses hinged on the brim; a violet robe open below the waist over trousers and boots; a star-chart mantle with accent stars and star lines; sleeves rolled to the elbow and ink-dark fingertips; the open star book on the left palm. The file is 1,288,556 B. `check_determinism.py orin` reads DETERMINISTIC (sha256 `2944ab70…`, the committed file).
+- **Post pass:** keys the sphere's three bones on every frame of the base clips: the frame stays level and turns with the chest, the meridians spin and the ecliptic tumbles, ending each loop on whole turns; `select` spins it up; in death and defeat it slows and sinks to the floor. Details: `CHARACTER_ASSET_PIPELINE.md` §13.1.
+- **12 clips:** all at their specified lengths. The signature pose holds the book open on the left palm while the right forefinger traces a star; the book is hugged shut while running and dashing, snaps shut in victory and falls open on the floor in death and defeat. Floor pass: lift 0 except death 0.097 m, defeat 0.027 m and entrance 0.015 m.
+- **Data and UI:** the `char.orin` entry in `HERO_ASSETS` (three-quarter portrait, lenses down, lit from the sphere's core: `lightSocket: 'sphere_02'`) and the `char.orin` icon in `HERO_ICON`: the armillary's ring with three four-point stars, the accent line they align on.
+- **Portrait:** `public/portraits/orin.png` from `node e2e/portraits.mjs`. `kaizz.png`, `brann.png` and `vessa.png` came out byte-identical.
+- **Captures:** `docs/visual/s5/orin/` (16 images: nine clips, overlays, head, turnaround, LOD0/LOD1/procedural, select and run at 1920).
+
+**Bugs found and fixed**
+- **The cap closed at the wrong end:** the lathe closes the first profile row, and the profile ran bottom-up. Reversed.
+- **The cap read as a chef's toque** (a straight cylinder): it now tapers to a rounded top that leans back, and the bands follow the taper (their radius is interpolated between profile rows).
+- **The stoop did not show:** spine, chest, neck and head angles raised (10 / 16 / 12 / −24°).
+- **First build over budget** (12,990 LOD0 triangles, 1,478,720 B): ring, band, cuff and star segments trimmed; 11,934 triangles after the cap change.
+- **Robe through the floor in death (0.42 m lift):** the back panels hung plumb while the body lay on its side, straight down through the floor. They now lie along the legs. **And in defeat (0.16 m):** the back hem sank into the floor while kneeling; the panels now fan out behind and splay sideways.
+- **Dash lifted 0.07 m on one frame:** the trailing toe swung through the floor on the way back to the stance. A key now puts that foot on its ball.
+- **Victory read as a hand on the forehead:** the pointing target is higher and further out, so the arm reaches up past the sphere.
+- **`idle` and `select` were 3.6 s and 1.4 s:** the validator expects 3.2 s and 1.2 s; both clips were retimed.
+
+**Verified**
+- **Tests:** typecheck clean; `npm test` 566 passed, 1 skipped (46 files). New: `char.orin` in the authored list of `hero-asset-spec` (failed first, then passed), the portrait test and the icon test now cover Orin (both failed first).
+- **Benchmarks:** `npm run bench` 12/12 (stress 60 avg 0.126 ms, p99 0.300 ms; 1500 projectiles avg 0.160 ms, p99 0.428 ms).
+- **E2E:** `npm run build && npm run e2e` 55/55. Kaizz, Brann, Vessa and Orin run authored; Sefa and Ilunë run procedural.
+- **Render check:** `renderstats --check --hero char.orin` passes in all 12 scenes on the authored model, and again under `?heroAsset=off`. Draw calls, procedural → authored, in the empty room: low 34→23, medium 47→36, high and ultra 69→48. Hero select with all heroes unlocked: 28 / 41 / 80 / 80. Details in `docs/PERFORMANCE_REPORT.md` §7.23.
+- **Bundle:** main chunk 1,290.93 kB, parser chunk 45.32 kB.
+- **Soak:** `node e2e/soak.mjs` SOAK OK (3 runs, 18 floors, authored Kaizz): no growth in geometries or textures, heap within 8 MB.
+- **Not verified:**
+  - Frame time, load time and memory on the Steam Deck or a real GPU (SwiftShader only).
+  - Criterion S6 is Partial. The entrance's star outline, victory's three aligned stars, defeat's scattering stars and the lens flash in select are effects that are not made. The page flutter moves the book's cover; there is no separate page bone. There are no hero-specific sounds.
+  - The owner's review.
+
 ## 2026-12-16 — Character Stage 5 (2 of 5): Vessa, the Bloodbinder (Blender model, 12 clips, portrait, icon)
 
 Stage 5 continues in unlock order. Vessa is the third authored hero. The owner has not reviewed Vessa (or Brann) yet.

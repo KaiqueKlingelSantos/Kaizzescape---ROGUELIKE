@@ -153,6 +153,12 @@ export const HERO_ICON: Readonly<Record<string, { shape: string; thread: string 
     shape: 'M12 23 L10.5 12.5 C9.9 8.5 10.1 4 12 2 C13.9 4 14.1 8.5 13.5 12.5 Z M12 4.6 C11.35 5.9 11.35 8.7 12 10 C12.65 8.7 12.65 5.9 12 4.6 Z',
     thread: 'M2.5 16.5 C6 15 9.5 10.6 12 7.4 M15 6.1 C17.6 4.8 20.8 5.9 20.7 8.9 C20.6 11.7 17.8 13 15.9 11.7',
   },
+  // Orin (roster §2.4): the armillary's ring with its axis ends, three four-point stars inside; the thread is the
+  // line they align on.
+  'char.orin': {
+    shape: 'M3 12 A9 9 0 1 1 21 12 A9 9 0 1 1 3 12 M12 1.4 L12 3 M12 21 L12 22.6 M12 9.6 Q12 12 14.4 12 Q12 12 12 14.4 Q12 12 9.6 12 Q12 12 12 9.6 Z M7.6 13.5 Q7.6 15.2 9.3 15.2 Q7.6 15.2 7.6 16.9 Q7.6 15.2 5.9 15.2 Q7.6 15.2 7.6 13.5 Z M16.4 7.2 Q16.4 8.9 18.1 8.9 Q16.4 8.9 16.4 10.6 Q16.4 8.9 14.7 8.9 Q16.4 8.9 16.4 7.2 Z',
+    thread: 'M5.2 16.8 L18.8 7.2',
+  },
 };
 
 /** A hero's profile icon with its thread in the hero's accent, or null when the hero has none yet. */
