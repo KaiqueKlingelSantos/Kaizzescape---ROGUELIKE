@@ -1,9 +1,12 @@
 // World Evolution baseline (docs/world/QA_WORLD_REPORT.md): generation time, floor shape, rewards and the static
 // level geometry (the real LevelView, built without a GPU) for every implemented biome. Not part of `npm test`
 // (its name does not end in .test.ts): run it with `npm run world:baseline`, which writes
-// e2e/artifacts/world/baseline.json, so the same numbers can be taken before and after each world change.
+// e2e/artifacts/world/<WORLD_LABEL or baseline>.json, so the same numbers can be taken before and after each world
+// change. Since W3a it also measures what the game camera draws: the static level triangles left after chunk culling
+// with the camera on each room (1920×1080, zoom 1) and the cost of the per-frame cull along a walk through the floor.
 import { describe, it } from 'vitest';
 import type * as THREE from 'three';
+import { IsoCamera } from '../src/render/isoCamera';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { BIOMES } from '../src/data/biomes';
@@ -77,6 +80,10 @@ describe('world baseline', () => {
       const tris: number[] = [];
       const shadowCasters: number[] = [];
       let perMesh: Array<{ geo: string; count: number; tris: number; shadow: boolean }> = [];
+      const viewTris: Record<string, number[]> = {};
+      const cullMs: number[] = [];
+      const iso = new IsoCamera();
+      iso.resize(1920, 1080);
       for (let s = 1; s <= VIEW_SEEDS; s++) {
         const seed = (s * 2654435761) >>> 0;
         const f = generateFloor(seed, biome);
@@ -95,10 +102,28 @@ describe('world baseline', () => {
           if (count === 0) return;
           n++; inst += count; tri += count * triCount(mesh.geometry);
           if (mesh.castShadow) sc++;
-          list.push({ geo: mesh.geometry.type, count, tris: Math.round(count * triCount(mesh.geometry)), shadow: mesh.castShadow });
+          list.push({ geo: mesh.name || mesh.geometry.type, count, tris: Math.round(count * triCount(mesh.geometry)), shadow: mesh.castShadow });
         });
         meshes.push(n); instances.push(inst); tris.push(tri); shadowCasters.push(sc);
         if (s === 1) perMesh = list;
+        // What the game camera draws from each room's centre (static level only).
+        for (const r of f.rooms) {
+          iso.snap(r.cx + 0.5, r.cy + 0.5);
+          view.cull(iso.camera);
+          (viewTris[r.type] ??= []).push(view.cullStats().drawnTriangles);
+        }
+        // Cost of the per-frame cull while the camera walks room to room (0.25 tile per frame).
+        for (let k = 1; k < f.rooms.length; k++) {
+          const a = f.rooms[k - 1];
+          const b = f.rooms[k];
+          const steps = Math.max(1, Math.round(Math.hypot(b.cx - a.cx, b.cy - a.cy) / 0.25));
+          for (let j = 0; j <= steps; j++) {
+            iso.snap(a.cx + ((b.cx - a.cx) * j) / steps, a.cy + ((b.cy - a.cy) * j) / steps);
+            const c0 = performance.now();
+            view.cull(iso.camera);
+            cullMs.push(performance.now() - c0);
+          }
+        }
         view.dispose();
       }
       out[biome.id] = {
@@ -115,12 +140,14 @@ describe('world baseline', () => {
           planMs: r2(avg(plan)), buildMsAvg: r2(avg(build)), buildMsMax: r2(Math.max(...build)),
           meshes: r2(avg(meshes)), instances: Math.round(avg(instances)), tris: Math.round(avg(tris)), shadowCasters: r2(avg(shadowCasters)),
           perMeshSeed1: perMesh,
+          cameraTrisByRoom: Object.fromEntries(Object.entries(viewTris).map(([k, v]) => [k, { avg: Math.round(avg(v)), max: Math.max(...v) }])),
+          cullMs: { avg: Math.round(avg(cullMs) * 1000) / 1000, p99: Math.round(pct(cullMs, 0.99) * 1000) / 1000, max: Math.round(Math.max(...cullMs) * 1000) / 1000 },
         },
       };
     }
     const dir = path.resolve(process.cwd(), 'e2e', 'artifacts', 'world');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, 'baseline.json'), JSON.stringify(out, null, 2));
+    writeFileSync(path.join(dir, `${process.env.WORLD_LABEL ?? 'baseline'}.json`), JSON.stringify(out, null, 2));
     console.log(JSON.stringify(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, { genMs: (v as { genMs: unknown }).genMs, view: { ...(v as { view: Record<string, unknown> }).view, perMeshSeed1: undefined } }])), null, 1));
   }, 600000);
 });

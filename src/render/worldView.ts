@@ -570,6 +570,8 @@ export class WorldView {
     this.clearedTimer = Math.max(0, this.clearedTimer - dt);
     this.r.setMood(this.currentMood());
     this.r.update(dt);
+    // Last camera change of the frame is done: draw only the static level chunks this view can see (W3a).
+    this.level.cull(this.r.iso.camera);
     // Ambient motes near the camera focus (biome identity, cheap): over the floor and over the misty void.
     const amb = this.look.ambient;
     this.ambientTimer -= dt;

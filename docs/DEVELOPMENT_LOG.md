@@ -2,6 +2,37 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-16 — World Evolution W3a: chunk culling and hidden faces (Forest pilot, "pay first")
+
+First step of the Forest pilot, started by the owner ("Iniciar piloto Floresta"). It frees GPU budget before any new scenery is added. Generation, collisions, combat and every gameplay layer are unchanged.
+
+**Built**
+- `src/render/chunkCuller.ts`: packs the visible 8×8-tile chunks of each static mesh to the front of its buffers. Each mesh keeps one draw call; the chunk set is tested against the camera each frame and repacked only when it changes. Settings are in `ENVIRONMENT.culling` (`src/data/artDirection.ts`). Justification and risks: `docs/world/MOBILE_WORLD_OPTIMIZATION.md` §3.1.
+- `src/render/level.ts`: faces the fixed camera never sees are not built:
+  - floor slabs and cliff skirts keep their top, +x and +z faces;
+  - trunks are open tubes;
+  - canopy and grass cones lose their undersides.
+
+  The static meshes are named `level.*` and registered with the culler, and the hazard tint goes through it.
+- `src/render/worldView.ts`: one cull per frame, after the last camera change.
+- Tests:
+  - `tests/chunk-culler.test.ts` (8): nothing in view is dropped (checked against an exact per-instance frustum test), no repack when the view is unchanged, recolors and per-instance attributes follow their instance, the ground plane, a far hazard tile tinted when the camera arrives, under 50% of static triangles drawn in a combat room;
+  - `tests/level-trims.test.ts` (4): the trimmed shapes keep only faces turned toward the camera;
+  - a per-frame cull bench case in `tests/perf.bench.test.ts`.
+- `tests/world-baseline.measure.ts` now also reports the static triangles in the camera's view per room and the cull cost.
+
+**Measured** (full tables: `docs/world/QA_WORLD_REPORT.md` §7.1)
+- Triangles per view drop 82–93% in every room of the five main biomes (Forest combat room 181,654 → 27,881). The Heart drops 29–46%. Draw calls are unchanged.
+- Pixel diff of the 32 tour views, W1 against W3a: geometry is identical. Remaining differences are the size of the capture's own run-to-run noise.
+- Level build time is within noise (A/B median: Forest 79.8 → 77.0 ms). The cull costs about 0.05 ms per frame (p99 ≤ 0.18 ms), with no measurable allocation.
+
+**Verified**
+- `npm run typecheck` clean.
+- `npm test`: 544 passed, 1 skipped.
+- `npm run bench`: 12/12.
+- `npm run build` OK. `npm run e2e`: 55/55. `node e2e/renderstats.mjs --check`: RENDER CHECK OK, with the same draw calls in all 12 scenes and 77–85% fewer triangles. `node e2e/soak.mjs`: SOAK OK, with the same geometries and textures per floor on every run.
+- Nothing was measured on a real GPU or device.
+
 ## 2026-12-16 — World Evolution W1–W2: world audit, measured baseline, art direction and pilot plan
 
 First two phases of the World Evolution master prompt, received on 2026-12-16 while Stage 5 of the heroes was under way. No game code changed in this step: the world, generation and combat are exactly as before.

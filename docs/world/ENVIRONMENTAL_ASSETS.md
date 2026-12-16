@@ -32,3 +32,4 @@
 | Date | Phase | Change |
 |---|---|---|
 | 2026-12-16 | W1 audit | Register created; no change to assets |
+| 2026-12-16 | W3a pay first | No new asset. Code-generated geometry trimmed of faces never visible: floor slab and cliff skirt boxes keep top, +x and +z faces (6 of 12 triangles); tree trunks are open tubes (12 of 24); canopy cones (7 of 14) and grass blades (4 of 8) lose their undersides. Static meshes named `level.*` for measurement |

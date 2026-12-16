@@ -91,6 +91,10 @@ Every item is measured with `npm run world:baseline` and `node e2e/worldtour.mjs
   - the per-floor soak shows no growth;
   - the image is unchanged in side-by-side captures, except for culled off-screen geometry;
   - `LevelView` CPU build time is no worse than the baseline + 10 %.
+- *As built (2026-12-16, Done; measurements in `QA_WORLD_REPORT.md` §7.1):*
+  - The meshes are **not split**: splitting adds one draw call per visible chunk and kind (about +30 per view). Each static mesh keeps one draw call, and a chunk culler packs the visible chunks to the front of its buffers (`MOBILE_WORLD_OPTIMIZATION.md` §3.1).
+  - The floor keeps its top **and its two camera-side edges**: the slabs have a 0–4 cm height jitter, and with the top alone those small ledges would show slivers of the dark ground below.
+  - Pebbles and the other biomes' ring props keep their shapes. They are culled; reshaping them would change the image. Trunks, canopies and grass lost only faces that are never visible.
 
 **Phase 3b — Shape the rooms (P1-1, P1-2; procedural change, see `PROCEDURAL_GENERATION.md` §4)**
 - Forest fight rooms draw a shape mask from a Forest table: glade (notched corners), grove (lines of trunk pillars), ridge (a root ridge with two gaps), hollow (alcoves).

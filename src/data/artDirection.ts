@@ -738,6 +738,12 @@ export const ENVIRONMENT = {
   /** Hazard border line (audit R6): a value step plus an edge strip so hazards read without hue. */
   hazardEdge: { width: 0.07, height: 0.03, intensity: 0.6 },
   /**
+   * Chunk culling of the floor's static meshes (W3a, render/chunkCuller.ts): ground chunks of `chunkSize` tiles,
+   * bounds widened by `margin` tiles (longer than the longest static shadow: a 1.9 m block under the steepest key
+   * light throws about 1 m), only for meshes of at least `minInstances` instances (smaller ones are not worth it).
+   */
+  culling: { chunkSize: 8, margin: 2, minInstances: 48 },
+  /**
    * The Unraveler's chasm (Tile.Rift): an unlit near-black cover (a hole at any light level, under every overlay:
    * blob shadows 0.02, telegraphs 0.045) and pale thread rims, cooler and dimmer than the damage-hazard edge.
    */

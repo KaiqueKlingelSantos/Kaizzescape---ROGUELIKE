@@ -5,7 +5,9 @@ import type { BiomeDef } from '../data/biomes';
 import type { Floor } from '../world/dungeon';
 import { Tile, type TileMap } from '../world/tilemap';
 import { planComposition, type CompositionPlan } from './composition';
+import { ChunkCuller, type CullStats } from './chunkCuller';
 import { applyWind, buildDecalAtlas, decalMaterial, setWindTime } from './envShaders';
+import { ISO } from './isoCamera';
 
 /** Arena-warning overlay base opacity; it pulses slowly around this value (PULSES.arenaWarning). */
 const WARN_OPACITY = 0.42;
@@ -54,6 +56,47 @@ function rootColumnGeometry(): THREE.BufferGeometry {
     parts.push(new THREE.ConeGeometry(0.045, 0.26, 4).rotateZ(-Math.PI / 2).rotateY(-a).translate(Math.cos(a) * 0.3, y, Math.sin(a) * 0.3));
   }
   return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
+}
+
+/** Unit vector from the ground toward the isometric camera. Its yaw and pitch never change (the shake only rolls). */
+const TO_CAMERA = (() => {
+  const yaw = THREE.MathUtils.degToRad(ISO.yawDeg);
+  const pitch = THREE.MathUtils.degToRad(ISO.pitchDeg);
+  return new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+})();
+
+/**
+ * Only the triangles of `src` that face the isometric camera (W3a). For pieces placed without rotation and casting no
+ * shadow (the shadow pass draws back faces): the camera never turns, so the faces pointing away from it are always
+ * culled after costing their vertex work. A floor slab or cliff box keeps 6 of its 12 triangles; no pixel changes.
+ * Non-indexed; keeps every attribute. Disposes `src`.
+ */
+function cameraFacing(src: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = src.index ? src.toNonIndexed() : src;
+  const pos = g.getAttribute('position');
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const keep: number[] = [];
+  for (let t = 0; t < pos.count / 3; t++) {
+    a.fromBufferAttribute(pos, t * 3);
+    b.fromBufferAttribute(pos, t * 3 + 1);
+    c.fromBufferAttribute(pos, t * 3 + 2);
+    b.sub(a);
+    c.sub(a);
+    if (b.cross(c).normalize().dot(TO_CAMERA) > 0.05) keep.push(t);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const name of Object.keys(g.attributes)) {
+    const attr = g.attributes[name];
+    const per = attr.itemSize * 3;
+    const arr = new Float32Array(keep.length * per);
+    keep.forEach((t, j) => { for (let k = 0; k < per; k++) arr[j * per + k] = attr.array[t * per + k]; });
+    out.setAttribute(name, new THREE.BufferAttribute(arr, attr.itemSize));
+  }
+  if (g !== src) g.dispose();
+  src.dispose();
+  return out;
 }
 
 function isWalkable(t: number): boolean {
@@ -196,6 +239,8 @@ export class LevelView {
   private time = 0;
   /** Paths, plazas, wall-base pebbles and decor rules for this floor (art bible §6.4). */
   private readonly plan: CompositionPlan;
+  /** Draws only the chunks of the static meshes near the camera (W3a); the floor's colors are written through it. */
+  private readonly culler = new ChunkCuller(ENVIRONMENT.culling);
 
   constructor(readonly floor: Floor, readonly biome: BiomeDef) {
     this.map = floor.map;
@@ -229,7 +274,36 @@ export class LevelView {
     this.buildDecor();
     this.buildComposition();
     this.buildDecals();
+    this.registerStatic();
     this.refreshDynamic();
+  }
+
+  /**
+   * Hands every large static mesh built so far to the chunk culler (W3a). Dynamic pieces (doors, secrets, hazards,
+   * wax, rifts, warnings) are built later by refreshDynamic, are small, and stay culled by three.js as before.
+   */
+  private registerStatic(): void {
+    const min = ENVIRONMENT.culling.minInstances;
+    for (const o of this.group.children) {
+      if (!o.name) o.name = `level.ring.${this.look.kit.ring}`;
+      const im = o as THREE.InstancedMesh;
+      if (im.isInstancedMesh) {
+        if (im === this.floorMesh) {
+          const rank = this.culler.addInstanced(im);
+          for (let i = 0; i < this.floorIndex.length; i++) if (this.floorIndex[i] >= 0) this.floorIndex[i] = rank[this.floorIndex[i]];
+        } else if (im.count >= min) this.culler.addInstanced(im);
+      } else if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.index) this.culler.addIndexed(o as THREE.Mesh);
+    }
+  }
+
+  /** Per frame, before rendering: limits the static meshes to the chunks this camera can see. */
+  cull(camera: THREE.Camera): void {
+    this.culler.update(camera);
+  }
+
+  /** Static triangles in total and drawn after the last cull (tests and the world measurement). */
+  cullStats(): CullStats {
+    return this.culler.stats();
   }
 
   /**
@@ -243,6 +317,7 @@ export class LevelView {
     stoneGeo.translate(0, -0.003, 0);
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
     const stoneMesh = new THREE.InstancedMesh(stoneGeo, stoneMat, Math.max(1, stones.length));
+    stoneMesh.name = 'level.flagstones';
     stoneMesh.count = stones.length;
     stoneMesh.receiveShadow = true;
     const base = new THREE.Color(this.look.materials.paving);
@@ -258,6 +333,7 @@ export class LevelView {
     pebbleGeo.scale(1, 0.6, 1);
     const pebbleMat = new THREE.MeshStandardMaterial({ color: this.look.materials.rock, roughness: 0.95, flatShading: true });
     const pebbleMesh = new THREE.InstancedMesh(pebbleGeo, pebbleMat, Math.max(1, pebbles.length));
+    pebbleMesh.name = 'level.pebbles';
     pebbleMesh.count = pebbles.length;
     pebbles.forEach((p, i) => {
       this.dummy.position.set(p.x, p.size * 0.35, p.y);
@@ -286,9 +362,11 @@ export class LevelView {
       const t = map.tiles[i];
       if (isWalkable(t) || t === Tile.SecretWall) tiles.push(i);
     }
-    const geo = new THREE.BoxGeometry(1, 0.3, 1);
+    // Slab top and its two camera-side edges (the tiny height jitter shows as ledges); the hidden faces are not built.
+    const geo = cameraFacing(new THREE.BoxGeometry(1, 0.3, 1));
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0 });
     const mesh = new THREE.InstancedMesh(geo, mat, tiles.length);
+    mesh.name = 'level.floor';
     mesh.receiveShadow = true;
     const a = this.paletteColor(this.biome.palette.floorA);
     const b = this.paletteColor(this.biome.palette.floorB);
@@ -337,6 +415,7 @@ export class LevelView {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
     const mk = (cells: Array<[number, number]>, h: number) => {
       const mesh = new THREE.InstancedMesh(colorBoxGeometry(1, h, 1, top, side), mat, Math.max(1, cells.length));
+      mesh.name = h === WALL_HIGH ? 'level.wallsHigh' : 'level.wallsLow';
       mesh.count = cells.length;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -386,6 +465,7 @@ export class LevelView {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    mesh.name = 'level.terrain';
     mesh.receiveShadow = true;
     this.group.add(mesh);
   }
@@ -395,8 +475,10 @@ export class LevelView {
     const t = this.look.terrain;
     const depth = -t.groundY;
     const side = this.paletteColor(this.biome.palette.wall);
-    const geo = colorBoxGeometry(1, depth, 1, side, side, t.cliffShade);
+    // Camera-side faces only (W3a): the skirts cast no shadow and are never rotated.
+    const geo = cameraFacing(colorBoxGeometry(1, depth, 1, side, side, t.cliffShade));
     const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), Math.max(1, cells.length));
+    mesh.name = 'level.cliffs';
     mesh.count = cells.length;
     cells.forEach(([x, y], i) => {
       this.dummy.position.set(x + 0.5, -depth / 2, y + 0.5);
@@ -409,14 +491,18 @@ export class LevelView {
   }
 
   private buildTrees(cells: Array<[number, number]>): void {
-    const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1.2, 6);
+    // Open tube and open cone (W3a): the trunk's foot is in the ground and its top inside the canopy; the canopy's
+    // underside faces down. None of those caps is ever seen from the camera above.
+    const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1.2, 6, 1, true);
     trunkGeo.translate(0, 0.6, 0);
-    const canopyGeo = new THREE.ConeGeometry(0.85, 1.9, 7);
+    const canopyGeo = new THREE.ConeGeometry(0.85, 1.9, 7, 1, true);
     canopyGeo.translate(0, 2.0, 0);
     const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: this.look.materials.trunk, roughness: 1 }), Math.max(1, cells.length));
     const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
     applyWind(canopyMat, ENVIRONMENT.wind.canopyAmplitude, 2.95);
     const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, Math.max(1, cells.length));
+    trunks.name = 'level.trunks';
+    canopies.name = 'level.canopies';
     trunks.count = canopies.count = cells.length;
     const terrain = this.look.terrain;
     cells.forEach(([x, y], i) => {
@@ -641,6 +727,7 @@ export class LevelView {
     const stumpGeo = this.obstacleGeometry();
     const place = (cells: Array<[number, number]>, geo: THREE.BufferGeometry, mat: THREE.Material) => {
       const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, cells.length));
+      mesh.name = geo === stumpGeo ? 'level.obstacles.b' : 'level.obstacles.a';
       mesh.count = cells.length;
       mesh.castShadow = true;
       // Coffins and blocks keep to the grid (quarter turns); rocks and stumps turn freely.
@@ -707,7 +794,8 @@ export class LevelView {
     const kit = this.look.kit;
     // Floor scatter: wind-bent grass in the forest, bones in the catacombs, rubble elsewhere.
     let grassGeo: THREE.BufferGeometry;
-    if (kit.scatter === 'grass') grassGeo = new THREE.ConeGeometry(0.07, 0.34, 4).translate(0, 0.17, 0);
+    // Open-ended blade (W3a): its underside sits on the floor, facing down.
+    if (kit.scatter === 'grass') grassGeo = new THREE.ConeGeometry(0.07, 0.34, 4, 1, true).translate(0, 0.17, 0);
     else if (kit.scatter === 'bones') {
       grassGeo = mergeGeometries([
         new THREE.CylinderGeometry(0.022, 0.022, 0.3, 4).rotateZ(Math.PI / 2),
@@ -726,6 +814,7 @@ export class LevelView {
     const lying = kit.scatter !== 'grass';
     const perCell = lying ? 2 : 3;
     const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, Math.max(1, grass.length * perCell));
+    grassMesh.name = 'level.scatter';
     let n = 0;
     for (const [x, y] of grass) {
       for (let k = 0; k < perCell; k++) {
@@ -760,6 +849,8 @@ export class LevelView {
     const candleMesh = baseGeo
       ? new THREE.InstancedMesh(baseGeo, new THREE.MeshStandardMaterial(kit.glow === 'braziers' ? { color: 0x2a2628, roughness: 0.5, metalness: 0.5 } : { color: 0x8c8474, roughness: 0.6 }), Math.max(1, shrooms.length))
       : null;
+    shroomMesh.name = 'level.glowDecor';
+    if (candleMesh) candleMesh.name = 'level.glowBase';
     shroomMesh.count = shrooms.length;
     if (candleMesh) candleMesh.count = shrooms.length;
     shrooms.forEach(([x, y], i) => {
@@ -800,6 +891,7 @@ export class LevelView {
     geo.rotateX(-Math.PI / 2);
     const atlasAttr = new Float32Array(Math.max(1, cells.length) * 2);
     const mesh = new THREE.InstancedMesh(geo, decalMaterial(buildDecalAtlas(D.atlasSize), D.opacity), Math.max(1, cells.length));
+    mesh.name = 'level.decals';
     mesh.count = cells.length;
     mesh.receiveShadow = true;
     cells.forEach(([x, y, kind], i) => {
@@ -848,10 +940,9 @@ export class LevelView {
     for (let i = 0; i < map.tiles.length; i++) {
       const fi = this.floorIndex[i];
       if (fi < 0) continue;
-      if (map.tiles[i] === Tile.Hazard) this.floorMesh.setColorAt(fi, hazardTint);
-      else this.floorMesh.setColorAt(fi, this.tmpColor.fromArray(this.floorBase, i * 3));
+      this.culler.setInstanceColor(this.floorMesh, fi, map.tiles[i] === Tile.Hazard ? hazardTint : this.tmpColor.fromArray(this.floorBase, i * 3));
     }
-    if (this.floorMesh.instanceColor) this.floorMesh.instanceColor.needsUpdate = true;
+    this.culler.flush();
     if (this.spikeMesh) { this.group.remove(this.spikeMesh); this.spikeMesh.dispose(); }
     const spikes = this.look.kit.hazard === 'spikes';
     const perTile = spikes ? 3 : 1;
@@ -1154,5 +1245,6 @@ export class LevelView {
     this.riftCoverMat?.dispose();
     this.riftEdgeMat?.dispose();
     this.riftSeamMat?.dispose();
+    this.culler.dispose();
   }
 }

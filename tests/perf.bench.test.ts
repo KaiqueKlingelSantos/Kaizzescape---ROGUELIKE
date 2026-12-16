@@ -11,6 +11,8 @@ import { RunState } from '../src/sim/run';
 import { TEAM_ENEMY, TEAM_PLAYER } from '../src/sim/types';
 import { EMPTY_INPUT, World, type SimInput } from '../src/sim/world';
 import { generateFloor } from '../src/world/dungeon';
+import { IsoCamera } from '../src/render/isoCamera';
+import { LevelView } from '../src/render/level';
 import { DT, forest, makeWorld } from './helpers';
 
 /**
@@ -455,5 +457,44 @@ describe('Simulation performance benchmark', () => {
     expect(counts.mirror).toBeGreaterThan(0);
     expect(s.avg).toBeLessThan(4);
     expect(s.p99).toBeLessThan(10);
+  });
+
+  it('keeps the per-frame level chunk cull cheap and allocation-free while the camera walks the floor (W3a)', async () => {
+    // Presentation, measured on the CPU only: the culler's frustum tests and repacks (render/chunkCuller.ts).
+    const f = generateFloor(8919, forest);
+    const view = new LevelView(f, forest);
+    const iso = new IsoCamera();
+    iso.resize(1920, 1080);
+    const rooms = f.rooms;
+    // 0.1 tile per frame (6 tiles/s, about the player's run speed) from room to room, back and forth.
+    let leg = 0;
+    let along = 0;
+    const step = (): void => {
+      const a = rooms[leg % rooms.length];
+      const b = rooms[(leg + 1) % rooms.length];
+      const len = Math.max(1, Math.hypot(b.cx - a.cx, b.cy - a.cy));
+      along += 0.1;
+      if (along >= len) { along = 0; leg++; }
+      const k = along / len;
+      iso.snap(a.cx + (b.cx - a.cx) * k, a.cy + (b.cy - a.cy) * k);
+      view.cull(iso.camera);
+    };
+    for (let i = 0; i < 600; i++) step(); // warm-up: JIT and the first full packs
+    await flushGc();
+    const gc0 = gcCount; const gcMs0 = gcMs;
+    const samples = new Array<number>(6000).fill(0); // preallocated: the bench must not allocate per frame either
+    for (let i = 0; i < 6000; i++) {
+      const t0 = performance.now();
+      step();
+      samples[i] = performance.now() - t0;
+    }
+    await flushGc();
+    const s = stats(samples);
+    const cs = view.cullStats();
+    report.push(`level chunk cull      avg ${fmt(s.avg)} ms  p50 ${fmt(s.p50)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  ` +
+      `(6000 frames walking ${rooms.length} rooms, ${cs.meshes} meshes / ${cs.chunks} chunks, ${gcCount - gc0} GCs = ${fmt(gcMs - gcMs0)} ms)`);
+    view.dispose();
+    expect(s.avg).toBeLessThan(0.3);
+    expect(s.p99).toBeLessThan(1);
   });
 });

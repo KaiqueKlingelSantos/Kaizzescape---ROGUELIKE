@@ -42,8 +42,9 @@
 | Achievements (12, local; cheated runs never reach the platform layer) | Done | `meta.test.ts`, `ui-data.test.ts`, E2E checks |
 | Save: versioned, checksummed, backup, migrations | Done | `meta.test.ts`, E2E persistence after reload |
 | World Evolution W1: world audit and measured baseline | Done | `docs/world/QA_WORLD_REPORT.md` (P0–P3, baseline tools `npm run world:baseline`, `e2e/worldtour.mjs`) |
-| World Evolution W2: art direction, pilot map (Forest), phased plan | Partial | `docs/world/*.md` written; the owner's go-ahead is pending, nothing implemented |
-| World Evolution W3–W9: pilot structure and depth, living ambience, points of interest, light pools, low-power profile, other biomes, QA | Not started | Plan and acceptance criteria in `docs/world/WORLD_ART_DIRECTION.md` §6.2 |
+| World Evolution W2: art direction, pilot map (Forest), phased plan | Done | `docs/world/*.md`; the owner started the Forest pilot on 2026-12-16 |
+| World Evolution W3a: pay first (chunk culling, hidden faces) | Done | `QA_WORLD_REPORT.md` §7.1: −82% to −93% triangles per view, draw calls unchanged, image unchanged within capture noise |
+| World Evolution W3b–W9: room shapes, depth, living ambience, points of interest, light pools, low-power profile, other biomes, QA | Not started | Plan and acceptance criteria in `docs/world/WORLD_ART_DIRECTION.md` §6.2 |
 
 ### UI, audio, platform
 | Feature | Status | Evidence / gaps |

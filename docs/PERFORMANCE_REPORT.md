@@ -523,3 +523,26 @@ Statues cost more calls than heroes (each statue part is drawn with its own mate
 **GPU memory (estimate from buffer sizes):** about 2.3 MB: LOD0 geometry 0.41 MB, LOD1 0.14 MB, palette 0.26 MB, LOD0 morph-target texture 1.49 MB.
 
 **Not measured:** frame time, load time and memory on the Steam Deck or any real GPU.
+
+### 7.20 World Evolution W3a (chunk culling and hidden faces) — measured
+
+**What changed in the renderer.** The static meshes of the level keep one draw call each. Only their chunks inside the camera's view, plus a 2-tile margin, are drawn. Faces the fixed camera never sees are no longer built. Details, the pixel check and the per-biome tables are in `docs/world/QA_WORLD_REPORT.md` §7.1; the justification and risks are in `docs/world/MOBILE_WORLD_OPTIMIZATION.md` §3.1. Production build under SwiftShader (§1).
+
+**Run scenes** (`node e2e/renderstats.mjs --check`, authored Kaizz, Forest; before = §7.18):
+
+| Preset | Scene | Draw calls before → after | Triangles before → after |
+|---|---|---|---|
+| Low | empty combat room / 10 enemies + multishot / boss phase 3 | 22 → 22 / 96 → 96 / 47 → 47 | 181,641 → 27,162 (−85%) / 191,321 → 36,547 (−81%) / 192,191 → 34,062 (−82%) |
+| Medium | same | 35 → 35 / 109 → 109 / 60 → 60 | 181,654 → 27,175 / 191,334 → 36,560 / 192,204 → 34,075 |
+| High, Ultra | same | 45 → 45 / 154 → 154 / 76 → 76 | 200,924 → 35,801 (−82%) / 215,000 → 49,582 (−77%) / 212,938 → 43,853 (−79%) |
+
+- RENDER CHECK OK: 12 scenes within budget, the overlay matches the renderer. Programs are unchanged (39 Low/Medium, 47 High/Ultra).
+- With shadows on, the shadow pass draws the same packed range, so it also gets the cut.
+
+**CPU.**
+- Per-frame cull (`npm run bench`, Node, 6,000 frames walking room to room): avg 0.046–0.053 ms, p99 0.157–0.178 ms, no measurable allocation (GC counts equal with and without the cull over 20,000 frames).
+- Level build: within noise (A/B median of 48 builds, Forest 79.8 → 77.0 ms, all biomes 406.8 → 398.7 ms).
+
+**Floor soak** (`node e2e/soak.mjs`): SOAK OK (Low, 3 runs × 6 floors, authored Kaizz on every floor). Per floor, the same counts every run, and the same as §7.18: geometries 25 / 33 / 33 / 32 / 30 / 31, textures 6, live programs 38–39. Heap after GC: 20.7–24.3 MB, about 1 MB above §7.18 (20.5–23.0 MB). The culler's sorted CPU copy of each static mesh is the likely share, but it was not measured separately. Programs compiled since boot rise by 4 at each new run (39 → 43 → 47 on the first floor) and by up to 2 within a run; §7.18 did not record that figure, so it is not compared.
+
+**Not measured:** frame time, GPU time and memory on the Steam Deck or any real GPU. Under SwiftShader the overlay's frame times (0.3–1 s) measure the software rasterizer, not the game.
