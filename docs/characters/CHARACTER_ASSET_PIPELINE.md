@@ -167,3 +167,46 @@ If the file goes over budget, meshopt compression (gltf-transform, MIT, used off
 | A12 | Before/after captures: the procedural and the skinned Kaizz in the select and in a fight | `docs/visual/k3/` | **Done.** `docs/visual/k3/select-before-after-1920.jpg`, `run-before-after.jpg` |
 
 Not measurable here and stated as such in the report: frame time on real GPUs and the Steam Deck, and the quality judgment itself, which is the owner's at Stage 4.
+
+## 13. Stage 5 — the other five heroes
+
+Approved: Kaizz was validated by the owner on 2026-12-16; the other five follow the same pipeline, one hero per commit, in unlock order: **Brann, Vessa, Orin, Sefa, Ilunë**. Each hero's design is its sheet in `CHARACTER_ROSTER.md` §2; this section lists only what differs from Kaizz.
+
+### 13.1 Per-hero build
+
+`art/blender/heroes/<hero>.py` gives the hero's `Proportions`, extras, meshes, palette and 12 clips; `build.py <hero>` writes `public/models/heroes/<hero>.glb`. The shared modules (`kzs/`) are extended only where a second hero needs the same thing (a helper used once stays in the hero's file). Every hero uses `HERO_ASSET_BUDGET` (§9) unchanged.
+
+| Hero | Proportions (head top) | Extras (≤ 16) | Glow material (`<hero>_eyes`) | Notes |
+|---|---|---|---|---|
+| Brann | about 1.95 m, broad shoulders, heavy legs | lantern pendulum (2), coat tails (2), key (1) | eyes (lantern gold on cast) | The half visor is raised (portrait row: "visor up"), so the face and its six expressions show. The key is the right-hand prop; the lantern hangs on a yoke over the left shoulder. |
+| Vessa | about 1.92 m, narrow | gown train (3), thread (3) | eyes | The needle is a lance-length prop in the right hand, never thrown; the thread runs from its eye around the body (similarity mitigation, design guidelines §8). |
+| Orin | about 1.70 m, slight, stooped | sphere rings (2), lenses (1), book cover (1) | eyes (behind the lenses) | The armillary sphere floats behind and above the head on `socket_back`; the lenses drop over the eyes in `cast` and `select`. |
+| Sefa | about 1.75 m | scarf (3), anchor chain (3), anchor (1), pebbles (2) | eyes | Hovers: the hips ride a fixed hover height in every base clip except `death` and `defeat`, which drop her to the floor. The rule N5 (nothing below the floor) still holds; nothing requires the soles to touch it. |
+| Ilunë | about 2.05 m, tallest | lower arms (8: clavicle, upper arm, forearm, hand per side), halo (1), train (3), veil (1) | the veil's gold thread | **Faceless** (see 13.2). The lower arms come from `spine` and pass the weft in front of the body; they read as loom machinery (similarity mitigation: no lotus, mudras or deity attributes). |
+
+### 13.2 Faceless hero (Ilunë)
+
+- Data: `HeroAssetEntry.face` is `'face'` (default) or `'veil'`.
+- Validator: for `'veil'` the LOD0 carries **no** morph targets, and the face shapes are not required; everything else is checked as for any hero.
+- Runtime: with no face mesh, blink and expressions write nothing. The glow material (the veil thread) follows the eye-glow envelope of the animation guidelines §6 (same rise, hold and fall, same bloom bound, constant under Reduce flashing). The clip's expression sets the veil's resting level instead of a face: determined 1.0, joy 1.25, surprise 1.1, hurt 0.6, defeat 0.25 (multiples of `eyesRest`), eased so it never changes faster than 3 Hz.
+- Portrait: the entry's `expression` sets that veil level.
+
+### 13.3 Not changed in Stage 5
+
+- Locked heroes stay procedural stone statues in the select: their files are not fetched before they are unlocked (lazy loading, A8). Whether statues should use the authored models is a Stage 6 integration question.
+- Portraits and icons are produced for every hero but shown in the UI only from Stage 6.
+
+### 13.4 Acceptance criteria (each hero)
+
+| # | Criterion | Evidence required |
+|---|---|---|
+| S1 | `build.py <hero>` rebuilds the file from the scripts; two builds in separate processes give the same file | `check_determinism.py <hero>` |
+| S2 | The file passes the validator in `npm test` (face shapes, or none for `'veil'`) | Vitest output |
+| S3 | Budgets of §9 met; measured values added to §9 | validator and build report |
+| S4 | In a run with this hero, the player is the skinned LOD1 model (`heroModel` = `authored`), with no console error | E2E per hero |
+| S5 | In the select, the unlocked hero is the skinned LOD0 model, playing `idle` and `select` when focused | capture |
+| S6 | Entrance, idle, victory, defeat and select act out the hero's sheet rows | contact sheet of the five clips |
+| S7 | Similarity mitigations of design guidelines §8 honored (Vessa, Sefa, Ilunë) | captures |
+| S8 | The animation rules hold: clip lengths ±1 frame (N1), nothing below the floor in a base clip (N5), glow ≤ 3 Hz and constant under Reduce flashing (N4, and 13.2 for the veil) | build report, Vitest |
+| S9 | Portrait (512², transparent) and an original SVG profile icon from the sheet's "Profile icon" row | files, `tests/hero-portrait.test.ts`, `tests/ui-data.test.ts` |
+| S10 | `renderstats --check` passes with the hero in the run; the select with every hero unlocked stays within its draw-call ceiling | renderstats, select measurement |

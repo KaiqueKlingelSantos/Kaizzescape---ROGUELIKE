@@ -298,9 +298,9 @@ The honest expectation: scripted models will be clearly better than today's (rea
 |---|---|---|
 | 1 Audit | **Done** | §1 of this document; measurements from the production build |
 | 2 Art direction and cast proposal | **Done, awaiting approval** | §0 decisions, §2 sheets, `CHARACTER_DESIGN_GUIDELINES.md`, `CHARACTER_LORE.md` |
-| 3 Reference character (Kaizz) | **Done, awaiting the owner's validation** | `public/models/heroes/kaizz.glb` built by `art/blender/build.py` (deterministic), loaded lazily with a procedural fallback; 12 clips, 7 face shapes, portrait and icon. Acceptance: A1–A5 and A8–A12 Done, A6 and A7 Partial (`CHARACTER_ASSET_PIPELINE.md` §12); N1–N6 Done (`CHARACTER_ANIMATION_GUIDELINES.md` §7). Measurements: `PERFORMANCE_REPORT.md` §7.18. Captures: `docs/visual/k3/` |
-| 4 Validation | **Waiting for the owner** | The other five heroes are not started until the owner validates Kaizz |
-| 5 Remaining characters | Not started | |
+| 3 Reference character (Kaizz) | **Done** | `public/models/heroes/kaizz.glb` built by `art/blender/build.py` (deterministic), loaded lazily with a procedural fallback; 12 clips, 7 face shapes, portrait and icon. Acceptance: A1–A5 and A8–A12 Done, A6 and A7 Partial (`CHARACTER_ASSET_PIPELINE.md` §12); N1–N6 Done (`CHARACTER_ANIMATION_GUIDELINES.md` §7). Measurements: `PERFORMANCE_REPORT.md` §7.18. Captures: `docs/visual/k3/` |
+| 4 Validation | **Done** | The owner approved Kaizz as built on 2026-12-16 ("Aprovar Kaizz"), after seeing the before/after captures, the portrait and the icon, and the review notes in the Stage 3 report (thin, tall silhouette; thick cyan rim; low eyelids) |
+| 5 Remaining characters | In progress | Order: Brann, Vessa, Orin, Sefa, Ilunë (unlock order). Deltas from the Kaizz pipeline in `CHARACTER_ASSET_PIPELINE.md` §13 |
 | 6 Integration | Not started | |
 | 7 Resolution and device tests | Not started | Physical devices needed for the Deck and GPUs |
 | 8 Docs and report | Partial | This document, the design guidelines, the lore, the asset pipeline and the animation guidelines. The asset provenance register is `docs/ASSET_LICENSES.md` (Kaizz model, portrait, icon and the Blender toolchain added). The mobile/low-power performance document is not written yet |
