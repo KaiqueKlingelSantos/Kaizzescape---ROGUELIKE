@@ -157,6 +157,9 @@ def build(hero_name: str, out: str, blend: str | None) -> dict:
     for name, keys, length, loop in clips:
         anim.build_action(rig_ob, name, keys, length, loop, full=name not in overlays)
     report['clips'] = {name: {'length': length, 'loop': loop} for name, _, length, loop in clips}
+    # A hero may key bones per frame from the evaluated clips (Vessa's thread spans and train) before the floor pass.
+    if hasattr(hero, 'post_pass'):
+        report['post_pass'] = hero.post_pass(rig_ob, [(name, length, loop, name in overlays) for name, _, length, loop in clips])
     grounded = [c for c in getattr(hero, 'GROUNDED', ()) if c in report['clips']]
     report['floor_lift_max'] = floor_pass(rig_ob, lods[1], grounded)
     checked = [c for c in getattr(hero, 'SOLE_CHECK', ()) if c in report['clips']]

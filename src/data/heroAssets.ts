@@ -152,6 +152,12 @@ export const HERO_ASSETS = {
       portrait: { url: 'portraits/brann.png', clip: 'idle', t: 0, expression: 'expr_determined', weight: 0.5, yaw: 24,
         center: 1.72, height: 0.84, lightSocket: 'lantern_02' },
     },
+    {
+      characterId: 'char.vessa', hero: 'vessa', url: 'models/heroes/vessa.glb', top: 2.15, budget: HERO_ASSET_BUDGET,
+      // Roster §2.3: near profile, the collar framing the face from behind, red light from the needle's eye along the thread.
+      portrait: { url: 'portraits/vessa.png', clip: 'idle', t: 0, expression: 'expr_determined', weight: 0.4, yaw: 65,
+        center: 1.66, height: 0.74, lightSocket: 'thread_a' },
+    },
   ] as readonly HeroAssetEntry[],
 };
 

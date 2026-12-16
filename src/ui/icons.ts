@@ -147,6 +147,12 @@ export const HERO_ICON: Readonly<Record<string, { shape: string; thread: string 
     shape: 'M5.4 8.6 A6.6 6.6 0 1 1 18.6 8.6 A6.6 6.6 0 1 1 5.4 8.6 M12 15.2 L12 22.6 M12 18.6 L15.2 18.6 L15.2 20.4 M12 21.6 L14.2 21.6 M10.9 5.2 C10.9 3.4 13.1 3.4 13.1 5.2 M9.4 7 L10.6 5.4 L13.4 5.4 L14.6 7 Z M10.1 7 C9.7 8.6 9.7 10 10.1 11.6 M13.9 7 C14.3 8.6 14.3 10 13.9 11.6 M9.3 12 L14.7 12',
     thread: 'M12 8.1 C11.2 9.1 11.3 10.3 12 10.5 C12.7 10.3 12.8 9.1 12 8.1',
   },
+  // Vessa (roster §2.3): the needle's head with its long eye; the thread crosses in front, passes through the eye
+  // (hidden behind the needle's right side) and curls away.
+  'char.vessa': {
+    shape: 'M12 23 L10.5 12.5 C9.9 8.5 10.1 4 12 2 C13.9 4 14.1 8.5 13.5 12.5 Z M12 4.6 C11.35 5.9 11.35 8.7 12 10 C12.65 8.7 12.65 5.9 12 4.6 Z',
+    thread: 'M2.5 16.5 C6 15 9.5 10.6 12 7.4 M15 6.1 C17.6 4.8 20.8 5.9 20.7 8.9 C20.6 11.7 17.8 13 15.9 11.7',
+  },
 };
 
 /** A hero's profile icon with its thread in the hero's accent, or null when the hero has none yet. */

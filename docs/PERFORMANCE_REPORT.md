@@ -569,3 +569,34 @@ Statues cost more calls than heroes (each statue part is drawn with its own mate
 **Floor soak** (`node e2e/soak.mjs`): SOAK OK (Low, 3 runs × 6 floors). Forest floor: geometries 26 (25 before), programs 40 (39). Other floors unchanged. Heap after GC 20.8–24.3 MB. Programs compiled since boot rise by 5 per run (4 before): the shape props' material is compiled again in each Forest floor's prewarm, never mid-combat.
 
 **Not measured:** frame time, GPU time and memory on the Steam Deck or any real GPU.
+
+### 7.22 Character Stage 5 — Vessa (authored) — measured
+
+**What changed.** Vessa is the third hero with an authored file (`public/models/heroes/vessa.glb`). In a run the player is the skinned LOD1 (3 meshes, 54 joints, 2,938 triangles). In the select the hero is the LOD0 (11,384 triangles, 7 morph targets). Production build under SwiftShader (§1); the Forest rooms are shaped (W3b), so the run figures compare with §7.21, not §7.19.
+
+**Run draw calls** (`node e2e/renderstats.mjs --check --hero char.vessa`, and the same with `--query heroAsset=off`):
+
+| Preset | Scene | Procedural → authored calls | Triangles (authored) | Programs (procedural → authored) |
+|---|---|---|---|---|
+| Low | empty combat room / 10 enemies + multishot / boss phase 3 | 33 → 23 / 97 → 87 / 64 → 54 | 26,149 / 35,473 / 38,173 | 38 → 40 |
+| Medium | same | 46 → 36 / 110 → 100 / 77 → 67 | 26,162 / 35,486 / 38,186 | 38 → 40 |
+| High, Ultra | same | 66 → 48 / 165 → 147 / 102 → 84 | 35,844 / 48,710 / 47,256 | 44 → 47 |
+
+- RENDER CHECK OK on both runs: 12 scenes within budget, every row measured the expected model, the perf overlay matching the renderer.
+- In the empty room the authored Vessa draws the same 23 / 36 / 48 calls as the authored Kaizz (§7.21) and the authored Brann (measured again on this build: 23 at Low, 48 at High). It saves 10 calls a scene (18 with shadows) over the procedural model.
+
+**Hero select with every hero unlocked** (1920×1080, Kaizz focused; a profile with all six heroes unlocked written in the save's own envelope before boot; scratch script, as in §7.19):
+
+| Preset | Default profile (Kaizz + 5 statues) | Every hero unlocked (Kaizz, Brann, Vessa authored; 3 procedural heroes) | Ceiling |
+|---|---|---|---|
+| Low | 47 calls · 16,514 tris | 27 calls · 36,640 tris | 180 |
+| Medium | 60 · 16,527 | 40 · 36,653 | 195 |
+| High, Ultra | 126 · 35,197 | 89 · 76,473 | 280 |
+
+The authored Vessa replaces a procedural model of many parts: with everyone unlocked the select draws 10 fewer calls at Low and Medium and 18 fewer at High than with Brann as the last authored hero (§7.19: 37 / 50 / 107), and adds about 10,000 triangles (20,000 with shadows). Geometries 52 and textures 31 on High with everyone unlocked (72 and 21 by default).
+
+**Load** (Chromium + SwiftShader, dev server, median of 5): fetch 10.0 ms, validation 1.2 ms, parse 15.8 ms (40.7 ms cold), LOD1 instance 0.6 ms, LOD0 instance 0.5 ms.
+
+**File and GPU memory.** The file is 1,333,532 B (budget 1,500,000), 112 KB more than Brann's: animation is 228 KB of it, because the post pass keys 15 extra bones (skirt panels, train, thread) on every frame. GPU memory, estimated from buffer sizes: about 2.3 MB (LOD0 geometry 0.42 MB, LOD1 0.10 MB, palette 0.26 MB, LOD0 morph-target texture 1.49 MB).
+
+**Not measured:** frame time, load time and memory on the Steam Deck or any real GPU.

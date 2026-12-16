@@ -2,6 +2,39 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-16 — Character Stage 5 (2 of 5): Vessa, the Bloodbinder (Blender model, 12 clips, portrait, icon)
+
+Stage 5 continues in unlock order. Vessa is the third authored hero. The owner has not reviewed Vessa (or Brann) yet.
+
+**Built**
+- **Model (`art/blender/heroes/vessa.py`, `build.py vessa`):** the shared skeleton plus 15 extra bones: the train (3), four skirt panels, two collar wings, the needle, two thread spans and the thread tail (3). LOD0 has 11,384 triangles and LOD1 has 2,938. The gown is high at the neck, fitted to the waist and A-line, split at the front over the left leg, with a train. The hair is a parametric cap that follows a drawn hairline, so its edge is smooth. Thread-stitch embroidery on the gown, collar and gloves. The file is 1,333,532 B. `check_determinism.py vessa` reads DETERMINISTIC (sha256 `48451620…`).
+- **Post pass (`build.py` hook, new):** a hero script may define `post_pass`, run after the clips are baked and before the floor pass. Vessa's poses the skirt panels from the thighs (folding them instead of spreading them when kneeling or falling), lays the train along the floor with its width level, re-aims the thread spans on every frame and snaps the thread in death and defeat. Details: `CHARACTER_ASSET_PIPELINE.md` §13.1.
+- **12 clips:** all at their specified lengths. The needle is held and planted as a lance, charged point-first in dash and thrust in strike, never thrown (similarity mitigation, design guidelines §8). Floor pass: lift 0 except death 0.26 m, defeat 0.18 m and entrance 0.009 m (inside the Kaizz precedent).
+- **Data and UI:** the `char.vessa` entry in `HERO_ASSETS` (portrait in near profile, lit from the needle's eye: `lightSocket: 'thread_a'`) and the `char.vessa` icon in `HERO_ICON`: the needle's eye with the accent thread through it.
+- **Portrait:** `public/portraits/vessa.png` from `node e2e/portraits.mjs`. `kaizz.png` and `brann.png` came out byte-identical.
+- **Captures:** `docs/visual/s5/vessa/` (16 images: nine clips, overlays, head, turnaround, LOD0/LOD1/procedural, select and run at 1920).
+
+**Bugs found and fixed**
+- **Stepped hairline:** a sphere cap cut by faces left a staircase edge. Replaced by a cap whose rings start on a drawn hairline.
+- **Blender 5 actions have no `fcurves`** (layered actions): the post pass reads each overlay's per-frame change by setting the frame and reading the pose, instead of reading curves.
+- **Needle through the floor in death (0.58 m lift):** the needle dipped between keys. It is now re-planted on every key, with planted in-between keys.
+- **Every clip lifted 0.11 m:** the train was levelled about the wrong axis, which stood its edge on the floor. Each train bone now twists about its own length, so the panel's width lies level.
+- **Gown through the floor when kneeling and falling:** four skirt panels were added. The first version made each side follow its own thigh, which split the skirt into trouser legs and spread it like a tent when kneeling. The panels now follow the average of both thighs and are shortened past 55° instead of opening further.
+- **Run lifted 2 mm and entrance 0.029 m:** the hem touched the floor at the bottom of the run's bob, and a swing toe dipped in entrance. The hem is higher, and swinging feet are placed by leg IK at their height.
+- **Death rest pose 0.1 m above the floor:** the body rested on the forearm. The arm now stretches along the floor, and the body lies on the floor.
+
+**Verified**
+- **Tests:** typecheck clean; `npm test` 561 passed, 1 skipped (46 files). New: `char.vessa` in the authored list of `hero-asset-spec` (failed first, then passed), the portrait test and the icon test now cover Vessa (both failed first).
+- **Benchmarks:** `npm run bench` 12/12 (stress 60 avg 0.126 ms, p99 0.276 ms; 1500 projectiles avg 0.165 ms, p99 0.274 ms).
+- **E2E:** `npm run build && npm run e2e` 55/55. Kaizz, Brann and Vessa run authored; the other three run procedural.
+- **Render check:** `renderstats --check --hero char.vessa` passes in all 12 scenes on the authored model, and again under `?heroAsset=off`. Draw calls, procedural → authored, in the empty room: low 33→23, medium 46→36, high and ultra 66→48. Hero select with all heroes unlocked: 27 / 40 / 89 / 89. Details in `docs/PERFORMANCE_REPORT.md` §7.22.
+- **Bundle:** main chunk 1,290.70 kB, parser chunk 45.32 kB.
+- **Soak:** `node e2e/soak.mjs` SOAK OK (3 runs, 18 floors, authored Kaizz): no growth in geometries or textures, heap within 8 MB.
+- **Not verified:**
+  - Frame time, load time and memory on the Steam Deck or a real GPU (SwiftShader only).
+  - Criterion S6 is Partial. The entrance's stitched outline and victory's bead of light are effects that are not made. The idle flourish does not pass the thread through the eye. There are no hero-specific sounds.
+  - The owner's review.
+
 ## 2026-12-16 — World Evolution W3b: Forest room shapes (glade, grove, ridge, hollow)
 
 Second step of the Forest pilot. Forest fight rooms stop being plain rectangles: each takes one of four shapes that change cover and movement. Generation of every other biome, and every stream of the Forest except the new one, is unchanged.
