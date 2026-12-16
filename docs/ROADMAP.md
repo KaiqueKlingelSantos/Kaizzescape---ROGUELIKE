@@ -41,6 +41,9 @@
 | Characters (3; 2 unlockable) | Done | Character select screenshot 02; unlock on Warden kill shown on victory screen 11 |
 | Achievements (12, local; cheated runs never reach the platform layer) | Done | `meta.test.ts`, `ui-data.test.ts`, E2E checks |
 | Save: versioned, checksummed, backup, migrations | Done | `meta.test.ts`, E2E persistence after reload |
+| World Evolution W1: world audit and measured baseline | Done | `docs/world/QA_WORLD_REPORT.md` (P0–P3, baseline tools `npm run world:baseline`, `e2e/worldtour.mjs`) |
+| World Evolution W2: art direction, pilot map (Forest), phased plan | Partial | `docs/world/*.md` written; the owner's go-ahead is pending, nothing implemented |
+| World Evolution W3–W9: pilot structure and depth, living ambience, points of interest, light pools, low-power profile, other biomes, QA | Not started | Plan and acceptance criteria in `docs/world/WORLD_ART_DIRECTION.md` §6.2 |
 
 ### UI, audio, platform
 | Feature | Status | Evidence / gaps |

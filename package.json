@@ -15,6 +15,8 @@
     "probe:alloc": "KZS_ALLOC_PROBE=1 vitest run tests/alloc.probe.test.ts",
     "e2e": "node e2e/smoke.mjs",
     "capture": "node e2e/capture.mjs",
+    "world:baseline": "vitest run --config scripts/world-baseline.config.ts",
+    "world:tour": "node e2e/worldtour.mjs",
     "build:single": "npm run build && node scripts/build-single.mjs"
   },
   "dependencies": {

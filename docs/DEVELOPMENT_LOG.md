@@ -2,6 +2,35 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-16 — World Evolution W1–W2: world audit, measured baseline, art direction and pilot plan
+
+First two phases of the World Evolution master prompt, received on 2026-12-16 while Stage 5 of the heroes was under way. No game code changed in this step: the world, generation and combat are exactly as before.
+
+**Built**
+- **Measurement tools** (reused before and after every later phase):
+  - `npm run world:baseline` (`tests/world-baseline.measure.ts`, kept out of `npm test` by `scripts/world-baseline.config.ts`). It times generation on 300 seeds per biome and builds the real `LevelView` without a GPU on 12 seeds. It writes `e2e/artifacts/world/baseline.json`.
+  - `node e2e/worldtour.mjs` (also `npm run world:tour`): a quiet tour of every room type of every biome on one seed, with no waves and no HUD. It reads the render stats in each view and writes a contact sheet to `docs/world/captures/<label>/`.
+- **Docs in `docs/world/`:**
+  - `QA_WORLD_REPORT.md`: the audit, baseline, P0–P3 findings and initial scores.
+  - `WORLD_ART_DIRECTION.md`: identity, layers, light, living world, the Forest pilot and phased plan with acceptance criteria.
+  - `BIOME_DESIGN.md`, `LEVEL_DESIGN.md`, `PROCEDURAL_GENERATION.md`, `VFX_GUIDELINES.md`, `ENVIRONMENTAL_ASSETS.md`, `MOBILE_WORLD_OPTIMIZATION.md`.
+- **Capture:** `docs/world/captures/w1/sheet-tour.jpg` (32 views).
+
+**Main findings (measured)**
+- Forest, Citadel, Ruins and Void generate the same layout for a seed; only palette and props differ (W-P1-1).
+- Every room is a rectangle; fight rooms are 97 % open floor with 5.5 obstacle tiles on average (W-P1-2).
+- The whole floor is drawn every frame: 181k–236k triangles in any room at Medium, with 35–40 draw calls (W-P1-3).
+- One event kind and 0.8 secret rooms per floor; exits and secrets are barely signposted (W-P1-5, W-P1-6).
+- No P0 in the shipped world. If phones became a target, the missing touch input would be one (a scope question for the owner).
+
+**Verified**
+- `npm run typecheck` clean.
+- `npm test`: 531 passed, 1 skipped (the measurement file is not collected).
+- `npm run world:baseline` gives the same floor counts on two runs; times vary with the shared CPU, so both runs are reported.
+- The world tour shows 0 console errors.
+
+**Not verified:** frame time, memory and load on a Steam Deck, a phone or a real GPU (SwiftShader only).
+
 ## 2026-12-16 — Character Stage 5 (1 of 5): Brann, the Lantern-Keeper (Blender model, 12 clips, portrait, icon)
 
 Stage 5 of the heroes master prompt, after the owner approved Kaizz (Stage 4, "Aprovar Kaizz"). Brann is the second authored hero and the first built on the shared pipeline without changing it. The owner has not reviewed Brann yet.

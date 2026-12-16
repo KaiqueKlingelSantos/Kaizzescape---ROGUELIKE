@@ -1,0 +1,106 @@
+// KAIZZESCAPE world tour (World Evolution, docs/world/QA_WORLD_REPORT.md): a quiet visit of every room type of every
+// implemented biome on one seed, from the production bundle. No wave spawns and the HUD is hidden, so each view shows
+// the environment alone; the renderer's stats are read in every view, so before/after numbers come from the same tour.
+// Usage: npm run build && node e2e/worldtour.mjs [--label w1] [--quality medium] [--seed 8919] [--biome <id>]
+// Output: e2e/artifacts/world/<label>/*.png, tour.json there, and a contact sheet in docs/world/captures/<label>/.
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require('playwright')); } catch {
+  console.error('Playwright is not installed. Run: npm i -D playwright && npx playwright install chromium');
+  process.exit(2);
+}
+
+const arg = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
+};
+const LABEL = arg('label', 'tour');
+const QUALITY = arg('quality', 'medium');
+const SEED = Number(arg('seed', '8919'));
+const ONLY = arg('biome', null);
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const outDir = path.join(root, 'e2e', 'artifacts', 'world', LABEL);
+const sheetDir = path.join(root, 'docs', 'world', 'captures', LABEL);
+mkdirSync(outDir, { recursive: true });
+mkdirSync(sheetDir, { recursive: true });
+const PORT = 4191;
+const BASE = `http://localhost:${PORT}/`;
+const BIOMES = ['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins', 'biome.void_dimension', 'biome.prison_heart']
+  .filter((b) => !ONLY || b === ONLY);
+/** Room types in visiting order; a type the floor does not have is skipped. */
+const ROOMS = ['start', 'combat', 'treasure', 'event', 'shop', 'secret', 'boss'];
+
+const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore' });
+await new Promise((r) => setTimeout(r, 2500));
+const gl = process.env.E2E_GPU ? [] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+const browser = await chromium.launch({ args: gl });
+const results = {};
+const shots = [];
+const errors = [];
+try {
+  for (const biome of BIOMES) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+    page.on('pageerror', (e) => errors.push(`${biome}: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(`${biome}: ${m.text()}`); });
+    await page.goto(`${BASE}?debug=1&seed=${SEED}&biome=${biome}`, { waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
+    const stage = (f, ...a) => page.evaluate(([fn, args]) => window.__kzs.stage[fn](...args), [f, a]);
+    await stage('quality', QUALITY);
+    // The hero file is loaded first so the run start's own wait cannot run out under SwiftShader (KZS-049).
+    await stage('heroReady', 'char.kaizz');
+    const t0 = Date.now();
+    await stage('start', 'char.kaizz');
+    const startMs = Date.now() - t0;
+    await stage('freeze', true);
+    await stage('setGod', true);
+    await stage('hud', false);
+    const rooms = await stage('rooms');
+    const views = {};
+    for (const type of ROOMS) {
+      const room = rooms.find((r) => r.type === type);
+      if (!room) continue;
+      await stage('teleport', type, { quiet: true });
+      await stage('seconds', 0.8);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const name = `${biome.replace('biome.', '')}-${type}`;
+      const file = path.join(outDir, `${name}.png`);
+      await page.screenshot({ path: file });
+      shots.push({ file, caption: `${biome.replace('biome.', '')} · ${type} (${room.w}×${room.h})` });
+      const s = await page.evaluate(() => window.__kzs.renderStats());
+      views[type] = { room: `${room.w}x${room.h}`, draws: s.calls, tris: s.triangles, programs: s.programs, geometries: s.geometries, textures: s.textures };
+      console.log(name, JSON.stringify(views[type]));
+    }
+    results[biome] = { startMs, rooms: rooms.length, views };
+    await page.close();
+  }
+  if (shots.length) {
+    const items = shots.map((c) => `<figure><img src="${pathToFileURL(c.file).href}"><figcaption>${c.caption}</figcaption></figure>`).join('');
+    const html = path.join(outDir, 'sheet.html');
+    writeFileSync(html, `<!doctype html><html><head><meta charset="utf-8"><style>
+      body{margin:0;padding:24px;background:#101216;color:#e8e6e1;font:14px/1.35 system-ui,sans-serif}
+      h1{font-size:20px;margin:0 0 16px;font-weight:600}
+      .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+      figure{margin:0;background:#1a1d23;border-radius:6px;overflow:hidden}
+      img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+      figcaption{padding:5px 9px;font-size:12px;color:#c9c6bf}
+    </style></head><body><h1>KAIZZESCAPE world tour — ${LABEL} — seed ${SEED}, ${QUALITY}, no waves, no HUD</h1><div class="grid">${items}</div></body></html>`);
+    const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 });
+    await page.goto(pathToFileURL(html).href, { waitUntil: 'load' });
+    const out = path.join(sheetDir, 'sheet-tour.jpg');
+    await page.screenshot({ path: out, fullPage: true, type: 'jpeg', quality: 80 });
+    await page.close();
+    console.log(`sheet ${path.relative(root, out)}`);
+  }
+} finally {
+  await browser.close();
+  server.kill();
+}
+writeFileSync(path.join(outDir, 'tour.json'), JSON.stringify({ seed: SEED, quality: QUALITY, results, errors }, null, 2));
+console.log(`errors: ${errors.length}`);
+if (errors.length) { console.log(errors.slice(0, 5).join('\n')); process.exit(1); }
