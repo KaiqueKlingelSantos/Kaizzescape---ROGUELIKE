@@ -106,6 +106,11 @@ Every item is measured with `npm run world:baseline` and `node e2e/worldtour.mjs
   - open share in fight rooms is 80–92 %;
   - `stress forest 60` and `thornveil phase 3` stay within 10 % of the baseline;
   - the owner reviews a capture sheet of every shape.
+- *As built (2026-12-16; measurements in `QA_WORLD_REPORT.md` §7.2, generation details in `PROCEDURAL_GENERATION.md` §4):*
+  - The stage runs **after** validation, with one seed stream per room, so the Forest's graph, rooms, rewards and wave enemies are those of the unshaped floor and the other biomes are byte-identical (golden digests).
+  - The ridge is 2 tiles thick and may run along either axis; the door rule is a 5-tile approach strip, not a disc.
+  - Dressing: grove pillars are old trunk stubs with a flared foot and a moss crown (`level.shapePillars`); ridge tiles are roots laid along the ridge, some mossy (`level.shapeRoots`). One draw call each; tokens in `ENVIRONMENT.shapeProps`.
+  - Criteria: batch, p99, spawn points, door clearance and open share **met**; `stress forest 60` and `thornveil phase 3` **met** (within noise; in-process A/B of the shaped stress room +2 % to +5 %). The owner's review of the capture sheet (`docs/world/captures/w3b-shapes/sheet-shapes.jpg`) is **pending**.
 
 **Phase 3c — Depth and sub-zones (P2-1, P2-2, P2-4)**
 - Background trunks and roots rising from the mist.

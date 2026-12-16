@@ -2,6 +2,8 @@
 // implemented biome on one seed, from the production bundle. No wave spawns and the HUD is hidden, so each view shows
 // the environment alone; the renderer's stats are read in every view, so before/after numbers come from the same tour.
 // Usage: npm run build && node e2e/worldtour.mjs [--label w1] [--quality medium] [--seed 8919] [--biome <id>]
+//   --shapes: instead, visit Forest fight rooms on seeds from --seed upward until each room shape (W3b) has two
+//   captures (at most 8 seeds); the sheet is sheet-shapes.jpg.
 // Output: e2e/artifacts/world/<label>/*.png, tour.json there, and a contact sheet in docs/world/captures/<label>/.
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -24,6 +26,8 @@ const LABEL = arg('label', 'tour');
 const QUALITY = arg('quality', 'medium');
 const SEED = Number(arg('seed', '8919'));
 const ONLY = arg('biome', null);
+const SHAPES = process.argv.includes('--shapes');
+const SHAPE_IDS = ['glade', 'grove', 'ridge', 'hollow'];
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = path.join(root, 'e2e', 'artifacts', 'world', LABEL);
 const sheetDir = path.join(root, 'docs', 'world', 'captures', LABEL);
@@ -33,6 +37,11 @@ const PORT = 4191;
 const BASE = `http://localhost:${PORT}/`;
 const BIOMES = ['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins', 'biome.void_dimension', 'biome.prison_heart']
   .filter((b) => !ONLY || b === ONLY);
+/** One visit: a biome on a seed; in --shapes mode, Forest seeds counted upward from --seed. */
+const VISITS = SHAPES
+  ? Array.from({ length: 8 }, (_, i) => ({ biome: 'biome.forgotten_forest', seed: SEED + i }))
+  : BIOMES.map((biome) => ({ biome, seed: SEED }));
+const shapeCount = Object.fromEntries(SHAPE_IDS.map((s) => [s, 0]));
 /** Room types in visiting order; a type the floor does not have is skipped. */
 const ROOMS = ['start', 'combat', 'treasure', 'event', 'shop', 'secret', 'boss'];
 
@@ -44,11 +53,12 @@ const results = {};
 const shots = [];
 const errors = [];
 try {
-  for (const biome of BIOMES) {
+  for (const { biome, seed } of VISITS) {
+    if (SHAPES && SHAPE_IDS.every((s) => shapeCount[s] >= 2)) break;
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
     page.on('pageerror', (e) => errors.push(`${biome}: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`${biome}: ${m.text()}`); });
-    await page.goto(`${BASE}?debug=1&seed=${SEED}&biome=${biome}`, { waitUntil: 'load' });
+    await page.goto(`${BASE}?debug=1&seed=${seed}&biome=${biome}`, { waitUntil: 'load' });
     await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
     const stage = (f, ...a) => page.evaluate(([fn, args]) => window.__kzs.stage[fn](...args), [f, a]);
     await stage('quality', QUALITY);
@@ -62,23 +72,29 @@ try {
     await stage('hud', false);
     const rooms = await stage('rooms');
     const views = {};
-    for (const type of ROOMS) {
-      const room = rooms.find((r) => r.type === type);
-      if (!room) continue;
-      await stage('teleport', type, { quiet: true });
+    // Tour: the first room of each type. Shapes: every shaped fight room whose shape still needs a capture.
+    const targets = SHAPES
+      ? rooms.filter((r) => r.shape && shapeCount[r.shape] < 2 && (shapeCount[r.shape] += 1) > 0)
+      : ROOMS.map((type) => rooms.find((r) => r.type === type)).filter(Boolean);
+    for (const room of targets) {
+      await stage('teleport', room.index, { quiet: true });
       await stage('seconds', 0.8);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      const name = `${biome.replace('biome.', '')}-${type}`;
+      const key = SHAPES ? `${room.shape}-${seed}-${room.index}` : room.type;
+      const name = `${biome.replace('biome.', '')}-${key}`;
       const file = path.join(outDir, `${name}.png`);
       await page.screenshot({ path: file });
-      shots.push({ file, caption: `${biome.replace('biome.', '')} · ${type} (${room.w}×${room.h})` });
+      shots.push({ file, caption: SHAPES
+        ? `${room.shape} · seed ${seed} room ${room.index} (${room.type}, ${room.w}×${room.h})`
+        : `${biome.replace('biome.', '')} · ${room.type} (${room.w}×${room.h})${room.shape ? ` · ${room.shape}` : ''}` });
       const s = await page.evaluate(() => window.__kzs.renderStats());
-      views[type] = { room: `${room.w}x${room.h}`, draws: s.calls, tris: s.triangles, programs: s.programs, geometries: s.geometries, textures: s.textures };
-      console.log(name, JSON.stringify(views[type]));
+      views[key] = { room: `${room.w}x${room.h}`, shape: room.shape, draws: s.calls, tris: s.triangles, programs: s.programs, geometries: s.geometries, textures: s.textures };
+      console.log(name, JSON.stringify(views[key]));
     }
-    results[biome] = { startMs, rooms: rooms.length, views };
+    results[SHAPES ? `${biome}@${seed}` : biome] = { startMs, rooms: rooms.length, views };
     await page.close();
   }
+  if (SHAPES) shots.sort((a, b) => a.caption.localeCompare(b.caption));
   if (shots.length) {
     const items = shots.map((c) => `<figure><img src="${pathToFileURL(c.file).href}"><figcaption>${c.caption}</figcaption></figure>`).join('');
     const html = path.join(outDir, 'sheet.html');
@@ -89,10 +105,10 @@ try {
       figure{margin:0;background:#1a1d23;border-radius:6px;overflow:hidden}
       img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
       figcaption{padding:5px 9px;font-size:12px;color:#c9c6bf}
-    </style></head><body><h1>KAIZZESCAPE world tour — ${LABEL} — seed ${SEED}, ${QUALITY}, no waves, no HUD</h1><div class="grid">${items}</div></body></html>`);
+    </style></head><body><h1>KAIZZESCAPE world tour — ${LABEL} — ${SHAPES ? `Forest room shapes, seeds ${SEED}+` : `seed ${SEED}`}, ${QUALITY}, no waves, no HUD</h1><div class="grid">${items}</div></body></html>`);
     const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 });
     await page.goto(pathToFileURL(html).href, { waitUntil: 'load' });
-    const out = path.join(sheetDir, 'sheet-tour.jpg');
+    const out = path.join(sheetDir, SHAPES ? 'sheet-shapes.jpg' : 'sheet-tour.jpg');
     await page.screenshot({ path: out, fullPage: true, type: 'jpeg', quality: 80 });
     await page.close();
     console.log(`sheet ${path.relative(root, out)}`);

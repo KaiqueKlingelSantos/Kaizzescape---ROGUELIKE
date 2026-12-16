@@ -167,8 +167,8 @@ export class Stage {
     this.host.setHudVisible(visible);
   }
 
-  rooms(): Array<{ index: number; type: RoomType; cx: number; cy: number; w: number; h: number }> {
-    return this.world().floor.rooms.map((r) => ({ index: r.index, type: r.type, cx: r.cx, cy: r.cy, w: r.w, h: r.h }));
+  rooms(): Array<{ index: number; type: RoomType; cx: number; cy: number; w: number; h: number; shape: string | null }> {
+    return this.world().floor.rooms.map((r) => ({ index: r.index, type: r.type, cx: r.cx, cy: r.cy, w: r.w, h: r.h, shape: r.shape ?? null }));
   }
 
   /**

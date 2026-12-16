@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { biomeLook, ENVIRONMENT, pulse, ROLE_COLORS, type BiomeLook } from '../data/artDirection';
 import type { BiomeDef } from '../data/biomes';
 import type { Floor } from '../world/dungeon';
+import { cellsAxis } from '../world/roomShapes';
 import { Tile, type TileMap } from '../world/tilemap';
 import { planComposition, type CompositionPlan } from './composition';
 import { ChunkCuller, type CullStats } from './chunkCuller';
@@ -118,6 +119,17 @@ function colorBoxGeometry(w: number, h: number, d: number, top: THREE.Color, sid
     colors.set([c.r, c.g, c.b], i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return g;
+}
+
+/** Gives a geometry one flat vertex color (non-indexed copy), so differently colored parts merge into one draw call. */
+function tinted(geo: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (g !== geo) geo.dispose();
+  const colors = new Float32Array(g.getAttribute('position').count * 3);
+  for (let i = 0; i < colors.length; i += 3) colors.set([color.r, color.g, color.b], i);
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  g.deleteAttribute('uv');
   return g;
 }
 
@@ -709,8 +721,27 @@ export class LevelView {
     const { map } = this;
     const rocks: Array<[number, number]> = [];
     const stumps: Array<[number, number]> = [];
+    // Obstacles a room shape placed get their own dressing (W3b): grove pillars and ridge roots.
+    const pillars: Array<[number, number]> = [];
+    const roots: Array<[number, number, boolean]> = [];
+    const shaped = new Map<number, { shape: string; horizontal: boolean }>();
+    for (const room of this.floor.rooms) {
+      if (!room.shapeCells?.length) continue;
+      // Roots lie along the ridge, which can run along the room's short side: the axis comes from the cells.
+      const axis = cellsAxis(room.shapeCells, map.width);
+      const horizontal = axis ? axis === 'x' : room.w >= room.h;
+      for (const i of room.shapeCells) shaped.set(i, { shape: room.shape!, horizontal });
+    }
     for (let i = 0; i < map.tiles.length; i++) {
       if (map.tiles[i] !== Tile.Obstacle) continue;
+      const own = shaped.get(i);
+      if (own) {
+        const x = i % map.width;
+        const y = (i / map.width) | 0;
+        if (own.shape === 'grove') pillars.push([x, y]);
+        else roots.push([x, y, own.horizontal]);
+        continue;
+      }
       const x = i % map.width;
       const y = (i / map.width) | 0;
       (hash2(x, y, 13) < 0.6 ? rocks : stumps).push([x, y]);
@@ -748,6 +779,63 @@ export class LevelView {
     place(stumps, stumpGeo, crystal
       ? new THREE.MeshStandardMaterial({ color: this.look.materials.stump, roughness: 0.25, metalness: 0.1, emissive: glow, emissiveIntensity: 0.16, flatShading: true })
       : new THREE.MeshStandardMaterial({ color: this.look.materials.stump, roughness: 1, flatShading: true }));
+    if (pillars.length) this.buildShapePillars(pillars);
+    if (roots.length) this.buildShapeRoots(roots);
+  }
+
+  /** Grove colonnades (W3b): old trunk stubs with a flared foot and a moss crown, one draw call. */
+  private buildShapePillars(cells: Array<[number, number]>): void {
+    const P = ENVIRONMENT.shapeProps.pillar;
+    const bark = new THREE.Color(this.look.materials.trunk);
+    const moss = new THREE.Color(this.look.materials.moss);
+    const geo = mergeGeometries([
+      tinted(new THREE.CylinderGeometry(P.radiusTop, P.radiusFoot, P.height, P.sides, 1, true).translate(0, P.height / 2, 0), bark),
+      tinted(new THREE.ConeGeometry(P.flare, P.flareHeight, P.sides, 1, true).translate(0, P.flareHeight / 2, 0), bark.clone().multiplyScalar(0.8)),
+      tinted(new THREE.DodecahedronGeometry(P.crown, 0).scale(1, 0.55, 1).translate(0, P.height, 0), moss),
+    ]);
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), cells.length);
+    mesh.name = 'level.shapePillars';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    cells.forEach(([x, y], i) => {
+      this.dummy.position.set(x + 0.5, 0, y + 0.5);
+      this.dummy.rotation.set(0, hash2(x, y, 31) * Math.PI * 2, 0);
+      const s = 1 + (hash2(x, y, 32) - 0.5) * 2 * P.scaleJitter;
+      this.dummy.scale.set(s, s * (0.9 + hash2(x, y, 33) * 0.2), s);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(i, this.dummy.matrix);
+      mesh.setColorAt(i, this.tmpColor.setScalar(0.85 + hash2(x, y, 34) * 0.3));
+    });
+    this.group.add(mesh);
+  }
+
+  /** Ridge roots (W3b): a root lying along the ridge in each cell, with a knot and moss on some, one draw call. */
+  private buildShapeRoots(cells: Array<[number, number, boolean]>): void {
+    const R = ENVIRONMENT.shapeProps.root;
+    const bark = new THREE.Color(this.look.materials.trunk);
+    const geo = mergeGeometries([
+      tinted(new THREE.CylinderGeometry(R.radius, R.radius * 1.15, R.length, 6, 1, true).rotateZ(Math.PI / 2).scale(1, R.height / (R.radius * 2), 1).translate(0, R.height / 2, 0), bark),
+      tinted(new THREE.DodecahedronGeometry(R.knots, 0).translate(0.18, R.height * 0.8, 0.06), bark.clone().multiplyScalar(1.15)),
+    ]);
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), cells.length);
+    mesh.name = 'level.shapeRoots';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    // Instance colors multiply the bark's vertex color: this tint turns a root moss-colored.
+    const moss = new THREE.Color(this.look.materials.moss);
+    const mossTint = new THREE.Color(Math.min(3, moss.r / Math.max(0.02, bark.r)), Math.min(3, moss.g / Math.max(0.02, bark.g)), Math.min(3, moss.b / Math.max(0.02, bark.b)));
+    cells.forEach(([x, y, horizontal], i) => {
+      this.dummy.position.set(x + 0.5, 0, y + 0.5);
+      // The root's long axis (local x) follows the ridge: along x for a ridge running along x, along z otherwise.
+      this.dummy.rotation.set(0, (horizontal ? 0 : Math.PI / 2) + (hash2(x, y, 35) - 0.5) * 2 * R.yawJitter, 0);
+      this.dummy.scale.setScalar(0.9 + hash2(x, y, 36) * 0.25);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(i, this.dummy.matrix);
+      if (hash2(x, y, 37) < R.mossShare) this.tmpColor.copy(mossTint);
+      else this.tmpColor.setScalar(0.85 + hash2(x, y, 38) * 0.3);
+      mesh.setColorAt(i, this.tmpColor);
+    });
+    this.group.add(mesh);
   }
 
   /** Second obstacle of the kit: tree stump, stone coffin or masonry block (origin at floor level). */

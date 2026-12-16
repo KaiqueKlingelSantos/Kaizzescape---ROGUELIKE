@@ -546,3 +546,26 @@ Statues cost more calls than heroes (each statue part is drawn with its own mate
 **Floor soak** (`node e2e/soak.mjs`): SOAK OK (Low, 3 runs × 6 floors, authored Kaizz on every floor). Per floor, the same counts every run, and the same as §7.18: geometries 25 / 33 / 33 / 32 / 30 / 31, textures 6, live programs 38–39. Heap after GC: 20.7–24.3 MB, about 1 MB above §7.18 (20.5–23.0 MB). The culler's sorted CPU copy of each static mesh is the likely share, but it was not measured separately. Programs compiled since boot rise by 4 at each new run (39 → 43 → 47 on the first floor) and by up to 2 within a run; §7.18 did not record that figure, so it is not compared.
 
 **Not measured:** frame time, GPU time and memory on the Steam Deck or any real GPU. Under SwiftShader the overlay's frame times (0.3–1 s) measure the software rasterizer, not the game.
+
+### 7.21 World Evolution W3b (Forest room shapes) — measured
+
+**What changed.** Forest combat and elite rooms take a shape (glade, grove, ridge, hollow) in a fifth generation stage. Grove pillars and ridge roots are two new instanced meshes, one draw call each. Details and every table: `docs/world/QA_WORLD_REPORT.md` §7.2 and `docs/world/PROCEDURAL_GENERATION.md` §4. Production build under SwiftShader (§1).
+
+**Run scenes** (`node e2e/renderstats.mjs --check`, authored Kaizz, Forest seed 8919; before = §7.20):
+
+| Preset | Scene | Draw calls before → after | Triangles before → after |
+|---|---|---|---|
+| Low | empty combat room / 10 enemies + multishot / boss phase 3 | 22 → 23 / 96 → 88 / 47 → 55 | 27,162 → 27,153 / 36,547 → 36,645 / 34,062 → 39,345 |
+| Medium | same | 35 → 36 / 109 → 101 / 60 → 68 | 27,175 → 27,166 / 36,560 → 36,658 / 34,075 → 39,358 |
+| High, Ultra | same | 45 → 48 / 154 → 148 / 76 → 85 | 35,801 → 37,852 / 49,582 → 50,886 / 43,853 → 49,432 |
+
+- RENDER CHECK OK: 12 scenes within budget (highest 148 of 280), the overlay matches the renderer. Programs 40 at Low/Medium (39 before), 47 at High/Ultra.
+- Per-object A/B at Low, same build with the stage turned off: the empty room adds the ridge roots (+1); the multishot scene draws fewer effects (−8) because the ridge changes where enemies and projectiles go; the boss scene adds the grove pillars (+1) and more Thornveil telegraph meshes, since the run reaches phase 3 along a different path. The shape meshes themselves cost one draw call each when in view (two with shadows at High).
+
+**CPU.**
+- `npm run bench`: `stress forest 60` 0.135 → 0.124 ms avg (p99 0.305 → 0.298); `thornveil phase 3` 0.032 → 0.031 ms (p99 0.191 → 0.188). `generateFloor` (40 Forest seeds) 5.150 → 8.264 ms avg, p99 16.8 → 29.5 ms, inside the 50 ms budget; the 10,000-seed batch gives avg 6.48 ms and p99 17.53 ms with shapes, against 3.78 / 14.19 ms without, in the same run.
+- `stress 60 enemies` (Forest seed 8919, whose first fight room is now a ridge) read 0.167 → 0.232 ms avg in the bench, but untouched biomes moved as much in the same run (Ruins 0.144 → 0.225 ms). In-process A/B, 12 alternating runs each with and without shapes: +1.8 % (mean) and +5.4 % (median).
+
+**Floor soak** (`node e2e/soak.mjs`): SOAK OK (Low, 3 runs × 6 floors). Forest floor: geometries 26 (25 before), programs 40 (39). Other floors unchanged. Heap after GC 20.8–24.3 MB. Programs compiled since boot rise by 5 per run (4 before): the shape props' material is compiled again in each Forest floor's prewarm, never mid-combat.
+
+**Not measured:** frame time, GPU time and memory on the Steam Deck or any real GPU.

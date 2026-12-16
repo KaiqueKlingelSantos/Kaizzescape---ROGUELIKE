@@ -1,7 +1,9 @@
 import { Rng, streamFor } from '../core/rng';
 import type { BiomeDef } from '../data/biomes';
 import { getEnemy, type Archetype } from '../data/enemies';
+import { ROOM_SHAPES, SHAPE_RULES, type RoomShapeId, type ShapedRoomType } from '../data/roomShapes';
 import { floorKindOf, type FloorKind } from '../data/runPlan';
+import { planShape } from './roomShapes';
 import { Tile, TileMap } from './tilemap';
 
 /**
@@ -10,6 +12,7 @@ import { Tile, TileMap } from './tilemap';
  *  2. Grid embedding (one room per coarse cell ⇒ rooms can never overlap) + corridor carving.
  *  3. Population (obstacles, hazards, spawn points, encounter waves from budgets, rewards).
  *  4. Validation (connectivity, secrecy, single boss entrance, spawn counts) with bounded retries.
+ *  5. Room shapes (biomes with a shape table): fight rooms of the valid floor are reshaped and laid out again.
  */
 export type RoomType = 'start' | 'combat' | 'elite' | 'treasure' | 'shop' | 'event' | 'secret' | 'boss';
 export type RewardType = 'none' | 'gold' | 'sigil' | 'heal' | 'relic' | 'chest' | 'shop' | 'shrine' | 'victory';
@@ -47,6 +50,10 @@ export interface Room {
   waves: SpawnSlot[][];
   reward: RewardType;
   neighbors: number[];
+  /** The room's shape (stage 5); undefined for a plain rectangle. */
+  shape?: RoomShapeId;
+  /** Tile indices of the obstacles the shape placed (grove pillars, ridge roots), for presentation to dress. */
+  shapeCells?: number[];
 }
 
 export interface Floor {
@@ -69,6 +76,11 @@ export interface Floor {
 export interface FloorOptions {
   /** The run's rift is open: a biome with a `riftBoss` always gets a secret room holding it. Ignored by other biomes. */
   rift?: boolean;
+  /**
+   * Run the room-shape stage (default true). `false` gives the same floor with every room left a rectangle: the
+   * graph, rooms, encounters and rewards are identical, so measurements can compare the two (W3b).
+   */
+  shapes?: boolean;
 }
 
 export const GEN = {
@@ -78,6 +90,8 @@ export const GEN = {
   maxAttempts: 40,
   minSpawnPoints: 6,
   doorClearance: 5,
+  /** Chance of a hazard patch in a non-boss room; the shape stage re-rolls it on the shaped room with the same chance. */
+  hazardChance: 0.45,
 } as const;
 
 interface GNode {
@@ -368,7 +382,7 @@ function populate(map: TileMap, rooms: Room[], biome: BiomeDef, seed: number, se
   const encounterRng = streamFor(seed, 'encounters');
   const rewardRng = streamFor(seed, 'rewards');
   for (const room of rooms) {
-    placeObstacles(map, room, layoutRng, 0.45);
+    placeObstacles(map, room, layoutRng, GEN.hazardChance);
     findSpawnPoints(map, room, layoutRng);
     const budget = encounterBudget(room.depth, room.type);
     if (room.type === 'combat') {
@@ -473,9 +487,118 @@ export function generateFloor(seed: number, biome: BiomeDef, kind: FloorKind = f
       seed, biomeId: biome.id, kind, rift, width: map.width, height: map.height, map, rooms,
       startRoom: 0, bossRoom: rooms.findIndex((r) => r.type === 'boss'), attempts: attempt,
     };
-    if (validateFloor(floor).length === 0) return floor;
+    if (validateFloor(floor).length === 0) {
+      if (opts.shapes !== false) shapeRooms(floor, biome, attemptSeed);
+      return floor;
+    }
   }
   throw new Error(`Floor generation failed for seed ${seed} after ${GEN.maxAttempts} attempts`);
+}
+
+// ---------------------------------------------------------------- stage 5: room shapes
+/**
+ * World Evolution W3b (docs/world/PROCEDURAL_GENERATION.md §4). Runs on a floor that already passed validation, so
+ * the graph, rooms, encounters (enemy ids, elites) and rewards are exactly those of the plain floor: `shapes: false`
+ * returns that plain floor. Each room the biome's table names draws a shape from its own stream (`shape.<index>`),
+ * which no other stage reads. A plan whose main feature the doors would mostly erase is skipped. Otherwise the room
+ * is cleared back to plain floor, masked (src/world/roomShapes.ts), then its obstacles, hazard patch and spawn points
+ * are laid out again and its waves keep their enemies on the new spawn points. A try that leaves a door cut off from
+ * part of the room, too few spawn points or a blocked center is discarded; after `SHAPE_RULES.attempts` tries the
+ * room is restored as it was and stays a rectangle.
+ */
+function shapeRooms(floor: Floor, biome: BiomeDef, seed: number): void {
+  const table = ROOM_SHAPES[biome.id];
+  if (!table) return;
+  const { map } = floor;
+  for (const room of floor.rooms) {
+    const entries = table[room.type as ShapedRoomType];
+    if (!entries?.length) continue;
+    const rng = streamFor(seed, `shape.${room.index}`);
+    // Shapes in a weighted random order without repeats: a room whose doors rule one shape out tries the others.
+    const weights = entries.map((e) => e.weight);
+    const order: RoomShapeId[] = [];
+    while (order.length < entries.length) {
+      const i = rng.weightedIndex(weights);
+      order.push(entries[i].id);
+      weights[i] = 0;
+    }
+    const saved = saveRoom(map, room);
+    let kept = false;
+    for (let attempt = 0; attempt < SHAPE_RULES.attempts && !kept; attempt++) {
+      const shape = order[attempt % order.length];
+      const plan = planShape(shape, room, rng);
+      if (plan.keptShare < SHAPE_RULES.minKept || plan.keptCore < SHAPE_RULES.minCore[shape]) continue;
+      clearRoom(map, room);
+      const cells = plan.cells;
+      for (const c of cells) {
+        map.set(c.x, c.y, c.tile);
+        if (c.tile === Tile.Wall) map.roomOf[c.y * map.width + c.x] = -1; // walls belong to no room (tilemap.ts)
+      }
+      if (!doorsReachAll(map, room)) continue;
+      room.spawnPoints = [];
+      placeObstacles(map, room, rng, GEN.hazardChance);
+      findSpawnPoints(map, room, rng);
+      if (room.spawnPoints.length < GEN.minSpawnPoints || map.get(room.cx, room.cy) !== Tile.Floor) continue;
+      room.waves = saved.waves.map((wave) => assignSpawns(room, wave.map((s) => s.enemyId), wave[0]?.elite ?? false, rng));
+      room.shape = shape;
+      room.shapeCells = cells.filter((c) => c.tile === Tile.Obstacle).map((c) => c.y * map.width + c.x);
+      kept = true;
+    }
+    if (!kept) restoreRoom(map, room, saved);
+  }
+}
+
+interface SavedRoom {
+  tiles: Uint8Array;
+  owners: Int16Array;
+  spawnPoints: Room['spawnPoints'];
+  waves: SpawnSlot[][];
+}
+
+function saveRoom(map: TileMap, room: Room): SavedRoom {
+  const tiles = new Uint8Array(room.w * room.h);
+  const owners = new Int16Array(room.w * room.h);
+  for (let y = 0; y < room.h; y++) {
+    for (let x = 0; x < room.w; x++) {
+      const idx = (room.y + y) * map.width + room.x + x;
+      tiles[y * room.w + x] = map.tiles[idx];
+      owners[y * room.w + x] = map.roomOf[idx];
+    }
+  }
+  return { tiles, owners, spawnPoints: room.spawnPoints, waves: room.waves };
+}
+
+function restoreRoom(map: TileMap, room: Room, saved: SavedRoom): void {
+  for (let y = 0; y < room.h; y++) {
+    for (let x = 0; x < room.w; x++) {
+      const idx = (room.y + y) * map.width + room.x + x;
+      map.tiles[idx] = saved.tiles[y * room.w + x];
+      map.roomOf[idx] = saved.owners[y * room.w + x];
+    }
+  }
+  room.spawnPoints = saved.spawnPoints;
+  room.waves = saved.waves;
+  room.shape = undefined;
+  room.shapeCells = undefined;
+}
+
+/** Back to the carved rectangle: plain floor owned by the room (fight rooms hold only floor, obstacles and hazards). */
+function clearRoom(map: TileMap, room: Room): void {
+  for (let y = room.y; y < room.y + room.h; y++) {
+    for (let x = room.x; x < room.x + room.w; x++) {
+      map.set(x, y, Tile.Floor);
+      map.roomOf[y * map.width + x] = room.index;
+    }
+  }
+}
+
+/** True if every walkable tile of the room is reached from every door without leaving the room. */
+function doorsReachAll(map: TileMap, room: Room): boolean {
+  const total = countWalkable(map, room);
+  return room.doors.every((d) => {
+    const entry = stepInside(room, d.tiles[1].x, d.tiles[1].y);
+    return roomFloodCount(map, room, entry.x, entry.y) === total;
+  });
 }
 
 /**

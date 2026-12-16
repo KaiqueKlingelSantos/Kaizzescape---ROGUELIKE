@@ -2,6 +2,37 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-16 — World Evolution W3b: Forest room shapes (glade, grove, ridge, hollow)
+
+Second step of the Forest pilot. Forest fight rooms stop being plain rectangles: each takes one of four shapes that change cover and movement. Generation of every other biome, and every stream of the Forest except the new one, is unchanged.
+
+**Built**
+- `src/data/roomShapes.ts`: the shape table (Forest combat and elite rooms, four shapes, equal weights) and `SHAPE_RULES` (door approach, center clearance, tries, minimum kept feature, per-shape sizes).
+- `src/world/roomShapes.ts`: the masks (notched corners, pillar lines, a 2-tile ridge with two gaps, stepped walls with alcoves), `planShape` (picks, with the room's stream, among the placements that keep most of the shape after the safety rules) and `cellsAxis` (the direction a ridge runs).
+- `src/world/dungeon.ts`: stage 5, `shapeRooms`, after validation. One stream per room (`shape.<index>`); up to six tries; obstacles, the hazard patch and spawn points placed again on the shaped room; waves keep their enemies; exact restore when no try fits. `GEN.hazardChance` names the hazard chance both stages use. `{ shapes: false }` returns the plain floor.
+- `src/render/level.ts`: grove pillars (trunk stubs with a moss crown) and ridge roots laid along the ridge, one draw call each, tokens in `ENVIRONMENT.shapeProps` (`src/data/artDirection.ts`).
+- `src/dev/stage.ts` reports room shapes; `e2e/worldtour.mjs --shapes` captures every shape.
+- `tests/room-shapes.test.ts` (12, written before the code): batch invariants, stream isolation, golden digests of the other biomes and the unshaped Forest, door reachability, determinism, mask safety, kept feature, plan reporting, ridge direction, hazard patches kept, non-fight rooms untouched.
+
+**Fixed during the work** (each caught by a test or a capture before commit):
+- A first version before population changed the Forest's attempt counts through the `layout` and `encounters` streams: redesigned as a stage after validation.
+- Ridges collapsed to a few tiles in four-door rooms: best-placement planning and the kept-feature rule.
+- Glade notches counted tiles outside the room as wanted: no glade was ever kept.
+- Ridge roots were turned by the room's proportions, but a ridge can run along the short side: they now follow `cellsAxis`.
+
+**Measured** (full tables: `docs/world/QA_WORLD_REPORT.md` §7.2, `docs/PERFORMANCE_REPORT.md` §7.21)
+- 10,000 Forest seeds: 99.0 % of fight rooms shaped, 23–27 % per shape; mean open share 82.8–89.0 % per shape (86.0 % overall, 98.0 % before); generation p99 17.53 ms (max 40.96 ms).
+- Hazard patches: 42.3 % of shaped fight rooms against 41.8 % of plain ones (1,000 seeds).
+- Simulation: `stress forest 60` and `thornveil phase 3` unchanged within noise; in-process A/B of the shaped stress room +1.8 % (mean) to +5.4 % (median).
+- Render: Forest views +0 to +3 draw calls (each attributed per object), other biomes identical.
+
+**Verified**
+- `npm run typecheck` clean.
+- `npm test`: 556 passed, 1 skipped. 10,000-seed batch: 10/10 (before the two last tests were added; they do not depend on the batch size).
+- `npm run bench`: 12/12.
+- `npm run build` OK. `npm run e2e`: 55/55. `node e2e/renderstats.mjs --check`: RENDER CHECK OK. `node e2e/soak.mjs`: SOAK OK. World tour and shapes tour: 0 errors.
+- Pending: the owner's review of `docs/world/captures/w3b-shapes/sheet-shapes.jpg`. Nothing was measured on a real GPU or device.
+
 ## 2026-12-16 — World Evolution W3a: chunk culling and hidden faces (Forest pilot, "pay first")
 
 First step of the Forest pilot, started by the owner ("Iniciar piloto Floresta"). It frees GPU budget before any new scenery is added. Generation, collisions, combat and every gameplay layer are unchanged.

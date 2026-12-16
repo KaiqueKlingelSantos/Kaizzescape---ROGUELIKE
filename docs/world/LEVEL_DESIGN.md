@@ -15,6 +15,8 @@
 | Elite room | 1.00 | Relic |
 | Combat room reward | 6.0 rooms: sigil, gold or heal | Pace |
 
+Since W3b (2026-12-16), Forest combat and elite rooms also take a shape (glade, grove, ridge, hollow; `PROCEDURAL_GENERATION.md` §4). Shapes change cover and movement, not the points of interest below.
+
 **Gaps** (audit W-P1-5, W-P1-6):
 - nothing optional inside rooms;
 - one event kind;

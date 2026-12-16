@@ -33,3 +33,4 @@
 |---|---|---|
 | 2026-12-16 | W1 audit | Register created; no change to assets |
 | 2026-12-16 | W3a pay first | No new asset. Code-generated geometry trimmed of faces never visible: floor slab and cliff skirt boxes keep top, +x and +z faces (6 of 12 triangles); tree trunks are open tubes (12 of 24); canopy cones (7 of 14) and grass blades (4 of 8) lose their undersides. Static meshes named `level.*` for measurement |
+| 2026-12-16 | W3b room shapes | No new asset. Two code-built props in `src/render/level.ts`, tokens in `ENVIRONMENT.shapeProps`: grove pillars (`buildShapePillars`: open 7-sided trunk, flared foot cone, flattened moss dodecahedron crown, vertex colors, one instanced draw) and ridge roots (`buildShapeRoots`: a squashed lying cylinder with a knot, laid along the ridge, 35 % moss-tinted, one instanced draw). Colors come from the biome's trunk and moss materials |

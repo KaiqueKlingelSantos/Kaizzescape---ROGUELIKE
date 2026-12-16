@@ -287,3 +287,51 @@ Every row is measured with the same tools and seed as §3 before a target is cal
 - W-P1-3 (whole floor drawn every frame): **resolved**. The triangle count now follows the view.
 - W-P1-4 (wasted triangles): **partially resolved**. Hidden faces are gone from the floor, cliffs, trunks, canopies and grass. Pebbles and the other biomes' ring props keep their shapes and are only culled.
 - Nothing was measured on a real GPU or device, so frame times are still "not measured".
+
+### 7.2 Phase 3b — room shapes (Forest pilot), 2026-12-16
+
+**What changed.**
+- `src/world/dungeon.ts`: a fifth generation stage shapes Forest combat and elite rooms after the floor passes validation (`PROCEDURAL_GENERATION.md` §4). Masks and placement: `src/world/roomShapes.ts`; table and rules: `src/data/roomShapes.ts`. The hazard chance is now the named rule `GEN.hazardChance` (same value, 0.45).
+- `src/render/level.ts`: the obstacles a shape placed get their own dressing: grove pillars (`level.shapePillars`) and ridge roots laid along the ridge (`level.shapeRoots`), one draw call each. Tokens: `ENVIRONMENT.shapeProps`.
+- `src/dev/stage.ts` reports each room's shape; `e2e/worldtour.mjs --shapes` captures two rooms of every shape.
+- Not changed: every other biome (golden digests over 500 seeds), the Forest's graph, rooms, doors, rewards and wave enemies (isolation test), combat rules, collisions (shapes use the existing `Wall` and `Obstacle` tiles).
+
+**Generation (10,000 Forest seeds).** 99.0 % of fight rooms take a shape; each shape is 23–27 % of them. Mean open share: glade 85.4 %, grove 89.0 %, ridge 86.8 %, hollow 82.8 %, all fight rooms 86.0 % (98.0 % before). Spawn points: 10.4–11.3 per shaped room (13.3 before; the floor is 6). Generation: avg 6.48 ms, p99 17.53 ms, max 40.96 ms per floor (3.78 / 14.19 / 23.96 ms without the stage). Full table: `PROCEDURAL_GENERATION.md` §4.
+
+**Acceptance criteria of Phase 3b (`WORLD_ART_DIRECTION.md`):**
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| 10,000-seed batch passes every invariant | **Met** | `KZS_SHAPE_SEEDS=10000 npx vitest run tests/room-shapes.test.ts`: 10/10 in 90 s |
+| Generation p99 < 50 ms | **Met: 17.53 ms** (max 40.96 ms) | Same batch |
+| Fight rooms keep ≥ 6 spawn points and door clearance | **Met** | Batch; mask test over every door approach (200 seeds); every door floods every walkable tile (300 seeds) |
+| Open share 80–92 % | **Met for every shape's mean** (82.8–89.0 %); the lowest single hollow room is 67.6 % | Batch |
+| `stress forest 60` and `thornveil phase 3` within 10 % | **Met** | Bench below |
+| Owner reviews a capture sheet of every shape | **Pending (owner)** | `docs/world/captures/w3b-shapes/sheet-shapes.jpg` |
+
+**Simulation cost (`npm run bench`, Node).** `stress forest 60`: 0.135 → 0.124 ms avg, 0.305 → 0.298 ms p99. `thornveil phase 3`: 0.032 → 0.031 ms avg, 0.191 → 0.188 ms p99. The generic `stress 60 enemies` scene runs in Forest seed 8919, whose first fight room is now a ridge; in the same bench run it read 0.167 → 0.232 ms avg, but the scenes of untouched biomes moved as much (Ruins 0.144 → 0.225, Void 0.110 → 0.161), so most of that is machine load. An in-process A/B of that scene with and without shapes, 12 alternating runs each, gives +1.8 % (mean) and +5.4 % (median): 0.168 → 0.171 ms and 0.154 → 0.162 ms.
+
+**In-game view (production bundle, SwiftShader, Medium, seed 8919; `node e2e/worldtour.mjs --label w3b`).** Every view of the other five biomes is identical to W3a (draw calls, triangles, geometries). Forest:
+
+| View | Draw calls W3a → W3b | Triangles W3a → W3b | Why the draw calls changed (per-object A/B, same build with the stage off) |
+|---|---|---|---|
+| Start | 35 → 36 | 15,649 → 16,837 | Ridge roots of the next room in view |
+| Combat (a ridge) | 35 → 36 | 27,881 → 28,124 | Ridge roots |
+| Treasure | 39 → 41 | 12,062 → 13,760 | Rocks and stumps: obstacles in shaped rooms are placed again, and a chunk of them is now in view |
+| Event | 38 → 41 | 21,301 → 21,675 | Ridge roots, and the hazard spikes and edge (patches moved, so their merged mesh is now in view) |
+| Shop | 65 → 65 | 14,188 → 14,638 | — |
+| Boss | 35 → 38 | 22,327 → 22,841 | Grove pillars, and the hazard spikes and edge |
+
+All views stay far under the ceilings (Low 180, Medium 195). The Forest floor holds one more live program (40, the vertex-colored material of the shape props), compiled in the floor's shader prewarm.
+
+**Run scenes (`node e2e/renderstats.mjs --check`).** RENDER CHECK OK, 12 scenes within budget, the overlay matches the renderer. Draw calls W3a → W3b: Low 22 → 23 / 96 → 88 / 47 → 55, Medium 35 → 36 / 109 → 101 / 60 → 68, High and Ultra 45 → 48 / 154 → 148 / 76 → 85. Per-object A/B at Low: the empty room adds the roots (+1); in the multishot scene the ridge changes where enemies and projectiles go, so fewer effects are in view (−8); the boss scene adds the grove pillars (+1) and more Thornveil telegraph meshes, because the run reached phase 3 along a different path. Full table: `PERFORMANCE_REPORT.md` §7.21.
+
+**Floor soak (`node e2e/soak.mjs`).** SOAK OK: 3 runs × 6 floors with the same counts every run. Forest floor: geometries 26 (25 in W3a), programs 40 (39). Other floors unchanged. Heap after GC 20.8–24.3 MB (W3a 20.7–24.3). Programs compiled since boot rise by 5 per run (4 in W3a): the shape material's program is released while the run is in other biomes and compiled again in the next Forest floor's prewarm.
+
+**Images.** `docs/world/captures/w3b-shapes/sheet-shapes.jpg` (two rooms of each shape, seeds 8919–8920) and `docs/world/captures/w3b/sheet-tour.jpg`. The glade reads as a rounded clearing, the grove as two colonnades of trunk stubs, the ridge as a line of fallen roots with two openings, and the hollow as a stepped room with alcoves. Read from the captures, not measured: the grove pillars are dark against the floor at Medium and could use more value contrast in Phase 6 (light pools).
+
+**Findings.**
+- W-P1-1 (rooms are rectangles) and W-P1-2 (no cover inside rooms) are **resolved in the Forest**. Other biomes are unchanged by design until the pilot is approved (Phase 8).
+- New, for the playtest: hollow rooms can drop to 67.6 % open; shaped rooms have about 2 fewer spawn points on average (still ≥ 6).
+- Nothing was measured on a real GPU or device.
+

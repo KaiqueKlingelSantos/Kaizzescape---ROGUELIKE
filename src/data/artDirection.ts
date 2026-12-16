@@ -744,6 +744,16 @@ export const ENVIRONMENT = {
    */
   culling: { chunkSize: 8, margin: 2, minInstances: 48 },
   /**
+   * Dressing of the obstacles a room shape places (World Evolution W3b, src/world/roomShapes.ts). Grove pillars are
+   * old trunk stubs with a flared foot and a moss crown; ridge cells are roots lying along the ridge. Both stay at or
+   * below 1.6 m so they never hide an actor behind them for long in the iso view (walls are the only taller blockers).
+   * Colors come from each biome's `trunk` and `moss` tokens.
+   */
+  shapeProps: {
+    pillar: { height: 1.45, radiusTop: 0.3, radiusFoot: 0.4, flare: 0.62, flareHeight: 0.32, crown: 0.36, sides: 7, scaleJitter: 0.16 },
+    root: { radius: 0.3, length: 1.15, height: 0.34, knots: 0.22, mossShare: 0.35, yawJitter: 0.35 },
+  },
+  /**
    * The Unraveler's chasm (Tile.Rift): an unlit near-black cover (a hole at any light level, under every overlay:
    * blob shadows 0.02, telegraphs 0.045) and pale thread rims, cooler and dimmer than the damage-hazard edge.
    */
