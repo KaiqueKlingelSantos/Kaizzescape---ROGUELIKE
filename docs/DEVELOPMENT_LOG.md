@@ -2,6 +2,44 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-17 — Character Stage 5 (4 of 5): Sefa, the Inverted Anchor (Blender model, 12 clips, portrait, icon)
+
+Stage 5 continues in unlock order. Sefa is the fifth authored hero. The owner has not reviewed Sefa (or Brann, Vessa and Orin) yet.
+
+**Built**
+- **Model (`art/blender/heroes/sefa.py`, `build.py sefa`):** the shared skeleton (about 1.75 m to the head top) plus 10 extra bones: an orbit arm from the hips joint and the anchor on it, three chain links, two pebble arms and three scarf bones. LOD0 has 11,522 triangles and LOD1 has 3,924. A shaved head with a calm, open face; a slate robe whose cloth falls upward (hugging the legs to a turned-up hem at the knees, billowing above the sash at the chest: the inverted wedge); wide sleeves; sand leg wraps and bare feet pointing down; a periwinkle scarf rising from the neck; plain wooden beads on the left wrist; an upside-down iron anchor on its chain and two pebbles orbiting her; a floating ring of slate stone above the head. The file is 1,297,220 B. `check_determinism.py sefa` reads DETERMINISTIC (sha256 `e42f46e2…`, the committed file).
+- **Hover:** the hips ride 0.30 m above their rest height in every base clip except death and defeat, where gravity returns.
+- **Post pass:** keys the orbit arm, the anchor, the chain, the pebbles and the scarf on every frame of the base clips: the anchor sweeps round the hips joint (three turns in `select`), the chain trails with its free end curling up, the scarf leans back into the travel and ripples; in death and defeat everything comes down and lies on the floor. Details: `CHARACTER_ASSET_PIPELINE.md` §13.1.
+- **12 clips:** all at their specified lengths. Entrance falls in head first and flips upright; idle turns slowly in the air while the thumb clicks two beads along; the flourish is a backward somersault; run is a glide and dash a twirl; victory flips upside down with the joy face; defeat drops her to her knees on tucked toes with the anchor beside her; death lays her on her side. Floor pass: lift 0 except death 0.021 m and defeat 0.011 m.
+- **Data and UI:** the `char.sefa` entry in `HERO_ASSETS` (three-quarter portrait, the head under the ring, lit from above the head: `lightSocket: 'socket_head'`; a higher frame centre because she hovers) and the `char.sefa` icon in `HERO_ICON`: the anchor upside down, the accent thread the tilted orbit it swings on.
+- **Portrait:** `public/portraits/sefa.png` from `node e2e/portraits.mjs`. `kaizz.png`, `brann.png`, `vessa.png` and `orin.png` came out byte-identical.
+- **Captures:** `docs/visual/s5/sefa/` (16 images: nine clips, overlays, head, turnaround, LOD0/LOD1/procedural, select and run at 1920).
+
+**Similarity and culture (design guidelines §8)**
+- Plain wooden beads with no symbol; robe colors and cut copy no real monastic order.
+- Added here: the raised palm faces up, never forward, so the signature pose is not the abhaya gesture.
+- The floating ring read as a halo twice. First as a thin golden ring; it was tilted on two axes and turned slate. Then the in-game captures still showed a thin glowing circle, because the continuous accent inlay glowed under bloom. It is now a chunky nine-sided stone with three short accent runes. Whether any ring above the head is acceptable is flagged for the owner's cultural review (`CHARACTER_ASSET_PIPELINE.md` §13.5, S7).
+
+**Bugs found and fixed**
+- **Feet through the floor in death (−0.047 m) and defeat (−0.187 m, the toes in the kneel):** the feet are flattened before landing, "touch", "give" and "sink" keys were added, and the kneel is on tucked toes placed with an IK helper (`_on_ball`). The floor pass's own keys had bent the neighbouring frames below the floor; with small raw dips it no longer does.
+- **A long, thin neck:** the collar was raised, the neck thickened and tapered, the scarf wrap made thicker and higher, and the head lowered 1 cm.
+- **A jagged staircase hairline** (a scalp shell over the head): removed; the head ellipsoid has more segments (26 × 18).
+- **Sleepy eyes:** the upper lid's rest angle went from −4° to −22°, and every lid key was adjusted.
+- **The icon failed `ui-data.test.ts`:** an arc rotation of 340 broke the 0–24 number rule; the arc is drawn with rotation 20 and mirrored end points.
+- **The portrait's palm was blown white:** the light socket moved from the right hand to the head, and the frame was re-centred.
+
+**Verified**
+- **Tests:** typecheck clean; `npm test` 571 passed, 1 skipped (46 files). `char.sefa` in the authored list of `hero-asset-spec` failed first (no entry), then passed; the portrait and icon tests cover Sefa through the data.
+- **Benchmarks:** `npm run bench` 12/12 (stress 60 avg 0.132 ms, p99 0.292 ms; 1500 projectiles avg 0.200 ms, p99 0.583 ms).
+- **E2E:** `npm run build && npm run e2e` 55/55. Kaizz, Brann, Vessa, Orin and Sefa run authored; Ilunë runs procedural.
+- **Render check:** `renderstats --check --hero char.sefa` passes in all 12 scenes on the authored model, and again under `?heroAsset=off`; the default check passes too. Draw calls, procedural → authored, in the empty room: low 31→23, medium 44→36, high and ultra 62→48. Hero select with all heroes unlocked: 31 / 44 / 77 / 77. Details in `docs/PERFORMANCE_REPORT.md` §7.24.
+- **Bundle:** main chunk 1,291.15 kB, parser chunk 45.32 kB.
+- **Soak:** `node e2e/soak.mjs` SOAK OK (3 runs, 18 floors, authored Kaizz): no growth in geometries or textures, heap within 8 MB.
+- **Not verified:**
+  - Frame time, load time and memory on the Steam Deck or a real GPU (SwiftShader only).
+  - Criterion S6 is Partial: the beads' click and the anchor's thud are sounds that are not made, and the laugh is the joy expression only.
+  - The owner's review, including the cultural question about the ring.
+
 ## 2026-12-16 — Character Stage 5 (3 of 5): Orin, the Starwright (Blender model, 12 clips, portrait, icon)
 
 Stage 5 continues in unlock order. Orin is the fourth authored hero. The owner has not reviewed Orin (or Brann and Vessa) yet.

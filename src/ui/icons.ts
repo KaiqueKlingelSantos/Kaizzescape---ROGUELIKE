@@ -159,6 +159,12 @@ export const HERO_ICON: Readonly<Record<string, { shape: string; thread: string 
     shape: 'M3 12 A9 9 0 1 1 21 12 A9 9 0 1 1 3 12 M12 1.4 L12 3 M12 21 L12 22.6 M12 9.6 Q12 12 14.4 12 Q12 12 12 14.4 Q12 12 9.6 12 Q12 12 12 9.6 Z M7.6 13.5 Q7.6 15.2 9.3 15.2 Q7.6 15.2 7.6 16.9 Q7.6 15.2 5.9 15.2 Q7.6 15.2 7.6 13.5 Z M16.4 7.2 Q16.4 8.9 18.1 8.9 Q16.4 8.9 16.4 10.6 Q16.4 8.9 14.7 8.9 Q16.4 8.9 16.4 7.2 Z',
     thread: 'M5.2 16.8 L18.8 7.2',
   },
+  // Sefa (roster §2.5): the anchor upside down (its ring at the foot, the stock just above it, the crown at the top
+  // with the arms arcing down to their flukes); the thread is the tilted orbit it swings on.
+  'char.sefa': {
+    shape: 'M12 4.6 L12 18.2 M10.6 19.6 A1.4 1.4 0 1 1 13.4 19.6 A1.4 1.4 0 1 1 10.6 19.6 M9 16.2 L15 16.2 M6.4 10.4 C6.6 6.6 9.2 4.6 12 4.6 C14.8 4.6 17.4 6.6 17.6 10.4 M4.9 9.2 L6.4 11.6 L7.9 9.2 M16.1 9.2 L17.6 11.6 L19.1 9.2',
+    thread: 'M2.4 9 A10.2 4 20 1 1 21.6 16 A10.2 4 20 1 1 2.4 9',
+  },
 };
 
 /** A hero's profile icon with its thread in the hero's accent, or null when the hero has none yet. */

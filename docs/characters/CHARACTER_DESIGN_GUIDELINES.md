@@ -106,7 +106,7 @@ public/models/heroes/<hero>.glb                                  meshopt geometr
 | Vessa | A needle-and-thread fighter recalls Hornet (*Hollow Knight*, Team Cherry), who fights with a needle on a thread. | Medium | Keep Vessa tall and human with a gown and collar, the needle used as a lance and sewing tool, the thread bound to blood; never a small red-cloaked, horned silhouette or a thrown needle on a line. |
 | Brann | Lantern-carrying jailer: a common fantasy trope. | Low | Keep the repentance story and the ring of broken keys as his own. |
 | Orin | Armillary sphere and star book: common astronomer imagery. | Low | — |
-| Sefa | A gravity-defying monk: a common trope. | Low (cultural review below) | Plain beads with no real religion's symbols. |
+| Sefa | A gravity-defying monk: a common trope. A floating ring above the head can read as a halo, and a raised open palm facing forward is the abhaya gesture of Buddhist and Hindu iconography. | Low (cultural review below) | Plain beads with no real religion's symbols. As built (Stage 5): the raised palm faces up, never forward; the ring is a chunky, tilted, nine-sided slate stone with three small runes, not a thin glowing circle. Whether any ring above the head is acceptable is for the owner's cultural review. |
 | Ilunë | Four arms with a halo can read as religious iconography (for example of South Asian traditions). | Medium (cultural sensitivity) | Make the arms read as loom machinery (shuttles passing a weft), avoid lotus, specific hand gestures (mudras) or deity attributes; review with people from the cultures concerned. |
 
 **Sensitive themes:**

@@ -634,3 +634,38 @@ With everyone unlocked, the authored Orin adds one call at Low and Medium (the a
 **Soak** (`node e2e/soak.mjs`, 3 runs × 6 floors with the authored Kaizz as before): SOAK OK, no growth in geometries or textures, heap within 8 MB.
 
 **Not measured:** frame time, load time and memory on the Steam Deck or any real GPU.
+
+### 7.24 Character Stage 5 — Sefa (authored) — measured
+
+**What changed.** Sefa is the fifth hero with an authored file (`public/models/heroes/sefa.glb`). In a run the player is the skinned LOD1 (3 meshes, 49 joints, 3,924 triangles). In the select the hero is the LOD0 (11,522 triangles, 7 morph targets). Production build under SwiftShader (§1); the run figures compare with §7.23.
+
+**Run draw calls** (`node e2e/renderstats.mjs --check --hero char.sefa`, and the same with `--query heroAsset=off`):
+
+| Preset | Scene | Procedural → authored calls | Triangles (procedural → authored) | Programs (procedural → authored) |
+|---|---|---|---|---|
+| Low | empty combat room / 10 enemies + multishot / boss phase 3 | 31 → 23 / 96 → 88 / 63 → 55 | 25,083 → 27,135 / 34,575 → 36,627 / 37,275 → 39,327 | 38 → 40 |
+| Medium | same | 44 → 36 / 109 → 101 / 76 → 68 | 25,096 → 27,148 / 34,588 → 36,640 / 37,288 → 39,340 | 38 → 40 |
+| High, Ultra | same | 62 → 48 / 162 → 148 / 99 → 85 | 33,356 → 37,816 / 46,390 → 50,850 / 44,936 → 49,396 | 44 → 47 |
+
+- RENDER CHECK OK on both runs: 12 scenes within budget (highest 148 of 280), every row measured the expected model, the perf overlay matching the renderer.
+- In the empty room the authored Sefa draws the same 23 / 36 / 48 calls as the other authored heroes. It saves 8 calls a scene (14 with shadows) over the procedural model and adds 2,052 triangles (4,460 with shadows).
+- The authored LOD1 has 336 fewer triangles than Orin's: the empty room has 27,135 triangles at Low against 27,471 with Orin.
+- The boss scene draws 55 calls at Low with Sefa and with the default Kaizz on this build (Kaizz: 55 calls, 39,345 triangles), against 49 in Orin's runs: the Thornveil telegraph meshes in that scene depend on the path the run takes to phase 3 (§7.21), not on the hero model.
+
+**Hero select with every hero unlocked** (1920×1080, Kaizz focused; a profile with all six heroes unlocked written in the save's own envelope before boot; scratch script, as in §7.19):
+
+| Preset | Default profile (Kaizz + 5 statues) | Every hero unlocked (Kaizz, Brann, Vessa, Orin, Sefa authored; Ilunë procedural) | Ceiling |
+|---|---|---|---|
+| Low | 47 calls · 16,514 tris | 31 calls · 59,981 tris | 180 |
+| Medium | 60 · 16,527 | 44 · 59,994 | 195 |
+| High, Ultra | 126 · 35,197 | 77 · 120,294 | 280 |
+
+With everyone unlocked, the authored Sefa adds 3 calls at Low and Medium and saves 3 at High against Orin as the last authored hero (§7.23: 28 / 41 / 80), and adds about 11,500 triangles (21,500 with shadows). Geometries 35 and textures 41 on High with everyone unlocked (72 and 21 by default).
+
+**Load** (Chromium + SwiftShader, dev server; three runs, each the median of 5): fetch 7.6–9.5 ms, validation 1.1–1.2 ms, parse 13.4–16.5 ms (45 ms cold in the first run), LOD1 instance 0.5–0.6 ms, LOD0 instance 0.5–0.6 ms. The same script gave Orin 5.8 / 0.8 / 10.5 ms in §7.23 on another day; the spread between runs here (fetch 7.6–9.5 ms) shows how much the shared container varies, so the two heroes' load times cannot be ranked from these numbers.
+
+**File and GPU memory.** The file is 1,297,220 B (budget 1,500,000): animation is 225 KB of it (the post pass keys the orbit arm, the anchor, three chain links, two pebbles and three scarf bones on every frame of the base clips). GPU memory, estimated from buffer sizes: about 2.2 MB (LOD0 geometry 0.39 MB, LOD1 0.14 MB, palette 0.26 MB, LOD0 morph-target texture 1.39 MB).
+
+**Soak** (`node e2e/soak.mjs`, 3 runs × 6 floors with the authored Kaizz as before): SOAK OK, 18 floor visits, no growth in geometries or textures, heap within 8 MB, shader programs kept across floor changes.
+
+**Not measured:** frame time, load time and memory on the Steam Deck or any real GPU.

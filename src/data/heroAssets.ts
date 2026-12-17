@@ -164,6 +164,13 @@ export const HERO_ASSETS = {
       portrait: { url: 'portraits/orin.png', clip: 'select', t: 0.7, expression: 'expr_determined', weight: 0.4, yaw: 30,
         center: 1.65, height: 0.6, lightSocket: 'sphere_02' },
     },
+    {
+      characterId: 'char.sefa', hero: 'sefa', url: 'models/heroes/sefa.glb', top: 2.25, budget: HERO_ASSET_BUDGET,
+      // Roster §2.5: three-quarter bust, the shaved head under the floating stone ring, the scarf rising behind; the
+      // light comes from the head socket, under the ring's runes. She hovers, so the frame sits higher than the others'.
+      portrait: { url: 'portraits/sefa.png', clip: 'select', t: 0.7, expression: 'expr_joy', weight: 0.3, yaw: 30,
+        center: 2.0, height: 0.72, lightSocket: 'socket_head' },
+    },
   ] as readonly HeroAssetEntry[],
 };
 
