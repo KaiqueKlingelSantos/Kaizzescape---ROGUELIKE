@@ -126,3 +126,91 @@ export function expeditionPlan(biomeId: string): FloorPlan[] {
   if (!seam || !entry) throw new Error(`No seam leads to ${biomeId}`);
   return [{ biomeId, kind: entry.kind, tier: seam.tier }];
 }
+
+// ---------------------------------------------------------------- the Hearth floor (spec H3, D11)
+
+/** The hub's run plan: one floor of kind 'hub' (a World needs a RunState; nothing in the Hearth ends a run). */
+export const HEARTH_PLAN: FloorPlan[] = [{ biomeId: HEARTH_BIOME_ID, kind: 'hub' }];
+
+export type HearthStationKind = 'forge' | 'peddler' | 'starTable' | 'hall' | 'seam';
+
+/** A place in the Hearth the player walks up to: Interact there opens its screen (presentation, steps H3b–H5). */
+export interface HearthStationDef {
+  id: string;
+  kind: HearthStationKind;
+  /** The character that marks the station's spot in `HEARTH_LAYOUT`. */
+  glyph: string;
+  /** What a seam leads to: a biome id, or the Traversal's id. Null for the other stations. */
+  target: string | null;
+}
+
+/**
+ * The stations (spec D8, D9, D13): Garrow Vane's forge, Sel Marrow's stall, the Star Table (Constellation), the Hall
+ * of Weavers (3D select) and the seams, one per biome in `RUN_PLAN` order (glyphs 1–6, derived from `SEAMS`) and the
+ * Traversal (glyph T).
+ */
+export const HEARTH_STATIONS: readonly HearthStationDef[] = [
+  { id: 'station.forge', kind: 'forge', glyph: 'F', target: null },
+  { id: 'station.peddler', kind: 'peddler', glyph: 'P', target: null },
+  { id: 'station.star_table', kind: 'starTable', glyph: 'S', target: null },
+  { id: 'station.hall', kind: 'hall', glyph: 'H', target: null },
+  ...SEAMS.map((s, i) => ({ id: `station.seam.${s.biomeId.replace(/^biome\./, '')}`, kind: 'seam' as const, glyph: String(i + 1), target: s.biomeId })),
+  { id: 'station.seam.traversal', kind: 'seam', glyph: 'T', target: TRAVERSAL.id },
+];
+
+export const HEARTH_STATION_BY_ID: ReadonlyMap<string, HearthStationDef> = new Map(HEARTH_STATIONS.map((s) => [s.id, s]));
+
+/** Layout rules the floor validator enforces (world/hub.ts). Distances in meters (1 tile = 1 m), between tile centers. */
+export const HEARTH_RULES = {
+  /** Two stations' prompts never compete: more than twice the interact radius (ROOMS.interactRadius 1.7) apart. */
+  minStationSpacing: 4,
+  /** The arrival spot is outside every station's prompt. */
+  arrivalClearance: 5,
+} as const;
+
+/**
+ * The Hearth's authored layout (1 tile = 1 m; row = y, column = x). `#` wall, `.` floor, `o` a prop's footprint
+ * (an obstacle: cabin, forge, anvil, stall, crate, Star Table, the Hall's facade, a seam's veil, the hearth fire),
+ * `@` the arrival, and each station's glyph on the floor tile where its prompt sits.
+ *
+ * Composed for the isometric camera (ISO yaw 45°: the map's north-west is the top of the screen): the seams arc over
+ * the top of the plaza, the forge sits on the left, the Peddler on the right, the Star Table and the Hall below them,
+ * and the arrival at the bottom, south-east of the hearth fire. Original layout; it copies no other game's hub.
+ */
+export const HEARTH_LAYOUT: readonly string[] = [
+  '#####################################',
+  '#####################################',
+  '###############......################',
+  '############....o....o...############',
+  '###########o....6....T....###########',
+  '########....5.............###########',
+  '########..................###########',
+  '#######o.....................########',
+  '#####...4....................o#######',
+  '#####........................o#######',
+  '#####.....................P....######',
+  '####o..........................o#####',
+  '###..3........................#######',
+  '###........................##########',
+  '###.........................#########',
+  '##..........................#########',
+  '##.o2.......................#....####',
+  '##...............oo..............####',
+  '##...............oo..............####',
+  '##...........................H..ooo##',
+  '##..............................ooo##',
+  '###o1...........................ooo##',
+  '###...................@....##########',
+  '###........................##########',
+  '###.......................###########',
+  '####..o..................############',
+  '#######...F.............#############',
+  '#######......#........###############',
+  '#######....o#####.....###############',
+  '########ooo#####...S..###############',
+  '########ooo#####......###############',
+  '########ooo#####...oo################',
+  '################...oo################',
+  '#####################################',
+  '#####################################',
+];

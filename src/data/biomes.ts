@@ -39,6 +39,11 @@ export interface BiomeDef {
   hazard: { name: string; dps: number; slow: number };
   music: { root: number; bpm: number };
   lore: string;
+  /**
+   * The Weavers' Hearth (spec HUB_AND_PROGRESSION D11): generated from its authored layout as a floor of kind 'hub',
+   * never part of a run plan. It has no encounters, boss, hazard or doors.
+   */
+  hub?: boolean;
 }
 
 export const BIOMES: BiomeDef[] = [
@@ -139,6 +144,14 @@ export const BIOMES: BiomeDef[] = [
     palette: { floorA: 0x4a3a46, floorB: 0x52414e, wall: 0x1c141c, wallTop: 0x3a2a38, fog: 0x0a0610, ambient: 0x6a4a6a, key: 0xffe2b0, accent: 0xb8ffc8 },
     encounters: [], bossId: 'enemy.sovereign', hazard: { name: 'Fraying Threads', dps: 12, slow: 0.15 }, music: { root: 41, bpm: 88 },
     lore: 'The knot at the center of the Unwoven, where every stolen thread is wound around an empty throne.',
+  },
+  {
+    // The hub (spec HUB_AND_PROGRESSION D11, D13). `implemented` stays false until step H3b gives it its art-directed
+    // look (BIOME_LOOK); it is never part of a run plan either way. Palette: warm hearth floor, ember accent.
+    id: 'biome.hearth', name: "The Weavers' Hearth", implemented: false, hub: true,
+    palette: { floorA: 0x4a4238, floorB: 0x524a3f, wall: 0x1e1a18, wallTop: 0x3a332c, fog: 0x0c0a10, ambient: 0x7a6a8a, key: 0xffd2a0, accent: 0xffb45c },
+    encounters: [], bossId: '', hazard: { name: '', dps: 0, slow: 0 }, music: { root: 45, bpm: 72 },
+    lore: "A pocket of the Weave that Kaizz anchors between the prison's layers, where the seams to every layer are cut.",
   },
 ];
 

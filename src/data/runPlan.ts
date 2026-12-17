@@ -5,7 +5,7 @@ import { BIOME_BY_ID } from './biomes';
  * Heart, a boss-only floor. A run visits only the entries whose biome is implemented, so unfinished biomes
  * are skipped instead of shipped as placeholders.
  */
-export type FloorKind = 'floor' | 'heart';
+export type FloorKind = 'floor' | 'heart' | 'hub';
 
 export interface FloorPlan {
   biomeId: string;
@@ -26,8 +26,12 @@ export const RUN_PLAN: readonly FloorPlan[] = [
   { biomeId: 'biome.prison_heart', kind: 'heart' },
 ];
 
-/** The layout kind a biome is generated with: its run-plan entry's kind (a biome outside the plan is a normal floor). */
+/**
+ * The layout kind a biome is generated with: 'hub' for the Weavers' Hearth, else its run-plan entry's kind (a biome
+ * outside the plan is a normal floor).
+ */
 export function floorKindOf(biomeId: string, plan: readonly FloorPlan[] = RUN_PLAN): FloorKind {
+  if (BIOME_BY_ID.get(biomeId)?.hub) return 'hub';
   return plan.find((f) => f.biomeId === biomeId)?.kind ?? 'floor';
 }
 

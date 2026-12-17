@@ -703,3 +703,17 @@ With everyone unlocked, the authored Ilunë adds 3 calls at Low and Medium and s
 **Soak** (`node e2e/soak.mjs`, 3 runs × 6 floors with the authored Kaizz as before): SOAK OK, 18 floor visits, no growth in geometries or textures, heap 20.8–24.4 MB (within 8 MB), shader programs kept across floor changes.
 
 **Not measured:** frame time, load time and memory on the Steam Deck or any real GPU.
+
+### 7.26 Hub H3a — the Weavers' Hearth floor in the simulation — measured
+
+**What changed.** A new floor kind `'hub'`: the Hearth is read from an authored 37×35 layout (614 walkable tiles, one room, 11 station interactables, no enemies, doors or hazards). In the Hearth, `World.update` copies the input into one reused object with cast and strike cleared, so the hub path allocates nothing per tick for its input. Nothing changes on other floors (the `'hub'` branches are skipped there; `npm run bench` below). Node, the container's CPU; a scratch Vitest file, three runs.
+
+| Measurement | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| Hearth floor generation, 200 seeds (avg / p50 / p99 / max) | 0.113 / 0.066 / 0.907 / 0.981 ms | 0.116 / 0.066 / 0.950 / 1.118 ms | 0.113 / 0.064 / 0.856 / 0.993 ms |
+| Hearth tick, 3,600 ticks with cast held, strike, dash and Interact pressed (avg / p50 / p99 / max) | 0.009 / 0.006 / 0.038 / 2.388 ms | 0.009 / 0.006 / 0.036 / 1.980 ms | 0.009 / 0.006 / 0.041 / 1.606 ms |
+
+- Generation is the same work for every seed (the layout is authored), well inside the 50 ms floor budget. The isolated 1.6–2.4 ms tick maxima are single ticks in 3,600; their cause was not profiled.
+- `npm run bench` after the change: 12/12 passed (for example stress forest 60 avg 0.077 ms, p99 0.358 ms; 1500 projectiles avg 0.188 ms, p99 0.602 ms), within the spread of §7.25's runs.
+
+**Not measured:** rendering. The Hearth has no look, props or NPC rigs yet (step H3b), so there are no draw calls, captures or soak figures for it.

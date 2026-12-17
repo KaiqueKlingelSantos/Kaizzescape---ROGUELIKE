@@ -18,6 +18,7 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'biome.arcane_ruins': { name: 'As Ruínas Arcanas' },
   'biome.void_dimension': { name: 'A Dimensão do Vazio' },
   'biome.prison_heart': { name: 'O Coração da Prisão' },
+  'biome.hearth': { name: 'O Lar dos Tecelões' },
 
   // Heroes
   'char.kaizz': {

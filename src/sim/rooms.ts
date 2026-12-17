@@ -51,7 +51,15 @@ export class RoomDirector {
   constructor(private readonly world: World) {
     const floor = world.floor;
     this.state = floor.rooms.map((r) => ({ phase: isCombatRoom(r) ? 'idle' : 'cleared', wave: 0, waveDelay: 0, visited: false }));
-    for (const room of floor.rooms) if (!isCombatRoom(room)) this.placeStaticContent(room);
+    if (floor.kind === 'hub') this.placeStations();
+    else for (const room of floor.rooms) if (!isCombatRoom(room)) this.placeStaticContent(room);
+  }
+
+  /** The Hearth: one reusable interactable per station, on its layout spot (no start kit, shop or chest). */
+  private placeStations(): void {
+    const floor = this.world.floor;
+    const room = floor.rooms[floor.startRoom];
+    for (const s of floor.stations ?? []) this.addInteractable('station', room, s.x + 0.5, s.y + 0.5, { itemId: s.id });
   }
 
   get bossRoom(): Room {
@@ -367,6 +375,10 @@ export class RoomDirector {
         break;
       case 'fusionLoom':
         // The presentation layer opens the Fusion Loom screen and calls fuse().
+        w.events.emit('interact', { interactable: it });
+        break;
+      case 'station':
+        // A Hearth station: the presentation opens its screen (Forge, Peddler, Star Table, Hall, seam). Never used up.
         w.events.emit('interact', { interactable: it });
         break;
       case 'exitPortal':

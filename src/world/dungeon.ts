@@ -3,6 +3,7 @@ import type { BiomeDef } from '../data/biomes';
 import { getEnemy, type Archetype } from '../data/enemies';
 import { ROOM_SHAPES, SHAPE_RULES, type RoomShapeId, type ShapedRoomType } from '../data/roomShapes';
 import { floorKindOf, type FloorKind } from '../data/runPlan';
+import { generateHubFloor, validateHubFloor, type HubStation } from './hub';
 import { planShape } from './roomShapes';
 import { Tile, TileMap } from './tilemap';
 
@@ -68,8 +69,11 @@ export interface Floor {
   map: TileMap;
   rooms: Room[];
   startRoom: number;
+  /** Index of the boss room; -1 on the Hearth ('hub'), which has none. */
   bossRoom: number;
   attempts: number;
+  /** The Hearth's stations ('hub' floors only, world/hub.ts). */
+  stations?: HubStation[];
 }
 
 /** Run-dependent generation options (pure data: the same seed and options always give the same floor). */
@@ -436,6 +440,8 @@ function reachableRooms(map: TileMap, start: Room, rooms: Room[], secretPassable
 }
 
 export function validateFloor(floor: Floor): string[] {
+  // The Hearth has its own invariants: one room, no boss room, its stations reachable and apart (world/hub.ts).
+  if (floor.kind === 'hub') return validateHubFloor(floor);
   const errors: string[] = [];
   const { map, rooms } = floor;
   const start = rooms[floor.startRoom];
@@ -474,6 +480,12 @@ export function validateFloor(floor: Floor): string[] {
  */
 export function generateFloor(seed: number, biome: BiomeDef, kind: FloorKind = floorKindOf(biome.id), opts: FloorOptions = {}): Floor {
   if (kind === 'heart') return generateHeartFloor(seed, biome);
+  if (kind === 'hub') {
+    const hub = generateHubFloor(seed, biome);
+    const errors = validateHubFloor(hub);
+    if (errors.length) throw new Error(`The Hearth layout is invalid: ${errors.join('; ')}`);
+    return hub;
+  }
   const rift = !!opts.rift && !!biome.riftBoss?.length;
   const secretBoss = rift ? biome.riftBoss : biome.secretBoss;
   const graphRng = streamFor(seed, 'graph');

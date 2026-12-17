@@ -148,7 +148,7 @@ Graph-first: critical path start → 4–6 combat rooms → boss; branches: shop
 | Main menu | Live 3D scene, title, New Run, Sanctum, Collection, Settings, Quit (desktop build only) |
 | Character select | Weaver portrait/model, stats, starting Loom, lock state + unlock condition |
 | Hero select, 3D (planned, H2) | All six heroes on pedestals, the focused one animated; locked heroes as statues with the condition and progress; stat bars with numbers; Echo unlocks |
-| Weavers' Hearth (planned, H3–H5) | Walkable hub; seams with Sealed / Open / New / Cleared states (icon + text); Forge and Peddler screens with exact before → after values |
+| Weavers' Hearth (H3a: floor and stations in the simulation; look and flow planned, H3b–H5) | Walkable hub; seams with Sealed / Open / New / Cleared states (icon + text); Forge and Peddler screens with exact before → after values |
 | HUD | HP with delayed damage trail, mana, dash charges, Loom slots with active cast highlight + recharge, gold, relic row, boss bar with phase notches, room objective toasts, interact prompt, damage numbers (capped, toggleable), low-HP vignette |
 | Loom (crafting) | Slots in cast order with group brackets; bag of sigils; drag & drop (mouse) and select-and-place (keyboard/gamepad); per-cast mana, cast delay, recharge; compiler diagnostics; active synergies; tooltips with stats |
 | Inventory | Sigils by kind/element/rarity, relics with descriptions |

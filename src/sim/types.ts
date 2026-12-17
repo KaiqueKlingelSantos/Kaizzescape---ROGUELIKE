@@ -444,7 +444,8 @@ export interface GroundStrike {
   flags?: number;
 }
 
-export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal' | 'fusionLoom';
+/** `station`: a Weavers' Hearth station (spec H3); `itemId` is its `HearthStationDef` id, and it is never used up. */
+export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal' | 'fusionLoom' | 'station';
 
 export interface Interactable {
   id: number;
@@ -454,7 +455,7 @@ export interface Interactable {
   room: number;
   used: boolean;
   price: number;
-  /** Sigil or relic id for shop items. */
+  /** Sigil or relic id for shop items; the station id for Hearth stations. */
   itemId: string | null;
   /** Offered ids for choice interactables (sigil/relic choice, shrine after payment). */
   choices: string[];

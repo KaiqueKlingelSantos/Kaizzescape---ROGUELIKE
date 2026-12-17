@@ -118,9 +118,14 @@ export class World {
   /** Set when the exit portal of a non-final floor is taken; the run continues on a new World. */
   floorComplete = false;
   gameOver = false;
+  /** The Weavers' Hearth (spec D11): casting and strikes are off; movement, dash and Interact work as anywhere. */
+  readonly hub: boolean;
+  /** The Hearth's input with cast and strike cleared, reused every tick (no allocation). */
+  private readonly calmInput: SimInput = { ...EMPTY_INPUT };
 
   constructor(readonly floor: Floor, readonly run: RunState) {
     this.map = floor.map;
+    this.hub = floor.kind === 'hub';
     const biome = BIOME_BY_ID.get(floor.biomeId);
     if (!biome) throw new Error(`Unknown biome ${floor.biomeId}`);
     this.biome = biome;
@@ -401,6 +406,7 @@ export class World {
 
   /** Advances the simulation by one fixed step. */
   update(dt: number, input: SimInput): void {
+    if (this.hub) input = this.calm(input);
     if (this.hitStopCooldown > 0) this.hitStopCooldown -= dt;
     if (this.hitStop > 0) {
       this.hitStop -= dt;
@@ -440,6 +446,20 @@ export class World {
     // While the Unraveler's sever is marking a slot, Interact moves the mark instead of reaching the room.
     this.rooms.update(dt, input.interactPressed && severMarking(this) ? (cycleSeverMark(this), NO_INTERACT(input)) : input);
     this.compactActors();
+  }
+
+  /** `input` with casting and strikes off (the Hearth), copied into a reused object. */
+  private calm(input: SimInput): SimInput {
+    const c = this.calmInput;
+    c.moveX = input.moveX;
+    c.moveY = input.moveY;
+    c.aimX = input.aimX;
+    c.aimY = input.aimY;
+    c.dashPressed = input.dashPressed;
+    c.interactPressed = input.interactPressed;
+    c.castHeld = false;
+    c.strikePressed = false;
+    return c;
   }
 
   private compactActors(): void {

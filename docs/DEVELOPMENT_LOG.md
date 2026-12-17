@@ -2,6 +2,21 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-17 — Hub H3a: the Weavers' Hearth floor in the simulation (authored layout, stations, no combat)
+
+First half of step H3 of `docs/specs/HUB_AND_PROGRESSION.md`: the Hearth exists as a floor and a `World`, without its look. Nothing is wired to the menu or to Play yet, so a player cannot reach it in the game; that is step H3b.
+
+**Built**
+- **Data (`src/data/hearth.ts`, `src/data/biomes.ts`):** `biome.hearth` (`hub: true`, no encounters, boss or hazard; `implemented` stays false until H3b gives it a `BIOME_LOOK`), PT name *O Lar dos Tecelões*; `HEARTH_PLAN`; `HEARTH_STATIONS` (the forge, the Peddler, the Star Table, the Hall of Weavers, one seam per biome derived from `SEAMS`, and the Traversal); `HEARTH_RULES` (stations at least 4 m apart, the arrival at least 5 m from every station); and `HEARTH_LAYOUT`, an authored 37×35 map composed for the isometric camera (the seams arc over the top of the screen, the forge on the left, the Peddler on the right, the Star Table and the Hall below, the arrival at the bottom).
+- **Floor (`src/world/hub.ts`, `src/world/dungeon.ts`, `src/data/runPlan.ts`):** `FloorKind` gains `'hub'` (`floorKindOf` returns it for hub biomes); `generateFloor` reads the layout, so every seed gives the same floor, and throws if it is invalid; `validateFloor`'s `'hub'` branch checks one room, no boss room, no door, secret or hazard tile, each station once, on floor, reachable on foot, apart, and clear of the arrival. `bossRoom` is −1.
+- **Simulation (`src/sim/rooms.ts`, `src/sim/world.ts`, `src/sim/types.ts`):** a `'station'` interactable kind; the room director places one per station (no start-kit choices), and Interact emits `interact` without using it up; `World.hub` turns casting and strikes off through one reused input object; dash and Interact keep working.
+
+**Verified**
+- `tests/hub.test.ts` (10, written first; 9 failed before the code for the missing biome, and the guard that a normal floor still casts passed): the hub biome is outside every run plan; the floor is authored and seed-independent and validates; one station per definition; no doors, hazards, encounters or boss room; every station reachable and spaced; the validator names a walled-off station; one reusable interactable per station; **the real controller walks to each of the 11 stations, sees its prompt and Interacts**; 60 s of input with each of the six heroes (cast held, strike, dash, Interact) gives no cast, strike, damage, projectile, enemy or victory, and the hero still dashes; a Forest floor still casts.
+- Gates: `npm run typecheck` clean; `npm test` 46 files passed, 1 skipped, 593 tests passed, 1 skipped; `npm run bench` 12/12; `npm run build` (main chunk 1,297.83 kB) and `npm run e2e` 55/55, run although no UI changed because `World.update` runs on every floor. Measurements: `PERFORMANCE_REPORT.md` §7.26.
+
+**Not done (H3b and later):** the Hearth's look, props, the Threadsmith's and Peddler's rigs, prompt text (EN/PT), the menu backdrop, Play landing in the Hearth, captures, renderstats and soak.
+
 ## 2026-12-17 — Character Stage 5 (5 of 5): Ilunë, the First Weaver (Blender model, 12 clips, veil runtime, portrait, icon)
 
 Stage 5 ends in unlock order: Ilunë is the sixth authored hero, and the first without a face. The owner has not reviewed Ilunë (or Brann, Vessa, Orin and Sefa) yet; the cultural review the design guidelines ask for (risk Medium) has not happened.
