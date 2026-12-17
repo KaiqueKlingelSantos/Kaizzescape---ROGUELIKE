@@ -7,6 +7,8 @@
 // src/data/quality.ts, read from the build) or when the debug perf overlay disagrees with the renderer's count.
 // `--rift` (with --biome biome.void_dimension) opens the Void rift and adds a Your Echo scene on its own page.
 // `--feel` adds the Phase 6 reward scene on its own page: an empty combat room, then the five reward pillars.
+// `--hearth` (hub step H3b) adds the Weavers' Hearth on its own page: the arrival, Garrow Vane's forge, Sel Marrow's
+//   stall and the arc of seams, each framed from its station's prompt tile.
 // These counters are GPU-independent (they describe what is submitted, not how fast it runs), so they
 // are meaningful under SwiftShader. Frame time on real hardware is not measured here.
 import { spawn } from 'node:child_process';
@@ -25,6 +27,7 @@ const BIOME = biomeArg >= 0 ? process.argv[biomeArg + 1] : null;
 const HEART = BIOME === 'biome.prison_heart';
 const RIFT = process.argv.includes('--rift');
 const FEEL = process.argv.includes('--feel');
+const HEARTH = process.argv.includes('--hearth');
 const CHECK = process.argv.includes('--check');
 const queryArg = process.argv.indexOf('--query');
 const EXTRA = queryArg >= 0 ? `&${process.argv[queryArg + 1]}` : '';
@@ -144,6 +147,28 @@ for (const q of PRESETS) {
     results.push({ preset: q, scene: 'five reward pillars', ...(await stats(fp)) });
     await fp.close();
   }
+  if (HEARTH) {
+    const hp = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
+    await hp.goto(`${BASE}?debug=1&perf=1&seed=8919${EXTRA}`, { waitUntil: 'load' });
+    await hp.waitForFunction(() => !!window.__kzs?.stage);
+    await stage(hp, 'quality', q);
+    await stage(hp, 'heroReady', HERO);
+    await stage(hp, 'hearth', HERO);
+    await stage(hp, 'freeze', true);
+    await stage(hp, 'step', 1);
+    await frame(hp);
+    results.push({ preset: q, scene: 'Hearth arrival', ...(await stats(hp)) });
+    for (const [id, scene] of [['station.forge', 'Hearth forge (Garrow Vane)'], ['station.peddler', 'Hearth stall (Sel Marrow)'], ['station.seam.arcane_ruins', 'Hearth seam arc']]) {
+      await stage(hp, 'station', id);
+      await frame(hp);
+      results.push({ preset: q, scene, ...(await stats(hp)) });
+    }
+    await hp.waitForTimeout(600);
+    const htext = await hp.evaluate(() => window.__kzs.perfText());
+    const hm = /draws (\d+) \/ (\d+)/.exec(htext ?? '');
+    overlay.push({ preset: `${q} (Hearth)`, quality: q, text: htext, draws: hm ? Number(hm[1]) : null, budget: hm ? Number(hm[2]) : null, calls: results[results.length - 1].calls });
+    await hp.close();
+  }
 }
 await browser.close();
 mkdirSync(path.dirname(OUT), { recursive: true });
@@ -159,7 +184,7 @@ if (CHECK) {
   for (const r of results) if (r.heroModel !== EXPECTED_MODEL) failures.push(`${r.preset} · ${r.scene}: measured the ${r.heroModel} hero, expected ${EXPECTED_MODEL}`);
   for (const o of overlay) {
     if (o.draws !== o.calls) failures.push(`${o.preset}: overlay shows ${o.draws} draws, renderer counted ${o.calls}`);
-    if (budget && o.budget !== budget[o.preset]) failures.push(`${o.preset}: overlay budget ${o.budget} != ${budget[o.preset]}`);
+    if (budget && o.budget !== budget[o.quality ?? o.preset]) failures.push(`${o.preset}: overlay budget ${o.budget} != ${budget[o.quality ?? o.preset]}`);
   }
   console.log(failures.length ? `RENDER CHECK FAIL\n  ${failures.join('\n  ')}` : `RENDER CHECK OK: ${results.length} scenes within budget, overlay matches the renderer`);
   process.exit(failures.length ? 1 : 0);

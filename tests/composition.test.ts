@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BIOME_LOOK, COMPOSITION, relativeLuminance, VALUE_BANDS } from '../src/data/artDirection';
 import { BIOMES } from '../src/data/biomes';
-import { pathCells, planComposition } from '../src/render/composition';
+import { hubPaths, pathCells, planComposition } from '../src/render/composition';
 import { generateFloor, type RoomType } from '../src/world/dungeon';
 import { Tile } from '../src/world/tilemap';
 
@@ -84,5 +84,57 @@ describe('level composition planner (Phase 4)', () => {
     for (const t of COMPOSITION.plaza.roomTypes) expect(ROOM_TYPES).toContain(t);
     expect(COMPOSITION.plaza.roomTypes).not.toContain('boss');
     expect(COMPOSITION.plaza.roomTypes).not.toContain('secret');
+  });
+});
+
+describe('level composition on the Weavers\' Hearth (spec H3b)', () => {
+  const hearth = BIOMES.find((b) => b.id === 'biome.hearth')!;
+  const f = generateFloor(1, hearth);
+  const p = planComposition(f);
+  const start = f.rooms[0];
+  const W = f.map.width;
+
+  it('keeps decor off every station prompt and the arrival (radius 1.5)', () => {
+    const spots = [...f.stations!.map((s) => [s.x, s.y] as const), [start.cx, start.cy] as const];
+    for (const [sx, sy] of spots) {
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        expect(p.decorKeepout[(sy + dy) * W + sx + dx], `${sx + dx},${sy + dy}`).toBe(1);
+      }
+    }
+    for (const s of p.pebbles) expect(p.decorKeepout[Math.floor(s.y) * W + Math.floor(s.x)]).toBe(0);
+  });
+
+  it('lays one worn path from the arrival to each station, over floor tiles, mostly paved', () => {
+    const paths = hubPaths(f);
+    expect(paths).toHaveLength(f.stations!.length);
+    const paved = new Set(p.stones.map((s) => `${Math.floor(s.x)},${Math.floor(s.y)}`));
+    f.stations!.forEach((s, i) => {
+      const path = paths[i];
+      expect(path[0], s.id).toEqual([start.cx, start.cy]);
+      expect(path[path.length - 1], s.id).toEqual([s.x, s.y]);
+      for (let k = 1; k < path.length; k++) {
+        const [ax, ay] = path[k - 1];
+        const [bx, by] = path[k];
+        expect(Math.max(Math.abs(ax - bx), Math.abs(ay - by)), `${s.id} step ${k}`).toBe(1);
+        expect(f.map.get(bx, by), `${s.id} ${bx},${by}`).toBe(Tile.Floor);
+        // A diagonal step never cuts a corner: both orthogonal neighbours are floor.
+        if (ax !== bx && ay !== by) {
+          expect(f.map.get(bx, ay)).toBe(Tile.Floor);
+          expect(f.map.get(ax, by)).toBe(Tile.Floor);
+        }
+      }
+      const covered = path.filter(([x, y]) => paved.has(`${x},${y}`)).length;
+      expect(covered / path.length, s.id).toBeGreaterThanOrEqual(0.6);
+    });
+  });
+
+  it('paves each path cell once, even where paths share cells', () => {
+    const perCell = new Map<string, number>();
+    for (const s of p.stones) {
+      const k = `${Math.floor(s.x)},${Math.floor(s.y)}`;
+      perCell.set(k, (perCell.get(k) ?? 0) + 1);
+    }
+    const limit = Math.max(COMPOSITION.paths.stonesPerCell, 1) + 1; // a plaza stone may share a cell with a path stone
+    for (const [k, n] of perCell) expect(n, k).toBeLessThanOrEqual(limit);
   });
 });

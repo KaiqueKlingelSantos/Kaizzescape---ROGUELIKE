@@ -2,6 +2,26 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-17 — Hub H3b: the Weavers' Hearth look, set pieces, NPCs, prompts and menu backdrop
+
+Second half of step H3 of `docs/specs/HUB_AND_PROGRESSION.md`. The Hearth now has its look and its two keepers, and it is the menu's live backdrop. **Status: Partial.** Everything below is built and verified, but the owner has not reviewed the NPC and prop captures yet, and that review is the spec's exit condition for H3.
+
+**Built**
+- **Look (`src/data/artDirection.ts`, `src/data/biomes.ts`):** `BIOME_LOOK['biome.hearth']` (night clearing, warm fire, cool seams); `HEARTH_LOOK` (prop albedos in the props band, fire and veil glows under the emissive caps, NPC palettes, a warm NPC rim, the draw cap, the backdrop loop); pulses `hearthFire` and `seamVeil` (under 3 Hz, steady with "Reduce flashing"); `kit.ringDensity` (the Hearth's ring of pillars at 0.2 against the default 0.5). `biome.hearth` is now `implemented`.
+- **Set pieces and NPCs (`src/render/hearthView.ts`, new; `src/data/hearth.ts`):** `HEARTH_PROPS` places the cabin, forge with hearth fire, anvil, stall, crates, Star Table, the Hall of Weavers' arch and one seam veil per station on the layout's prop tiles (the layout gained two NPC tiles). Garrow Vane, the Threadsmith, works a hammer cycle at his anvil (`hammerCycle` in `procAnim.ts`); Sel Marrow, the Echo Peddler, sways at her stall with swinging jars and an offering gesture. All procedural primitives, batched into 13 draws.
+- **Hooks:** `LevelView` leaves prop tiles to the HearthView and thins the ring; `composition.ts` paves paths from the arrival to each station and keeps decor off the stations and the arrival; `EntityView` builds no station pedestal and hides the aim reticle in the Hearth; `WorldView` owns the HearthView (built before prewarm, disposed with the view).
+- **UI:** station prompts EN/PT naming each station and keeper (`src/ui/hearthText.ts`, `i18n.ts`); the HUD hides its combat widgets and the Loom and map hints in the Hearth; the Loom and map keys do nothing there; pause offers "Return to the menu" without the abandon confirm, and leaving counts no run and pays no Echoes (no `RunTracker` in the Hearth).
+- **Menu backdrop:** the menu's demo World is the Hearth (spec D14). Its camera loops around the plaza once a minute (`HEARTH_LOOK.backdrop`), opening on the arc of seams and passing the stall, the Hall, the Star Table and the forge; with reduced motion it holds the first framing.
+- **Debug entry:** `__kzs.startHearth(id)` and `__kzs.stage.hearth(id)` / `stage.station(id)` (the stage taints the session, so no platform achievements). **Play still opens the 3D select:** Play's landing in the Hearth moved to H5, because until the seams start expeditions a Play that lands in the Hearth would leave no way to start a run.
+- **Tools:** `e2e/smoke.mjs` gains a Hearth flow and `--only <flow>`; `renderstats.mjs`, `biome-capture.mjs` and `soak.mjs` gain `--hearth`.
+
+**Verified**
+- Tests written first, each seen failing for the missing feature: `tests/hub.test.ts` (20 now: the props cover the prop tiles once, each prop by its station, the NPCs within reach of their prompts, the Hearth's own look, props in the props band, glows under their caps, seam veils in their layer's accent, the NPC value rule, named prompts EN/PT and a loud failure for an unknown station), `tests/hearth-view.test.ts` (14, new: hammer cycle, every prop on its footprint, veils in their biome colors facing their prompts, NPC placement, the draw cap, idles and pulses, steady glows with "Reduce flashing", full dispose, ring density, no station pedestal, the backdrop loop), `tests/composition.test.ts` (hub paths and keepout). The E2E check "the menu backdrop is the Hearth" failed against the Forest backdrop before the change.
+- Gates: `npm run typecheck` clean; `npm test` 47 files passed, 1 skipped, 621 tests passed, 1 skipped; `npm run bench` 12/12; `npm run build` and `npm run e2e` **65/65** (keyboard, gamepad, six heroes, authored hero, Hearth flow with 10 checks, full autopilot run). `node e2e/renderstats.mjs --check --hearth`: RENDER CHECK OK, 28 scenes. `node e2e/soak.mjs --hearth`: SOAK OK. `node e2e/biome-capture.mjs --hearth`: 12 captures, no console errors, sheets in `docs/visual/h3/`. Numbers: `PERFORMANCE_REPORT.md` §7.27.
+- Capture review (internal): the first sheet showed a ring of pillars hiding the arrival and Garrow's shirt sinking into the floor in grayscale; both were fixed and the second became a tested rule (ART_BIBLE §6.5).
+
+**Not done:** the owner's review of the NPCs and props; station Interact does nothing yet (the Forge and Peddler screens are H4; the seams, the Hall's 3D select, the Star Table and Play's landing are H5); Hearth audio and VFX (H6); frame time on a real GPU or the Steam Deck (not measured).
+
 ## 2026-12-17 — Hub H3a: the Weavers' Hearth floor in the simulation (authored layout, stations, no combat)
 
 First half of step H3 of `docs/specs/HUB_AND_PROGRESSION.md`: the Hearth exists as a floor and a `World`, without its look. Nothing is wired to the menu or to Play yet, so a player cannot reach it in the game; that is step H3b.

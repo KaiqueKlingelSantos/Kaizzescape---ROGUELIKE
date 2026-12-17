@@ -12,6 +12,7 @@ import type { HeroTemplate } from './heroAssets';
 import type { ModelRig } from './models';
 import { ISO } from './isoCamera';
 import { FxView } from './fx';
+import { HearthView } from './hearthView';
 import { LevelView } from './level';
 import { roomMood } from './mood';
 import { RootPatchView } from './rootPatches';
@@ -47,6 +48,8 @@ export class WorldView {
   readonly traits: TraitView;
   /** Thornveil's phase-3 trail of thorn patches (empty and hidden on every other floor). */
   readonly rootPatches: RootPatchView;
+  /** The Weavers' Hearth set pieces and NPCs (hub floors only, step H3b); null on every other floor. */
+  readonly hearth: HearthView | null;
   private readonly subs: Unsubscribe[] = [];
   private ambientTimer = 0;
   private readonly look: BiomeLook;
@@ -75,10 +78,12 @@ export class WorldView {
     this.vfx = new SpellVfx(this.particles, this.fx);
     this.traits = new TraitView(world, this.particles, this.fx);
     this.rootPatches = new RootPatchView(this.look);
+    this.hearth = world.hub ? new HearthView(world.floor) : null;
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate);
     r.setBiomeLook(this.look);
     r.scene.add(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group);
+    if (this.hearth) r.scene.add(this.hearth.group);
     this.applyFeel(feel);
     r.iso.snap(world.player.x, world.player.y);
     this.bind();
@@ -104,6 +109,7 @@ export class WorldView {
     this.fx.lightScale = feel.reduceFlashing ? 0.4 : 1;
     this.level.reduceFlashing = feel.reduceFlashing;
     this.entities.reduceFlashing = feel.reduceFlashing;
+    if (this.hearth) this.hearth.reduceFlashing = feel.reduceFlashing;
   }
 
   /** Body radius of an actor for impact placement (fallback for actors already removed). */
@@ -567,6 +573,7 @@ export class WorldView {
     this.waves.update(w);
     this.traits.update(dt);
     this.rootPatches.update(w);
+    this.hearth?.update(dt);
     this.clearedTimer = Math.max(0, this.clearedTimer - dt);
     this.r.setMood(this.currentMood());
     this.r.update(dt);
@@ -624,6 +631,7 @@ export class WorldView {
     for (const u of this.subs) u();
     this.subs.length = 0;
     this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group);
+    if (this.hearth) this.r.scene.remove(this.hearth.group);
   }
 
   dispose(): void {
@@ -637,6 +645,7 @@ export class WorldView {
     this.waves.dispose();
     this.traits.dispose();
     this.rootPatches.dispose();
+    this.hearth?.dispose();
     this.level.dispose();
     this.entities.dispose();
     this.fx.dispose();

@@ -717,3 +717,30 @@ With everyone unlocked, the authored Ilunë adds 3 calls at Low and Medium and s
 - `npm run bench` after the change: 12/12 passed (for example stress forest 60 avg 0.077 ms, p99 0.358 ms; 1500 projectiles avg 0.188 ms, p99 0.602 ms), within the spread of §7.25's runs.
 
 **Not measured:** rendering. The Hearth has no look, props or NPC rigs yet (step H3b), so there are no draw calls, captures or soak figures for it.
+
+### 7.27 Hub H3b — the Weavers' Hearth look, set pieces and NPCs — measured
+
+**What changed.** The Hearth gets its look (`biome.hearth`), a `HearthView` with the set pieces and two NPC rigs, prompts, a hub HUD and the menu backdrop. The set pieces are batched: every static prop is one mesh with one material (colors in vertex colors), the fire, veils and small glows are three unlit meshes, and each NPC is a few meshes. `HearthView.update` writes transforms and three material colors and allocates nothing; the backdrop's camera loop writes into the view's existing offset object.
+
+**HearthView alone** (node, a scratch Vitest file, the authored layout): 13 draws (cap `HEARTH_LOOK.maxDraws` 16), 8,260 triangles, built in 36.6 ms once per Hearth entry, `update` 0.0011 ms per call.
+
+**Draw calls** (`node e2e/renderstats.mjs --check --hearth`, authored Kaizz, headless Chromium with software WebGL in the container): RENDER CHECK OK, 28 scenes within budget, the perf overlay matches the renderer.
+
+| Preset | Hearth scenes: arrival / forge / stall / seam arc (draws, budget) | Triangles | Programs | Combat scenes: empty / 10 enemies + multishot / boss phase 3 |
+|---|---|---|---|---|
+| Low | 33 / 27 / 31 / 24 (180) | 25k–29k | 43 | 23 / 88 / 55 |
+| Medium | 46 / 40 / 44 / 37 (195) | 25k–29k | 43 | 36 / 101 / 68 |
+| High | 57 / 51 / 55 / 48 (280) | 37k–41k | 49 | 48 / 148 / 85 |
+| Ultra | 57 / 51 / 55 / 48 (280) | 37k–41k | 49 | 48 / 148 / 85 |
+
+- The Hearth is the lightest floor in the game: no enemies, one particle (idle), at most 57 draws on High against 148 for the busiest combat scene. The combat scenes did not change.
+- Thinning the ring of pillars (`kit.ringDensity` 0.2) changed triangles, not draws (the pillars are one instanced mesh): the run before it measured the same draw ranges with 26k–33k triangles on Low and 38k–44k on High.
+- The FPS and frame times the overlay prints in this container (1–4 FPS) come from software rendering and say nothing about a GPU.
+
+**Soak** (`node e2e/soak.mjs --hearth`: the Hearth before each of 3 runs × 6 floors): SOAK OK, 21 floor visits plus 3 Hearth visits. Each Hearth visit: 36 geometries, 6 textures, 43 programs (Low); no growth in geometries or textures; heap 19.7–24.8 MB over the whole soak (within 8 MB). Entering the Hearth compiles 6 programs that only the Hearth uses (its prop and NPC materials), and they are released when a run floor replaces it; the soak caps this at 8 per entry (`HEARTH_ENTRY_PROGRAMS_MAX`) and counts the run's floors separately (3 programs over run 3's 6 floor changes). All compiles fall inside the transition's precompile.
+
+**Menu backdrop.** The menu now shows the Hearth from boot, so the Hearth's programs are compiled at boot (43 programs before the first run, against 40 with the Forest backdrop) and starting a run from the menu compiles the run floor's programs during the transition, as entering the Hearth does.
+
+**CPU** (`npm run bench`, node): 12/12 passed, for example stress forest 60 avg 0.066 ms, p99 0.154 ms; 1500 projectiles avg 0.211 ms, p99 0.983 ms; stress 60 enemies avg 0.126 ms, p99 0.260 ms; level chunk cull avg 0.031 ms, p99 0.074 ms; generateFloor avg 7.7 ms, p99 27.4 ms over 40 seeds (within the 50 ms floor budget; this figure moves between runs, 6.4 ms avg in the previous run of this step).
+
+**Not measured:** frame time, GPU time, load time and memory on the Steam Deck or any real GPU; the NPC idles' cost on a real device.

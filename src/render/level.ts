@@ -404,6 +404,7 @@ export class LevelView {
     const high: Array<[number, number]> = [];
     const low: Array<[number, number]> = [];
     const trees: Array<[number, number]> = [];
+    const ringDensity = this.look.kit.ringDensity ?? 0.5;
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         if (map.get(x, y) !== Tile.Wall) continue;
@@ -419,7 +420,7 @@ export class LevelView {
         if (near) {
           const cameraSide = isWalkable(map.get(x - 1, y)) || isWalkable(map.get(x, y - 1)) || isWalkable(map.get(x - 1, y - 1));
           (cameraSide ? low : high).push([x, y]);
-        } else if (ring && hash2(x, y, 9) < 0.5) trees.push([x, y]);
+        } else if (ring && hash2(x, y, 9) < ringDensity) trees.push([x, y]);
       }
     }
     const top = this.paletteColor(this.biome.palette.wallTop);
@@ -718,6 +719,8 @@ export class LevelView {
   }
 
   private buildObstacles(): void {
+    // The Hearth's obstacle tiles are its props and NPCs, dressed by render/hearthView.ts (spec H3b).
+    if (this.floor.kind === 'hub') return;
     const { map } = this;
     const rocks: Array<[number, number]> = [];
     const stumps: Array<[number, number]> = [];

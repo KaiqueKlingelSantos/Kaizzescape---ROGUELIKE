@@ -221,15 +221,21 @@ const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 export class PauseScreen implements Screen {
   readonly root: HTMLElement;
 
-  constructor(ctx: UiContext, run: RunState, resume: () => void, abandon: () => void) {
+  /**
+   * `leave` abandons the run, behind a confirmation. In the Hearth (`hub`) there is no run: the panel shows no run
+   * figures and `leave` returns to the menu at once, since nothing is lost.
+   */
+  constructor(ctx: UiContext, run: RunState, resume: () => void, leave: () => void, hub = false) {
     this.root = h('div', { class: 'center dim' },
       h('div', { class: 'panel pause-panel', role: 'dialog' },
         h('h2', { class: 'title-l', text: t('pause.title'), style: { textAlign: 'center' } }),
-        h('p', { class: 'small muted', style: { textAlign: 'center' }, text: t('pause.runInfo', { time: formatTime(run.time), rooms: run.roomsCleared, kills: run.kills }) }),
+        hub ? null : h('p', { class: 'small muted', style: { textAlign: 'center' }, text: t('pause.runInfo', { time: formatTime(run.time), rooms: run.roomsCleared, kills: run.kills }) }),
         h('div', { class: 'thread' }),
         navButton(t('pause.resume'), resume, 'btn primary', { 'data-autofocus': true }),
         navButton(t('menu.settings'), () => ctx.openSettings(), 'btn'),
-        navButton(t('pause.abandon'), () => confirmDialog(ctx.stack, t('pause.abandonConfirm'), t('pause.abandon'), t('common.back'), abandon), 'btn danger'),
+        hub
+          ? navButton(t('pause.leaveHearth'), leave, 'btn')
+          : navButton(t('pause.abandon'), () => confirmDialog(ctx.stack, t('pause.abandonConfirm'), t('pause.abandon'), t('common.back'), leave), 'btn danger'),
       ),
     );
     this.onBack = resume;

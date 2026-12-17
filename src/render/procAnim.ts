@@ -88,3 +88,23 @@ export function castPose(t: number): number {
   const k = (t - c.raise - c.hold) / c.release;
   return 1 - k * k * (3 - 2 * k);
 }
+
+/**
+ * Garrow Vane's hammer (spec H3b): 0 with the hammer resting on the anvil, 1 raised overhead. A smooth lift, a hold
+ * at the top, a strike that accelerates down onto the anvil, then a rest; repeats every lift + hold + strike + rest.
+ */
+export function hammerCycle(time: number): number {
+  const h = ANIMATION.hearth;
+  const period = h.lift + h.hold + h.strike + h.rest;
+  const t = ((time % period) + period) % period;
+  if (t < h.lift) {
+    const u = t / h.lift;
+    return u * u * (3 - 2 * u);
+  }
+  if (t < h.lift + h.hold) return 1;
+  if (t < h.lift + h.hold + h.strike) {
+    const u = (t - h.lift - h.hold) / h.strike;
+    return 1 - u * u;
+  }
+  return 0;
+}

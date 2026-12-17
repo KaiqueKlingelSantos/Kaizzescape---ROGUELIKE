@@ -12,6 +12,7 @@ import type { World } from '../sim/world';
 import { BossCard, phaseNumeral } from './bossCard';
 import { clear, h } from './dom';
 import { contentName, formatNumber, t, type StringKey } from './i18n';
+import { stationName } from './hearthText';
 import { icon } from './icons';
 import { Minimap } from './map';
 import { kbd, relicChip, relicName, sigilChip, sigilName } from './widgets';
@@ -169,7 +170,7 @@ export class Hud {
 
   refreshHints(): void {
     clear(this.hints);
-    const row = (action: 'loom' | 'map' | 'pause', key: StringKey) => h('div', null, kbd(this.input.glyph(action)), t(key));
+    const row = (action: 'loom' | 'map' | 'pause', key: StringKey) => h('div', { 'data-action': action }, kbd(this.input.glyph(action)), t(key));
     this.hints.append(row('loom', 'hud.loomHint'), row('map', 'hud.mapHint'), row('pause', 'hud.pauseHint'));
     this.lastPromptText = '';
   }
@@ -177,6 +178,9 @@ export class Hud {
   bind(world: World): void {
     this.unbind();
     this.world = world;
+    // The Weavers' Hearth: no fight, no build, one room. CSS (#hud.hub) hides health, mana, gold, the minimap, the
+    // relics, the Loom bar and the Loom and map hints; the prompts, toasts and the pause hint stay.
+    this.root.classList.toggle('hub', world.hub);
     this.shieldHinted = false;
     this.adoptHinted = false;
     this.readHinted = false;
@@ -407,6 +411,7 @@ export class Hud {
   }
 
   private promptText(it: Interactable, world: World): string {
+    if (it.kind === 'station') return t('prompt.station', { name: stationName(it.itemId!) });
     const name = it.itemId ? (it.kind === 'shopRelic' ? relicName(it.itemId) : it.kind === 'shopSigil' ? sigilName(it.itemId) : '') : '';
     return t(`prompt.${it.kind}` as StringKey, { name, price: it.price, hp: Math.round(world.player.maxHp * ROOMS.shrineHpCost) });
   }

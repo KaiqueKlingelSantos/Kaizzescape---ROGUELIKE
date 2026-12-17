@@ -1,5 +1,6 @@
 // KAIZZESCAPE end-to-end smoke test against the production build (vite preview).
 // Usage: npm run build && npm run e2e            (add --fast to skip the full autopilot run)
+//   npm run e2e -- --only hearth                 (one flow: keyboard, gamepad, heroes, heroAsset, hearth, autopilot)
 // Requires Playwright (`npm i -D playwright && npx playwright install chromium`, or a global install).
 // Software GL (SwiftShader) is used by default so it runs on GPU-less CI; set E2E_GPU=1 to use the GPU.
 import { spawn } from 'node:child_process';
@@ -21,6 +22,10 @@ mkdirSync(artifacts, { recursive: true });
 const PORT = 4179;
 const BASE = `http://localhost:${PORT}/`;
 const FAST = process.argv.includes('--fast');
+const onlyArg = process.argv.indexOf('--only');
+const ONLY = onlyArg >= 0 ? process.argv[onlyArg + 1] : null;
+/** True when the flow runs: every flow by default, only the named one with `--only`. */
+const runs = (flow) => ONLY === null || ONLY === flow;
 const results = [];
 let failed = false;
 
@@ -374,14 +379,67 @@ async function heroAssetFlow(browser) {
   }
 }
 
+/**
+ * The Weavers' Hearth (spec HUB_AND_PROGRESSION H3, step H3b), opened by the debug entry until H5 wires Play: the hub
+ * floor renders within its preset's draw budget, the HUD hides every combat widget, a station's prompt names it,
+ * holding cast fires nothing, and leaving through the pause menu returns to the menu without counting a run.
+ */
+async function hearthFlow(browser) {
+  const { page, errors, state } = await newPage(browser, '?debug=1&seed=8919');
+  await page.waitForTimeout(800);
+  const before = await state();
+  // Spec H3 / D14: the menu's live backdrop is the Hearth itself, so the stations and seams show at boot.
+  check('Hearth: the menu backdrop is the Hearth', before.state === 'menu' && before.demo === true && before.biome === 'biome.hearth' && before.hub === true, `${before.state} · demo ${before.demo} · ${before.biome}`);
+  await page.screenshot({ path: path.join(artifacts, 'hearth-menu.png') });
+  await page.evaluate(() => window.__kzs.stage.heroReady('char.kaizz'));
+  await page.evaluate(() => window.__kzs.stage.hearth('char.kaizz'));
+  const s = await waitState(state, (x) => x.state === 'run' && x.hub === true && x.heroModel !== null, 6000);
+  check('Hearth: the debug entry lands on the hub floor', s.hub === true && s.biome === 'biome.hearth', `${s.state} · ${s.biome}`);
+  await page.waitForTimeout(500);
+  const hud = await page.evaluate(() => {
+    const r = document.getElementById('hud');
+    const shown = (sel) => { const e = r.querySelector(sel); return !!e && getComputedStyle(e).display !== 'none'; };
+    return { hub: r.classList.contains('hub'), tl: shown('.hud-tl'), tr: shown('.hud-tr'), bottom: shown('.hud-bottom'), loom: shown('.hints [data-action="loom"]'), map: shown('.hints [data-action="map"]'), pause: shown('.hints [data-action="pause"]') };
+  });
+  check('Hearth: the HUD hides the combat widgets and keeps the pause hint', hud.hub && !hud.tl && !hud.tr && !hud.bottom && !hud.loom && !hud.map && hud.pause, JSON.stringify(hud));
+  const stats = await page.evaluate(() => ({ ...window.__kzs.renderStats(), budget: window.__kzs.renderBudget() }));
+  check('Hearth: renders within the draw budget', stats.calls > 0 && stats.calls <= stats.budget.high, `${stats.calls} draws (High budget ${stats.budget.high})`);
+  await page.mouse.move(1150, 420);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  const cast = await state();
+  check('Hearth: holding cast fires nothing', cast.projectiles === 0 && cast.mana === s.mana, `${cast.projectiles} projectiles · mana ${s.mana} → ${cast.mana}`);
+  await page.keyboard.press('m');
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(200);
+  const modal = await state();
+  check('Hearth: the Loom and the map stay closed', modal.screens === 0, `${modal.screens} screens · ${modal.top}`);
+  await page.evaluate(() => window.__kzs.stage.station('station.forge'));
+  await page.waitForTimeout(400);
+  const prompt = await page.evaluate(() => document.querySelector('#hud .prompt.visible')?.textContent ?? '');
+  check('Hearth: the forge prompt names Garrow Vane', /Garrow Vane/.test(prompt), prompt);
+  await page.screenshot({ path: path.join(artifacts, 'hearth-forge.png') });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  const leave = page.locator('.pause-panel button', { hasText: 'Return to the menu' });
+  check('Hearth: the pause menu offers a return to the menu', (await leave.count()) === 1, `${await leave.count()} buttons`);
+  await leave.click();
+  const back = await waitState(state, (x) => x.state === 'menu', 4000);
+  check('Hearth: leaving returns to the menu without counting a run', back.state === 'menu' && back.runs === before.runs && back.echoes === before.echoes, `runs ${before.runs} → ${back.runs} · echoes ${before.echoes} → ${back.echoes}`);
+  check('no console errors in the Hearth', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await page.close();
+}
+
 try {
   if (!(await waitForServer(BASE))) { console.error(`vite preview did not start (did you run \`npm run build\`?)\n${serverErr}`); process.exit(2); }
   const browser = await chromium.launch({ args: gl });
-  await keyboardMouseFlow(browser);
-  await gamepadFlow(browser);
-  await heroFlow(browser);
-  await heroAssetFlow(browser);
-  if (!FAST) await autopilotRun(browser);
+  if (runs('keyboard')) await keyboardMouseFlow(browser);
+  if (runs('gamepad')) await gamepadFlow(browser);
+  if (runs('heroes')) await heroFlow(browser);
+  if (runs('heroAsset')) await heroAssetFlow(browser);
+  if (runs('hearth')) await hearthFlow(browser);
+  if (runs('autopilot') && (!FAST || ONLY === 'autopilot')) await autopilotRun(browser);
   await browser.close();
 } catch (e) {
   check('e2e harness', false, e.stack ?? String(e));

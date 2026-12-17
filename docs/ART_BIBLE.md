@@ -171,6 +171,20 @@ A pure, seeded planner places the composition layer of every room:
 - **Focal point:** a square flagstone plaza at the center of start, combat, elite, treasure, shop and event rooms. It is square on purpose: a ring on the floor would read as a telegraph outline.
 - **Framing edges:** pebble clusters at wall bases, plus the Phase 2 cliffs and forest, frame the arena.
 - **Rules:** no decor (grass, mushrooms, pebbles) in door approaches; grass thins toward the room center so the fight area stays clean; no paving in the boss room, whose hazards change at runtime and must never be covered; no path toward a secret door (it would give the secret away).
+- **The Hearth (hub, H3b):** the hub has no doors, so the paths run from the arrival to each station (`hubPaths`), and decor keeps `COMPOSITION.hub.keepout` tiles clear around every station and the arrival, so prompts and the hero never stand in grass.
+
+### 6.5 The Weavers' Hearth (hub, H3b, `render/hearthView.ts`, tokens `BIOME_LOOK['biome.hearth']`, `HEARTH_LOOK`)
+
+The Hearth is the one calm place in the game: a night-time clearing inside the Weave, warm at the forge and the stall, cool at the seams. It follows the same value bands as the combat floors, so a hero reads the same way here as in a run.
+- **Set pieces:** the cabin, forge with hearth fire, anvil, the Peddler's stall and crates, the Star Table, the arch of the Hall of Weavers and one seam veil per biome. All are procedural low-poly primitives; prop albedos sit in the props band (`HEARTH_LOOK.props`). Every static prop shares one mesh and one material by carrying its color in a vertex color; the fire, the veils and the small glows share three unlit meshes. The whole set adds 13 draws (`HEARTH_LOOK.maxDraws` 16).
+- **Glows:** the fire and the veils stay under the door emissive cap, the NPCs' small glows (Garrow's thread coil, Sel's echo jars) under the decor cap, all below the bloom threshold that magic reaches. They breathe through the `hearthFire`, `seamVeil` and `decorGlow` pulses, under 3 Hz, and hold steady with "Reduce flashing".
+- **Seams:** a seam is a dark lens edged in the look accent of the biome it opens (`seamVeilColor`); the Traversal's veil is pale lilac. The color is a second cue only: the station prompt names the seam.
+- **NPCs:** Garrow Vane, the Threadsmith (heavy forearms, dark apron over light sleeves, a hammer cycle: slow lift, hold, fast strike, rest) and Sel Marrow, the Echo Peddler (layered plum robes, a wide hat hung with swinging jars, an offering gesture). They use the actor shader with a warm rim (`HEARTH_LOOK.npcRim`), apart from the enemies' cool rim and the hostile magenta, and carry no enemy outline.
+- **NPC value rule:** each NPC wears at least one garment lighter than the top of the environment floor band (relative luminance > 1.25 × 0.11), so the figure separates from the ground in grayscale; tested in `tests/hub.test.ts`. The first capture failed this rule (Garrow's shirt sank into the floor), which is why the rule exists.
+- **Ring density:** the ring of pillars around the clearing is thinner than on combat floors (`kit.ringDensity` 0.2, default 0.5), so the arrival view reads as an open place and the seams are not hidden behind columns.
+- **Hero over NPCs:** the hero keeps the brightest rim on screen; the NPCs' rim strength (0.5) is under the player's (0.9).
+- **Menu backdrop:** the menu shows the Hearth. Its camera loops around the middle of the stations once a minute (`HEARTH_LOOK.backdrop`), opening on the arc of seams; with reduced motion it holds that first framing.
+- **Capture review:** `node e2e/biome-capture.mjs --hearth` writes `docs/visual/h3/sheet-color.jpg` and `sheet-grayscale.jpg`. The owner's review of the NPCs and props is pending, so this look is not final yet (spec risk "NPC and prop art below final quality").
 
 ## 7. Shape language per element (identifiable in grayscale)
 

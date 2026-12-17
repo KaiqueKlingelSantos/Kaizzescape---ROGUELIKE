@@ -170,7 +170,8 @@ export const HEARTH_RULES = {
 
 /**
  * The Hearth's authored layout (1 tile = 1 m; row = y, column = x). `#` wall, `.` floor, `o` a prop's footprint
- * (an obstacle: cabin, forge, anvil, stall, crate, Star Table, the Hall's facade, a seam's veil, the hearth fire),
+ * (an obstacle: cabin, forge, anvil, stall, crate, Star Table, the Hall's facade, a seam's veil, the hearth fire, and
+ * the two NPCs, Garrow Vane at the anvil and Sel Marrow at the stall; `HEARTH_PROPS` says which is which),
  * `@` the arrival, and each station's glyph on the floor tile where its prompt sits.
  *
  * Composed for the isometric camera (ISO yaw 45°: the map's north-west is the top of the screen): the seams arc over
@@ -187,7 +188,7 @@ export const HEARTH_LAYOUT: readonly string[] = [
   '########..................###########',
   '#######o.....................########',
   '#####...4....................o#######',
-  '#####........................o#######',
+  '#####.......................oo#######',
   '#####.....................P....######',
   '####o..........................o#####',
   '###..3........................#######',
@@ -205,7 +206,7 @@ export const HEARTH_LAYOUT: readonly string[] = [
   '###.......................###########',
   '####..o..................############',
   '#######...F.............#############',
-  '#######......#........###############',
+  '#######....o##........###############',
   '#######....o#####.....###############',
   '########ooo#####...S..###############',
   '########ooo#####......###############',
@@ -213,4 +214,46 @@ export const HEARTH_LAYOUT: readonly string[] = [
   '################...oo################',
   '#####################################',
   '#####################################',
+];
+
+export type HearthPropKind =
+  | 'seamVeil' | 'forge' | 'anvil' | 'cabin' | 'stall' | 'crate' | 'hallFacade' | 'starTable' | 'hearthFire' | 'threadsmith' | 'peddler';
+
+/** What stands on a block of `o` tiles in `HEARTH_LAYOUT` (presentation: render/hearthView.ts builds it). */
+export interface HearthPropDef {
+  kind: HearthPropKind;
+  /** Footprint in tiles: the top-left tile, then width (x) and height (y). */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** The station the prop dresses (a veil its seam, the anvil the forge), or null for the hearth fire and crates. */
+  station: string | null;
+}
+
+/** Each seam's veil, on the wall side of its prompt tile (keyed by the station's glyph). */
+const VEIL_TILES: Readonly<Record<string, readonly [number, number]>> = {
+  '1': [3, 21], '2': [3, 16], '3': [4, 11], '4': [7, 7], '5': [11, 4], '6': [16, 3], T: [21, 3],
+};
+
+/**
+ * The props on the Hearth's `o` tiles: every `o` tile belongs to exactly one prop (tests/hub.test.ts). Garrow Vane
+ * (the Threadsmith) works the anvil beside the forge's prompt and Sel Marrow (the Peddler) stands at the stall's
+ * counter; both are 1×1 and solid, within reach of their station's prompt.
+ */
+export const HEARTH_PROPS: readonly HearthPropDef[] = [
+  ...HEARTH_STATIONS.filter((s) => s.kind === 'seam').map((s) => {
+    const [x, y] = VEIL_TILES[s.glyph];
+    return { kind: 'seamVeil' as const, x, y, w: 1, h: 1, station: s.id };
+  }),
+  { kind: 'forge', x: 6, y: 25, w: 1, h: 1, station: 'station.forge' },
+  { kind: 'anvil', x: 11, y: 28, w: 1, h: 1, station: 'station.forge' },
+  { kind: 'cabin', x: 8, y: 29, w: 3, h: 3, station: 'station.forge' },
+  { kind: 'threadsmith', x: 11, y: 27, w: 1, h: 1, station: 'station.forge' },
+  { kind: 'stall', x: 29, y: 8, w: 1, h: 2, station: 'station.peddler' },
+  { kind: 'crate', x: 31, y: 11, w: 1, h: 1, station: null },
+  { kind: 'peddler', x: 28, y: 9, w: 1, h: 1, station: 'station.peddler' },
+  { kind: 'hallFacade', x: 32, y: 19, w: 3, h: 3, station: 'station.hall' },
+  { kind: 'starTable', x: 19, y: 31, w: 2, h: 2, station: 'station.star_table' },
+  { kind: 'hearthFire', x: 17, y: 17, w: 2, h: 2, station: null },
 ];

@@ -1,6 +1,8 @@
 // KAIZZESCAPE biome capture: fixed scenes of one biome (environment kit, enemy lineup, a live fight, the boss
 // in every phase and, when the biome has one, the secret boss), in color and grayscale.
 // Usage: npm run build && node e2e/biome-capture.mjs --biome biome.abyssal_catacombs [--label c4]
+//        node e2e/biome-capture.mjs --hearth [--label h3]   (the Weavers' Hearth hub, step H3b: its stations, NPCs and
+//        set pieces at High, the arrival at Low, and a station prompt with the HUD on)
 // Drives the production bundle with ?debug=1&biome=<id> through window.__kzs.stage (src/dev/stage.ts).
 // Output: e2e/artifacts/capture/<label>/*.png and contact sheets (JPEG) in docs/visual/<label>/.
 import { spawn } from 'node:child_process';
@@ -20,8 +22,10 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
 };
-const BIOME = arg('biome', 'biome.abyssal_catacombs');
-const LABEL = arg('label', BIOME.replace('biome.', ''));
+/** `--hearth`: capture the Weavers' Hearth (opened through the debug stage) instead of a run biome. */
+const HEARTH = process.argv.includes('--hearth');
+const BIOME = HEARTH ? 'biome.hearth' : arg('biome', 'biome.abyssal_catacombs');
+const LABEL = arg('label', HEARTH ? 'h3' : BIOME.replace('biome.', ''));
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = path.join(root, 'e2e', 'artifacts', 'capture', LABEL);
 const sheetDir = path.join(root, 'docs', 'visual', LABEL);
@@ -66,7 +70,7 @@ async function openGame(browser) {
   const page = await browser.newPage({ viewport: VIEW, deviceScaleFactor: 2 });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(`${e.message}\n${e.stack ?? ''}`));
-  await page.goto(`${BASE}?debug=1&seed=${SEED}&biome=${BIOME}${RIFT ? '&rift=1' : ''}`, { waitUntil: 'load' });
+  await page.goto(`${BASE}?debug=1&seed=${SEED}${HEARTH ? '' : `&biome=${BIOME}`}${RIFT ? '&rift=1' : ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
   return page;
 }
@@ -75,10 +79,11 @@ async function settle(page) {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 
-async function shot(page, name, title) {
+/** `clip`: a region of the 1280×720 view (CSS pixels), for close-ups at the capture's pixel ratio. */
+async function shot(page, name, title, clip = undefined) {
   await settle(page);
   const file = path.join(outDir, `${name}.png`);
-  await page.screenshot({ path: file });
+  await page.screenshot({ path: file, clip });
   captures.push({ name, title, file });
   console.log(`captured ${name}`);
 }
@@ -194,7 +199,60 @@ async function forestScenes(browser) {
   await boss(3, 'trail', '27-thorn-trail', 'Phase 3: uprooted, a trail of thorn patches');
 }
 
+/**
+ * The Weavers' Hearth (spec HUB_AND_PROGRESSION H3b): each station framed from its prompt tile with the HUD off, the
+ * NPCs caught mid-idle (Garrow's hammer up, Sel's jars swinging), the arrival at Low, and the forge prompt with the HUD.
+ */
+async function hearthScenes(browser) {
+  const page = await openGame(browser);
+  await stage(page, 'quality', 'high');
+  await stage(page, 'heroReady', 'char.kaizz');
+  await stage(page, 'hearth', 'char.kaizz');
+  await stage(page, 'freeze', true);
+  await stage(page, 'hud', false);
+  await stage(page, 'seconds', 1.0);
+  await shot(page, '01-arrival', 'Arrival: plaza and hearth fire (High)');
+  const tour = [
+    ['station.forge', '02-forge', 'Forge: Garrow Vane at the anvil, cabin', 1.45],
+    ['station.peddler', '03-stall', 'Stall: Sel Marrow, lantern and jars', 1.1],
+    ['station.star_table', '04-star-table', 'The Star Table', 0.5],
+    ['station.hall', '05-hall', 'The Hall of Weavers (arch, banner, sigil)', 0.5],
+    ['station.seam.forgotten_forest', '06-seam-forest', 'Seam to the Forest (lens veil, posts)', 0.5],
+    ['station.seam.arcane_ruins', '07-seam-arc', 'The arc of seams', 0.5],
+    ['station.seam.traversal', '08-seam-traversal', 'Seam of the Traversal', 0.5],
+  ];
+  // Close-ups: the player stands at the view's center; each crop is centered between the player and the NPC.
+  const closeForge = { x: 450, y: 250, width: 400, height: 225 };
+  const closeStall = { x: 500, y: 218, width: 400, height: 225 };
+  for (const [id, name, title, wait] of tour) {
+    await stage(page, 'station', id);
+    await stage(page, 'seconds', wait);
+    await shot(page, name, title);
+    if (id === 'station.forge') await shot(page, `${name}-close`, 'Close-up: Garrow Vane, hammer raised (crop of the same frame)', closeForge);
+    if (id === 'station.peddler') await shot(page, `${name}-close`, 'Close-up: Sel Marrow at the stall (crop of the same frame)', closeStall);
+  }
+  await stage(page, 'station', 'station.forge');
+  await stage(page, 'hud', true);
+  await stage(page, 'freeze', false);
+  await page.waitForTimeout(600);
+  await stage(page, 'freeze', true);
+  await shot(page, '09-forge-prompt', 'Forge prompt, HUD on (no combat widget)');
+  await stage(page, 'hud', false);
+  await stage(page, 'quality', 'low');
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
+  await stage(page, 'quality', 'low');
+  await stage(page, 'heroReady', 'char.kaizz');
+  await stage(page, 'hearth', 'char.kaizz');
+  await stage(page, 'freeze', true);
+  await stage(page, 'hud', false);
+  await stage(page, 'seconds', 1.0);
+  await shot(page, '10-arrival-low', 'Arrival (Low preset)');
+  await page.close();
+}
+
 async function scenes(browser) {
+  if (HEARTH) return hearthScenes(browser);
   if (RIFT) return riftScenes(browser);
   if (BIOME === 'biome.prison_heart') return heartScenes(browser);
   const cast = CAST[BIOME] ?? [];

@@ -14,6 +14,7 @@ import { cloneBindings, InputManager } from '../input/input';
 import { applyRun, characterUnlocked, metaModifiers, metaUnlockedSigils, previousLoomOf, riftOpenFor } from '../meta/progression';
 import { NullPlatform, type PlatformServices } from '../platform/platform';
 import { HERO_ASSET_BY_CHARACTER, HERO_ASSETS } from '../data/heroAssets';
+import { HEARTH_PLAN } from '../data/hearth';
 import { browserDelay, browserFetchBytes, HeroAssetLoader, heroAssetMode } from '../render/heroAssetLoader';
 import { HeroLineupView } from '../render/heroLineup';
 import { GameRenderer } from '../render/renderer';
@@ -96,6 +97,10 @@ class App implements UiContext {
   private session: Session | null = null;
   /** The hero select's 3D stage (spec D12): shown instead of a session while the select is open. */
   private lineup: HeroLineupView | null = null;
+  /** The menu backdrop holds its first framing (prefers-reduced-motion), read once when the backdrop starts. */
+  private backdropStill = false;
+  /** App time when the menu backdrop started: each visit to the menu opens on the same first framing. */
+  private backdropStart = 0;
   /**
    * Authored hero files (CHARACTER_ASSET_PIPELINE.md §10): requested when the select opens or a run starts, never at
    * boot. Debug builds honor `?heroAsset=off|fail` and log why a file was not used.
@@ -139,6 +144,7 @@ class App implements UiContext {
     snapCamera: () => { const w = this.session?.world; if (w) this.renderer.iso.snap(w.player.x, w.player.y); },
     setHudVisible: (v) => this.hud.setVisible(v),
     startRun: (id) => this.startRun(id),
+    startHearth: (id) => this.startHearth(id),
     loadHero: (id) => this.heroAssets.request(id).then((t) => t !== null),
     openScreen: (name) => { if (name === 'loom') this.openLoom(); else if (name === 'map') this.openMap(); else this.openPause(); },
     setQuality: (q) => { this.profile.settings.quality = q; this.applySettings(); },
@@ -246,19 +252,32 @@ class App implements UiContext {
    * `HERO_ASSETS.loadTimeout` s (then the procedural model plays this run); the promise settles when the run is on.
    */
   startRun(characterId: string): Promise<void> {
+    return this.whenHeroReady(characterId, () => this.beginRun(characterId));
+  }
+
+  /**
+   * Debug entry to the Weavers' Hearth (spec HUB_AND_PROGRESSION H3b; Play is wired in H5, so the menu keeps starting
+   * runs until seams can start expeditions). The Hearth is not a run: it has no run tracker and leaving it changes
+   * nothing in the profile.
+   */
+  startHearth(characterId: string): Promise<void> {
+    return this.whenHeroReady(characterId, () => this.beginHearth(characterId));
+  }
+
+  /** Calls `begin` once the hero's authored file is ready, waiting at most `HERO_ASSETS.loadTimeout` s. */
+  private whenHeroReady(characterId: string, begin: () => void): Promise<void> {
     const token = ++this.runStartToken;
     if (!HERO_ASSET_BY_CHARACTER.has(characterId) || this.heroAssets.get(characterId)) {
-      this.beginRun(characterId);
+      begin();
       return Promise.resolve();
     }
     return this.heroAssets.waitFor(characterId, HERO_ASSETS.loadTimeout).then(() => {
-      if (token === this.runStartToken) this.beginRun(characterId);
+      if (token === this.runStartToken) begin();
     });
   }
 
   private beginRun(characterId: string): void {
-    const seed = DEBUG && params.has('seed') ? Number(params.get('seed')) >>> 0 : (Math.floor(Math.random() * 0x7fffffff) ^ Date.now()) >>> 0;
-    const run = new RunState(seed, characterId, metaModifiers(this.profile), metaUnlockedSigils(this.profile), 0, debugRunPlan());
+    const run = new RunState(runSeed(), characterId, metaModifiers(this.profile), metaUnlockedSigils(this.profile), 0, debugRunPlan());
     // The Void rift (spec C7c) opens once the Hollow Sovereign has fallen; debug `&rift=1` forces it for checks.
     run.riftOpen = riftOpenFor(this.profile) || (DEBUG && params.get('rift') === '1');
     run.previousLoom = previousLoomOf(this.profile);
@@ -275,6 +294,20 @@ class App implements UiContext {
     this.input.gameplayEnabled = true;
     this.input.flush();
     this.announceFloor(this.session!.world);
+  }
+
+  private beginHearth(characterId: string): void {
+    const run = new RunState(runSeed(), characterId, metaModifiers(this.profile), metaUnlockedSigils(this.profile), 0, HEARTH_PLAN);
+    this.menuCharacter = characterId;
+    this.stack.clear();
+    this.beginSession(run, false);
+    this.state = 'run';
+    this.hud.bind(this.session!.world);
+    this.hud.setVisible(true);
+    this.input.gameplayEnabled = true;
+    this.input.flush();
+    const biome = this.session!.world.biome;
+    this.hud.toast(contentName(biome.id, biome.name), 'good big');
   }
 
   /** Builds the next floor from the same RunState and presents it, keeping the run tracker. */
@@ -365,7 +398,10 @@ class App implements UiContext {
 
   private showMenuBackdrop(characterId: string): void {
     if (this.session?.demo && this.session.world.run.character.id === characterId) return;
-    const run = new RunState(20271, characterId, [], []);
+    // Spec H3 / D14: the menu's live backdrop is the Hearth, so its stations and seams show from boot.
+    const run = new RunState(20271, characterId, [], [], 0, HEARTH_PLAN);
+    this.backdropStill = prefersReducedMotion();
+    this.backdropStart = this.time;
     this.beginSession(run, true);
   }
 
@@ -389,7 +425,8 @@ class App implements UiContext {
     if (demo) {
       view.framing = this.backdropFraming();
     } else {
-      if (next?.tracker) { next.tracker.attach(world); session.tracker = next.tracker; } else session.tracker = new RunTracker(world);
+      // The Hearth is not a run: nothing there feeds achievements or the run summary.
+      if (next?.tracker) { next.tracker.attach(world); session.tracker = next.tracker; } else if (!world.hub) session.tracker = new RunTracker(world);
       session.binder = new AudioBinder(this.audio, world);
       if (this.audio.ready) session.binder.apply();
       if (DEBUG && params.has('autopilot')) session.pilot = new Autopilot(world, { godMode: params.has('god') });
@@ -475,7 +512,9 @@ class App implements UiContext {
   private openPause(): void {
     const s = this.session;
     if (!s || s.demo) return;
-    const screen: PauseScreen = new PauseScreen(this, s.world.run, () => this.closeModal(screen), () => this.finishRun(false));
+    // In the Hearth there is no run to abandon: the pause menu returns to the menu and the profile is untouched.
+    const leave = s.world.hub ? () => this.goToMenu() : () => this.finishRun(false);
+    const screen: PauseScreen = new PauseScreen(this, s.world.run, () => this.closeModal(screen), leave, s.world.hub);
     this.openModal(screen);
   }
 
@@ -609,6 +648,10 @@ class App implements UiContext {
       return;
     }
     const top = this.stack.top;
+    if (this.session.world.hub) {
+      // The Hearth has no Loom or map: the build belongs to an expedition (spec D2) and the Hearth is one room.
+      inp.consume('loom'); inp.consume('map');
+    }
     if (inp.consume('loom')) {
       if (top instanceof LoomScreen) top.onBack();
       else if (!top) this.openLoom();
@@ -666,9 +709,16 @@ class App implements UiContext {
       }
       if (s.demo) {
         s.view.framing = this.backdropFraming();
-        // Slow drift around the hero for the menu backdrop.
-        this.aim.x = w.player.x + Math.cos(this.time * 0.15) * 10;
-        this.aim.y = w.player.y + Math.sin(this.time * 0.15) * 10;
+        if (s.view.hearth) {
+          // The Hearth backdrop: the camera loops around the plaza so the seams and stations come into view.
+          s.view.hearth.backdropOffset(this.backdropStill ? 0 : this.time - this.backdropStart, w.player.x, w.player.y, s.view.cameraOffset);
+          this.aim.x = w.player.x;
+          this.aim.y = w.player.y;
+        } else {
+          // Slow drift around the hero for the menu backdrop.
+          this.aim.x = w.player.x + Math.cos(this.time * 0.15) * 10;
+          this.aim.y = w.player.y + Math.sin(this.time * 0.15) * 10;
+        }
       } else if (!s.pilot && !this.stage?.scripted && this.input.lastDevice === 'kbm' && simulate) {
         this.renderer.iso.groundFromNdc(this.input.mouseNdc.x, this.input.mouseNdc.y, this.aim, 0.6);
       }
@@ -752,7 +802,7 @@ class App implements UiContext {
       state: this.state, demo: this.session?.demo ?? null, lineup: this.lineup ? { focused: this.lineup.focusedId, zoom: this.renderer.iso.zoom } : null, screens: this.stack.size, top: this.stack.top?.constructor.name ?? null,
       fps: Math.round(this.fps), hp: w?.player.hp, maxHp: w?.player.maxHp, px: w?.player.x, py: w?.player.y, mana: w?.ps.mana, kills: w?.run.kills, rooms: w?.run.roomsCleared,
       room: w?.rooms.current, gold: w?.run.gold, loom: w?.run.loom, bag: w?.run.bag, casts: w?.run.compiled.casts.length,
-      victory: w?.victory, gameOver: w?.gameOver, floor: w?.run.floorIndex, floors: w?.run.plan.length, biome: w?.biome.id, echoes: this.profile.echoes, runs: this.profile.runs, time: w?.run.time,
+      hub: w ? w.hub : null, victory: w?.victory, gameOver: w?.gameOver, floor: w?.run.floorIndex, floors: w?.run.plan.length, biome: w?.biome.id, echoes: this.profile.echoes, runs: this.profile.runs, time: w?.run.time,
       achievements: this.profile.achievements.length, platformAchievements: this.platform instanceof NullPlatform ? this.platform.unlocked.length : null,
       enemies: w ? w.actors.filter((a) => a.alive && a.team !== w.player.team).length : 0, projectiles: w ? w.projectiles.filter((p) => p.active).length : 0,
       // Which body the player wears (CHARACTER_ASSET_PIPELINE.md §10): the authored file, the procedural fallback, or
@@ -760,6 +810,11 @@ class App implements UiContext {
       heroModel: w && this.session ? this.session.view.entities.modelOf(w.player.id) : null,
     };
   }
+}
+
+/** The run seed: `?seed=` in debug builds (deterministic checks and captures), else a fresh one. */
+function runSeed(): number {
+  return DEBUG && params.has('seed') ? Number(params.get('seed')) >>> 0 : (Math.floor(Math.random() * 0x7fffffff) ^ Date.now()) >>> 0;
 }
 
 /** The OS "reduce motion" preference (the hero select's camera cuts instead of easing). */
@@ -797,7 +852,7 @@ function boot(): void {
     return;
   }
   if (DEBUG) {
-    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id) };
+    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id) };
   }
   if (loading) {
     loading.classList.add('hide');

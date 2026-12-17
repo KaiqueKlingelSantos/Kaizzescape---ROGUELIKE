@@ -146,9 +146,9 @@ export const BIOMES: BiomeDef[] = [
     lore: 'The knot at the center of the Unwoven, where every stolen thread is wound around an empty throne.',
   },
   {
-    // The hub (spec HUB_AND_PROGRESSION D11, D13). `implemented` stays false until step H3b gives it its art-directed
-    // look (BIOME_LOOK); it is never part of a run plan either way. Palette: warm hearth floor, ember accent.
-    id: 'biome.hearth', name: "The Weavers' Hearth", implemented: false, hub: true,
+    // The hub (spec HUB_AND_PROGRESSION D11, D13), art-directed in step H3b (BIOME_LOOK, HEARTH_LOOK). Never part of
+    // a run plan. Palette: warm hearth floor, ember accent.
+    id: 'biome.hearth', name: "The Weavers' Hearth", implemented: true, hub: true,
     palette: { floorA: 0x4a4238, floorB: 0x524a3f, wall: 0x1e1a18, wallTop: 0x3a332c, fog: 0x0c0a10, ambient: 0x7a6a8a, key: 0xffd2a0, accent: 0xffb45c },
     encounters: [], bossId: '', hazard: { name: '', dps: 0, slow: 0 }, music: { root: 45, bpm: 72 },
     lore: "A pocket of the Weave that Kaizz anchors between the prison's layers, where the seams to every layer are cut.",

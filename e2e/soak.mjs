@@ -3,7 +3,9 @@
 // of every floor. Shared caches (enemy and prop models built once) fill during the first run, so the check
 // compares the last run with the one before it: in steady state the same floor must hold the same number of
 // geometries and textures every time it is visited. A leak shows as growth from run to run.
-// Usage: npm run build && node e2e/soak.mjs [--runs 3] [--out path.json]
+// Usage: npm run build && node e2e/soak.mjs [--runs 3] [--out path.json] [--hearth]
+// `--hearth` (hub step H3b) opens the Weavers' Hearth before every run (debug entry; H5 makes the seams start the
+// expeditions), so the Hearth ↔ run change is soaked too: the Hearth visit is sampled and compared like a floor.
 // The floors are cleared by the debug stage (`stage.finish(true)`: the boss dies by the regular kill path and
 // the player steps through the exit portal), so every floor change takes the game's own path.
 import { spawn } from 'node:child_process';
@@ -17,6 +19,7 @@ const { chromium } = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i >= 0 ? process.argv[i + 1] : def; };
 const RUNS = Math.max(2, Number(arg('runs', '3')) | 0);
+const HEARTH = process.argv.includes('--hearth');
 const OUT = arg('out', path.join(root, 'e2e', 'artifacts', 'soak.json'));
 /** Allowed JS heap growth between the first and the last run, per floor (after GC). */
 const HEAP_TOLERANCE_MB = 8;
@@ -27,6 +30,12 @@ const HEAP_TOLERANCE_MB = 8;
  * deleted.
  */
 const PROGRAMS_PER_FLOOR_MAX = 1;
+/**
+ * `--hearth`: programs compiled when the Hearth opens after a run (measured 6 in H3b). They belong to pieces no run
+ * floor shares (the Hearth's props, NPCs and unlit glows, its pillar ring and candles): a run floor that replaces the
+ * Hearth releases them, and the next visit compiles them again inside the view's prewarm, during the change.
+ */
+const HEARTH_ENTRY_PROGRAMS_MAX = 8;
 const PORT = 4184;
 const BASE = `http://localhost:${PORT}/`;
 
@@ -59,6 +68,15 @@ for (let run = 1; run <= RUNS; run++) {
   await stage('quality', 'low');
   // The authored Kaizz is soaked: wait for its file (a run start alone gives up after HERO_ASSETS.loadTimeout).
   await stage('heroReady', 'char.kaizz');
+  if (HEARTH) {
+    await stage('hearth', 'char.kaizz');
+    await page.waitForFunction(() => window.__kzs.state().hub === true && window.__kzs.state().heroModel !== null);
+    await page.waitForTimeout(600);
+    const m = await sample();
+    const heroModel = (await state()).heroModel;
+    samples.push({ run, floor: 'hearth', biome: 'biome.hearth', heroModel, ...m });
+    console.log(`run ${run} Hearth ${''.padEnd(29)} geometries ${m.geometries} textures ${m.textures} programs ${m.programs} (compiled since boot ${m.programsCreated}) heap ${m.heapMb?.toFixed(1)} MB`);
+  }
   await stage('start', 'char.kaizz');
   await page.waitForFunction(() => window.__kzs.state().state === 'run' && window.__kzs.state().demo === false);
   let floors = 0;
@@ -92,17 +110,26 @@ const byKey = new Map(samples.map((s) => [`${s.run}:${s.floor}`, s]));
 for (const s of samples.filter((x) => x.run === RUNS)) {
   const first = byKey.get(`${RUNS - 1}:${s.floor}`);
   if (!first) continue;
-  if (s.geometries > first.geometries) failures.push(`floor ${s.floor + 1}: geometries ${first.geometries} → ${s.geometries}`);
-  if (s.textures > first.textures) failures.push(`floor ${s.floor + 1}: textures ${first.textures} → ${s.textures}`);
-  if (s.heapMb != null && first.heapMb != null && s.heapMb - first.heapMb > HEAP_TOLERANCE_MB) failures.push(`floor ${s.floor + 1}: heap ${first.heapMb.toFixed(1)} → ${s.heapMb.toFixed(1)} MB`);
+  const label = s.floor === 'hearth' ? 'Hearth' : `floor ${s.floor + 1}`;
+  if (s.geometries > first.geometries) failures.push(`${label}: geometries ${first.geometries} → ${s.geometries}`);
+  if (s.textures > first.textures) failures.push(`${label}: textures ${first.textures} → ${s.textures}`);
+  if (s.heapMb != null && first.heapMb != null && s.heapMb - first.heapMb > HEAP_TOLERANCE_MB) failures.push(`${label}: heap ${first.heapMb.toFixed(1)} → ${s.heapMb.toFixed(1)} MB`);
 }
 const lastRun = samples.filter((x) => x.run === RUNS);
 const prevRunEnd = samples.filter((x) => x.run === RUNS - 1).at(-1);
 if (lastRun.length && prevRunEnd) {
-  const compiled = lastRun.at(-1).programsCreated - prevRunEnd.programsCreated;
-  if (compiled > PROGRAMS_PER_FLOOR_MAX * lastRun.length) failures.push(`run ${RUNS}: ${compiled} shader programs compiled over ${lastRun.length} floor changes (max ${PROGRAMS_PER_FLOOR_MAX * lastRun.length})`);
+  const hearth = lastRun.find((x) => x.floor === 'hearth');
+  const floorsStart = hearth ?? prevRunEnd;
+  const floorChanges = lastRun.filter((x) => x.floor !== 'hearth').length;
+  const compiled = lastRun.at(-1).programsCreated - floorsStart.programsCreated;
+  if (compiled > PROGRAMS_PER_FLOOR_MAX * floorChanges) failures.push(`run ${RUNS}: ${compiled} shader programs compiled over ${floorChanges} floor changes (max ${PROGRAMS_PER_FLOOR_MAX * floorChanges})`);
+  if (hearth) {
+    const entry = hearth.programsCreated - prevRunEnd.programsCreated;
+    console.log(`run ${RUNS}: ${entry} shader programs compiled entering the Hearth, ${compiled} over the run's ${floorChanges} floor changes`);
+    if (entry > HEARTH_ENTRY_PROGRAMS_MAX) failures.push(`run ${RUNS}: ${entry} shader programs compiled entering the Hearth (max ${HEARTH_ENTRY_PROGRAMS_MAX})`);
+  }
 }
-for (const s of samples) if (s.heroModel !== 'authored') failures.push(`run ${s.run} floor ${s.floor + 1}: soaked the ${s.heroModel} hero, expected authored`);
+for (const s of samples) if (s.heroModel !== 'authored') failures.push(`run ${s.run} ${s.floor === 'hearth' ? 'Hearth' : `floor ${s.floor + 1}`}: soaked the ${s.heroModel} hero, expected authored`);
 if (errors.length) failures.push(...errors.map((e) => `page error: ${e}`));
 mkdirSync(path.dirname(OUT), { recursive: true });
 writeFileSync(OUT, JSON.stringify({ runs: RUNS, heapToleranceMb: HEAP_TOLERANCE_MB, samples, failures }, null, 2));

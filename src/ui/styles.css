@@ -161,6 +161,8 @@ p { margin: 0; }
 /* ---------- HUD ---------- */
 #hud { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity var(--normal); }
 #hud.visible { opacity: 1; }
+/* The Weavers' Hearth (hub floor): no combat widget, no Loom or map hint (Hud.bind). */
+#hud.hub .hud-tl, #hud.hub .hud-tr, #hud.hub .hud-bottom, #hud.hub .hints [data-action="loom"], #hud.hub .hints [data-action="map"] { display: none; }
 .hud-tl { position: absolute; top: 1.2rem; left: 1.4rem; display: flex; flex-direction: column; gap: var(--sp-2); width: 22rem; }
 .bar { position: relative; height: 1.25rem; background: rgba(5, 6, 12, 0.75); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 0.2rem; overflow: hidden; }
 .bar .trail, .bar .fill { position: absolute; inset: 0; transform-origin: left center; }

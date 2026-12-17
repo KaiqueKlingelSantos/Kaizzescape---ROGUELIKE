@@ -47,6 +47,52 @@ export function pathCells(room: Room, doorX: number, doorY: number, dir: 'n' | '
   return out;
 }
 
+/** Steps in BFS order: straight moves first, then diagonals (a diagonal never cuts a wall corner). */
+const STEPS: ReadonlyArray<readonly [number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+
+/**
+ * The Hearth's worn paths (spec H3b): the shortest 8-connected walk over floor tiles from the arrival to each
+ * station, one per `floor.stations` entry and in that order (first cell the arrival, last the station's tile).
+ * Empty for any other floor.
+ */
+export function hubPaths(floor: Floor): Array<Array<[number, number]>> {
+  if (floor.kind !== 'hub' || !floor.stations?.length) return [];
+  const { map } = floor;
+  const W = map.width;
+  const start = floor.rooms[0];
+  const isFloor = (x: number, y: number) => map.get(x, y) === Tile.Floor;
+  const from = new Int32Array(map.tiles.length).fill(-1);
+  const origin = start.cy * W + start.cx;
+  from[origin] = origin;
+  const queue = [origin];
+  for (let q = 0; q < queue.length; q++) {
+    const i = queue[q];
+    const x = i % W;
+    const y = (i / W) | 0;
+    for (const [dx, dy] of STEPS) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (!isFloor(nx, ny)) continue;
+      if (dx !== 0 && dy !== 0 && (!isFloor(nx, y) || !isFloor(x, ny))) continue;
+      const n = ny * W + nx;
+      if (from[n] >= 0) continue;
+      from[n] = i;
+      queue.push(n);
+    }
+  }
+  return floor.stations.map((s) => {
+    const out: Array<[number, number]> = [];
+    let i = s.y * W + s.x;
+    if (from[i] < 0) return out;
+    for (;;) {
+      out.push([i % W, (i / W) | 0]);
+      if (i === origin) break;
+      i = from[i];
+    }
+    return out.reverse();
+  });
+}
+
 export function planComposition(floor: Floor): CompositionPlan {
   const C = COMPOSITION;
   const { map, seed } = floor;
@@ -76,6 +122,22 @@ export function planComposition(floor: Floor): CompositionPlan {
     }
   }
 
+  // The Hearth: no decor on a station's prompt or on the arrival (the prompt and the hero stay unobstructed).
+  if (floor.kind === 'hub') {
+    const r = C.hub.keepout;
+    const rr = Math.ceil(r);
+    const spots = [...(floor.stations ?? []).map((s) => [s.x, s.y] as const), [floor.rooms[0].cx, floor.rooms[0].cy] as const];
+    for (const [sx, sy] of spots) {
+      for (let dy = -rr; dy <= rr; dy++) {
+        for (let dx = -rr; dx <= rr; dx++) {
+          const x = sx + dx;
+          const y = sy + dy;
+          if (Math.hypot(dx, dy) <= r && x >= 0 && y >= 0 && x < W && y < map.height) decorKeepout[y * W + x] = 1;
+        }
+      }
+    }
+  }
+
   // Grass thins toward each room's center.
   const cr = C.centerClear.radius;
   for (const room of floor.rooms) {
@@ -93,6 +155,17 @@ export function planComposition(floor: Floor): CompositionPlan {
     if (!isFloor(tx, ty)) return;
     stones.push({ x, y, size, rot });
     paved[ty * W + tx] = 1;
+  };
+
+  /** Worn path stones on one cell: `stonesPerCell` chances, each kept with probability `worn`. */
+  const paveCell = (x: number, y: number) => {
+    for (let s = 0; s < C.paths.stonesPerCell; s++) {
+      if (hash(x, y, 10 + s, seed) > C.paths.worn) continue;
+      const j = C.paths.jitter;
+      const px = x + 0.25 + 0.5 * (s % 2) + (hash(x, y, 20 + s, seed) - 0.5) * j * 2;
+      const py = y + 0.5 + (hash(x, y, 30 + s, seed) - 0.5) * (0.5 + j);
+      addStone(px, py, lerp(C.paths.size[0], C.paths.size[1], hash(x, y, 40 + s, seed)), (hash(x, y, 50 + s, seed) - 0.5) * 0.6);
+    }
   };
 
   for (const room of floor.rooms) {
@@ -114,15 +187,18 @@ export function planComposition(floor: Floor): CompositionPlan {
     for (const d of room.doors) {
       if (d.secret || d.tiles.length === 0) continue;
       const mid = d.tiles[d.tiles.length >> 1];
-      for (const [x, y] of pathCells(room, mid.x, mid.y, d.dir)) {
-        for (let s = 0; s < C.paths.stonesPerCell; s++) {
-          if (hash(x, y, 10 + s, seed) > C.paths.worn) continue;
-          const j = C.paths.jitter;
-          const px = x + 0.25 + 0.5 * (s % 2) + (hash(x, y, 20 + s, seed) - 0.5) * j * 2;
-          const py = y + 0.5 + (hash(x, y, 30 + s, seed) - 0.5) * (0.5 + j);
-          addStone(px, py, lerp(C.paths.size[0], C.paths.size[1], hash(x, y, 40 + s, seed)), (hash(x, y, 50 + s, seed) - 0.5) * 0.6);
-        }
-      }
+      for (const [x, y] of pathCells(room, mid.x, mid.y, d.dir)) paveCell(x, y);
+    }
+  }
+
+  // The Hearth's worn paths: each cell paved once, however many paths cross it.
+  const walked = new Uint8Array(map.tiles.length);
+  for (const path of hubPaths(floor)) {
+    for (const [x, y] of path) {
+      const i = y * W + x;
+      if (walked[i]) continue;
+      walked[i] = 1;
+      paveCell(x, y);
     }
   }
 

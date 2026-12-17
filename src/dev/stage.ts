@@ -22,6 +22,8 @@ export interface StageHost {
   setHudVisible(visible: boolean): void;
   /** Settles once the run is on (a hero file may load first, at most `HERO_ASSETS.loadTimeout` s). */
   startRun(characterId: string): Promise<void>;
+  /** Settles once the Weavers' Hearth is on with this hero (debug entry until H5 wires Play). */
+  startHearth(characterId: string): Promise<void>;
   /** Loads a hero's authored file with no time limit; true when the hero has one and it loaded. */
   loadHero(characterId: string): Promise<boolean>;
   openScreen(name: 'loom' | 'map' | 'pause'): void;
@@ -126,6 +128,12 @@ export class Stage {
     await this.host.startRun(characterId);
   }
 
+  /** Opens the Weavers' Hearth (the hub floor) with this hero: captures and checks of step H3b. */
+  async hearth(characterId = 'char.kaizz'): Promise<void> {
+    this.tainted = true;
+    await this.host.startHearth(characterId);
+  }
+
   /**
    * Waits for the hero's authored file with no time limit, so the next `start` uses it. A run start only waits
    * `HERO_ASSETS.loadTimeout` s, which a software renderer can exceed at Medium and above (each frame of the menu is
@@ -191,6 +199,23 @@ export class Stage {
     this.host.snapCamera();
     this.step(1);
     return room.index;
+  }
+
+  /**
+   * Hearth only: puts the player on a station's prompt tile (`HEARTH_STATIONS` id), facing nothing in particular, with
+   * the camera snapped there. Returns the player's position.
+   */
+  station(id: string): { x: number; y: number } {
+    const w = this.world();
+    const s = w.floor.stations?.find((x) => x.id === id);
+    if (!s) throw new Error(`stage: no station ${id} on this floor`);
+    const p = w.player;
+    p.x = s.x + 0.5;
+    p.y = s.y + 0.5;
+    p.vx = p.vy = 0;
+    this.host.snapCamera();
+    this.step(1);
+    return { x: p.x, y: p.y };
   }
 
   spawn(enemyId: string, dx: number, dy: number, elite = false): number {

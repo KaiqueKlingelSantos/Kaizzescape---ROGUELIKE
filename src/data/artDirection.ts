@@ -47,6 +47,9 @@ export const PULSES = {
   fuseIdle: { hz: 1, amplitude: 0.1, largeArea: false },
   fuseWindup: { hz: 3, amplitude: 0.35, largeArea: false },
   lowHpVignette: { hz: 1, amplitude: 0.2, largeArea: true },
+  /** The Weavers' Hearth (spec H3b): the fire's slow breath and the seam veils' slower one. */
+  hearthFire: { hz: 0.7, amplitude: 0.12, largeArea: false },
+  seamVeil: { hz: 0.3, amplitude: 0.15, largeArea: false },
 } as const satisfies Record<string, PulseToken>;
 
 export type PulseId = keyof typeof PULSES;
@@ -245,6 +248,11 @@ export interface BiomeLook {
 export interface EnvironmentKit {
   /** Silhouettes on the wall cells around the rooms. */
   ring: 'trees' | 'pillars' | 'spires' | 'shards' | 'shelves' | 'spools';
+  /**
+   * Share of the ring cells that get a silhouette (seeded per cell). Default 0.5. The Hearth keeps 0.2: one walled
+   * room seen whole, where a dense ring would read as clutter around the stations (world rule "no visual pollution").
+   */
+  ringDensity?: number;
   /** Small scatter on open floor. */
   scatter: 'grass' | 'bones' | 'rubble' | 'pages';
   /** Glowing decor along the walls. */
@@ -615,6 +623,65 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
     },
     kit: { ring: 'spools', scatter: 'rubble', glow: 'crystals', obstacle: 'block', hazard: 'pool', raised: 'threads' },
   },
+  'biome.hearth': {
+    // The Weavers' Hearth (spec H3b): warm stone under a low amber key, a colonnade at the pocket's rim, and the
+    // Weave's lilac in the candle flames and the rim light: away from the hero's cyan, the pickup gold and the
+    // hostile magenta. The hearth fire, the props and the two NPCs come from HEARTH_LOOK (render/hearthView.ts).
+    scheme: { dominant: 0x4a4238, support: 0x2c2430, accent: 0xffb45c },
+    light: {
+      exposure: 1.0,
+      sky: 0xd8c8c0,
+      ground: 0x1a1410,
+      hemiIntensity: 1.3,
+      key: 0xffd2a0,
+      keyIntensity: 2.6,
+      keyOffset: [-12, 30, 10],
+      rim: 0xb8a8ff,
+      rimIntensity: 1.0,
+      rimOffset: [16, 14, -18],
+    },
+    fog: { color: 0x0c0a10, near: 46, far: 92, height: 0x1a1420, heightDensity: 0.55, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.4, ground: 0x0b0908, groundVariation: 0.18, treeScale: 1.0, cliffShade: 0.3, wallOcclusion: 0.05 },
+    grade: {
+      contrast: 1.06,
+      saturation: 0.94,
+      lift: [0.016, 0.012, 0.018],
+      gamma: [1.0, 1.0, 1.0],
+      gain: [1.04, 1.0, 0.96],
+      vignette: 0.34,
+      vignetteSoftness: 0.55,
+    },
+    bloom: { strength: 0.65, strengthReduced: 0.42, radius: 0.5, threshold: 1.0 },
+    ambient: { interval: 0.2, color: 0xd8ccff, hdr: 1.1, size: 0.05 },
+    materials: {
+      // Colonnade stone: warm grey-brown, darker than the plaza floor.
+      canopy: { hue: [0.06, 0.1], sat: 0.16, light: [0.16, 0.24] },
+      trunk: 0x2e2420,
+      rock: 0x5a4a3a,
+      stump: 0x524638,
+      grass: 0x5e6a40,
+      moss: 0x3e4a3a,
+      dirt: 0x4a4a36,
+      leafLitter: 0x3c3a2c,
+      paving: 0x5e544a,
+      decorGlow: 0xb49cff,
+      decorGlowIntensity: 0.42,
+      doorBody: 0x120e10,
+      doorGlow: 0xffc890,
+      doorGlowIntensity: 0.7,
+      hazardTile: 0x2a1830,
+      hazardEdge: 0xff5a4a,
+      hazardSpike: 0x3a2040,
+    },
+    moods: {
+      explore: NEUTRAL_MOOD,
+      combat: NEUTRAL_MOOD,
+      cleared: NEUTRAL_MOOD,
+      boss: NEUTRAL_MOOD,
+      bossPhase3: NEUTRAL_MOOD,
+    },
+    kit: { ring: 'pillars', ringDensity: 0.2, scatter: 'grass', glow: 'candles', obstacle: 'block', hazard: 'pool' },
+  },
 };
 
 /** Look for a biome; unimplemented biomes fall back to the Forgotten Forest until they are art-directed. */
@@ -646,6 +713,40 @@ export const SELECT_STAGE_LOOK: BiomeLook = {
   bloom: { strength: 0.6, strengthReduced: 0.4, radius: 0.5, threshold: 1.0 },
   moods: { explore: NEUTRAL_MOOD, combat: NEUTRAL_MOOD, cleared: NEUTRAL_MOOD, boss: NEUTRAL_MOOD, bossPhase3: NEUTRAL_MOOD },
 };
+
+// ------------------------------------------------------------------ the Weavers' Hearth (spec H3b)
+/**
+ * Set pieces of the Weavers' Hearth (render/hearthView.ts). Prop albedos sit in the environment props band, so the
+ * hero and the two NPCs read above them; the hearth fire and the seam veils glow under the door cap and the NPCs'
+ * small glows under the decor cap, all below the bloom threshold that magic reaches, and they breathe through the
+ * `hearthFire` / `seamVeil` / `decorGlow` pulses (steady with "Reduce flashing"). Tests: tests/hub.test.ts.
+ */
+export const HEARTH_LOOK = {
+  props: { wood: 0x5a4030, woodDark: 0x3a2a22, iron: 0x2e2a2c, stone: 0x5e544a, cloth: 0x5a3a48, canvas: 0x6a5040, brass: 0x6a5440 },
+  fire: { stone: 0x4a4038, ember: 0xff7a2e, emberIntensity: 0.5, flame: 0xffa05a, flameIntensity: 0.72 },
+  /** A seam is a cut in the Weave: a dark lens edged in the color of the layer it opens (`seamVeilColor`). */
+  veil: { core: 0x0a0810, edgeIntensity: 0.62, traversal: 0xd8ccff },
+  /** Garrow Vane, the Threadsmith: soot-dark leathers, heavy forearms, a lilac coil of prison thread on the anvil. */
+  garrow: { skin: 0x8a6a56, apron: 0x3a2a22, shirt: 0x8a7c6a, hair: 0x2a2020, hammer: 0x3a3438, thread: 0xb49cff, threadIntensity: 0.48 },
+  /** Sel Marrow, the Echo Peddler: layered plum robes, a wide hat hung with small jars of echoes. */
+  sel: { robe: 0x4a3a52, robeInner: 0x7e6e58, hat: 0x2c2430, skin: 0x9a7a66, jar: 0xd8ccff, jarIntensity: 0.45 },
+  /** The NPCs' rim (actor shader): a warm, friendly rim, apart from the enemies' blue and the hostile magenta. */
+  npcRim: { color: 0xffd8a8, strength: 0.5 },
+  /** Draw calls the Hearth's set pieces may add to a frame (props, veils, fire, both NPCs): 13 measured in H3b. */
+  maxDraws: 16,
+  /**
+   * The menu backdrop (spec D14): the camera leaves the hero at the arrival and slowly loops around the middle of the
+   * stations, `radius` tiles out, once per `period` seconds, so the seams, the forge, the stall and the Hall each come
+   * into view. `startAngle` (radians, in the floor plane) points the first view toward screen up-right, where the seams
+   * arc; the loop then turns toward the stall. With reduced motion the view holds that first framing.
+   */
+  backdrop: { radius: 6, period: 60, startAngle: -Math.PI / 2 },
+} as const;
+
+/** The veil color of a seam: the look accent of the biome it opens, or the Traversal's pale veil. */
+export function seamVeilColor(target: string): Hex {
+  return BIOME_LOOK[target]?.scheme.accent ?? HEARTH_LOOK.veil.traversal;
+}
 
 // ------------------------------------------------------------------ actors
 export const ACTOR_LOOK = {
@@ -681,6 +782,15 @@ export const ANIMATION = {
   squash: { amount: 0.12, attack: 0.08, recover: 0.12, bossScale: 0.5 },
   attack: { crouch: 0.1, stretch: 0.08 },
   cast: { raise: 0.05, hold: 0.06, release: 0.14, handLift: 0.32, handReach: 0.2, recoil: 0.08 },
+  /**
+   * Hearth NPC idles (spec H3b, render/hearthView.ts). Garrow Vane's hammer: a slow lift, a hold, a fast strike and a
+   * rest (seconds; arm angles in radians about the shoulder). Sel Marrow: a slow sway, swinging jars on her hat and
+   * an offering gesture of the free arm.
+   */
+  hearth: {
+    lift: 1.35, hold: 0.25, strike: 0.15, rest: 0.65, armRest: -0.75, armRaised: -2.6,
+    swayHz: 0.16, swayAngle: 0.045, jarHz: 0.42, jarAngle: 0.16, gestureHz: 0.11, gestureAngle: 0.55,
+  },
 } as const;
 
 /** Level composition (art bible §6.4). Planner: `render/composition.ts`. Distances in tiles. */
@@ -695,6 +805,8 @@ export const COMPOSITION = {
   edge: { chance: 0.3, pebbles: [2, 4] as Vec2, size: [0.07, 0.16] as Vec2 },
   /** Grass thins toward the room center so the fight area stays clean (multiplier at the center). */
   centerClear: { radius: 3.5, grassAtCenter: 0.3 },
+  /** The Weavers' Hearth: no decor this close to a station's prompt or the arrival (worn paths lead to each station). */
+  hub: { keepout: 1.5 },
 } as const;
 
 /**

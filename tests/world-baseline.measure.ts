@@ -28,7 +28,8 @@ function triCount(g: THREE.BufferGeometry): number {
 describe('world baseline', () => {
   it('measures', () => {
     const out: Record<string, unknown> = {};
-    for (const biome of BIOMES.filter((b) => b.implemented)) {
+    // Run biomes only: the Hearth (hub) is one authored room with no boss room, measured by renderstats --hearth.
+    for (const biome of BIOMES.filter((b) => b.implemented && !b.hub)) {
       const gen: number[] = [];
       const attempts: number[] = [];
       const walk: number[] = [];

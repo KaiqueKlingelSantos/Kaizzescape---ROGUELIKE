@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { BIOME_LOOK, biomeLook, FLASH_LIMITS, HEARTH_LOOK, PULSES, pulse, relativeLuminance, seamVeilColor, VALUE_BANDS } from '../src/data/artDirection';
 import { ROOMS } from '../src/data/balance';
 import { BIOME_BY_ID } from '../src/data/biomes';
 import { CHARACTERS } from '../src/data/characters';
-import { HEARTH_BIOME_ID, HEARTH_LAYOUT, HEARTH_PLAN, HEARTH_RULES, HEARTH_STATIONS, SEAMS, TRAVERSAL } from '../src/data/hearth';
+import { HEARTH_BIOME_ID, HEARTH_LAYOUT, HEARTH_PLAN, HEARTH_PROPS, HEARTH_RULES, HEARTH_STATION_BY_ID, HEARTH_STATIONS, SEAMS, TRAVERSAL } from '../src/data/hearth';
 import { activeRunPlan, floorKindOf, RUN_PLAN } from '../src/data/runPlan';
 import { RunState } from '../src/sim/run';
 import { TEAM_PLAYER, type Interactable } from '../src/sim/types';
 import { EMPTY_INPUT, World, type SimInput } from '../src/sim/world';
+import { stationName } from '../src/ui/hearthText';
+import { contentName, setLanguage, t } from '../src/ui/i18n';
 import { generateFloor, validateFloor, type Floor } from '../src/world/dungeon';
 import { Tile } from '../src/world/tilemap';
 import { DT, record } from './helpers';
@@ -241,5 +244,125 @@ describe('A World on the Hearth floor (spec §9 risk: no boss-room assumptions)'
     const ev = record(w, ['cast']);
     for (let i = 0; i < 30; i++) w.update(DT, { ...EMPTY_INPUT, aimX: w.player.x + 3, aimY: w.player.y, castHeld: true });
     expect(ev.cast.length).toBeGreaterThan(0);
+  });
+});
+
+describe('Hearth props and NPCs (spec H3: cabin, forge, anvil, stall, Star Table, Hall, seams; Threadsmith and Peddler)', () => {
+  const propTiles = (): Set<string> => {
+    const out = new Set<string>();
+    HEARTH_LAYOUT.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === 'o') out.add(`${x},${y}`); });
+    return out;
+  };
+
+  it('the props cover every prop tile of the layout exactly once, and nothing else', () => {
+    const covered = new Map<string, number>();
+    for (const p of HEARTH_PROPS) {
+      expect(p.w * p.h, p.kind).toBeGreaterThan(0);
+      for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) covered.set(`${x},${y}`, (covered.get(`${x},${y}`) ?? 0) + 1);
+    }
+    expect([...covered.entries()].filter(([, n]) => n !== 1)).toEqual([]);
+    expect([...covered.keys()].sort()).toEqual([...propTiles()].sort());
+  });
+
+  it('each prop belongs to a real station (or none), and every seam has exactly one veil', () => {
+    for (const p of HEARTH_PROPS) if (p.station !== null) expect(HEARTH_STATION_BY_ID.has(p.station), `${p.kind} → ${p.station}`).toBe(true);
+    for (const s of HEARTH_STATIONS.filter((x) => x.kind === 'seam')) {
+      expect(HEARTH_PROPS.filter((p) => p.kind === 'seamVeil' && p.station === s.id), s.id).toHaveLength(1);
+    }
+    for (const kind of ['cabin', 'forge', 'anvil', 'stall', 'starTable', 'hallFacade', 'hearthFire', 'threadsmith', 'peddler'] as const) {
+      expect(HEARTH_PROPS.filter((p) => p.kind === kind).length, kind).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('each prop stands next to its station, and the two NPCs stand within reach of their prompt', () => {
+    const floor = hearthFloor();
+    for (const p of HEARTH_PROPS) {
+      if (p.station === null) continue;
+      const s = floor.stations!.find((x) => x.id === p.station)!;
+      const cx = p.x + p.w / 2;
+      const cy = p.y + p.h / 2;
+      const d = Math.hypot(cx - (s.x + 0.5), cy - (s.y + 0.5));
+      expect(d, `${p.kind} near ${p.station}`).toBeLessThanOrEqual(p.kind === 'threadsmith' || p.kind === 'peddler' ? ROOMS.interactRadius + 1 : 4.5);
+    }
+    const npcs = HEARTH_PROPS.filter((p) => p.kind === 'threadsmith' || p.kind === 'peddler');
+    expect(npcs.map((p) => [p.kind, p.station])).toEqual([['threadsmith', 'station.forge'], ['peddler', 'station.peddler']]);
+    for (const n of npcs) expect([n.w, n.h]).toEqual([1, 1]);
+  });
+});
+
+describe('Hearth look (spec H3b: biome look biome.hearth; ART_BIBLE value bands; ≤ 3 Hz)', () => {
+  it('the Hearth is implemented and art-directed: its own look, not the Forest fallback', () => {
+    expect(hearth.implemented).toBe(true);
+    expect(BIOME_LOOK[HEARTH_BIOME_ID]).toBeDefined();
+    expect(biomeLook(HEARTH_BIOME_ID)).not.toBe(BIOME_LOOK['biome.forgotten_forest']);
+  });
+
+  it('prop albedos sit in the environment props band, under the actors', () => {
+    const [lo, hi] = VALUE_BANDS.environment.props;
+    for (const [name, hex] of Object.entries(HEARTH_LOOK.props)) {
+      const l = relativeLuminance(hex);
+      expect(l, `${name} ${l.toFixed(3)}`).toBeGreaterThanOrEqual(lo);
+      expect(l, `${name} ${l.toFixed(3)}`).toBeLessThanOrEqual(hi);
+    }
+  });
+
+  it('each NPC wears one garment lighter than any floor value (actors read mid value against the environment)', () => {
+    const floorMax = VALUE_BANDS.environment.floor[1];
+    // Garrow's linen sleeves around the dark apron; Sel's pale robe lining under the dark hat and robe.
+    for (const [name, hex] of [['garrow.shirt', HEARTH_LOOK.garrow.shirt], ['sel.robeInner', HEARTH_LOOK.sel.robeInner]] as const) {
+      const l = relativeLuminance(hex);
+      expect(l, `${name} ${l.toFixed(3)}`).toBeGreaterThan(floorMax * 1.25);
+    }
+    expect(HEARTH_LOOK.npcRim.strength).toBeGreaterThanOrEqual(VALUE_BANDS.actorRimMin);
+  });
+
+  it('the hearth fire and the seam veils glow under the door cap, the NPC glows under the decor cap, all below magic', () => {
+    const door = VALUE_BANDS.emissiveMax.door;
+    const decor = VALUE_BANDS.emissiveMax.decor;
+    expect(HEARTH_LOOK.fire.flameIntensity * (1 + PULSES.hearthFire.amplitude)).toBeLessThanOrEqual(door);
+    expect(HEARTH_LOOK.fire.emberIntensity * (1 + PULSES.hearthFire.amplitude)).toBeLessThanOrEqual(decor);
+    expect(HEARTH_LOOK.veil.edgeIntensity * (1 + PULSES.seamVeil.amplitude)).toBeLessThanOrEqual(door);
+    expect(HEARTH_LOOK.garrow.threadIntensity * (1 + PULSES.decorGlow.amplitude)).toBeLessThanOrEqual(decor);
+    expect(HEARTH_LOOK.sel.jarIntensity * (1 + PULSES.decorGlow.amplitude)).toBeLessThanOrEqual(decor);
+    for (const id of ['hearthFire', 'seamVeil'] as const) {
+      expect(PULSES[id].hz).toBeLessThanOrEqual(FLASH_LIMITS.maxHz);
+      expect(PULSES[id].largeArea).toBe(false);
+      expect(pulse(1.3, id, true)).toBe(0);
+    }
+  });
+
+  it('every seam veil takes the look accent of the layer it opens (the Traversal its own pale veil)', () => {
+    for (const s of HEARTH_STATIONS.filter((x) => x.kind === 'seam')) {
+      const color = seamVeilColor(s.target!);
+      if (s.target === TRAVERSAL.id) expect(color).toBe(HEARTH_LOOK.veil.traversal);
+      else expect(color, s.id).toBe(biomeLook(s.target!).scheme.accent);
+    }
+  });
+});
+
+describe('Hearth prompts (spec H3: hub interactables and prompts; i18n EN/PT)', () => {
+  it('every station has a named prompt in English and Portuguese; each seam names the layer it opens', () => {
+    const texts: Record<string, string[]> = {};
+    for (const lang of ['en', 'pt'] as const) {
+      setLanguage(lang);
+      for (const s of HEARTH_STATIONS) {
+        const text = stationName(s.id);
+        expect(text.length, `${lang} ${s.id}`).toBeGreaterThan(3);
+        expect(text, `${lang} ${s.id}`).not.toMatch(/[{}]/);
+        expect(t('prompt.station', { name: text })).toContain(text);
+        if (s.kind === 'seam' && s.target !== TRAVERSAL.id) {
+          expect(text, `${lang} ${s.id}`).toContain(contentName(s.target!, BIOME_BY_ID.get(s.target!)!.name));
+        }
+        (texts[s.id] ??= []).push(text);
+      }
+    }
+    setLanguage('en');
+    for (const [id, [en, pt]] of Object.entries(texts)) expect(pt, id).not.toBe(en);
+    // Two stations never share a prompt.
+    expect(new Set(Object.values(texts).map((x) => x[0])).size).toBe(HEARTH_STATIONS.length);
+  });
+
+  it('an unknown station id fails loudly instead of showing a blank prompt', () => {
+    expect(() => stationName('station.nowhere')).toThrow(/station\.nowhere/);
   });
 });

@@ -386,7 +386,8 @@ export class EntityView {
         if (v.dying <= 0) this.remove(v);
       }
     }
-    for (const it of world.interactables) if (!this.props.has(it.id)) this.createProp(it);
+    // Hearth stations are dressed by render/hearthView.ts (forge, stall, veils...): no pedestal or pillar for them.
+    for (const it of world.interactables) if (it.kind !== 'station' && !this.props.has(it.id)) this.createProp(it);
     for (const p of this.props.values()) this.animateProp(p, dt);
     // Player readability: ground ring, aim reticle, warm light.
     const p = world.player;
@@ -396,7 +397,8 @@ export class EntityView {
     const ay = world.ps.aimDirY;
     this.reticle.position.set(p.x + ax * 1.15, 0.05, p.y + ay * 1.15);
     this.reticle.rotation.set(0, -Math.atan2(ay, ax), 0);
-    this.reticle.visible = p.alive;
+    // No aim reticle in the Hearth: nothing is cast there (spec H3, World.hub).
+    this.reticle.visible = p.alive && !world.hub;
     this.playerLight.position.set(p.x, this.playerLightY, p.y);
   }
 
