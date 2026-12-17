@@ -74,7 +74,7 @@ describe('hero asset validator — committed files', () => {
  * Stage 5 (pipeline doc §13): the heroes are authored one per commit in unlock order. This list grows with each
  * commit; every hero on it must have an entry (so the validator, portrait and icon tests above and below cover it).
  */
-const AUTHORED = ['char.kaizz', 'char.brann', 'char.vessa', 'char.orin', 'char.sefa'];
+const AUTHORED = ['char.kaizz', 'char.brann', 'char.vessa', 'char.orin', 'char.sefa', 'char.ilune'];
 
 describe('authored heroes (Stage 5)', () => {
   it.each(AUTHORED)('%s has a hero file entry', (id) => {
@@ -85,6 +85,15 @@ describe('authored heroes (Stage 5)', () => {
 
   it('entries follow the unlock order, with no hero skipped', () => {
     expect(HERO_ASSETS.entries.map((e) => e.characterId)).toEqual(AUTHORED);
+  });
+
+  it('Ilunë is the one veiled hero: her file carries no face shapes and her veil takes the expressions', () => {
+    const veiled = HERO_ASSETS.entries.filter((e) => e.face === 'veil').map((e) => e.characterId);
+    expect(veiled).toEqual(['char.ilune']);
+    const ilune = HERO_ASSETS.entries.find((e) => e.characterId === 'char.ilune')!;
+    const s = validateHeroAsset(ilune, load(ilune)).stats!;
+    expect(s.faceShapes).toEqual([]);
+    expect(s.materials).toEqual(['ilune_body', 'ilune_accent', 'ilune_eyes']);
   });
 });
 
@@ -153,6 +162,19 @@ describe('hero asset validator — broken files', () => {
     expect(errorsOf(awake)).toMatch(/face shape blink rests at 1/);
     const lod1 = rewrite(file, (j) => { mesh(j, 'kaizz_lod1').extras = { targetNames: ['blink'] }; });
     expect(errorsOf(lod1)).toMatch(/kaizz_lod1 carries face shapes/);
+  });
+
+  it('a veiled hero (face: veil) needs no face shapes and may carry none (pipeline §13.2)', () => {
+    const veiled: HeroAssetEntry = { ...entry, face: 'veil' };
+    const bare = rewrite(file, (j) => {
+      const m = mesh(j, 'kaizz_lod0');
+      delete m.extras;
+      delete m.weights;
+      for (const p of m.primitives) delete p.targets;
+    });
+    expect(errorsOf(bare, veiled)).toBe('');
+    expect(errorsOf(bare)).toMatch(/missing face shape blink/);
+    expect(errorsOf(file, veiled)).toMatch(/kaizz_lod0 carries face shapes, but the hero is veiled/);
   });
 
   it('reports every failure at once', () => {

@@ -70,6 +70,11 @@ export interface HeroAssetEntry {
   /** Height of the model's top (health bar anchor), meters before the actor scale. */
   top: number;
   budget: HeroAssetBudget;
+  /**
+   * `'face'` (default): LOD0 carries the face shapes. `'veil'`: a faceless hero (pipeline doc §13.2); LOD0 carries
+   * no shapes, and the clip's expression sets the glow of the `<hero>_eyes` material (the veil) instead.
+   */
+  face?: 'face' | 'veil';
   /** The rendered portrait (design guidelines §7), or none yet. */
   portrait?: HeroPortraitSpec;
 }
@@ -171,6 +176,14 @@ export const HERO_ASSETS = {
       portrait: { url: 'portraits/sefa.png', clip: 'select', t: 0.7, expression: 'expr_joy', weight: 0.3, yaw: 30,
         center: 2.0, height: 0.72, lightSocket: 'socket_head' },
     },
+    {
+      characterId: 'char.ilune', hero: 'ilune', url: 'models/heroes/ilune.glb', top: 2.25, budget: HERO_ASSET_BUDGET,
+      face: 'veil',
+      // Roster §2.6: front view, the veil and the loom wheel behind it centred, the light from the head socket gold on
+      // the veil's thread. Faceless: the expression sets the veil's glow (pipeline §13.2).
+      portrait: { url: 'portraits/ilune.png', clip: 'select', t: 0.7, expression: 'expr_joy', weight: 0.4, yaw: 0,
+        center: 1.9, height: 0.78, lightSocket: 'socket_head' },
+    },
   ] as readonly HeroAssetEntry[],
 };
 
@@ -216,6 +229,15 @@ export const HERO_ANIMATION = {
    * cannot swing faster than 1 / (hold + 0.06) ≈ 2.4 Hz, under the 3 Hz flash limit (tested).
    */
   eyes: { rise: 0.05, fall: 0.6, hold: 0.35 },
+  /**
+   * A veiled hero (pipeline doc §13.2): the clip's expression sets the veil's resting glow, as a multiple of
+   * `eyesRest` (neutral 1). A change ramps over `blend` s and a new target waits for the ramp to end, so the veil
+   * turns at most every `blend` s: under the 3 Hz flash limit (tested). The cast envelope rides on top.
+   */
+  veil: {
+    levels: { expr_determined: 1.0, expr_joy: 1.25, expr_surprise: 1.1, expr_hurt: 0.6, expr_defeat: 0.25 } as Readonly<Record<Expression, number>>,
+    blend: 0.2,
+  },
   /** Faces per base clip; base clips not listed keep the face neutral. */
   baseFaces: {
     select: { expression: 'expr_determined', weight: 1, until: 1 },

@@ -5,6 +5,7 @@ import { CHARACTER_BY_ID } from '../src/data/characters';
 import { EXPRESSIONS, FACE_SHAPES, HERO_ANIMATION, HERO_ASSETS, HERO_CLIPS, type HeroBaseClip, type HeroOverlay } from '../src/data/heroAssets';
 import {
   baseFade, chooseBaseClip, eyeIntensity, faceTarget, HeroAnimator, IntervalClock, nextRunning, overlayWeight, runRate, stepEyeLevel, stepFace,
+  stepVeil, veilIntensity, veilTarget, type VeilState,
 } from '../src/render/heroAnimator';
 import type { HeroRig } from '../src/render/heroAssets';
 
@@ -210,6 +211,59 @@ describe('faces', () => {
   });
 });
 
+describe('veil (faceless hero, pipeline §13.2)', () => {
+  const rest = HERO_ASSETS.eyesRest;
+
+  it('maps the clip expression to a resting level, blended by its weight', () => {
+    expect(veilTarget(-1, 0)).toBe(1);
+    expect(veilTarget(EXPRESSIONS.indexOf('expr_determined'), 1)).toBeCloseTo(1.0, 6);
+    expect(veilTarget(EXPRESSIONS.indexOf('expr_joy'), 1)).toBeCloseTo(1.25, 6);
+    expect(veilTarget(EXPRESSIONS.indexOf('expr_surprise'), 1)).toBeCloseTo(1.1, 6);
+    expect(veilTarget(EXPRESSIONS.indexOf('expr_hurt'), 1)).toBeCloseTo(0.6, 6);
+    expect(veilTarget(EXPRESSIONS.indexOf('expr_defeat'), 1)).toBeCloseTo(0.25, 6);
+    expect(veilTarget(EXPRESSIONS.indexOf('expr_joy'), 0.4)).toBeCloseTo(1.1, 6);
+  });
+
+  it('ramps to a new level over the blend time, then holds it', () => {
+    const s: VeilState = { value: 1, from: 1, to: 1, t: -1 };
+    const dt = 1 / 120;
+    stepVeil(s, 0.25, dt);
+    expect(s.value).toBeLessThan(1);
+    expect(s.value).toBeGreaterThan(0.25);
+    for (let t = 0; t < A.veil.blend; t += dt) stepVeil(s, 0.25, dt);
+    expect(s.value).toBeCloseTo(0.25, 6);
+    for (let t = 0; t < 1; t += dt) stepVeil(s, 0.25, dt);
+    expect(s.value).toBeCloseTo(0.25, 6);
+  });
+
+  it('never swings faster than 3 Hz, even when the target flips every frame', () => {
+    const dt = 1 / 120;
+    for (const period of [dt, 0.05, 0.1, 0.17, 0.3]) {
+      const s: VeilState = { value: 1, from: 1, to: 1, t: -1 };
+      const trace: number[] = [];
+      for (let i = 0; i < 4 * 120; i++) {
+        const hi = Math.floor((i * dt) / period) % 2 === 0;
+        stepVeil(s, hi ? 1.25 : 0.25, dt);
+        trace.push(veilIntensity(0, s.value, false));
+      }
+      const turns = swings(trace, dt, 0.1 * rest);
+      for (let i = 0; i < turns.length; i++) {
+        let n = 0;
+        while (i + n < turns.length && turns[i + n] - turns[i] < 1) n++;
+        expect(n, `target flips every ${period.toFixed(3)} s`).toBeLessThanOrEqual(2 * FLASH_LIMITS.maxHz);
+      }
+    }
+  });
+
+  it('lights the veil from its level, adds the cast envelope up to the eye cast peak, and is constant under Reduce flashing', () => {
+    expect(veilIntensity(0, 1.25, false)).toBeCloseTo(rest * 1.25, 6);
+    expect(veilIntensity(0, 0.25, false)).toBeCloseTo(rest * 0.25, 6);
+    expect(veilIntensity(1, 0.25, false)).toBeCloseTo(HERO_ASSETS.eyesCast, 6);
+    expect(veilIntensity(1, 1.25, false)).toBeCloseTo(HERO_ASSETS.eyesCast, 6);
+    for (const v of [0.25, 1, 1.25]) for (const l of [0, 0.5, 1]) expect(veilIntensity(l, v, true)).toBe(rest);
+  });
+});
+
 describe('interval clock (blink and flourish)', () => {
   it('fires within the range, from a per-instance sequence that never touches Math.random', () => {
     const spy = vi.spyOn(Math, 'random');
@@ -320,6 +374,19 @@ describe('HeroAnimator (N3)', () => {
     for (let t = 0; t < 0.1; t += dt) anim.update(dt, running);
     expect(rig.eyes!.userData.baseIntensity).toBeCloseTo(HERO_ASSETS.eyesCast, 6);
     anim.trigger('cast');
+    anim.update(dt, { ...running, reduceFlashing: true });
+    expect(rig.eyes!.userData.baseIntensity).toBe(HERO_ASSETS.eyesRest);
+  });
+
+  it('lights a veiled hero from the clip: bright in victory, dim in defeat, steady under Reduce flashing', () => {
+    const rig = { ...fakeRig(), face: null, veil: true };
+    const anim = new HeroAnimator(rig, 1);
+    anim.play('victory');
+    for (let t = 0; t < 1; t += dt) anim.update(dt, running);
+    expect(rig.eyes!.userData.baseIntensity).toBeCloseTo(HERO_ASSETS.eyesRest * 1.25, 6);
+    anim.play('defeat');
+    for (let t = 0; t < 1; t += dt) anim.update(dt, running);
+    expect(rig.eyes!.userData.baseIntensity).toBeCloseTo(HERO_ASSETS.eyesRest * 0.25, 6);
     anim.update(dt, { ...running, reduceFlashing: true });
     expect(rig.eyes!.userData.baseIntensity).toBe(HERO_ASSETS.eyesRest);
   });

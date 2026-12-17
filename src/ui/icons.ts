@@ -165,6 +165,12 @@ export const HERO_ICON: Readonly<Record<string, { shape: string; thread: string 
     shape: 'M12 4.6 L12 18.2 M10.6 19.6 A1.4 1.4 0 1 1 13.4 19.6 A1.4 1.4 0 1 1 10.6 19.6 M9 16.2 L15 16.2 M6.4 10.4 C6.6 6.6 9.2 4.6 12 4.6 C14.8 4.6 17.4 6.6 17.6 10.4 M4.9 9.2 L6.4 11.6 L7.9 9.2 M16.1 9.2 L17.6 11.6 L19.1 9.2',
     thread: 'M2.4 9 A10.2 4 20 1 1 21.6 16 A10.2 4 20 1 1 2.4 9',
   },
+  // Ilunë (roster §2.6): the loom wheel as a spinning wheel: a rim on six spokes (never eight) and a hub, on a post
+  // over a base that also carries the spindle; the thread is the band round the wheel's foot running off to the spindle.
+  'char.ilune': {
+    shape: 'M3.4 10 A7.6 7.6 0 1 1 18.6 10 A7.6 7.6 0 1 1 3.4 10 M9.7 10 A1.3 1.3 0 1 1 12.3 10 A1.3 1.3 0 1 1 9.7 10 M11 8.7 L11 2.4 M9.87 9.35 L4.42 6.2 M9.87 10.65 L4.42 13.8 M11 11.3 L11 22.6 M12.13 10.65 L17.58 13.8 M12.13 9.35 L17.58 6.2 M7.4 22.6 L22.4 22.6 M21 22.6 L21 15.8 M19.2 15.8 L22.8 15.8',
+    thread: 'M3.4 10 A7.6 7.6 0 0 0 17.58 13.8 L20.2 15.6',
+  },
 };
 
 /** A hero's profile icon with its thread in the hero's accent, or null when the hero has none yet. */

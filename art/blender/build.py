@@ -62,11 +62,17 @@ def _lowest(dg, lod_ob) -> float:
 FLOOR_EPSILON = 0.0005   # metres above the floor a lifted frame ends at (keeps the check clear of rounding)
 
 
+FLOOR_PASSES = 4         # a key added on one frame reshapes the curve between keys, so the pass repeats until clean
+
+
 def floor_pass(rig_ob, lod_ob, clip_names: list[str]) -> dict:
     """Floor contact for base clips (criterion N5): wherever the gameplay mesh dips below z = 0 on a frame, the hips
     are lifted by exactly that much on that frame (a key on the hips location, which is in the rest frame, so +Y is
     up whatever the pose). Authored keys keep their feet on the floor; this catches the frames between keys, such
-    as a knee meeting the floor while kneeling. Returns the largest lift per clip, in metres, for the build log."""
+    as a knee meeting the floor while kneeling. The new keys reshape the hips curve between them, which can dip a
+    neighbouring frame, so the pass runs again (at most FLOOR_PASSES times) until no frame dips; a clip whose first
+    pass leaves no dip is keyed exactly as by one pass. Returns the largest total lift of a frame per clip, in metres,
+    for the build log."""
     out = {}
     dg = bpy.context.evaluated_depsgraph_get()
     scene = bpy.context.scene
@@ -75,18 +81,23 @@ def floor_pass(rig_ob, lod_ob, clip_names: list[str]) -> dict:
         act = bpy.data.actions[name]
         rig_ob.animation_data.action = act
         frames = range(int(act.frame_start), int(act.frame_end) + 1)
-        fixes = []
-        for frame in frames:
-            scene.frame_set(frame)
-            dg.update()
-            lift = -_lowest(dg, lod_ob)
-            if lift > 0.0:
-                lift += FLOOR_EPSILON
-                fixes.append((frame, tuple(pb.location), lift))
-        for frame, loc, lift in fixes:   # read everything first: new keys change the curves between frames
-            pb.location = (loc[0], loc[1] + lift, loc[2])
-            pb.keyframe_insert('location', frame=frame, group='hips')
-        out[name] = round(max((f[2] for f in fixes), default=0.0), 4)
+        total: dict[int, float] = {}
+        for _ in range(FLOOR_PASSES):
+            fixes = []
+            for frame in frames:
+                scene.frame_set(frame)
+                dg.update()
+                lift = -_lowest(dg, lod_ob)
+                if lift > 0.0:
+                    lift += FLOOR_EPSILON
+                    fixes.append((frame, tuple(pb.location), lift))
+            if not fixes:
+                break
+            for frame, loc, lift in fixes:   # read everything first: new keys change the curves between frames
+                pb.location = (loc[0], loc[1] + lift, loc[2])
+                pb.keyframe_insert('location', frame=frame, group='hips')
+                total[frame] = total.get(frame, 0.0) + lift
+        out[name] = round(max(total.values(), default=0.0), 4)
     rig_ob.animation_data.action = None
     scene.frame_set(0)
     return out

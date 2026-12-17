@@ -4,7 +4,7 @@ import { FACE_SHAPES, HERO_CLIP_FPS, HERO_CLIPS, SHARED_BONES, SOCKETS, type Her
  * Hero file validator (docs/characters/CHARACTER_ASSET_PIPELINE.md §8). Reads a binary glTF container with no
  * three.js and no browser, and checks it against the hero's entry: skeleton and sockets by name, both skinned
  * LODs within their triangle budgets, the three materials, the embedded palette, every clip at its length, the
- * face shapes on LOD0 only (resting at zero), and the file size. It runs in `npm test` on every committed hero
+ * face shapes on LOD0 only (resting at zero; none for a veiled hero), and the file size. It runs in `npm test` on every committed hero
  * file and in the game before a downloaded file is used; every failure is reported by name.
  */
 
@@ -181,10 +181,17 @@ export function validateHeroAsset(entry: HeroAssetEntry, bytes: Uint8Array): Her
     else if (Math.abs(d - c.length) > frame) errors.push(`clip ${c.name} lasts ${fmt(d)} s, expected ${fmt(c.length)} s`);
   }
 
-  // Face shapes: LOD0 carries them all, resting at zero; LOD1 carries none.
+  // Face shapes: LOD0 carries them all, resting at zero; LOD1 carries none. A veiled hero carries none at all.
   const faceShapes: string[] = [];
   const m0 = lodMesh[0];
-  if (m0) {
+  const veiled = entry.face === 'veil';
+  if (m0 && veiled) {
+    const names: string[] = m0.extras?.targetNames ?? [];
+    faceShapes.push(...names);
+    if (names.length > 0 || (m0.primitives ?? []).some((p: Json) => (p.targets ?? []).length > 0)) {
+      errors.push(`${hero}_lod0 carries face shapes, but the hero is veiled`);
+    }
+  } else if (m0) {
     const names: string[] = m0.extras?.targetNames ?? [];
     faceShapes.push(...names);
     for (const name of FACE_SHAPES) if (!names.includes(name)) errors.push(`missing face shape ${name}`);

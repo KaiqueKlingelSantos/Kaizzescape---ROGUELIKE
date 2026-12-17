@@ -669,3 +669,37 @@ With everyone unlocked, the authored Sefa adds 3 calls at Low and Medium and sav
 **Soak** (`node e2e/soak.mjs`, 3 runs × 6 floors with the authored Kaizz as before): SOAK OK, 18 floor visits, no growth in geometries or textures, heap within 8 MB, shader programs kept across floor changes.
 
 **Not measured:** frame time, load time and memory on the Steam Deck or any real GPU.
+
+### 7.25 Character Stage 5 — Ilunë (authored) — measured
+
+**What changed.** Ilunë is the sixth and last hero with an authored file (`public/models/heroes/ilune.glb`), and the first faceless one (`face: 'veil'`: no morph targets; the clip's expression sets the veil's glow). In a run the player is the skinned LOD1 (3 meshes, 55 joints, 3,744 triangles). In the select the hero is the LOD0 (11,954 triangles, no morph targets). Production build under SwiftShader (§1); the run figures compare with §7.24.
+
+**Run draw calls** (`node e2e/renderstats.mjs --check --hero char.ilune`, and the same with `--query heroAsset=off`):
+
+| Preset | Scene | Procedural → authored calls | Triangles (procedural → authored) | Programs (procedural → authored) |
+|---|---|---|---|---|
+| Low | empty combat room / 10 enemies + multishot / boss phase 3 | 33 → 23 / 98 → 88 / 65 → 55 | 24,955 → 26,955 / 34,447 → 36,447 / 37,147 → 39,147 | 38 → 40 |
+| Medium | same | 46 → 36 / 111 → 101 / 78 → 68 | 24,968 → 26,968 / 34,460 → 36,460 / 37,160 → 39,160 | 38 → 40 |
+| High, Ultra | same | 67 → 48 / 167 → 148 / 104 → 85 | 33,292 → 37,456 / 46,326 → 50,490 / 44,872 → 49,036 | 44 → 47 |
+
+- RENDER CHECK OK on both runs: 12 scenes within budget (highest 167 of 280, procedural), every row measured the expected model, the perf overlay matching the renderer. The default run (authored Kaizz) on this build: RENDER CHECK OK, 23 / 88 / 55 calls at Low.
+- In the empty room the authored Ilunë draws the same 23 / 36 / 48 calls as the other authored heroes. It saves 10 calls a scene (19 with shadows) over the procedural model and adds 2,000 triangles (4,164 with shadows).
+- The authored LOD1 has 180 fewer triangles than Sefa's: the empty room has 26,955 triangles at Low against 27,135 with Sefa.
+
+**Hero select with every hero unlocked** (1920×1080, Kaizz focused; a profile with all six heroes unlocked written in the save's own envelope before boot; scratch script, as in §7.19):
+
+| Preset | Default profile (Kaizz + 5 statues) | Every hero unlocked (all six authored) | Ceiling |
+|---|---|---|---|
+| Low | 47 calls · 16,514 tris | 34 calls · 71,935 tris | 180 |
+| Medium | 60 · 16,527 | 47 · 71,948 | 195 |
+| High, Ultra | 126 · 35,197 | 71 · 142,622 | 280 |
+
+With everyone unlocked, the authored Ilunë adds 3 calls at Low and Medium and saves 6 at High against Sefa as the last authored hero (§7.24: 31 / 44 / 77), and adds 11,954 triangles (22,328 with shadows). Geometries 26 and textures 43 on High with everyone unlocked (72 and 21 by default); 27 programs at High.
+
+**Load** (Chromium + SwiftShader, dev server; three runs, each the median of 5): fetch 7.5–9.5 ms, validation 1.2–1.4 ms, parse 12.6–15.3 ms (32–42 ms on the first, cold parse of each run), LOD1 instance 0.6–0.7 ms, LOD0 instance 0.6–0.8 ms. Within the spread measured for Sefa (§7.24); the container's variance does not allow ranking the two.
+
+**File and GPU memory.** The file is 1,207,432 B (budget 1,500,000): animation is 266 KB of it (12 clips, 1,980 channels; the post pass keys the skirt panels, the train, the weft, the wheel and the veil on every frame of the base clips). GPU memory, estimated from buffer sizes: about 0.86 MB (LOD0 geometry 0.45 MB, LOD1 0.15 MB, palette 0.26 MB), the smallest of the six heroes because a faceless LOD0 has no morph-target texture (Sefa's is 1.39 MB).
+
+**Soak** (`node e2e/soak.mjs`, 3 runs × 6 floors with the authored Kaizz as before): SOAK OK, 18 floor visits, no growth in geometries or textures, heap 20.8–24.4 MB (within 8 MB), shader programs kept across floor changes.
+
+**Not measured:** frame time, load time and memory on the Steam Deck or any real GPU.

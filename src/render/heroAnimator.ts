@@ -61,6 +61,45 @@ export function eyeIntensity(level: number, reduceFlashing: boolean): number {
   return HERO_ASSETS.eyesRest + (HERO_ASSETS.eyesCast - HERO_ASSETS.eyesRest) * level;
 }
 
+/** A veil's glow level (a multiple of `eyesRest`): the value now and the ramp it is on (`t` < 0: holding). */
+export interface VeilState {
+  value: number;
+  from: number;
+  to: number;
+  t: number;
+}
+
+/** The veil's resting level for an expression (`EXPRESSIONS` index, -1 = neutral) at a weight. */
+export function veilTarget(index: number, weight: number): number {
+  if (index < 0) return 1;
+  return 1 + (A.veil.levels[EXPRESSIONS[index]] - 1) * weight;
+}
+
+/**
+ * Moves the veil toward `target`: a change ramps linearly over `veil.blend` s, and a target that changes during a
+ * ramp is taken up only when the ramp ends, so the level turns at most once per `blend` s (flash limit).
+ */
+export function stepVeil(s: VeilState, target: number, dt: number): void {
+  if (s.t < 0) {
+    if (target === s.value) return;
+    s.from = s.value;
+    s.to = target;
+    s.t = 0;
+  }
+  s.t += dt;
+  if (s.t >= A.veil.blend) {
+    s.value = s.to;
+    s.t = -1;
+  } else s.value = s.from + (s.to - s.from) * (s.t / A.veil.blend);
+}
+
+/** The veil's emissive intensity: its level × `eyesRest`, the cast envelope on top; constant under Reduce flashing. */
+export function veilIntensity(level: number, value: number, reduceFlashing: boolean): number {
+  if (reduceFlashing) return HERO_ASSETS.eyesRest;
+  const base = HERO_ASSETS.eyesRest * value;
+  return base + (HERO_ASSETS.eyesCast - base) * level;
+}
+
 /** Output of `faceTarget`: an index into `EXPRESSIONS` (-1 = neutral) and its weight. */
 export interface FaceTarget {
   index: number;
@@ -182,6 +221,7 @@ export class HeroAnimator {
   private sinceCast = 99;
   private readonly faceWeights = new Float32Array(EXPRESSIONS.length);
   private readonly face: FaceTarget = { index: -1, weight: 0 };
+  private readonly veil: VeilState = { value: 1, from: 1, to: 1, t: -1 };
   private readonly blink: IntervalClock;
   private blinkT = -1;
   private readonly flourish: IntervalClock | null;
@@ -281,7 +321,7 @@ export class HeroAnimator {
     if (this.oneShot && this.baseTime >= length && !A.holds.includes(this.oneShot)) this.oneShot = null;
     if (this.flourish && this.current === 'idle' && !this.oneShot && this.flourish.step(step)) this.play('idle_flourish');
 
-    this.updateEyes(step, s.reduceFlashing);
+    this.updateEyes(step, s.reduceFlashing, length);
     this.updateFace(step, length);
   }
 
@@ -298,12 +338,18 @@ export class HeroAnimator {
     if (prev && prev !== next) prev.crossFadeTo(next, baseFade(to), false);
   }
 
-  private updateEyes(step: number, reduceFlashing: boolean): void {
+  private updateEyes(step: number, reduceFlashing: boolean, length: number): void {
     this.eyeLevel = stepEyeLevel(this.eyeLevel, this.sinceCast, step);
     this.sinceCast += step;
     const eyes = this.rig.eyes;
     if (!eyes) return;
-    const i = eyeIntensity(this.eyeLevel, reduceFlashing);
+    let i: number;
+    if (this.rig.veil) {
+      // A faceless hero: the clip's expression sets the veil's resting glow (pipeline doc §13.2).
+      faceTarget(this.current, this.baseTime / length, this.overlayActive, this.face);
+      stepVeil(this.veil, veilTarget(this.face.index, this.face.weight), step);
+      i = veilIntensity(this.eyeLevel, this.veil.value, reduceFlashing);
+    } else i = eyeIntensity(this.eyeLevel, reduceFlashing);
     // The hit flash and i-frame glow write emissiveIntensity from baseIntensity (render/entities.ts).
     eyes.userData.baseIntensity = i;
     eyes.emissiveIntensity = i;

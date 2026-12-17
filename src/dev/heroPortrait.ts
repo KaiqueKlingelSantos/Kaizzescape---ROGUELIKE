@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { ACTOR_LOOK } from '../data/artDirection';
 import { CHARACTER_BY_ID } from '../data/characters';
-import { HERO_ASSETS, HERO_PORTRAIT } from '../data/heroAssets';
+import { EXPRESSIONS, HERO_ASSETS, HERO_PORTRAIT } from '../data/heroAssets';
 import { applyActorShader, createActorUniforms } from '../render/actorShader';
+import { veilIntensity, veilTarget } from '../render/heroAnimator';
 import { parseHeroTemplate } from '../render/heroAssetParse';
 import { instantiateHero, setFaceShape } from '../render/heroAssets';
 
@@ -55,6 +56,10 @@ async function render(characterId: string): Promise<void> {
   const uniforms = createActorUniforms(hero.accent, ACTOR_LOOK.rim.playerStrength);
   for (const m of rig.materials) applyActorShader(m, uniforms);
   setFaceShape(rig, spec.expression, spec.weight);
+  // A veiled hero has no face: the expression sets the veil's glow instead (pipeline doc §13.2).
+  if (rig.veil && rig.eyes) {
+    rig.eyes.emissiveIntensity = veilIntensity(0, veilTarget(EXPRESSIONS.indexOf(spec.expression), spec.weight), false);
+  }
 
   const clip = rig.clips.find((c) => c.name === spec.clip);
   if (!clip) throw new Error(`no clip ${spec.clip}`);

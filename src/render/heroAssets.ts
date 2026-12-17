@@ -22,8 +22,10 @@ export interface HeroRig extends ModelRig {
   skinned: THREE.SkinnedMesh[];
   /** The first mesh with the face shapes (LOD0 only; the others share its weight array), or null. */
   face: THREE.SkinnedMesh | null;
-  /** The eye material (its `userData.baseIntensity` is the glow the animator asks for). */
+  /** The eye material (its `userData.baseIntensity` is the glow the animator asks for); a veiled hero's veil. */
   eyes: THREE.MeshStandardMaterial | null;
+  /** A faceless hero (entry `face: 'veil'`): the expressions drive the eye material's glow instead of a face. */
+  veil?: boolean;
   clips: THREE.AnimationClip[];
 }
 
@@ -49,7 +51,7 @@ export function instantiateHero(t: HeroTemplate, lod: 0 | 1, accent: number): He
   root.add(scene);
   const r: HeroRig = {
     root, body: scene, materials: [], glow: [], parts: {}, outlines: [], top: t.entry.top,
-    skinned: [], face: null, eyes: null, clips: t.clips,
+    skinned: [], face: null, eyes: null, clips: t.clips, veil: t.entry.face === 'veil',
   };
   const A = HERO_ASSETS;
   const body = std(0xffffff, { map: t.palette, roughness: A.bodyRoughness, flatShading: false });

@@ -2,6 +2,42 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-17 — Character Stage 5 (5 of 5): Ilunë, the First Weaver (Blender model, 12 clips, veil runtime, portrait, icon)
+
+Stage 5 ends in unlock order: Ilunë is the sixth authored hero, and the first without a face. The owner has not reviewed Ilunë (or Brann, Vessa, Orin and Sefa) yet; the cultural review the design guidelines ask for (risk Medium) has not happened.
+
+**Built**
+- **Model (`art/blender/heroes/ilune.py`, `build.py ilune`):** the shared skeleton (about 2.05 m to the veil's crown, the tallest hero; the loom wheel rises to about 2.25 m) plus 16 extra bones, the whole allowance: lower arms (upper arm, forearm and hand per side, from `spine`), four skirt panels, three train bones, the wheel, the veil's back drape and the weft. LOD0 has 11,954 triangles and LOD1 has 3,744. A long pearl gown with a gold hem and girdle over a layered train; dark loom-wood gloves; a smooth lilac veil with a round crown, a thin gold circlet and one gold thread down its front; four arms, the lower pair holding two wooden shuttles with a glowing gold weft between them; behind the head a loom wheel (dark wooden rim, six spokes, twelve gold warps, six small glowing beads) on a wooden mast from the girdle. The file is 1,207,432 B. `check_determinism.py ilune` reads DETERMINISTIC (sha256 `1076aa16…`, the committed file).
+- **Faceless runtime (pipeline §13.2):** `face: 'veil'` in `HeroAssetEntry`; the validator rejects a veiled LOD0 with morph targets; the clip's expression sets the glow of the `ilune_eyes` material (the veil's thread and the wheel's beads) through `HERO_ANIMATION.veil` (determined 1.0, joy 1.25, surprise 1.1, hurt 0.6, defeat 0.25 × `eyesRest`), ramped over 0.2 s and never re-targeted mid-ramp, so it turns at most every 0.2 s (under 3 Hz), with the cast envelope on top and constant under Reduce flashing. The portrait renderer and the dev viewer light the veil the same way.
+- **Post pass:** keys the skirt panels, the train, the weft, the wheel and the veil on every frame of the base clips. The gown follows the legs as Vessa's does, plus a leg push: points along each thigh and shin open the panel they would pass through, about its waist hinge, until they lie inside the gown's rest shape, with a smooth hand-over between the legs and a slow settle. The weft is aimed shuttle to shuttle and runs back into its shuttle in `death`; the wheel's loops turn 60° (six-fold, seamless), `entrance` spins it up and `death`/`defeat` wind it down. Details: `CHARACTER_ASSET_PIPELINE.md` §13.1.
+- **12 clips:** all at their specified lengths. Entrance rises from a low fold as the four arms unfold; idle passes the weft between the lower hands; the flourish draws warp threads apart overhead; run is a quick glide with short steps under the gown and dash a long low glide; victory opens all four hands, palms up, the weft at full width; defeat stops the wheel, folds the arms and sinks her under the gown; select turns the veiled face to the viewer and draws the weft taut. Floor pass: lift 0 except death 0.016 m, defeat 0.018 m, entrance 0.018 m.
+- **Build tool:** the floor pass in `art/blender/build.py` now repeats (at most 4 times) until no frame dips, because its own keys reshape the hips curve and can dip a neighbouring frame. A clip whose first pass leaves no dip is keyed as before: Kaizz, Brann, Vessa, Orin and Sefa rebuild byte for byte their committed files.
+- **Data and UI:** the `char.ilune` entry in `HERO_ASSETS` (front portrait, the veil and the wheel centred, lit from the head socket so the thread reads gold) and the `char.ilune` icon in `HERO_ICON`: a spinning wheel on its stand, the accent thread running round its rim to the spindle.
+- **Portrait:** `public/portraits/ilune.png` from `node e2e/portraits.mjs`. The other five portraits came out byte-identical.
+- **Captures:** `docs/visual/s5/ilune/` (16 images: nine clips, overlays, head, turnaround, LOD0/LOD1/procedural, select focused and all unlocked at 1920, the smoke test's run capture at 1600).
+
+**Similarity and culture (design guidelines §8)**
+- The arms read as loom machinery: the lower pair passes the weft in every clip. No lotus, no mudras (working hand shapes only, no raised palm facing the viewer), no deity attributes.
+- Added here: the halo is a loom wheel with six spokes (not eight), a dark wooden rim and a visible mast, lit only by six beads; the veil's crown is round and its drape uneven, so it does not read as a pointed hood. The first icon draft (spokes running past the rim) read as a ship's helm and was redrawn as a spinning wheel on its stand.
+
+**Bugs found and fixed**
+- **Knees and shins through the gown:** a dark-legged debug build showed them in run, dash and the kneeling clips; a scratch probe measured up to 47 mm past the gown's inner surface in run, 107 in dash, 133 in death, 108 in defeat and 106 in entrance. Fixed with the leg push; now 1, 0, 6, 7.3 and 2 mm, all inside the 1 cm cloth, and 0 in the other base clips. Largest frame-to-frame turn of a panel or train bone: 10° in run, 10.7° in death, 35° on the first frame of dash (the push-off); loop seams 0.04° (idle) and 0.07° (run).
+- **The first leg push threw the side panels out to 80°:** points no rotation could bring inside took the maximum. Replaced by a continuous rule (a reach test against the gown's shape, a fade at each panel's sector edge, more opening toward the edge, a smooth lead hand-over and a settle limit).
+- **`_gather` undid the pushes at the floor** (the back panel forced steep again into the shin in death, 3.8 cm): a pushed panel now keeps its slope and shortens.
+- **LOD0 over budget (12,104 of 12,000 triangles):** the circlet tube, the veil thread and the wheel beads lost a ring of segments each (11,954).
+
+**Verified**
+- **Tests:** typecheck clean; `npm test` 583 passed, 1 skipped (45 files passed, 1 skipped). `char.ilune` in the authored list and the new "Ilunë is the one veiled hero" case of `hero-asset-spec` failed first (3 failures), then passed; the icon test failed first, then passed; the five veil cases of `hero-animator` pass.
+- **Benchmarks:** `npm run bench` 12/12 (stress 60 avg 0.141 ms, p99 0.413 ms; 1500 projectiles avg 0.161 ms, p99 0.350 ms).
+- **E2E:** `npm run build && npm run e2e` 55/55. All six heroes run authored.
+- **Render check:** `renderstats --check --hero char.ilune` passes in all 12 scenes on the authored model, and again under `?heroAsset=off`; the default check passes too. Draw calls, procedural → authored, in the empty room: low 33→23, medium 46→36, high and ultra 67→48. Hero select with all heroes unlocked: 34 / 47 / 71 / 71. Details in `docs/PERFORMANCE_REPORT.md` §7.25.
+- **Bundle:** main chunk 1,292.27 kB (1,291.15 kB before: the veil runtime, the entry and the icon), parser chunk 45.32 kB.
+- **Soak:** `node e2e/soak.mjs` SOAK OK (3 runs, 18 floors, authored Kaizz): no growth in geometries or textures, heap within 8 MB.
+- **Not verified:**
+  - Frame time, load time and memory on the Steam Deck or a real GPU (SwiftShader only).
+  - Criterion S6 is Partial: the entrance's threads weaving her from the hem upward are an effect that is not made, the veil thread brightens and dims but forms no patterns, and there are no hero-specific sounds.
+  - The leg probes are scratch scripts, not part of the build or the test suite.
+
 ## 2026-12-17 — Character Stage 5 (4 of 5): Sefa, the Inverted Anchor (Blender model, 12 clips, portrait, icon)
 
 Stage 5 continues in unlock order. Sefa is the fifth authored hero. The owner has not reviewed Sefa (or Brann, Vessa and Orin) yet.

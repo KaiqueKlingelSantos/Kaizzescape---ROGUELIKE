@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { ACTOR_LOOK, biomeLook } from '../data/artDirection';
 import { BIOMES } from '../data/biomes';
 import { CHARACTER_BY_ID } from '../data/characters';
-import { HERO_ASSETS } from '../data/heroAssets';
+import { EXPRESSIONS, HERO_ASSETS, type Expression } from '../data/heroAssets';
 import { applyActorShader, createActorUniforms } from '../render/actorShader';
 import { buildHero } from '../render/heroes';
-import { additiveClip } from '../render/heroAnimator';
+import { additiveClip, veilIntensity, veilTarget } from '../render/heroAnimator';
 import { parseHeroTemplate } from '../render/heroAssetParse';
 import { instantiateHero, setBlink, setFaceShape } from '../render/heroAssets';
 import { GameRenderer } from '../render/renderer';
@@ -99,6 +99,10 @@ async function main(): Promise<void> {
       }
       if (it.expr === 'blink') setBlink(rig, it.w);
       else if (it.expr) setFaceShape(rig, it.expr, it.w);
+      // A veiled hero: the expression lights the veil instead (pipeline doc §13.2).
+      if (rig.veil && rig.eyes && it.expr && it.expr !== 'blink') {
+        rig.eyes.emissiveIntensity = veilIntensity(0, veilTarget(EXPRESSIONS.indexOf(it.expr as Expression), it.w), false);
+      }
       // `debug=mats`: flat colors per material (eyes red, accent green) to check the material split.
       if (q.get('debug') === 'mats') {
         rig.eyes?.color.setHex(0xff0000);
