@@ -9,11 +9,13 @@ import { HEARTH_UPGRADE_BY_ID, SEAM_BY_BIOME } from '../data/hearth';
  * wrapper later). Writes keep the previous good save as a backup; loads verify the checksum and fall
  * back to the backup, then to a fresh profile, never crashing on corrupt data. Migrations run in order.
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const KEY = 'kaizzescape.profile';
 const BACKUP_KEY = 'kaizzescape.profile.bak';
 /** A save written by a newer version of the game, set aside before this version writes its own. */
 const NEWER_KEY = 'kaizzescape.profile.newer';
+/** A save this version could not read, set aside before a fresh profile is written. */
+const DAMAGED_KEY = 'kaizzescape.profile.damaged';
 
 export type Language = 'en' | 'pt';
 
@@ -51,6 +53,8 @@ export interface RunRecord {
    * records saved before the Void rift; a malformed value is dropped on load.
    */
   loom?: string[];
+  /** The biome of an expedition (one floor). Absent for the Traversal and for every record saved before v4. */
+  biome?: string;
 }
 
 export interface Profile {
@@ -140,9 +144,26 @@ const MIGRATIONS: Record<number, Migration> = {
       settings: { ...settings, bindings: { keys: bindings?.keys ?? cloneBindings(DEFAULT_BINDINGS).keys, pad: cloneBindings(DEFAULT_BINDINGS).pad } },
     };
   },
-  // v2 had no Hearth. Infer the biomes already cleared from what the player did, so no one loses content they reached
-  // (spec HUB_AND_PROGRESSION §5). The plan order and boss map are frozen here: later content must not change history.
+  // v2 had no Hearth: what the player already did opens its seams.
   2: (d) => {
+    const biomesCleared = inferCleared(d);
+    return { ...d, biomesCleared, biomeBest: {}, seamsEntered: [...biomesCleared], hearth: {}, lastCharacter: null };
+  },
+  // v3 had the Hearth's fields, but no way in yet: its runs were all Traversals and never recorded a clear. Infer again
+  // before expeditions (which all end on floor 1) make the records ambiguous. Clears already there are kept.
+  3: (d) => {
+    const inferred = inferCleared(d);
+    const add = (v: unknown) => [...new Set([...inferred, ...(Array.isArray(v) ? v : [])])];
+    return { ...d, biomesCleared: add(d.biomesCleared), seamsEntered: add(d.seamsEntered) };
+  },
+};
+
+/**
+ * The biomes a profile from before expeditions had cleared, read from its boss achievements, wins and floor records, so
+ * no one loses content they reached (spec HUB_AND_PROGRESSION §5). Used by migrations only: the plan order and the
+ * boss map are frozen here, because later content must not change history.
+ */
+function inferCleared(d: Record<string, unknown>): string[] {
     const plan = ['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins', 'biome.void_dimension', 'biome.prison_heart'];
     const bossClears: Record<string, number> = { 'ach.warden_slain': 1, 'ach.archivist_slain': 4, 'ach.sovereign_slain': 6 };
     let cleared = 0;
@@ -154,10 +175,8 @@ const MIGRATIONS: Record<number, Migration> = {
     }
     if (typeof d.wins === 'number' && d.wins > 0) cleared = plan.length;
     // Clearing is monotonic: a cleared biome means every biome before it was cleared too.
-    const biomesCleared = plan.slice(0, Math.min(plan.length, Math.max(0, cleared)));
-    return { ...d, biomesCleared, biomeBest: {}, seamsEntered: [...biomesCleared], hearth: {}, lastCharacter: null };
-  },
-};
+    return plan.slice(0, Math.min(plan.length, Math.max(0, cleared)));
+}
 
 export type LoadSource = 'main' | 'backup' | 'fresh';
 
@@ -166,6 +185,10 @@ export class SaveStore {
   lastError: string | null = null;
   /** The last load found a save from a newer version and set it aside untouched. */
   newerSaveKept = false;
+  /** The last load found a save it could not read and set a copy aside. */
+  damagedSaveKept = false;
+  /** A newer save could not be set aside (storage full): saving would destroy it, so nothing is written. */
+  private blocked = false;
 
   constructor(private readonly store: KeyValueStore) {}
 
@@ -196,16 +219,19 @@ export class SaveStore {
    */
   private keepNewerSave(): void {
     this.newerSaveKept = false;
+    this.blocked = false;
     for (const key of [KEY, BACKUP_KEY]) {
       const raw = this.store.getItem(key);
       if (!raw) continue;
       try {
         const env = JSON.parse(raw) as Envelope;
         if (env.format !== 'kzs' || !(env.version > SAVE_VERSION) || checksum(JSON.stringify(env.data)) !== env.checksum) continue;
+      } catch { continue; } // unreadable: keepDamagedSave() deals with it
+      try {
         this.store.setItem(NEWER_KEY, raw);
         this.newerSaveKept = true;
-        return;
-      } catch { /* unreadable, or storage is full: load() reports it */ }
+      } catch { this.blocked = true; }
+      return;
     }
   }
 
@@ -216,11 +242,24 @@ export class SaveStore {
     const backup = this.parse(this.store.getItem(BACKUP_KEY));
     if (backup) { this.lastLoadSource = 'backup'; return backup; }
     this.lastLoadSource = 'fresh';
+    this.keepDamagedSave();
     return defaultProfile(fallbackLanguage);
+  }
+
+  /** Neither copy could be read: the raw text is kept, so support or a later version may still recover it. */
+  private keepDamagedSave(): void {
+    this.damagedSaveKept = false;
+    const raw = this.store.getItem(KEY) ?? this.store.getItem(BACKUP_KEY);
+    if (!raw || this.newerSaveKept || this.blocked) return;
+    try {
+      this.store.setItem(DAMAGED_KEY, raw);
+      this.damagedSaveKept = true;
+    } catch { /* storage is full: the damaged text cannot be kept */ }
   }
 
   save(profile: Profile): boolean {
     try {
+      if (this.blocked) throw new Error('a save from a newer version is in the way');
       const body = JSON.stringify(profile);
       const env: Envelope = { format: 'kzs', version: SAVE_VERSION, savedAt: new Date().toISOString(), checksum: checksum(body), data: JSON.parse(body) };
       const previous = this.store.getItem(KEY);
@@ -302,6 +341,7 @@ function sanitizeRecord(v: unknown): RunRecord | null {
   const r = { ...(v as RunRecord) };
   for (const k of ['time', 'kills', 'rooms', 'echoes', 'seed'] as const) if (typeof r[k] !== 'number' || !Number.isFinite(r[k])) r[k] = 0;
   r.victory = r.victory === true;
+  if (r.biome !== undefined && !SEAM_BY_BIOME.has(r.biome)) delete r.biome;
   if (r.loom === undefined) return r;
   if (Array.isArray(r.loom)) r.loom = r.loom.filter((x): x is string => typeof x === 'string');
   else delete r.loom;

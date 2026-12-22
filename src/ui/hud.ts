@@ -104,6 +104,9 @@ export class Hud {
   private readonly bossBar = new ResourceBar('boss-hp', true);
   private readonly bossPhase = h('div', { class: 'boss-phase' });
   private readonly toasts = h('div', { class: 'toasts' });
+  private readonly top = h('div', { class: 'hud-top' });
+  /** Holds the toasts while the HUD is hidden (menus, results), so a save warning is never lost with it. */
+  readonly toastLayer = h('div', { class: 'toast-layer' });
   private readonly prompt = h('div', { class: 'prompt' });
   private readonly vignette = h('div', { class: 'vignette' });
   private readonly hurt = h('div', { class: 'hurt-flash' });
@@ -144,6 +147,7 @@ export class Hud {
     const bossBarWrap = this.bossBar.root;
     for (const f of [0.66, 0.33]) bossBarWrap.append(h('div', { class: 'notch', style: { left: `${f * 100}%` } }));
     this.boss.append(this.bossName, bossBarWrap, this.bossPhase);
+    this.top.append(this.boss, this.toasts);
     this.root = h('div', { id: 'hud' },
       this.vignette,
       this.hurt,
@@ -156,7 +160,7 @@ export class Hud {
       ),
       h('div', { class: 'hud-tr' }, this.gold, this.minimap.canvas, this.relicRow),
       // Boss bar and toasts share one top-center column, so a long name or a big UI scale stacks them, never overlaps.
-      h('div', { class: 'hud-top' }, this.boss, this.toasts),
+      this.top,
       this.prompt,
       h('div', { class: 'hud-bottom' }, this.loomBar),
       this.hints,
@@ -166,6 +170,7 @@ export class Hud {
 
   setVisible(v: boolean): void {
     this.root.classList.toggle('visible', v);
+    (v ? this.top : this.toastLayer).append(this.toasts);
   }
 
   refreshHints(): void {
@@ -582,7 +587,11 @@ export class Hud {
       this.vignette.classList.toggle('low', low);
     }
 
-    // Toast lifetimes.
+    this.minimap.update(dt, world, cam, this.time);
+  }
+
+  /** Toast lifetimes: they run on every screen, with or without a world. */
+  updateToasts(dt: number): void {
     for (let i = this.toastList.length - 1; i >= 0; i--) {
       const toast = this.toastList[i];
       toast.life -= dt;
@@ -592,6 +601,5 @@ export class Hud {
         this.toastList.splice(i, 1);
       }
     }
-    this.minimap.update(dt, world, cam, this.time);
   }
 }

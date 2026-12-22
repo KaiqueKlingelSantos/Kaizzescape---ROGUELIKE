@@ -2,6 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { generateFloor, validateFloor } from '../src/world/dungeon';
 import { BIOMES } from '../src/data/biomes';
 import { Tile } from '../src/world/tilemap';
+import type { Floor } from '../src/world/dungeon';
+
+/** Rooms with an opening other than their doors: floor touching the room from outside. */
+function leakingRooms(f: Floor): string[] {
+  const { map } = f;
+  return f.rooms.filter((r) => {
+    for (let y = r.y - 1; y <= r.y + r.h; y++) {
+      for (let x = r.x - 1; x <= r.x + r.w; x++) {
+        const inside = x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+        const door = r.doors.some((d) => d.tiles.some((t) => t.x === x && t.y === y));
+        if (!inside && !door && map.get(x, y) !== Tile.Wall) return true;
+      }
+    }
+    return false;
+  }).map((r) => `${r.type} ${r.index}`);
+}
 
 const forest = BIOMES[0];
 
@@ -35,6 +51,16 @@ describe('Dungeon generation', () => {
     expect(typeCounts.secret).toBeGreaterThan(300);
     expect(typeCounts.event).toBeGreaterThan(300);
   });
+
+  it('a room opens only at its doors, in every biome: a sealed fight has no gap beside the door', () => {
+    for (const biome of BIOMES.filter((b) => b.encounters.length > 0 || b.bossId)) {
+      for (let seed = 1; seed <= 200; seed++) {
+        const floor = generateFloor(seed * 2654435761, biome);
+        expect(leakingRooms(floor), `${biome.id} seed ${seed}`).toEqual([]);
+        expect(validateFloor(floor), `${biome.id} seed ${seed}`).toEqual([]);
+      }
+    }
+  }, 60_000);
 
   it('secret rooms are hidden behind breakable walls', () => {
     for (let seed = 1; seed <= 60; seed++) {

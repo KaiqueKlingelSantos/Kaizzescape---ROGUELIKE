@@ -384,6 +384,7 @@ export class RoomDirector {
       case 'exitPortal':
         it.used = true;
         w.events.emit('interact', { interactable: it });
+        w.run.noteFloorCleared();
         if (w.run.isLastFloor) {
           w.victory = true;
           w.events.emit('victory', {});

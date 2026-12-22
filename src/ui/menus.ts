@@ -3,7 +3,9 @@ import { QUALITY_PRESETS } from '../data/quality';
 import { getRelic } from '../data/relics';
 import { getSigil } from '../data/sigils';
 import { ACTIONS, cloneBindings, DEFAULT_BINDINGS, keyLabel, padLabel, type Action, type UiNav } from '../input/input';
-import { buyCharacter, characterUnlocked, type RunOutcome } from '../meta/progression';
+import { buyCharacter, characterUnlocked } from '../meta/progression';
+import type { SettledRun } from '../meta/runSetup';
+import { SEAMS } from '../data/hearth';
 import type { RunState } from '../sim/run';
 import type { Interactable } from '../sim/types';
 import type { Language, Settings } from '../save/save';
@@ -14,6 +16,7 @@ import { clear, confirmDialog, focusFirst, focusQuietly, h, navButton, type Scre
 import { contentDescription, contentName, contentTitle, formatNumber, formatTime, t, type StringKey } from './i18n';
 import { icon, sigilIcon } from './icons';
 import type { UiContext } from './context';
+import { seamTargetName } from './hearthText';
 import { heroStatRows } from './heroStats';
 import { kbd, rarityClass, relicDesc, relicName, setName, sigilChip, sigilDesc, sigilName, sigilTint } from './widgets';
 
@@ -26,7 +29,7 @@ export class MainMenu implements Screen {
   constructor(ctx: UiContext) {
     const p = ctx.profile;
     const list = h('div', { class: 'menu-list' },
-      navButton(t('menu.newRun'), () => ctx.openCharacterSelect(), 'btn menu-item', { 'data-autofocus': true, id: 'btn-new-run' }),
+      navButton(t('menu.play'), () => ctx.enterHearth(), 'btn menu-item', { 'data-autofocus': true, id: 'btn-new-run' }),
       navButton(t('menu.sanctum'), () => ctx.openSanctum('constellation'), 'btn menu-item'),
       navButton(t('menu.collection'), () => ctx.openSanctum('collection'), 'btn menu-item'),
       navButton(t('menu.settings'), () => ctx.openSettings(), 'btn menu-item'),
@@ -42,7 +45,7 @@ export class MainMenu implements Screen {
         list,
       ),
       h('div', { class: 'menu-footer' }, h('span', { text: t('menu.version', { v: ctx.version }) })),
-      h('div', { class: 'menu-profile' }, icon('echoes'), t('menu.profile', { runs: p.runs, wins: p.wins, echoes: formatNumber(p.echoes) })),
+      h('div', { class: 'menu-profile' }, icon('echoes'), t('menu.profile', { runs: p.runs, seams: p.biomesCleared.length, total: SEAMS.length, wins: p.wins, echoes: formatNumber(p.echoes) })),
     );
   }
 
@@ -58,7 +61,9 @@ export interface CharacterSelectHooks {
   preview(id: string): void;
   /** A hero was bought: the lineup swaps its statue for the hero. */
   unlocked(id: string): void;
-  /** Back to the title menu. */
+  /** An unlocked hero was confirmed. */
+  choose(id: string): void;
+  /** Left without choosing. */
   back(): void;
 }
 
@@ -134,7 +139,7 @@ export class CharacterSelect implements Screen {
     const c = this.selected;
     if (characterUnlocked(this.ctx.profile, c.id)) {
       this.ctx.sound('confirm');
-      this.ctx.startRun(c.id);
+      this.hooks.choose(c.id);
       return;
     }
     if (c.unlock.kind === 'echoes' && buyCharacter(this.ctx.profile, c.id)) {
@@ -170,7 +175,7 @@ export class CharacterSelect implements Screen {
     const bag = h('div', { class: 'chip-row' }, ...c.startBag.map((id) => sigilChip(id, 'mini-sigil', 'div', { tabindex: -1 })));
     let lock: HTMLElement | null = null;
     let action: HTMLElement;
-    if (unlocked) action = navButton(t('char.start'), () => this.primary(), 'btn primary big', { id: 'btn-start-run' });
+    if (unlocked) action = navButton(t('char.choose'), () => this.primary(), 'btn primary big', { id: 'btn-start-run' });
     else if (c.unlock.kind === 'echoes') {
       const cost = c.unlock.cost;
       const have = Math.min(p.echoes, cost);
@@ -413,9 +418,18 @@ export class SettingsScreen implements Screen {
 export class ResultScreen implements Screen {
   readonly root: HTMLElement;
 
-  constructor(ctx: UiContext, run: RunState, victory: boolean, outcome: RunOutcome, onNewRun: () => void) {
+  /** `hearth` returns to the Hearth; `again` starts the same destination with the same hero. */
+  constructor(ctx: UiContext, run: RunState, victory: boolean, { outcome, expedition }: SettledRun, hearth: () => void, again: () => void) {
     const stat = (key: StringKey, value: string, i: number) => h('div', { class: 'result-stat', style: { animationDelay: `calc(var(--normal) + var(--stagger) * ${i})` } }, h('b', { text: value }), h('span', { text: t(key) }));
-    const total = outcome.echoes + outcome.achievementEchoes;
+    const total = outcome.echoes + outcome.achievementEchoes + (expedition ? expedition.echoes + expedition.tierEchoes : 0);
+    const extras: string[] = [];
+    if (outcome.achievementEchoes) extras.push(t('result.achievementEchoes', { n: outcome.achievementEchoes }));
+    if (expedition?.echoes) extras.push(t('result.firstClear', { n: expedition.echoes }));
+    if (expedition?.tierEchoes) extras.push(t('result.depthBonus', { n: expedition.tierEchoes }));
+    const opened = expedition?.opened.length
+      ? h('div', { class: 'col seam-opened', 'data-opened': expedition.opened.join(' ') }, h('div', { class: 'section-title' }, icon('door'), ` ${t('result.opened')}`),
+        ...expedition.opened.map((id) => h('b', { class: 'title-m', text: seamTargetName(id) })))
+      : null;
     const achievements = outcome.newAchievements.length
       ? h('div', { class: 'col', style: { alignItems: 'center' } }, h('div', { class: 'section-title', text: t('result.achievements') }),
         h('div', { class: 'ach-list' }, ...outcome.newAchievements.map((a) => h('span', { class: 'ach-pill' }, icon('star'), `${contentName(a.id, a.name)} · +${a.echoes}`))))
@@ -427,9 +441,9 @@ export class ResultScreen implements Screen {
     this.root = h('div', { class: 'result-screen dim' },
       h('div', { class: 'panel result-panel' },
         h('div', { class: 'result-head' },
-          h('h1', { class: `result-title ${victory ? 'victory' : 'defeat'}`, text: victory ? t('result.victory') : t('result.defeat') }),
-          h('p', { class: 'muted', text: victory ? t('result.victorySub', { boss: lastBossName(run) }) : t('result.defeatSub') }),
-          h('p', { class: 'small muted', 'data-floor': run.floorIndex + 1, text: t('result.floorReached', { n: run.floorIndex + 1, total: run.plan.length, name: biomeName(run) }) }),
+          h('h1', { class: `result-title ${victory ? 'victory' : 'defeat'}`, text: !victory ? t('result.defeat') : t(expedition ? 'result.cleared' : 'result.victory') }),
+          h('p', { class: 'muted', text: victory ? t(expedition ? 'result.clearedSub' : 'result.victorySub', { boss: lastBossName(run) }) : t('result.defeatSub') }),
+          h('p', { class: 'small muted', 'data-floor': run.floorIndex + 1, text: expedition ? t('result.expedition', { name: biomeName(run) }) : t('result.floorReached', { n: run.floorIndex + 1, total: run.plan.length, name: biomeName(run) }) }),
         ),
         h('div', { class: 'result-body' },
           h('div', { class: 'result-stats' },
@@ -437,12 +451,15 @@ export class ResultScreen implements Screen {
             stat('result.elites', String(run.elitesKilled), 3), stat('result.damage', formatNumber(run.damageDealt), 4), stat('result.reactions', String(run.reactions), 5),
           ),
           h('div', { class: 'echo-total' }, icon('echoes', 'icon lg'), `+${total} ${t('common.echoes')}`),
-          outcome.achievementEchoes ? h('p', { class: 'small muted', text: t('result.achievementEchoes', { n: outcome.achievementEchoes }) }) : null,
+          extras.length ? h('p', { class: 'small muted', text: extras.join(' · ') }) : null,
+          expedition?.newBest ? h('p', { class: 'small good' }, icon('star'), ` ${t('result.newBest')}`) : null,
+          opened,
           achievements,
           unlocks,
         ),
         h('div', { class: 'row result-actions' },
-          navButton(t('result.newRun'), onNewRun, 'btn primary big', { 'data-autofocus': true, id: 'btn-result-new' }),
+          navButton(t('result.hearth'), hearth, 'btn primary big', { 'data-autofocus': true, id: 'btn-result-hearth' }),
+          navButton(t('result.again'), again, 'btn big', { id: 'btn-result-new' }),
           navButton(t('result.sanctum'), () => ctx.openSanctum('constellation'), 'btn big'),
           navButton(t('result.menu'), () => ctx.goToMenu(), 'btn big ghost'),
         ),
@@ -533,9 +550,10 @@ export function glyphLabel(ctx: UiContext, action: Action, text: string): HTMLEl
 }
 
 function lastBossName(run: RunState): string {
-  const id = run.bossesDefeated[run.bossesDefeated.length - 1];
+  // The floor's own guardian when no boss was recorded, so the sentence never starts without a name.
+  const id = run.bossesDefeated[run.bossesDefeated.length - 1] ?? BIOME_BY_ID.get(run.floorPlan.biomeId)?.bossId;
   const def = id ? ENEMY_BY_ID.get(id) : undefined;
-  return def ? contentName(def.id, def.name) : '';
+  return def ? contentName(def.id, def.name) : biomeName(run);
 }
 
 function biomeName(run: RunState): string {

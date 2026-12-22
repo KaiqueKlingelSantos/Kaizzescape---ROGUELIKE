@@ -11,10 +11,12 @@ import { bossTitleOf, getEnemy } from '../data/enemies';
 import { Autopilot } from '../dev/autopilot';
 import { Stage } from '../dev/stage';
 import { cloneBindings, InputManager } from '../input/input';
-import { applyRun, characterUnlocked, metaModifiers, metaUnlockedSigils, previousLoomOf, riftOpenFor } from '../meta/progression';
+import { enterSeam } from '../meta/hearth';
+import { characterUnlocked, metaModifiers, metaUnlockedSigils } from '../meta/progression';
+import { makeExpeditionRun, makeTraversalRun, settleRun } from '../meta/runSetup';
 import { NullPlatform, type PlatformServices } from '../platform/platform';
 import { HERO_ASSET_BY_CHARACTER, HERO_ASSETS } from '../data/heroAssets';
-import { HEARTH_PLAN } from '../data/hearth';
+import { HEARTH_PLAN, HEARTH_STATION_BY_ID, TRAVERSAL } from '../data/hearth';
 import { browserDelay, browserFetchBytes, HeroAssetLoader, heroAssetMode } from '../render/heroAssetLoader';
 import { HeroLineupView } from '../render/heroLineup';
 import { GameRenderer } from '../render/renderer';
@@ -33,6 +35,8 @@ import { LoomScreen } from '../ui/loom';
 import { MapScreen } from '../ui/map';
 import { CharacterSelect, ChoiceScreen, loomPadHint, MainMenu, PauseScreen, ResultScreen, SettingsScreen, ShrineScreen } from '../ui/menus';
 import { FusionScreen } from '../ui/fusion';
+import { SeamScreen, VendorScreen } from '../ui/hearthScreens';
+import { seamTargetName } from '../ui/hearthText';
 import { SanctumScreen, type SanctumTab } from '../ui/sanctum';
 import type { UiContext } from '../ui/context';
 import { uiRootPx } from '../ui/scale';
@@ -43,7 +47,7 @@ import { PerfOverlay } from '../dev/perfOverlay';
 import { DRAW_BUDGET } from '../data/quality';
 
 /**
- * Composition root and game-flow state machine (menu → run → results). Owns the fixed-step loop:
+ * Composition root and game-flow state machine (menu → Hearth → expedition → results → Hearth). Owns the fixed-step loop:
  * the simulation advances at exactly 60 Hz (accumulator) while rendering runs at display rate.
  */
 const VERSION = '0.1.0';
@@ -163,7 +167,7 @@ class App implements UiContext {
     uiRoot.append(dmgLayer);
     this.numbers = new DamageNumbers(dmgLayer);
     this.hud = new Hud(this.input);
-    uiRoot.append(this.hud.root);
+    uiRoot.append(this.hud.root, this.hud.toastLayer);
     this.input.onUiNav = (n) => {
       if (this.stack.size > 0 && !this.input.rebinding) {
         this.stack.nav(n);
@@ -191,9 +195,15 @@ class App implements UiContext {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'run' && this.stack.size === 0) this.openPause();
     });
+    // Closing or reloading the page mid-run ends it like "Abandon": what it earned is paid and saved, never lost.
+    window.addEventListener('pagehide', () => {
+      const s = this.session;
+      if (this.state === 'run' && s && !s.demo && !s.world.hub) this.finishRun(s.world.victory);
+    });
     this.applySettings();
     this.resize();
     if (this.saves.newerSaveKept) window.setTimeout(() => this.hud.toast(t('toast.newerSave'), 'warn big'), 500);
+    else if (this.saves.damagedSaveKept) window.setTimeout(() => this.hud.toast(t('toast.damagedSave'), 'warn big'), 500);
     else if (this.saves.lastLoadSource === 'backup') window.setTimeout(() => this.hud.toast(t('toast.loadedBackup'), 'warn'), 500);
     this.goToMenu();
     requestAnimationFrame(this.frame);
@@ -243,29 +253,37 @@ class App implements UiContext {
       this.stack.clear();
       this.openPause();
     }
-    const old = this.hud.root;
     const hud = new Hud(this.input);
-    old.replaceWith(hud.root);
+    this.hud.root.replaceWith(hud.root);
+    this.hud.toastLayer.replaceWith(hud.toastLayer);
     this.hud = hud;
     if (this.session && !this.session.demo) { hud.bind(this.session.world); hud.setVisible(this.state === 'run'); }
     if (settings) this.stack.push(new SettingsScreen(this, settings.tab, settings.focus));
   }
 
   /**
-   * Starts a run. A hero with an authored file starts once the file is ready, waiting at most
+   * Starts the Traversal (the continuous run). A hero with an authored file starts once the file is ready, waiting at most
    * `HERO_ASSETS.loadTimeout` s (then the procedural model plays this run); the promise settles when the run is on.
    */
   startRun(characterId: string): Promise<void> {
     return this.whenHeroReady(characterId, () => this.beginRun(characterId));
   }
 
+  /** Starts an expedition: one biome floor at its tier (spec D1). The caller has checked that its seam is open. */
+  startExpedition(characterId: string, biomeId: string): Promise<void> {
+    return this.whenHeroReady(characterId, () => this.launch(makeExpeditionRun(this.profile, characterId, runSeed(), biomeId)));
+  }
+
   /**
-   * Debug entry to the Weavers' Hearth (spec HUB_AND_PROGRESSION H3b; Play is wired in H5, so the menu keeps starting
-   * runs until seams can start expeditions). The Hearth is not a run: it has no run tracker and leaving it changes
-   * nothing in the profile.
+   * To the Weavers' Hearth (spec HUB_AND_PROGRESSION H3–H5), at its arrival or at a station's prompt. The Hearth is
+   * not a run: it has no run tracker and leaving it changes nothing in the profile.
    */
-  startHearth(characterId: string): Promise<void> {
-    return this.whenHeroReady(characterId, () => this.beginHearth(characterId));
+  startHearth(characterId: string, atStation?: string): Promise<void> {
+    return this.whenHeroReady(characterId, () => this.beginHearth(characterId, atStation));
+  }
+
+  enterHearth(): void {
+    void this.startHearth(this.menuCharacter);
   }
 
   /** Calls `begin` once the hero's authored file is ready, waiting at most `HERO_ASSETS.loadTimeout` s. */
@@ -281,15 +299,21 @@ class App implements UiContext {
   }
 
   private beginRun(characterId: string): void {
-    const run = new RunState(runSeed(), characterId, metaModifiers(this.profile), metaUnlockedSigils(this.profile), 0, debugRunPlan());
-    // The Void rift (spec C7c) opens once the Hollow Sovereign has fallen; debug `&rift=1` forces it for checks.
-    run.riftOpen = riftOpenFor(this.profile) || (DEBUG && params.get('rift') === '1');
-    run.previousLoom = previousLoomOf(this.profile);
+    this.launch(makeTraversalRun(this.profile, characterId, runSeed(), debugRunPlan()));
+  }
+
+  /** The hero to come back with, remembered in the save. */
+  private rememberHero(characterId: string): void {
     this.menuCharacter = characterId;
-    if (this.profile.lastCharacter !== characterId) {
-      this.profile.lastCharacter = characterId;
-      this.saveProfile();
-    }
+    if (this.profile.lastCharacter === characterId) return;
+    this.profile.lastCharacter = characterId;
+    this.saveProfile();
+  }
+
+  private launch(run: RunState): void {
+    // Debug `&rift=1` forces the Void rift open for checks.
+    if (DEBUG && params.get('rift') === '1') run.riftOpen = true;
+    this.rememberHero(run.character.id);
     this.stack.clear();
     this.beginSession(run, false);
     this.state = 'run';
@@ -300,18 +324,25 @@ class App implements UiContext {
     this.announceFloor(this.session!.world);
   }
 
-  private beginHearth(characterId: string): void {
+  private beginHearth(characterId: string, atStation?: string): void {
     const run = new RunState(runSeed(), characterId, metaModifiers(this.profile), metaUnlockedSigils(this.profile), 0, HEARTH_PLAN);
-    this.menuCharacter = characterId;
+    this.rememberHero(characterId);
     this.stack.clear();
-    this.beginSession(run, false);
+    const world = worldForRun(run);
+    const at = world.floor.stations?.find((x) => x.id === atStation);
+    if (at) {
+      world.player.x = at.x + 0.5;
+      world.player.y = at.y + 0.5;
+    }
+    this.beginSession(run, false, { world, tracker: null });
     this.state = 'run';
     this.hud.bind(this.session!.world);
     this.hud.setVisible(true);
     this.input.gameplayEnabled = true;
     this.input.flush();
-    const biome = this.session!.world.biome;
+    const biome = world.biome;
     this.hud.toast(contentName(biome.id, biome.name), 'good big');
+    this.platform.setPresence(contentName(biome.id, biome.name));
   }
 
   /** Builds the next floor from the same RunState and presents it, keeping the run tracker. */
@@ -332,11 +363,12 @@ class App implements UiContext {
   private announceFloor(world: World): void {
     const run = world.run;
     const name = contentName(world.biome.id, world.biome.name);
-    this.hud.toast(t('toast.floor', { n: run.floorIndex + 1, total: run.plan.length, name }), 'good big');
+    this.hud.toast(run.expeditionBiome ? name : t('toast.floor', { n: run.floorIndex + 1, total: run.plan.length, name }), 'good big');
     this.platform.setPresence(`${CHARACTER_BY_ID.get(run.character.id)?.name ?? ''} — ${name}`);
   }
 
   goToMenu(): void {
+    this.runStartToken++; // a start still waiting for its hero file must not leave the menu later
     this.state = 'menu';
     this.hud.setVisible(false);
     this.hud.unbind();
@@ -355,11 +387,16 @@ class App implements UiContext {
   }
 
   /**
-   * The hero select over the 3D lineup (spec D12): the menu backdrop session ends and the lineup takes the
-   * scene; the old view is released once the lineup has compiled its programs (KZS-032). Back rebuilds the
-   * backdrop; starting a run releases the lineup in `beginSession`.
+   * The Hall of Weavers (spec D9): the hero select over the 3D lineup (D12). The Hearth's session ends and the lineup
+   * takes the scene; the old view is released once the lineup has compiled its programs (KZS-032). Choosing a hero and
+   * going back both return to the Hall's door, which releases the lineup in `beginSession`.
    */
-  openCharacterSelect(): void {
+  private openCharacterSelect(): void {
+    this.state = 'menu';
+    this.hud.setVisible(false);
+    this.hud.unbind();
+    this.input.gameplayEnabled = false;
+    this.stack.clear();
     const previous = this.detachSession();
     previous?.detach();
     this.lineup?.dispose();
@@ -372,16 +409,13 @@ class App implements UiContext {
       if (!unlocked(id) || !HERO_ASSET_BY_CHARACTER.has(id) || this.heroAssets.get(id)) continue;
       void this.heroAssets.request(id).then((t) => { if (t) this.lineup?.refreshModels(); });
     }
+    const current = this.menuCharacter;
     const select = new CharacterSelect(this, {
-      preview: (id) => {
-        this.lineup?.focus(id);
-        if (characterUnlocked(this.profile, id)) this.menuCharacter = id;
-      },
+      preview: (id) => this.lineup?.focus(id),
       unlocked: () => this.lineup?.refreshUnlocks(),
-      back: () => {
-        this.runStartToken++; // a run still waiting for its hero file no longer starts
-        this.showMenuBackdrop(this.menuCharacter);
-      },
+      choose: (id) => { void this.startHearth(id, 'station.hall'); },
+      // Browsing does not change the hero: only "choose" does. This also replaces a choice still loading.
+      back: () => { void this.startHearth(current, 'station.hall'); },
     });
     this.lineup.focus(select.selectedId, true);
     this.stack.push(select);
@@ -436,7 +470,7 @@ class App implements UiContext {
       if (next?.tracker) { next.tracker.attach(world); session.tracker = next.tracker; } else if (!world.hub) session.tracker = new RunTracker(world);
       session.binder = new AudioBinder(this.audio, world);
       if (this.audio.ready) session.binder.apply();
-      if (DEBUG && params.has('autopilot')) session.pilot = new Autopilot(world, { godMode: params.has('god') });
+      if (DEBUG && params.has('autopilot') && !world.hub) session.pilot = new Autopilot(world, { godMode: params.has('god') });
       session.unsubs.push(
         world.events.on('interact', (e) => this.onInteract(e.interactable)),
         world.events.on('victory', () => { session.endTimer = 1.4; }),
@@ -474,6 +508,10 @@ class App implements UiContext {
     const s = this.session;
     if (!s || s.demo || s.pilot) return;
     const rooms = s.world.rooms;
+    if (it.kind === 'station') {
+      this.onStation(it.itemId!);
+      return;
+    }
     if (it.kind === 'shrine' && !it.paid) {
       const cost = Math.round(s.world.player.maxHp * ROOMS.shrineHpCost);
       const screen: ShrineScreen = new ShrineScreen(cost, () => {
@@ -501,6 +539,38 @@ class App implements UiContext {
       }, () => this.closeModal(screen));
       this.openModal(screen);
     }
+  }
+
+  /** A Hearth station's screen (spec D8, D9, §4). */
+  private onStation(id: string): void {
+    const def = HEARTH_STATION_BY_ID.get(id)!;
+    const hero = this.session!.world.run.character.id;
+    if (def.kind === 'hall') {
+      this.audio.ui('open');
+      this.openCharacterSelect();
+      return;
+    }
+    let screen: Screen;
+    const leave = () => {
+      this.runStartToken++; // an expedition still waiting for its hero file no longer starts
+      this.closeModal(screen);
+    };
+    if (def.kind === 'starTable') screen = new SanctumScreen(this, 'constellation', leave);
+    else if (def.kind === 'seam') screen = new SeamScreen(this, def.target!, hero, () => this.enterSeam(def.target!, hero), leave);
+    else screen = new VendorScreen(this, def.kind, hero, leave);
+    this.openModal(screen);
+  }
+
+  private enterSeam(target: string, hero: string): void {
+    if (target === TRAVERSAL.id) {
+      this.audio.ui('confirm');
+      void this.startRun(hero);
+      return;
+    }
+    if (!enterSeam(this.profile, target)) return;
+    this.audio.ui('confirm');
+    this.saveProfile();
+    void this.startExpedition(hero, target);
   }
 
   private openModal(screen: Screen): void {
@@ -554,16 +624,14 @@ class App implements UiContext {
     if (!s || s.demo || s.ended) return;
     s.ended = true;
     s.tracker?.update();
-    const outcome = applyRun(this.profile, s.tracker!.facts(victory));
+    const settled = settleRun(this.profile, s.tracker!.facts(victory));
     // Debug autopilot / god-mode runs still update the local profile (QA relies on it) but are never
     // reported to the platform layer, so a cheated run can never unlock a store achievement.
     // Runs touched by the debug capture stage are treated the same way.
     // So are debug builds and `?debug` sessions, whose URL switches change the run (seed, floors, speed, rift, loot).
     const reportToPlatform = !DEBUG && !s.pilot && !this.stage?.tainted;
-    for (const a of outcome.newAchievements) {
-      if (reportToPlatform) this.platform.unlockAchievement(a.id);
-      this.hud.toast(t('achievement.unlocked', { name: contentName(a.id, a.name) }), 'gold');
-    }
+    // The results screen lists them, so no toast repeats them.
+    if (reportToPlatform) for (const a of settled.outcome.newAchievements) this.platform.unlockAchievement(a.id);
     this.saveProfile();
     this.state = 'results';
     this.input.gameplayEnabled = false;
@@ -571,7 +639,13 @@ class App implements UiContext {
     this.audio.stinger(victory);
     this.audio.setMusic(victory ? 'victory' : 'defeat', s.world.biome.music.root, s.world.biome.music.bpm);
     const character = s.world.run.character.id;
-    this.stack.replace(new ResultScreen(this, s.world.run, victory, outcome, () => this.startRun(character)));
+    const biome = s.world.run.expeditionBiome;
+    const opened = settled.expedition?.opened ?? [];
+    this.stack.replace(new ResultScreen(this, s.world.run, victory, settled,
+      () => void this.startHearth(character).then(() => {
+        for (const id of opened) this.hud.toast(t('toast.seamOpened', { name: seamTargetName(id) }), 'gold');
+      }),
+      () => void (biome ? this.startExpedition(character, biome) : this.startRun(character))));
   }
 
   // ---------------------------------------------------------------- frame loop
@@ -740,6 +814,7 @@ class App implements UiContext {
       this.lineup.update(rawDt);
       this.renderer.update(rawDt);
     }
+    this.hud.updateToasts(s && !s.demo && this.stage?.frozen ? 0 : rawDt);
     this.numbers.update(s && !s.demo && this.stage?.frozen ? 0 : rawDt, this.renderer.iso, window.innerWidth, window.innerHeight);
     this.stack.update(rawDt);
     this.renderer.render();
@@ -769,6 +844,7 @@ class App implements UiContext {
     s.view.update(DT, this.aim.x, this.aim.y);
     s.binder?.update();
     this.hud.update(DT, this.renderer.iso, window.innerWidth, window.innerHeight);
+    this.hud.updateToasts(DT);
     this.numbers.update(DT, this.renderer.iso, window.innerWidth, window.innerHeight);
   }
 
@@ -810,13 +886,21 @@ class App implements UiContext {
     return true;
   }
 
+  /** Debug (?debug=1): takes the exit portal of the current floor, so the end of a run can be checked quickly. */
+  debugClear(): boolean {
+    const w = this.session?.world;
+    if (!w || this.session!.demo || w.hub) return false;
+    w.rooms.interact({ id: w.nextId(), kind: 'exitPortal', x: w.player.x, y: w.player.y, room: w.floor.bossRoom, used: false, price: 0, itemId: null, choices: [], paid: false });
+    return true;
+  }
+
   debugState(): Record<string, unknown> {
     const w = this.session?.world;
     return {
       state: this.state, demo: this.session?.demo ?? null, lineup: this.lineup ? { focused: this.lineup.focusedId, zoom: this.renderer.iso.zoom } : null, screens: this.stack.size, top: this.stack.top?.constructor.name ?? null,
       fps: Math.round(this.fps), hp: w?.player.hp, maxHp: w?.player.maxHp, px: w?.player.x, py: w?.player.y, mana: w?.ps.mana, kills: w?.run.kills, rooms: w?.run.roomsCleared,
       room: w?.rooms.current, gold: w?.run.gold, loom: w?.run.loom, bag: w?.run.bag, casts: w?.run.compiled.casts.length,
-      hub: w ? w.hub : null, victory: w?.victory, gameOver: w?.gameOver, floor: w?.run.floorIndex, floors: w?.run.plan.length, biome: w?.biome.id, echoes: this.profile.echoes, runs: this.profile.runs, time: w?.run.time,
+      hero: w?.run.character.id ?? null, expedition: w?.run.expeditionBiome ?? null, plan: w?.run.plan.map((f) => f.biomeId) ?? null, hub: w ? w.hub : null, victory: w?.victory, gameOver: w?.gameOver, floor: w?.run.floorIndex, floors: w?.run.plan.length, biome: w?.biome.id, echoes: this.profile.echoes, runs: this.profile.runs, time: w?.run.time,
       achievements: this.profile.achievements.length, platformAchievements: this.platform instanceof NullPlatform ? this.platform.unlocked.length : null,
       enemies: w ? w.actors.filter((a) => a.alive && a.team !== w.player.team).length : 0, projectiles: w ? w.projectiles.filter((p) => p.active).length : 0,
       // Which body the player wears (CHARACTER_ASSET_PIPELINE.md §10): the authored file, the procedural fallback, or
@@ -866,7 +950,7 @@ function boot(): void {
     return;
   }
   if (DEBUG) {
-    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id) };
+    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: () => app.debugClear(), profile: () => structuredClone(app.profile) };
   }
   if (loading) {
     loading.classList.add('hide');

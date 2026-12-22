@@ -1,8 +1,10 @@
 import { BIOME_BY_ID } from '../data/biomes';
+import { CHARACTER_BY_ID } from '../data/characters';
 import { EXPEDITION, HEARTH_UPGRADE_BY_ID, HEARTH_UPGRADES, SEAM_BY_BIOME, SEAMS, TRAVERSAL, type HearthUpgrade } from '../data/hearth';
-import type { StatModifier } from '../data/relics';
+import { applyModifiers, type StatKey, type StatModifier } from '../data/relics';
 import type { Profile } from '../save/save';
 import type { RunKit } from '../sim/run';
+import { metaModifiers } from './progression';
 
 /**
  * The Weavers' Hearth rules (spec `docs/specs/HUB_AND_PROGRESSION.md` §4): which seams are open, what a cleared
@@ -92,6 +94,33 @@ export function buyUpgrade(profile: Profile, id: string): boolean {
   profile.echoes -= cost;
   profile.hearth[id] = upgradeLevel(profile, id) + 1;
   return true;
+}
+
+/** What the next level of an upgrade changes, in the hero's real numbers. `after` is null at the last level. */
+export interface UpgradePreview {
+  before: number;
+  after: number | null;
+}
+
+/**
+ * The exact value an upgrade acts on, now and after the next purchase (spec §4.4): the hero's own stat with the
+ * Constellation and gear applied, the Loom's size, or the amount of a supply. Equal values mean no effect on this hero.
+ */
+export function upgradePreview(profile: Profile, id: string, heroId: string): UpgradePreview {
+  const up = HEARTH_UPGRADE_BY_ID.get(id);
+  const hero = CHARACTER_BY_ID.get(heroId);
+  if (!up || !hero) throw new Error(`No preview for ${id} on ${heroId}`);
+  const level = upgradeLevel(profile, id);
+  const value = (l: number): number => {
+    const e = up.effect;
+    if (e.kind === 'stats') {
+      const at: Profile = { ...profile, hearth: { ...profile.hearth, [id]: l } };
+      return applyModifiers(hero.stats, [...metaModifiers(profile), ...hearthModifiers(at)])[e.modifiers[0].stat as StatKey];
+    }
+    if (e.kind === 'loomSlot') return Math.min(EXPEDITION.maxLoomSlots, hero.loomSlots + l);
+    return e.kind === 'startGold' ? e.amount * l : l;
+  };
+  return { before: value(level), after: level < up.costs.length ? value(level + 1) : null };
 }
 
 /** Owned upgrades with their levels, in catalog order. */

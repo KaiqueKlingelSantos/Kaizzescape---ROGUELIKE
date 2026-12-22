@@ -61,17 +61,19 @@ function floorDigest(f: Floor): number {
 }
 
 /**
- * 500 seeds per biome, digested with the generator as it was before the shape stage existed (2026-12-16, 0f5c106).
+ * 500 seeds per biome. First digested with the generator as it was before the shape stage existed (2026-12-16,
+ * 0f5c106); re-digested on 2026-12-22 when rooms were sealed beside their doors (KZS-065): against the old generator,
+ * floors differ only by corridor tiles turned into wall, and about 7 % of seeds validate on an earlier attempt.
  * The Forest entry is generated with `shapes: false`: the plain floor under the shapes is the floor of before.
  */
 const GOLDEN: Array<[string, boolean, number]> = [
-  ['biome.forgotten_forest', false, 166640211],
-  ['biome.abyssal_catacombs', false, 1022284633],
-  ['biome.crimson_citadel', false, 1645539444],
-  ['biome.arcane_ruins', false, 3932893014],
-  ['biome.void_dimension', false, 465321022],
-  ['biome.void_dimension', true, 3458964744],
-  ['biome.prison_heart', false, 2260630245],
+  ['biome.forgotten_forest', false, 102982481],
+  ['biome.abyssal_catacombs', false, 3266134356],
+  ['biome.crimson_citadel', false, 962779995],
+  ['biome.arcane_ruins', false, 1836222517],
+  ['biome.void_dimension', false, 1327083008],
+  ['biome.void_dimension', true, 2959568022],
+  ['biome.prison_heart', false, 3019793975],
 ];
 
 describe('Room shapes (World Evolution W3b)', () => {
@@ -144,15 +146,17 @@ describe('Room shapes (World Evolution W3b)', () => {
   }, 120_000);
 
   it('every other biome, and the Forest without shapes, generates exactly the floors of before the stage (500 seeds each)', () => {
-    for (const [id, rift, golden] of GOLDEN) {
+    const got: typeof GOLDEN = [];
+    for (const [id, rift] of GOLDEN) {
       let h = 2166136261;
       for (let s = 1; s <= 500; s++) {
         const floor = generateFloor(seedOf(s), BIOME_BY_ID.get(id)!, undefined, { rift, shapes: id !== forest.id });
         expect(floor.rooms.every((r) => r.shape === undefined)).toBe(true);
         h = Math.imul(h ^ floorDigest(floor), 16777619);
       }
-      expect(h >>> 0, `${id}${rift ? ' (rift)' : ''}`).toBe(golden);
+      got.push([id, rift, h >>> 0]);
     }
+    expect(got).toEqual(GOLDEN);
   }, 300_000);
 
   it('every door of a shaped room reaches every walkable tile of that room', () => {

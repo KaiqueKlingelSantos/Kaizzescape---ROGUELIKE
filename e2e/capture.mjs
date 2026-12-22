@@ -111,11 +111,20 @@ async function scenes(browser) {
   let page = await openGame(browser);
   await page.waitForTimeout(2500);
   await shot(page, '01-menu', 'Main menu (live 3D backdrop)', 'ui');
+  // Play lands in the Hearth; the Hall of Weavers there opens the hero select (spec HUB_AND_PROGRESSION D9, D14).
+  const inHearth = () => page.waitForFunction(() => { const s = window.__kzs.state(); return s.state === 'run' && s.hub === true && s.screens === 0; }, null, { timeout: 60000 });
   await page.click('#btn-new-run');
+  await inHearth();
+  await stage(page, 'station', 'station.hall');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('KeyE');
   await page.waitForSelector('.char-card');
   await page.waitForTimeout(900);
   await shot(page, '02-character-select', 'Character select', 'ui');
   await page.keyboard.press('Escape');
+  await inHearth();
+  await page.evaluate(() => window.__kzs.toMenu());
+  await page.waitForSelector('#btn-new-run');
   await page.waitForTimeout(700);
   const menuItems = page.locator('.menu-item');
   {

@@ -201,11 +201,31 @@ function carveRooms(nodes: GNode[], rng: Rng, secretArena: boolean): { map: Tile
   nodes.forEach((n, i) => {
     if (n.parent >= 0) carveCorridor(map, rooms[n.parent], rooms[i], n.type === 'secret');
   });
+  for (const room of rooms) sealRoom(map, room);
   return { map, rooms };
 }
 
 function carveFloor(map: TileMap, x: number, y: number): void {
   if (map.get(x, y) === Tile.Wall && map.roomOf[y * map.width + x] < 0) map.set(x, y, Tile.Floor);
+}
+
+/** The tiles just outside a room that are not walls or its own doors: openings a closed door would not seal. */
+function gapsAround(map: TileMap, room: Room): Array<{ x: number; y: number }> {
+  const gaps: Array<{ x: number; y: number }> = [];
+  const test = (x: number, y: number) => {
+    if (map.get(x, y) !== Tile.Wall && !room.doors.some((d) => d.tiles.some((t) => t.x === x && t.y === y))) gaps.push({ x, y });
+  };
+  for (let x = room.x - 1; x <= room.x + room.w; x++) { test(x, room.y - 1); test(x, room.y + room.h); }
+  for (let y = room.y; y < room.y + room.h; y++) { test(room.x - 1, y); test(room.x + room.w, y); }
+  return gaps;
+}
+
+/**
+ * Walls every gap around a room. A room at the near edge of its cell touches the 3-wide bend of its corridor, which
+ * then ran along the room's side and opened it beside the door; the bend keeps the 2 tiles away from the room.
+ */
+function sealRoom(map: TileMap, room: Room): void {
+  for (const g of gapsAround(map, room)) map.set(g.x, g.y, Tile.Wall);
 }
 
 function carveCorridor(map: TileMap, a: Room, b: Room, secret: boolean): void {
@@ -454,6 +474,7 @@ export function validateFloor(floor: Floor): string[] {
     if ((room.type === 'combat' || room.type === 'elite') && room.spawnPoints.length < GEN.minSpawnPoints) errors.push(`room ${room.index} has ${room.spawnPoints.length} spawn points`);
     for (const wave of room.waves) for (const s of wave) if (!map.walkableAt(s.x, s.y)) errors.push(`spawn off-floor in room ${room.index}`);
     if (map.get(room.cx, room.cy) !== Tile.Floor) errors.push(`room ${room.index} center blocked`);
+    if (gapsAround(map, room).length) errors.push(`room ${room.index} (${room.type}) is open beside its doors`);
   }
   const boss = rooms[floor.bossRoom];
   if (boss.doors.length !== 1) errors.push(`boss room has ${boss.doors.length} entrances`);

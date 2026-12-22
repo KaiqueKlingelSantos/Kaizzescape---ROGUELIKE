@@ -162,7 +162,8 @@ export function applyRun(profile: Profile, facts: RunFacts): RunOutcome {
   const echoes = runEchoes(run);
   profile.runs++;
   profile.totalKills += run.kills;
-  if (facts.victory) {
+  // An escape is a won Traversal; a won expedition counts as a cleared seam (`biomesCleared`, `biomeBest`).
+  if (facts.victory && run.expeditionBiome === null) {
     profile.wins++;
     if (profile.bestTime === 0 || run.time < profile.bestTime) profile.bestTime = run.time;
   }
@@ -183,6 +184,7 @@ export function applyRun(profile: Profile, facts: RunFacts): RunOutcome {
   const record: RunRecord = {
     character: run.character.id, victory: facts.victory, time: run.time, kills: run.kills, rooms: run.roomsCleared,
     echoes: echoes + achievementEchoes, seed: run.seed, floor: run.floorIndex + 1, loom: run.loom.filter((x): x is string => !!x),
+    ...(run.expeditionBiome === null ? {} : { biome: run.expeditionBiome }),
   };
   profile.history = [...profile.history, record].slice(-20);
   return { echoes, achievementEchoes, newAchievements, newCharacters };

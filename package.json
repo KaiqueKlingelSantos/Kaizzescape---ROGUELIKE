@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "bench": "vitest run tests/perf.bench.test.ts",
     "probe:alloc": "KZS_ALLOC_PROBE=1 vitest run tests/alloc.probe.test.ts",
+    "probe:economy": "KZS_ECONOMY_PROBE=1 vitest run tests/economy.probe.test.ts --disable-console-intercept",
     "e2e": "node e2e/smoke.mjs",
     "capture": "node e2e/capture.mjs",
     "world:baseline": "vitest run --config scripts/world-baseline.config.ts",

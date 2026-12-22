@@ -7,6 +7,7 @@ import { clear, focusFirst, h, navButton, setTip, type Screen } from './dom';
 import { contentDescription, contentName, formatNumber, formatTime, t, type StringKey } from './i18n';
 import { icon, sigilIcon } from './icons';
 import type { UiContext } from './context';
+import { seamTargetName } from './hearthText';
 import { rarityClass, relicName, relicTip, sigilName, sigilTint, sigilTip } from './widgets';
 
 /** Sanctum: the Weaver's Constellation (skill tree), collection codex, achievements and run history. */
@@ -20,15 +21,20 @@ export class SanctumScreen implements Screen {
   private readonly balance = h('span', { class: 'echo-total', style: { fontSize: 'var(--fs-h3)' } });
   private selected: ConstellationNode = CONSTELLATION[0];
 
-  constructor(private readonly ctx: UiContext, private tab: SanctumTab) {
+  /** `leave` closes the screen; the Hearth passes its own, which also hands the controls back. */
+  constructor(private readonly ctx: UiContext, private tab: SanctumTab, private readonly leave: () => void = () => { ctx.stack.pop(); }) {
     this.root = h('div', { class: 'sanctum-screen dim' },
       h('div', { class: 'panel sanctum-panel', role: 'dialog' },
-        h('div', { class: 'row' }, h('h2', { class: 'title-l', text: t('sanctum.title') }), h('div', { class: 'spacer' }), this.balance, navButton(t('common.close'), () => ctx.stack.pop(), 'btn ghost')),
+        h('div', { class: 'row' }, h('h2', { class: 'title-l', text: t('sanctum.title') }), h('div', { class: 'spacer' }), this.balance, navButton(t('common.close'), () => this.leave(), 'btn ghost')),
         this.tabs,
         this.body,
       ),
     );
     this.render();
+  }
+
+  onBack(): void {
+    this.leave();
   }
 
   onNav(nav: UiNav): boolean {
@@ -177,7 +183,8 @@ export class SanctumScreen implements Screen {
     if (list.length === 0) { this.body.append(h('p', { class: 'muted', text: t('sanctum.noHistory') })); return; }
     for (const r of list) {
       this.body.append(h('div', { class: 'history-row', tabindex: 0, 'data-nav': true, text: t('sanctum.historyRow', {
-        char: CHARACTER_BY_ID.get(r.character)?.name ?? r.character, result: r.victory ? t('result.victory') : t('result.defeat'),
+        char: contentName(r.character, CHARACTER_BY_ID.get(r.character)?.name ?? r.character),
+        result: `${r.biome ? `${seamTargetName(r.biome)} · ` : ''}${!r.victory ? t('result.defeat') : t(r.biome ? 'result.cleared' : 'result.victory')}`,
         time: formatTime(r.time), rooms: r.rooms, kills: r.kills, echoes: r.echoes,
       }) }));
     }

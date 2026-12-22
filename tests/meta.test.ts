@@ -42,7 +42,7 @@ describe('Save system', () => {
     const body = JSON.stringify(v1data);
     store.setItem('kaizzescape.profile', JSON.stringify({ format: 'kzs', version: 1, savedAt: '2026-01-01', checksum: checksum(body), data: v1data }));
     const loaded = new SaveStore(store).load();
-    expect(SAVE_VERSION).toBe(3);
+    expect(SAVE_VERSION).toBe(4);
     expect(loaded.echoes).toBe(33);
     expect(loaded.history).toEqual([]);
     expect(loaded.settings.music).toBe(0.2);
@@ -177,7 +177,7 @@ describe('Save v3 (Hearth progress, spec §5)', () => {
     expect(loaded.settings.quality).toBe('high');
   });
 
-  it('a v1 save reaches v3 through both migrations', () => {
+  it('a v1 save reaches the current version through every migration', () => {
     const { loaded } = loadFixture('profile_v2_fresh', 1);
     expect(loaded.history).toEqual([]);
     expect(loaded.biomesCleared).toEqual([]);

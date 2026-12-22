@@ -13,11 +13,11 @@ export interface UiContext {
   saveProfile(): void;
   /** Re-applies profile.settings to renderer, audio, input, language and UI scale. */
   applySettings(): void;
-  startRun(characterId: string): void;
+  /** Play: to the Weavers' Hearth, with the last hero played. */
+  enterHearth(): void;
   goToMenu(): void;
   openSettings(): void;
   openSanctum(tab?: 'constellation' | 'collection' | 'achievements' | 'history'): void;
-  openCharacterSelect(): void;
   resetProgress(): void;
   /** Desktop builds only (browser tabs cannot close themselves). */
   readonly quit: (() => void) | null;

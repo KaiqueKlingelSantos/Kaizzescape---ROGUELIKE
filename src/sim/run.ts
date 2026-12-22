@@ -122,6 +122,16 @@ export class RunState {
     return floorSeed(this.seed, this.floorIndex);
   }
 
+  /** The exit portal of the current floor was taken: it counts once, on the last floor too. */
+  noteFloorCleared(cleared = this.floorIndex + 1): void {
+    this.floorsCleared = Math.max(this.floorsCleared, cleared);
+  }
+
+  /** The biome of an expedition (a one-floor plan with a tier, spec D1), or null on the Traversal and in the Hearth. */
+  get expeditionBiome(): string | null {
+    return this.plan[0].tier === undefined ? null : this.plan[0].biomeId;
+  }
+
   noteBossDefeated(bossId: string): void {
     if (this.bossesDefeated.length === 0) this.firstBossTime = this.time;
     this.bossesDefeated.push(bossId);
@@ -131,7 +141,7 @@ export class RunState {
   advanceFloor(playerHp: number): boolean {
     if (this.isLastFloor) return false;
     this.floorIndex++;
-    this.floorsCleared++;
+    this.noteFloorCleared(this.floorIndex);
     this.carryHp = playerHp;
     return true;
   }

@@ -26,6 +26,11 @@ export const EXPEDITION = {
   firstClearBase: 25,
   firstClearPerTier: 15,
   /**
+   * Echoes for every clear, × tier: later biomes take longer, so without it the Forest was the best farm by far
+   * (31 Echoes per minute against 17 in the Void, measured with the autopilot).
+   */
+  clearPerTier: 8,
+  /**
    * Catch-up kit for tier k (spec D4b): the loot a run would have found on its first k floors. Starting values,
    * tuned with the autopilot sweep in step H5.
    */
@@ -100,11 +105,11 @@ export const HEARTH_UPGRADES: readonly HearthUpgrade[] = [
   },
   // The Peddler (Sel Marrow, the Echo Peddler): expedition supplies, options over power.
   {
-    id: 'shop.purse', vendor: 'peddler', name: "Traveler's Purse", description: 'Start every expedition with 25 more gold per level.',
+    id: 'shop.purse', vendor: 'peddler', name: "Traveler's Purse", description: 'Start every run with 25 more gold per level.',
     effect: { kind: 'startGold', amount: 25 }, costs: [20, 40, 60], traversal: true,
   },
   {
-    id: 'shop.catalyst', vendor: 'peddler', name: 'Spare Catalyst', description: 'Start every expedition with a fusion catalyst.',
+    id: 'shop.catalyst', vendor: 'peddler', name: 'Spare Catalyst', description: 'Start every run with a fusion catalyst.',
     effect: { kind: 'catalyst' }, costs: [90], traversal: true,
   },
   {

@@ -519,3 +519,38 @@ p { margin: 0; }
 .set-card { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: 0.6rem; padding: var(--sp-2) var(--sp-3); background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line); border-radius: 0.4rem; outline: none; }
 .set-card:focus { border-color: var(--accent); box-shadow: var(--focus-ring); }
 .set-on { color: var(--text, #eef3f7); font-weight: 600; }
+
+/* ---- The Weavers' Hearth: Forge, Peddler and seams (spec HUB_AND_PROGRESSION H4, H5) */
+.toast-layer { position: absolute; top: 1.3rem; left: 50%; transform: translateX(-50%); width: min(44rem, 90vw); display: flex; justify-content: center; pointer-events: none; z-index: 90; }
+.toast-layer .toasts { margin-top: 0; }
+.hearth-panel { width: min(58rem, 94vw); max-height: 92vh; display: flex; flex-direction: column; gap: var(--sp-3); }
+.hearth-panel .title-l, .hearth-head p { margin: 0; }
+.hearth-head { align-items: flex-start; }
+.hearth-balance { display: inline-flex; align-items: center; gap: var(--sp-1); font-family: var(--title); font-size: var(--fs-h3); color: var(--accent); font-variant-numeric: tabular-nums; }
+.vendor-list { min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); padding: var(--sp-1); }
+.upgrade-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); min-width: 0; padding: var(--sp-3) var(--sp-4); text-align: left; cursor: pointer; background: rgba(14, 17, 32, 0.88); border: 1px solid var(--line); border-radius: 0.4rem; outline: none; transition: border-color var(--fast); }
+.upgrade-card:focus, .upgrade-card:hover { border-color: var(--accent); box-shadow: var(--focus-ring); }
+.upgrade-name { font-family: var(--title); font-size: var(--fs-lead); font-weight: 700; }
+.upgrade-level, .upgrade-note, .upgrade-cost { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.upgrade-value { font-variant-numeric: tabular-nums; }
+.upgrade-value .good, .upgrade-cost.good, .result-body .good { color: var(--good, #5fd38d); }
+.upgrade-note { color: var(--warn); }
+.upgrade-note.muted { color: var(--muted); }
+.upgrade-cost { margin-top: auto; padding-top: var(--sp-1); font-weight: 600; color: var(--accent); }
+.upgrade-cost.short { color: var(--muted); }
+.level-pips { display: inline-flex; gap: var(--sp-1); }
+.level-pips i { width: 0.6rem; height: 0.6rem; border: 1px solid var(--accent); transform: rotate(45deg); }
+.level-pips i.on { background: var(--accent); }
+.seam-panel { width: min(42rem, 94vw); }
+.seam-state { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-3); border: 1px solid currentColor; border-radius: 0.3rem; font-weight: 700; }
+.seam-state.sealed { color: var(--muted); }
+.seam-state.new { color: var(--warn); }
+.seam-state.open { color: var(--accent); }
+.seam-state.cleared { color: var(--good, #5fd38d); }
+.seam-panel .char-lockbox { margin: 0; color: var(--warn); }
+.seam-facts { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-2) var(--sp-5); }
+.seam-facts dt { color: var(--muted); }
+.seam-facts dd { margin: 0; font-weight: 600; }
+.seam-hero { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.seam-opened { align-items: center; padding: var(--sp-3); border: 1px solid var(--accent); border-radius: 0.4rem; background: rgba(124, 243, 255, 0.07); }
+@media (max-width: 60rem) { .vendor-list { grid-template-columns: minmax(0, 1fr); } }

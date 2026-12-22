@@ -68,6 +68,16 @@ const gl = process.env.E2E_GPU ? [] : ['--use-gl=angle', '--use-angle=swiftshade
 const stage = (page, fn, ...args) => page.evaluate(([f, a]) => window.__kzs.stage[f](...a), [fn, args]);
 const settle = (page, ms = 0) => page.waitForTimeout(ms).then(() => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));
 
+const inHearth = (page) => page.waitForFunction(() => { const s = window.__kzs.state(); return s.state === 'run' && s.hub === true && s.screens === 0; }, null, { timeout: 60000 });
+/** Stands at a Hearth station's prompt, presses Interact and waits for its screen. */
+async function useStation(page, id, selector) {
+  await stage(page, 'station', id);
+  await page.waitForTimeout(300);
+  await page.keyboard.press('KeyE');
+  await page.waitForSelector(selector);
+  await page.waitForTimeout(700);
+}
+
 /** Runs in the page: audits the visible UI under #ui. */
 function audit() {
   const W = window.innerWidth;
@@ -223,11 +233,21 @@ async function runConfig(browser, cfg) {
   await stage(page, 'uiScale', cfg.scale);
   await page.waitForTimeout(1500);
   await shot(page, cfg, 'menu');
+  // Play lands in the Hearth; its stations open the screens (spec HUB_AND_PROGRESSION D9, D14).
   await page.click('#btn-new-run');
-  await page.waitForSelector('.char-card');
-  await page.waitForTimeout(700);
+  await inHearth(page);
+  for (const [id, sel, name] of [['station.seam.forgotten_forest', '.seam-panel', 'seam'], ['station.seam.traversal', '.seam-panel', 'seam-sealed'], ['station.forge', '.upgrade-card', 'forge'], ['station.peddler', '.upgrade-card', 'peddler']]) {
+    await useStation(page, id, sel);
+    await shot(page, cfg, name);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  await useStation(page, 'station.hall', '.char-card');
   await shot(page, cfg, 'chars');
   await page.keyboard.press('Escape');
+  await inHearth(page);
+  await page.evaluate(() => window.__kzs.toMenu());
+  await page.waitForSelector('#btn-new-run');
   await page.waitForTimeout(500);
   const items = page.locator('.menu-item');
   await items.nth(1).click();

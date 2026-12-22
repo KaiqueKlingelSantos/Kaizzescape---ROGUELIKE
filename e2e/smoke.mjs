@@ -1,6 +1,6 @@
 // KAIZZESCAPE end-to-end smoke test against the production build (vite preview).
 // Usage: npm run build && npm run e2e            (add --fast to skip the full autopilot run)
-//   npm run e2e -- --only hearth                 (one flow: keyboard, gamepad, heroes, heroAsset, hearth, autopilot)
+//   npm run e2e -- --only hearth                 (one flow: keyboard, gamepad, heroes, heroAsset, hearth, expedition, autopilot)
 // Requires Playwright (`npm i -D playwright && npx playwright install chromium`, or a global install).
 // Software GL (SwiftShader) is used by default so it runs on GPU-less CI; set E2E_GPU=1 to use the GPU.
 import { spawn } from 'node:child_process';
@@ -19,7 +19,7 @@ try { ({ chromium } = require('playwright')); } catch {
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const artifacts = path.join(root, 'e2e', 'artifacts');
 mkdirSync(artifacts, { recursive: true });
-const PORT = 4179;
+const PORT = Number(process.env.E2E_PORT ?? 4179);
 const BASE = `http://localhost:${PORT}/`;
 const FAST = process.argv.includes('--fast');
 const onlyArg = process.argv.indexOf('--only');
@@ -27,6 +27,8 @@ const ONLY = onlyArg >= 0 ? process.argv[onlyArg + 1] : null;
 /** True when the flow runs: every flow by default, only the named one with `--only`. */
 const runs = (flow) => ONLY === null || ONLY === flow;
 const results = [];
+/** The gamepad button bound to Interact by default (DEFAULT_BINDINGS.pad.interact). */
+const GAMEPAD_INTERACT = 2;
 let failed = false;
 
 function check(name, ok, detail = '') {
@@ -75,21 +77,43 @@ async function waitState(state, pred, ms, step = 250) {
   return s;
 }
 
+/** Main menu → Play → the Weavers' Hearth. */
+async function playToHearth(page, state) {
+  await page.click('#btn-new-run');
+  return waitState(state, (x) => x.state === 'run' && x.hub === true, 8000);
+}
+
+/** Puts the player on a station's prompt and presses Interact, as walking there would. */
+async function station(page, id) {
+  await page.evaluate((s) => window.__kzs.stage.station(s), id);
+  await page.waitForTimeout(250);
+  await page.keyboard.press('KeyE');
+}
+
 async function keyboardMouseFlow(browser) {
   const { page, errors, state } = await newPage(browser, '?debug=1&seed=8919');
   await page.waitForTimeout(1500);
   check('menu renders with 3D backdrop', (await state()).state === 'menu' && (await page.locator('.logo').isVisible()));
   await page.screenshot({ path: path.join(artifacts, '01-menu.png') });
 
-  await page.click('#btn-new-run');
+  // Play lands in the Hearth; the Hall of Weavers there opens the hero select (spec HUB_AND_PROGRESSION D9, D14).
+  await playToHearth(page, state);
+  await station(page, 'station.hall');
   await page.waitForSelector('.char-card');
   check('character select lists 6 heroes', (await page.locator('.char-card').count()) === 6);
   check('character select shows the hero trait', (await page.locator('.char-detail .char-trait').count()) === 1);
   check('character select shows the hero lore', ((await page.locator('.char-detail .char-lore').textContent()) ?? '').trim().length > 20);
   await page.screenshot({ path: path.join(artifacts, '02-character-select.png') });
   await page.click('#btn-start-run');
-  let s = await waitState(state, (x) => x.state === 'run', 5000);
-  check('run starts from character select', s.state === 'run', `room ${s.room}`);
+  let s = await waitState(state, (x) => x.state === 'run' && x.hub === true, 5000);
+  check('choosing a hero returns to the Hearth', s.state === 'run' && s.hub === true && s.hero === 'char.kaizz', `${s.state} · ${s.hero}`);
+  await station(page, 'station.seam.forgotten_forest');
+  await page.waitForSelector('.seam-panel');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(artifacts, '02b-seam.png') });
+  await page.click('#btn-enter-seam');
+  s = await waitState(state, (x) => x.state === 'run' && x.hub === false, 6000);
+  check('the Forest seam starts an expedition', s.state === 'run' && s.expedition === 'biome.forgotten_forest' && s.floors === 1, `room ${s.room} · ${s.expedition}`);
 
   const start = await state();
   await page.mouse.move(1150, 420);
@@ -216,12 +240,23 @@ async function gamepadFlow(browser) {
     await page.evaluate((b) => { window.__pad.buttons[b].pressed = false; window.__pad.buttons[b].value = 0; }, i);
     await page.waitForTimeout(150);
   };
-  await press(0); // A on "New Run" (autofocused)
+  await press(0); // A on "Play" (autofocused)
+  let s = await waitState(state, (x) => x.state === 'run' && x.hub === true, 8000);
+  await page.evaluate(() => window.__kzs.stage.station('station.hall'));
+  await page.waitForTimeout(250);
+  await press(GAMEPAD_INTERACT);
   await page.waitForSelector('.char-card');
   await page.waitForTimeout(300);
-  await press(0); // A on the focused Kaizz card starts the run
-  let s = await waitState(state, (x) => x.state === 'run', 5000);
-  check('gamepad: A navigates menu → character select → run', s.state === 'run');
+  await press(0); // A on the focused Kaizz card returns to the Hearth
+  s = await waitState(state, (x) => x.state === 'run' && x.hub === true, 8000);
+  await page.evaluate(() => window.__kzs.stage.station('station.seam.forgotten_forest'));
+  await page.waitForTimeout(250);
+  await press(GAMEPAD_INTERACT);
+  await page.waitForSelector('.seam-panel');
+  await page.waitForTimeout(300);
+  await press(0); // A on "Begin the expedition" (autofocused)
+  s = await waitState(state, (x) => x.state === 'run' && x.hub === false, 8000);
+  check('gamepad: A goes menu → Hearth → hero select → Hearth → seam → expedition', s.state === 'run' && s.hub === false, `${s.state} · ${s.expedition}`);
   const start = await state();
   await page.evaluate(() => { window.__pad.axes[1] = -1; });
   await page.waitForTimeout(1000);
@@ -250,8 +285,7 @@ async function autopilotRun(browser) {
   // Two floors: the first exit portal must continue the run, the second must win it.
   const { page, errors, state } = await newPage(browser, '?debug=1&autopilot=1&god=1&speed=4&seed=8919&floors=2');
   await page.waitForTimeout(1000);
-  await page.click('#btn-new-run');
-  await page.click('#btn-start-run');
+  await page.evaluate(() => window.__kzs.startRun('char.kaizz'));
   const t0 = Date.now();
   let shots = 0;
   let s = await state();
@@ -290,10 +324,6 @@ async function autopilotRun(browser) {
   await page.waitForTimeout(800);
   const after = await state();
   check('profile persists across reload (runs + Echoes)', after.runs === 1 && after.echoes > 0, `runs ${after.runs}, echoes ${after.echoes}`);
-  await page.click('#btn-new-run');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(300);
   await page.getByRole('button', { name: 'Sanctum' }).click();
   await page.waitForSelector('.sky');
   await page.screenshot({ path: path.join(artifacts, '12-sanctum.png') });
@@ -354,6 +384,10 @@ async function heroAssetFlow(browser) {
     await page.waitForTimeout(1500);
     const atMenu = await heroRequests();
     check('lazy loading: no hero file or glTF parser requested on the menu', atMenu.length === 0, atMenu.join(', '));
+    await page.evaluate(() => window.__kzs.startRun('char.kaizz'));
+    // A software renderer can need longer than the start's time limit (KZS-049), which then plays that run with the
+    // procedural model. So wait for this same load and start again: that run must use the file, without a new request.
+    await page.evaluate(() => window.__kzs.stage.heroReady('char.kaizz'));
     await page.evaluate(() => window.__kzs.startRun('char.kaizz'));
     const s = await waitState(state, (x) => x.state === 'run' && x.heroModel !== null, 6000);
     const glbs = (await heroRequests()).filter((n) => /kaizz\.glb/.test(n));
@@ -431,6 +465,96 @@ async function hearthFlow(browser) {
   await page.close();
 }
 
+/**
+ * The meta loop (spec HUB_AND_PROGRESSION H5): a fresh profile sees only the Forest open; clearing it pays the first
+ * clear, opens the Catacombs and returns to the Hearth; the Forge and the Peddler spend Echoes and save at once; the
+ * Star Table opens the Constellation; and all of it is still there after a reload.
+ */
+async function expeditionFlow(browser) {
+  const { page, errors, state } = await newPage(browser, '?debug=1&seed=8919');
+  const profile = () => page.evaluate(() => window.__kzs.profile());
+  const seam = async (id) => {
+    await station(page, `station.seam.${id}`);
+    await page.waitForSelector('.seam-panel');
+    await page.waitForTimeout(300);
+    return page.locator('[data-seam-state]').getAttribute('data-seam-state');
+  };
+  const close = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(350); };
+  await page.waitForTimeout(800);
+  await playToHearth(page, state);
+  const forest = await seam('forgotten_forest');
+  await close();
+  const catacombs = await seam('abyssal_catacombs');
+  const enter = await page.locator('#btn-enter-seam').count();
+  await page.screenshot({ path: path.join(artifacts, '20-seam-sealed.png') });
+  await close();
+  const traversal = await seam('traversal');
+  await close();
+  check('fresh profile: only the Forest seam is open', forest === 'new' && catacombs === 'sealed' && traversal === 'sealed' && enter === 0, `${forest}, ${catacombs}, ${traversal}`);
+  await seam('forgotten_forest');
+  await page.click('#btn-enter-seam');
+  await waitState(state, (x) => x.state === 'run' && x.hub === false, 8000);
+  await page.evaluate(() => window.__kzs.clear());
+  let s = await waitState(state, (x) => x.state === 'results', 8000);
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: path.join(artifacts, '21-first-clear.png') });
+  check('clearing the Forest shows the seam it opens', s.state === 'results' && (await page.locator('[data-opened="biome.abyssal_catacombs"]').count()) === 1);
+  const paid = (await profile()).echoes;
+  check('the first clear pays its bonus and the floor', paid >= 37, `${paid} Echoes`);
+  await page.click('#btn-result-hearth');
+  s = await waitState(state, (x) => x.state === 'run' && x.hub === true, 8000);
+  check('results return to the Hearth', s.hub === true, `${s.state} · ${s.biome}`);
+  const cleared = await seam('forgotten_forest');
+  await close();
+  const next = await seam('abyssal_catacombs');
+  await close();
+  check('the Forest seam is cleared and the Catacombs seam is new', cleared === 'cleared' && next === 'new', `${cleared}, ${next}`);
+
+  await station(page, 'station.forge');
+  await page.waitForSelector('.upgrade-card');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(artifacts, '22-forge.png') });
+  await page.click('[data-upgrade="forge.honed_needle"]');
+  await page.waitForTimeout(200);
+  const level = await page.locator('[data-upgrade="forge.honed_needle"]').getAttribute('data-level');
+  const after = await profile();
+  check('the Forge sells a level at its price', level === '1' && after.echoes === paid - 25, `level ${level}, ${paid} → ${after.echoes} Echoes`);
+  await page.click('[data-upgrade="forge.loom_brace"]', { force: true });
+  await page.waitForTimeout(200);
+  const kept0 = await profile();
+  check('an upgrade that costs too much is refused', kept0.echoes === after.echoes && !kept0.hearth['forge.loom_brace'], `${after.echoes} Echoes`);
+  await close();
+  await station(page, 'station.peddler');
+  await page.waitForSelector('[data-upgrade="shop.purse"]');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: path.join(artifacts, '23-peddler.png') });
+  await close();
+  await station(page, 'station.star_table');
+  await page.waitForSelector('.sky');
+  await close();
+  const at = await state();
+  await page.keyboard.down('KeyS');
+  await page.waitForTimeout(600);
+  await page.keyboard.up('KeyS');
+  const moved = await state();
+  check('closing the Star Table hands the controls back', moved.screens === 0 && Math.hypot(moved.px - at.px, moved.py - at.py) > 0.5, `moved ${Math.hypot(moved.px - at.px, moved.py - at.py).toFixed(2)} m`);
+
+  // Leaving the page mid-run ends it like "Abandon": it counts, pays what it earned and is saved.
+  await seam('abyssal_catacombs');
+  await page.click('#btn-enter-seam');
+  s = await waitState(state, (x) => x.state === 'run' && x.hub === false, 8000);
+  check('the Catacombs expedition starts with its catch-up gold', s.biome === 'biome.abyssal_catacombs' && s.gold === 40, `${s.biome} · ${s.gold} gold`);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__kzs);
+  await page.waitForTimeout(800);
+  const kept = await profile();
+  check('after a reload the clears, the gear and the interrupted run are kept', kept.biomesCleared.join() === 'biome.forgotten_forest' && kept.hearth['forge.honed_needle'] === 1 && kept.runs === 2 && kept.history.at(-1).victory === false, `runs ${kept.runs} · ${JSON.stringify(kept.hearth)}`);
+  await playToHearth(page, state);
+  check('after a reload the Catacombs seam is still open', (await seam('abyssal_catacombs')) === 'open');
+  check('no console errors in the expedition loop', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await page.close();
+}
+
 try {
   if (!(await waitForServer(BASE))) { console.error(`vite preview did not start (did you run \`npm run build\`?)\n${serverErr}`); process.exit(2); }
   const browser = await chromium.launch({ args: gl });
@@ -439,6 +563,7 @@ try {
   if (runs('heroes')) await heroFlow(browser);
   if (runs('heroAsset')) await heroAssetFlow(browser);
   if (runs('hearth')) await hearthFlow(browser);
+  if (runs('expedition')) await expeditionFlow(browser);
   if (runs('autopilot') && (!FAST || ONLY === 'autopilot')) await autopilotRun(browser);
   await browser.close();
 } catch (e) {

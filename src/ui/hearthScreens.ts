@@ -1,0 +1,172 @@
+import { BIOME_BY_ID } from '../data/biomes';
+import { CHARACTER_BY_ID } from '../data/characters';
+import { ENEMY_BY_ID } from '../data/enemies';
+import { EXPEDITION, HEARTH_UPGRADES, SEAM_BY_BIOME, SEAMS, TRAVERSAL, type HearthUpgrade, type HearthVendor } from '../data/hearth';
+import { buyUpgrade, expeditionKit, seamState, traversalKit, traversalOpen, upgradeCost, upgradeLevel, upgradePreview, type SeamState } from '../meta/hearth';
+import type { RunKit } from '../sim/run';
+import type { UiContext } from './context';
+import { clear, h, navButton, type Screen } from './dom';
+import { seamTargetName, upgradeLabel, upgradeValueText } from './hearthText';
+import { contentDescription, contentName, formatNumber, formatTime, t, type StringKey } from './i18n';
+import { icon } from './icons';
+import { sigilChip } from './widgets';
+
+/**
+ * The Weavers' Hearth screens (spec `docs/specs/HUB_AND_PROGRESSION.md` §4, steps H4 and H5): the Forge and the
+ * Peddler share one vendor screen, and every seam opens the expedition screen. The rules live in `meta/hearth.ts`;
+ * these screens show them and send the choice back.
+ */
+
+function heroName(id: string): string {
+  return contentName(id, CHARACTER_BY_ID.get(id)?.name ?? id);
+}
+
+function echoBalance(n: number): HTMLElement {
+  return h('span', { class: 'hearth-balance', 'aria-live': 'polite' }, icon('echoes'), ` ${formatNumber(n)}`);
+}
+
+// ------------------------------------------------------------------ Forge and Peddler
+/** Buys permanent upgrades with Echoes: each card shows the exact value before and after, and saves at once. */
+export class VendorScreen implements Screen {
+  readonly root: HTMLElement;
+  private readonly list = h('div', { class: 'vendor-list' });
+  private readonly balance = h('div');
+
+  constructor(private readonly ctx: UiContext, private readonly vendor: HearthVendor, private readonly heroId: string, private readonly leave: () => void) {
+    const forge = vendor === 'forge';
+    const title = t(forge ? 'hearth.forgeTitle' : 'hearth.peddlerTitle');
+    this.root = h('div', { class: 'center dim' },
+      h('div', { class: 'panel hearth-panel', role: 'dialog', 'aria-label': title },
+        h('div', { class: 'row hearth-head' },
+          h('div', null, h('h2', { class: 'title-l', text: title }), h('p', { class: 'small muted', text: t(forge ? 'hearth.forgeLine' : 'hearth.peddlerLine') })),
+          h('div', { class: 'spacer' }), this.balance,
+        ),
+        forge ? h('p', { class: 'small muted', text: t('hearth.forHero', { hero: heroName(heroId) }) }) : null,
+        this.list,
+        h('div', { class: 'row end' }, navButton(t('common.close'), leave, 'btn ghost')),
+      ),
+    );
+    this.render();
+  }
+
+  onBack(): void {
+    this.leave();
+  }
+
+  private render(focusId?: string): void {
+    clear(this.balance);
+    this.balance.append(echoBalance(this.ctx.profile.echoes));
+    clear(this.list);
+    const items = HEARTH_UPGRADES.filter((u) => u.vendor === this.vendor);
+    items.forEach((u, i) => this.list.append(this.card(u, i === 0)));
+    if (focusId) this.list.querySelector<HTMLElement>(`[data-upgrade="${focusId}"]`)?.focus({ preventScroll: true });
+  }
+
+  private card(up: HearthUpgrade, first: boolean): HTMLElement {
+    const p = this.ctx.profile;
+    const level = upgradeLevel(p, up.id);
+    const cost = upgradeCost(p, up.id);
+    const { before, after } = upgradePreview(p, up.id, this.heroId);
+    const affordable = cost !== null && p.echoes >= cost;
+    const inert = after !== null && after === before;
+    const pips = h('span', { class: 'level-pips', 'aria-hidden': 'true' }, ...up.costs.map((_, i) => h('i', { class: i < level ? 'on' : '' })));
+    const status = cost === null
+      ? h('span', { class: 'upgrade-cost good' }, icon('check'), ` ${t('hearth.maxed')}`)
+      : affordable
+        ? h('span', { class: 'upgrade-cost' }, icon('echoes'), ` ${t('hearth.buy', { cost })}`)
+        : h('span', { class: 'upgrade-cost short' }, icon('lock'), ` ${cost} · ${t('hearth.needMore', { n: cost - p.echoes })}`);
+    const card = h('button', {
+      class: `upgrade-card${cost === null ? ' maxed' : affordable ? '' : ' unaffordable'}`, type: 'button', 'data-nav': true, 'data-upgrade': up.id,
+      'data-level': level, 'data-autofocus': first ? true : undefined, 'aria-disabled': affordable ? undefined : 'true',
+    },
+      h('span', { class: 'upgrade-name', text: contentName(up.id, up.name) }),
+      h('span', { class: 'upgrade-level small muted' }, pips, ` ${t('hearth.level', { n: level, max: up.costs.length })}`),
+      h('span', { class: 'upgrade-desc small', text: contentDescription(up.id, up.description) }),
+      h('span', { class: 'upgrade-value' },
+        h('span', { class: 'muted', text: `${upgradeLabel(up)} ` }), h('b', { text: upgradeValueText(up, before) }),
+        after === null ? null : h('span', { class: 'muted', text: ' → ' }), after === null ? null : h('b', { class: inert ? '' : 'good', text: upgradeValueText(up, after) }),
+      ),
+      inert ? h('span', { class: 'upgrade-note small' }, icon('warning'), ` ${t('hearth.noEffect', { hero: heroName(this.heroId) })}`) : null,
+      up.traversal ? null : h('span', { class: 'upgrade-note small muted', text: t('hearth.expeditionsOnly') }),
+      status,
+    );
+    card.addEventListener('click', () => this.buy(up));
+    return card;
+  }
+
+  private buy(up: HearthUpgrade): void {
+    if (!buyUpgrade(this.ctx.profile, up.id)) {
+      this.ctx.sound('error');
+      return;
+    }
+    this.ctx.sound('confirm');
+    this.ctx.saveProfile();
+    this.render(up.id);
+  }
+}
+
+// ------------------------------------------------------------------ seams
+/** Every state has an icon and a label: never color alone. */
+const STATE_ICON: Record<SeamState, string> = { sealed: 'lock', new: 'star', open: 'door', cleared: 'check' };
+
+/** What waits behind a seam and what the player starts with; confirming begins the expedition (or the Traversal). */
+export class SeamScreen implements Screen {
+  readonly root: HTMLElement;
+
+  constructor(ctx: UiContext, target: string, heroId: string, enter: () => void, private readonly leave: () => void) {
+    const p = ctx.profile;
+    const traversal = target === TRAVERSAL.id;
+    const state: SeamState = traversal ? (!traversalOpen(p) ? 'sealed' : p.wins > 0 ? 'cleared' : 'open') : seamState(p, target);
+    const sealed = state === 'sealed';
+    const requires = traversal ? TRAVERSAL.requires : SEAM_BY_BIOME.get(target)?.requires;
+    const name = seamTargetName(target);
+    const hero = CHARACTER_BY_ID.get(heroId)!;
+    const facts = h('dl', { class: 'seam-facts' });
+    const fact = (key: StringKey, value: string | HTMLElement) => facts.append(h('dt', { text: t(key) }), h('dd', null, value));
+    if (traversal) {
+      if (p.bestTime > 0) fact('seam.best', formatTime(p.bestTime));
+    } else {
+      const seam = SEAM_BY_BIOME.get(target)!;
+      const cleared = state === 'cleared';
+      const boss = ENEMY_BY_ID.get(BIOME_BY_ID.get(target)?.bossId ?? '');
+      fact('seam.depth', t('seam.depthValue', { n: seam.tier + 1, total: SEAMS.length }));
+      fact('seam.boss', cleared && boss ? contentName(boss.id, boss.name) : t('seam.bossUnknown'));
+      if (p.biomeBest[target] !== undefined) fact('seam.best', formatTime(p.biomeBest[target]));
+      fact('seam.reward', cleared ? t('seam.rewardPaid') : t('seam.rewardValue', { n: seam.firstClearEchoes }));
+      if (seam.tier > 0) fact('seam.clearBonus', t('seam.rewardValue', { n: EXPEDITION.clearPerTier * seam.tier }));
+    }
+    fact('seam.kit', kitText(traversal ? traversalKit(p) : expeditionKit(p, target)));
+    this.root = h('div', { class: 'center dim' },
+      h('div', { class: 'panel hearth-panel seam-panel', role: 'dialog', 'aria-label': name },
+        h('div', { class: 'row hearth-head' },
+          h('h2', { class: 'title-l', text: name }), h('div', { class: 'spacer' }),
+          h('span', { class: `seam-state ${state}`, 'data-seam-state': state }, icon(STATE_ICON[state]), ` ${t(`seam.state.${state}` as StringKey)}`),
+        ),
+        sealed && requires ? h('p', { class: 'char-lockbox', text: t('seam.condition', { biome: seamTargetName(requires) }) }) : null,
+        traversal ? h('p', { class: 'muted', text: t('seam.traversalText') }) : null,
+        facts,
+        h('div', { class: 'seam-hero' },
+          h('span', { class: 'small muted', text: t('seam.hero') }), h('b', { text: heroName(heroId) }),
+          h('div', { class: 'chip-row' }, ...hero.startLoom.filter((x): x is string => !!x).map((id) => sigilChip(id, 'mini-sigil', 'div', { tabindex: -1 }))),
+        ),
+        h('div', { class: 'row end' },
+          navButton(t('common.back'), leave, 'btn ghost', sealed ? { 'data-autofocus': true } : {}),
+          sealed ? null : navButton(t(traversal ? 'seam.enterTraversal' : 'seam.enter'), enter, 'btn primary big', { id: 'btn-enter-seam', 'data-autofocus': true }),
+        ),
+      ),
+    );
+  }
+
+  onBack(): void {
+    this.leave();
+  }
+}
+
+function kitText(kit: RunKit): string {
+  const parts: string[] = [];
+  if (kit.sigilChoices) parts.push(t('seam.kit.sigils', { n: kit.sigilChoices }));
+  if (kit.relicChoices) parts.push(t('seam.kit.relics', { n: kit.relicChoices }));
+  if (kit.gold) parts.push(t('seam.kit.gold', { n: kit.gold }));
+  if (kit.catalysts) parts.push(t('seam.kit.catalysts', { n: kit.catalysts }));
+  return parts.length ? parts.join(' · ') : t('seam.kit.nothing');
+}

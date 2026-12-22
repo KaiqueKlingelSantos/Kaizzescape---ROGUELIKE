@@ -11,6 +11,16 @@ export interface ContentText {
 }
 
 export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
+  // The Hearth's gear and supplies
+  'forge.thread_mail': { name: 'Malha de Fios', description: 'Receba 3% menos dano por nível.' },
+  'forge.honed_needle': { name: 'Agulha Afiada', description: '+4 de dano do golpe por nível.' },
+  'forge.tempered_reservoir': { name: 'Reservatório Temperado', description: '+10 de mana máxima por nível.' },
+  'forge.loom_brace': { name: 'Reforço do Tear', description: '+1 espaço no Tear (8 no máximo).' },
+  'shop.purse': { name: 'Bolsa do Viajante', description: 'Comece cada jornada com mais 25 de ouro por nível.' },
+  'shop.catalyst': { name: 'Catalisador Reserva', description: 'Comece cada jornada com um catalisador de fusão.' },
+  'shop.pathfinder': { name: 'Escolha do Desbravador', description: 'A primeira sala da expedição oferece uma escolha de sigilo.' },
+  'shop.heirloom': { name: 'Escolha de Herança', description: 'A primeira sala da expedição oferece uma escolha de relíquia.' },
+
   // Biomes
   'biome.forgotten_forest': { name: 'A Floresta Esquecida' },
   'biome.abyssal_catacombs': { name: 'As Catacumbas Abissais' },

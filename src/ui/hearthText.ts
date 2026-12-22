@@ -1,5 +1,6 @@
 import { BIOME_BY_ID } from '../data/biomes';
-import { HEARTH_STATION_BY_ID, TRAVERSAL } from '../data/hearth';
+import { HEARTH_STATION_BY_ID, TRAVERSAL, type HearthUpgrade } from '../data/hearth';
+import { HERO_STATS } from './heroStats';
 import { contentName, t, type StringKey } from './i18n';
 
 const KIND_KEY: Record<'forge' | 'peddler' | 'starTable' | 'hall', StringKey> = {
@@ -21,4 +22,34 @@ export function stationName(id: string): string {
   const biome = BIOME_BY_ID.get(def.target!);
   if (!biome) throw new Error(`Hearth station ${id} opens an unknown biome ${def.target}`);
   return t('station.seam', { biome: contentName(biome.id, biome.name) });
+}
+
+/** The name of what a seam leads to: a biome, or the Traversal. */
+export function seamTargetName(target: string): string {
+  if (target === TRAVERSAL.id) return t('station.traversal');
+  return contentName(target, BIOME_BY_ID.get(target)?.name ?? target);
+}
+
+const EFFECT_LABEL: Record<'loomSlot' | 'startGold' | 'catalyst' | 'sigilChoice' | 'relicChoice', StringKey> = {
+  loomSlot: 'char.stat.slots',
+  startGold: 'hearth.stat.startGold',
+  catalyst: 'hearth.stat.catalysts',
+  sigilChoice: 'hearth.stat.sigilChoices',
+  relicChoice: 'hearth.stat.relicChoices',
+};
+
+/** The name of the value an upgrade changes. */
+export function upgradeLabel(up: HearthUpgrade): string {
+  if (up.effect.kind !== 'stats') return t(EFFECT_LABEL[up.effect.kind]);
+  const stat = up.effect.modifiers[0].stat;
+  if (stat === 'damageTakenMul') return t('hearth.stat.damageTaken');
+  const row = HERO_STATS.find((s) => s.stat === stat);
+  if (!row) throw new Error(`No label for ${stat}`);
+  return t(row.label);
+}
+
+/** The value as the player reads it: a share of the damage in percent, everything else as a whole number. */
+export function upgradeValueText(up: HearthUpgrade, value: number): string {
+  if (up.effect.kind === 'stats' && up.effect.modifiers[0].stat === 'damageTakenMul') return `${(value * 100).toFixed(1).replace(/\.0$/, '')}%`;
+  return String(Math.round(value));
 }
