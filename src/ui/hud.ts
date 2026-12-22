@@ -219,7 +219,7 @@ export class Hud {
         this.mana.pulse('short');
         if (this.noManaToast <= 0) { this.toast(t('toast.noMana'), 'warn'); this.noManaToast = 2.5; }
       }),
-      ev.on('purchaseFailed', (e) => this.toast(e.reason === 'gold' ? t('toast.noGold') : t('toast.fullHealth'), 'warn')),
+      ev.on('purchaseFailed', (e) => this.toast(t(e.reason === 'gold' ? 'toast.noGold' : e.reason === 'owned' ? 'toast.ownedRelic' : 'toast.fullHealth'), 'warn')),
       ev.on('loot', (e) => {
         if (e.kind === 'sigil' && e.id) this.toast(t(getSigil(e.id).fusion ? 'toast.fused' : 'toast.newSigil', { name: sigilName(e.id) }), 'good');
         else if (e.kind === 'relic' && e.id) this.toast(t('toast.newRelic', { name: relicName(e.id) }), 'good');

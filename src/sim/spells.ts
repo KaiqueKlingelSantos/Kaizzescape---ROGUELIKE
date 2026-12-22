@@ -2,7 +2,7 @@ import { ELEMENTS } from '../data/elements';
 import { LOOM } from '../data/balance';
 import { makePacket } from '../combat/damage';
 import type { CastNode, CompiledCast } from '../magic/compiler';
-import { castBeam, castChain, explode, spawnArea, spawnOrbitals, spawnSummon, spawnTrap } from './deliveries';
+import { castBeam, castChain, explode, scheduleDetonation, spawnArea, spawnOrbitals, spawnSummon, spawnTrap } from './deliveries';
 import { rayFreeDistance } from './motion';
 import { TEAM_PLAYER, type DamagePacket } from './types';
 import type { World } from './world';
@@ -111,6 +111,7 @@ export function spawnNode(world: World, node: CastNode, ox: number, oy: number, 
         const y = target.y + Math.sin(a) * ring;
         if (world.map.solidAt(x, y)) continue;
         explode(world, x, y, stats.radius * mods.areaMul, { ...packet, knockback: 5 }, color, { root: node.effects.rootOnBlast, splits: mods.splits, element: node.elements[0] ?? null });
+        if (mods.detonate) scheduleDetonation(world, x, y, packet, color, mods.areaMul);
       }
       break;
     }

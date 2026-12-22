@@ -72,6 +72,15 @@ function controlScale(a: Actor): number {
   return a.elite ? 0.7 : 1;
 }
 
+/**
+ * Strength of a damage-over-time status: the strongest hit of the current application. `power` is only cleared here,
+ * so a status that has ended must not lend its strength to the next one.
+ */
+function dotPower(target: Actor, id: StatusId, power: number): number {
+  const i = S[id];
+  return target.status.time[i] > 0 ? Math.max(target.status.power[i], power) : power;
+}
+
 function setTime(a: Actor, id: StatusId, t: number): void {
   const i = S[id];
   if (a.status.time[i] < t) a.status.time[i] = t;
@@ -115,16 +124,18 @@ export function applyStatus(world: World, target: Actor, element: ElementId, p: 
   const dur = ELEMENTS[element].statusDuration;
   switch (element) {
     case 'fire':
+      st.power[S.burning] = Math.min(60, dotPower(target, 'burning', 0.35 * base * potency + 1.5));
       setTime(target, 'burning', dur);
-      st.power[S.burning] = Math.min(60, Math.max(st.power[S.burning], 0.35 * base * potency + 1.5));
       break;
     case 'ice': {
       st.stacks[S.chilled] = Math.min(5, st.stacks[S.chilled] + Math.max(1, Math.round(potency)) + p.chillBonus);
       setTime(target, 'chilled', dur);
+      if (st.stacks[S.chilled] >= 5 && st.power[S.frozen] > 0) st.stacks[S.chilled] = 4; // just thawed: chilled only
       if (st.stacks[S.chilled] >= 5) {
         st.stacks[S.chilled] = 0;
         st.time[S.chilled] = 0;
         setTime(target, 'frozen', 1.4 * c);
+        st.power[S.frozen] = 1.4 * c + COMBAT.freezeImmunity; // internal cooldown, decays in tickStatuses
         world.events.emit('status', { targetId: target.id, status: 'frozen' });
       }
       break;
@@ -132,7 +143,7 @@ export function applyStatus(world: World, target: Actor, element: ElementId, p: 
     case 'lightning': setTime(target, 'shocked', dur); break;
     case 'poison':
       st.stacks[S.poisoned] = Math.min(10, st.stacks[S.poisoned] + Math.max(1, Math.round(potency)));
-      st.power[S.poisoned] = Math.max(st.power[S.poisoned], 0.1 * base * potency + 0.8);
+      st.power[S.poisoned] = dotPower(target, 'poisoned', 0.1 * base * potency + 0.8);
       setTime(target, 'poisoned', dur);
       break;
     case 'arcane': if (!hasStatus(target, 'marked')) setTime(target, 'marked', dur); break;
@@ -146,7 +157,7 @@ export function applyStatus(world: World, target: Actor, element: ElementId, p: 
       break;
     case 'blood':
       st.stacks[S.bleeding] = Math.min(8, st.stacks[S.bleeding] + 1);
-      st.power[S.bleeding] = Math.max(st.power[S.bleeding], 0.12 * base * potency + 0.6);
+      st.power[S.bleeding] = dotPower(target, 'bleeding', 0.12 * base * potency + 0.6);
       setTime(target, 'bleeding', dur);
       break;
     case 'gravity': {
@@ -183,15 +194,21 @@ export function inflictStatus(world: World, target: Actor, status: StatusId, dur
   world.events.emit('status', { targetId: target.id, status });
 }
 
+/**
+ * True while nothing can hurt the actor. The Hollow Sovereign's Crown is also immune while its Mantle stands closed
+ * (bossRules.crownGuarded); Your Echo while it dashes, as the player is.
+ */
+export function isImmune(world: World, target: Actor): boolean {
+  const st = target.ai?.state;
+  return target.invuln > 0 || st === 'spawning' || st === 'transition' || st === 'dormant' || st === 'dash' || crownGuarded(world, target);
+}
+
 /** Applies a damage packet; returns damage dealt. */
 export function applyDamage(world: World, target: Actor, p: DamagePacket): number {
   if (!target.alive) return 0;
   // The floor is over (exit portal taken or run won): a lingering burn or stray shot must not undo it.
   if (target === world.player && (world.floorComplete || world.victory)) return 0;
-  // The Hollow Sovereign's Crown is also immune while its Mantle stands closed (bossRules.crownGuarded); Your Echo
-  // while it dashes, as the player is.
-  const st = target.ai?.state;
-  if (target.invuln > 0 || st === 'spawning' || st === 'transition' || st === 'dormant' || st === 'dash' || crownGuarded(world, target)) {
+  if (isImmune(world, target)) {
     if (!(p.flags & DMG_DOT)) world.events.emit('immune', { x: target.x, y: target.y, targetId: target.id });
     return 0;
   }
@@ -309,6 +326,7 @@ export function tickStatuses(world: World, a: Actor, dt: number): void {
     }
   }
   if (st.power[S.rooted] > 0) st.power[S.rooted] -= dt;
+  if (st.power[S.frozen] > 0) st.power[S.frozen] -= dt;
   if (a.reactionCd > 0) a.reactionCd -= dt;
 
   st.dotTimer -= dt;

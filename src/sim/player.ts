@@ -1,6 +1,6 @@
 import { ENEMY_RULES, FEEL, LOOM } from '../data/balance';
 import type { PlayerStats } from '../data/relics';
-import { applyDamage, canAct, makePacket, speedFactor } from '../combat/damage';
+import { applyDamage, isImmune, canAct, makePacket, speedFactor } from '../combat/damage';
 import { length, moveTowards } from '../core/math';
 import { Tile } from '../world/tilemap';
 import { moveActor, moveActorWith } from './motion';
@@ -107,12 +107,9 @@ export function updatePlayer(world: World, input: SimInput, dt: number): void {
 
 function updateHazard(world: World, onHazard: boolean, dt: number): void {
   const ps = world.ps;
-  if (!onHazard) {
-    ps.hazardTimer = 0;
-    return;
-  }
-  ps.hazardTimer -= dt;
-  if (ps.hazardTimer > 0) return;
+  // The timer runs off the hazard too: stepping out and back in must not hurt more often than standing in it.
+  if (ps.hazardTimer > 0) ps.hazardTimer -= dt;
+  if (!onHazard || ps.hazardTimer > 0) return;
   ps.hazardTimer = 0.5;
   applyDamage(world, world.player, makePacket({ amount: world.biome.hazard.dps * 0.5, sourceTeam: TEAM_ENEMY, elements: ['nature'], flags: DMG_NO_REACT | DMG_NO_STATUS | DMG_DOT, sourceX: world.player.x, sourceY: world.player.y }));
 }
@@ -190,11 +187,12 @@ function weaveStrike(world: World): void {
     let d = Math.abs(ang - p.facing) % (Math.PI * 2);
     if (d > Math.PI) d = Math.PI * 2 - d;
     if (d > half + Math.atan2(e.radius, Math.max(0.5, length(e.x - p.x, e.y - p.y)))) continue;
+    const immune = isImmune(world, e); // read first: the hit itself can start a phase change
     applyDamage(world, e, makePacket({
       amount: world.stats.strikeDamage * world.stats.damageMul, sourceTeam: TEAM_PLAYER, critChance: world.stats.critChance,
       critMul: world.stats.critMul, sourceX: p.x, sourceY: p.y, knockback: FEEL.strikeKnockback,
     }));
-    hits++;
+    if (!immune) hits++;
   }
   if (hits > 0) ps.mana = Math.min(world.stats.maxMana, ps.mana + FEEL.strikeManaPerHit * hits);
   // Environmental interaction: strikes crack secret walls.

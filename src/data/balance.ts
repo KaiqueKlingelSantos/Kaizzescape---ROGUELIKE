@@ -39,6 +39,10 @@ export const COMBAT = {
   staggerTime: 0.55,
   bossStaggerTime: 1.6,
   reactionCooldown: 0.35,
+  /** Seconds a thawed foe cannot be frozen again (it is still chilled): Ice controls a fight, it does not end it. */
+  freezeImmunity: 3,
+  /** Shortest warning of a boss attack that phase 3 has sped up (an attack that is already shorter keeps its own). */
+  bossMinTelegraph: 0.6,
   shockArcTargets: 2,
   shockArcRange: 4.2,
   shockArcDamage: 0.45,

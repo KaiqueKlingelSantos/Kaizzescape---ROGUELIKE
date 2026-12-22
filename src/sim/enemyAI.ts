@@ -229,7 +229,8 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
   ai.hitDone = false;
   ai.extraTelegraphs = 0;
   const phaseSpeed = isBoss(a) && a.phase >= 3 ? 0.85 : 1;
-  ai.timer = atk.telegraph * phaseSpeed * (hasStatus(a, 'exposed') ? 1.25 : 1);
+  const telegraph = Math.max(atk.telegraph * phaseSpeed, Math.min(atk.telegraph, isBoss(a) ? COMBAT.bossMinTelegraph : 0));
+  ai.timer = telegraph * (hasStatus(a, 'exposed') ? 1.25 : 1);
   // Thornveil's cage opens for the whole cast: windup and active time (beginRecover shuts it).
   if (atk.cageOpen && isBoss(a)) {
     a.coreExposed = Math.max(a.coreExposed, ai.timer + atk.active + CAGE_SLACK);
@@ -333,8 +334,9 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
 
 function scheduleRootSlams(world: World, a: Actor, atk: AttackDef, telegraph: number): void {
   const repeats = atk.repeats ?? 1;
+  const phase = a.phase;
   const strike = () => {
-    if (!a.alive) return;
+    if (!a.alive || a.phase !== phase) return; // a phase change cancels the rest of the attack
     const p = world.player;
     const id = world.nextId();
     const imposed = imposedElement(a);
@@ -515,7 +517,8 @@ export function summonAround(world: World, a: Actor, enemyId: string, count: num
       const r = a.radius + 1.2 + tries * 0.4;
       const x = a.x + Math.cos(ang + tries) * r;
       const y = a.y + Math.sin(ang + tries) * r;
-      if (!world.map.circleFree(x, y, 0.5, (t) => world.map.isWalkableTile(t))) continue;
+      // Inside the summoner's room: past a closed door the player could not reach it and the room would never clear.
+      if (world.map.roomAt(x, y) !== a.roomIndex || !world.map.circleFree(x, y, 0.5, (t) => world.map.isWalkableTile(t))) continue;
       world.spawnEnemy(enemyId, x, y, { room: a.roomIndex, summonerId: a.id });
       a.summonCount++;
       break;

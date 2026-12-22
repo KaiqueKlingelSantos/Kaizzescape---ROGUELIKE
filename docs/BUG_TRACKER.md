@@ -20,6 +20,16 @@
 
 | ID | Sev | Area | Description | Fix | Evidence |
 |---|---|---|---|---|---|
+| KZS-074 | S3 | Shop | The shop took gold for a relic the player already owned. | The purchase is refused with a message, EN and PT-BR | `tests/combat-fixes.test.ts` |
+| KZS-073 | S3 | Combat | Striking foes that were still arriving (immune) restored mana, and stepping on and off broken ground hurt more often than standing on it. | Immune hits give no mana; the hazard timer keeps running off the hazard | `tests/combat-fixes.test.ts` |
+| KZS-072 | S3 | Bosses | Ground strikes begun before a phase change kept landing, and phase 3 could shorten a warning below the fair minimum. | The repeats stop with the phase; `COMBAT.bossMinTelegraph` 0.6 s | `tests/combat-fixes.test.ts` |
+| KZS-071 | S2 | Combat | Summons could appear beyond the closed doors of the summoner's room. | Summon positions are limited to the summoner's room | `tests/combat-fixes.test.ts` |
+| KZS-070 | S3 | Spells | Delayed Detonation did nothing on explosions, so Twin Rune burst once instead of twice; an ice trap chilled twice per hit. | Explosions schedule the detonation; one chill per trap hit | `tests/combat-fixes.test.ts` |
+| KZS-069 | S2 | Reactions | Wildfire could set off further reactions and Arcane Detonation marked the foes it hit, so reactions fed themselves. | Both bursts carry no status or no reactions | `tests/combat-fixes.test.ts` |
+| KZS-068 | S1 | Balance | Constant ice hits kept any foe frozen for good. | A thawed foe cannot freeze again for `COMBAT.freezeImmunity` 3 s; it still slows | `tests/combat-fixes.test.ts` |
+| KZS-067 | S3 | Combat | A weak burn, poison or bleed kept the strength of an earlier, stronger one that had already ended. | The strength resets when the status ends | `tests/combat-fixes.test.ts` |
+| KZS-066 | S3 | Run flow | On the results screen, "Try again" and then the menu, while the run was still loading, started the run anyway over the menu. | Going to the menu cancels the pending start (`runStartToken`) | Code review only; no automated check |
+| KZS-065 | S1 | Generation | A corridor carved along a room could open its wall beside a closed door, so foes and the player could leave a locked fight. | `sealRoom` in `src/world/dungeon.ts` closes every opening that is not a door; `validateFloor` checks it | `tests/dungeon.test.ts`, `tests/room-shapes.test.ts` |
 | KZS-064 | S3 | Platform | Runs in debug builds could report achievements to the platform layer. | Debug builds and `?debug` never report | Code review; the E2E check covers the autopilot case |
 | KZS-063 | S4 | Text | Cluster Storm said explosions grow larger (they deal 20 % more damage) and Thermal Flux said statuses hit twice as hard (50 % more potent, +10 % damage). | Descriptions now state the real effect, EN and PT-BR | Read against `src/data/synergies.ts` |
 | KZS-062 | S3 | Performance | Orbiting shards had no global limit (369 alive after 41 casts in a test) and each one scanned every projectile slot; only 96 were drawn. | `COMBAT.orbitalCap` = 96, the oldest shards give way; hostile shots are gathered once per tick | `tests/orbitals.test.ts` |

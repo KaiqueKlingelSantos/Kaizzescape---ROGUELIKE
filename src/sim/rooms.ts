@@ -508,6 +508,10 @@ export class RoomDirector {
       w.events.emit('purchaseFailed', { id: it.id, reason: 'full' });
       return;
     }
+    if (it.kind === 'shopRelic' && it.itemId && w.run.relics.includes(it.itemId)) {
+      w.events.emit('purchaseFailed', { id: it.id, reason: 'owned' });
+      return;
+    }
     if (!w.run.spend(it.price)) {
       w.events.emit('purchaseFailed', { id: it.id, reason: 'gold' });
       return;

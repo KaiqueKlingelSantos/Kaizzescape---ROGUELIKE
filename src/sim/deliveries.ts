@@ -17,7 +17,6 @@ export interface ExplodeOptions {
   element?: ElementId | null;
   /** Hits every team (enemy exploders hurt their allies too). */
   hitsAll?: boolean;
-  chill?: number;
 }
 
 export function explode(world: World, x: number, y: number, radius: number, packet: DamagePacket, color: number, opts: ExplodeOptions = {}): void {
@@ -31,7 +30,7 @@ export function explode(world: World, x: number, y: number, radius: number, pack
     if (!canReach(world.map, x, y, t)) continue;
     const d = length(t.x - x, t.y - y);
     const falloff = d <= radius * 0.5 ? 1 : 1 - 0.4 * ((d - radius * 0.5) / (radius * 0.5));
-    applyDamage(world, t, { ...packet, amount: packet.amount * falloff, sourceX: x, sourceY: y, root: packet.root || !!opts.root, chillBonus: packet.chillBonus + (opts.chill ?? 0) });
+    applyDamage(world, t, { ...packet, amount: packet.amount * falloff, sourceX: x, sourceY: y, root: packet.root || !!opts.root });
   }
   world.rooms.tryRevealSecret(x, y, radius);
   const splits = opts.splits ?? 0;
@@ -161,7 +160,7 @@ export function spawnTrap(world: World, x: number, y: number, node: CastNode, pa
   world.traps.push({
     id: world.nextId(), x, y, armTime: s.tick, life: s.lifetime * node.mods.lifetimeMul, triggerRadius: 1.6 * node.mods.areaMul,
     blastRadius: s.radius * node.mods.areaMul, homing: node.mods.homing > 0 ? 1.3 : 0, splits: node.mods.splits,
-    color, packet: { ...packet, knockback: 6 }, rootOnBlast: node.effects.rootOnBlast || !!s.root, chill: node.effects.chillOnHit,
+    color, packet: { ...packet, knockback: 6 }, rootOnBlast: node.effects.rootOnBlast || !!s.root,
   });
 }
 
@@ -256,7 +255,7 @@ function updateTraps(world: World, dt: number): void {
     }
     const triggered = t.armTime <= 0 && world.queryTeam(TEAM_ENEMY, t.x, t.y, t.triggerRadius).some((e) => e.ai?.state !== 'spawning');
     if (triggered) {
-      explode(world, t.x, t.y, t.blastRadius, t.packet, t.color, { root: t.rootOnBlast, splits: t.splits, chill: t.chill });
+      explode(world, t.x, t.y, t.blastRadius, t.packet, t.color, { root: t.rootOnBlast, splits: t.splits });
       world.traps.splice(i, 1);
     } else if (t.life <= 0) world.traps.splice(i, 1);
   }

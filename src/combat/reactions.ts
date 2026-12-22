@@ -1,7 +1,7 @@
 import { STATUS_INDEX } from '../data/elements';
 import { COMBAT, FEEL } from '../data/balance';
 import type { World } from '../sim/world';
-import { DMG_GUARANTEED_CRIT, DMG_NO_REACT, DMG_REACTION, DMG_SHOCK_ARC } from '../sim/types';
+import { DMG_GUARANTEED_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC } from '../sim/types';
 import { applyDamage, hasStatus, makePacket } from './damage';
 import { length } from '../core/math';
 import { onReaction } from '../sim/traits';
@@ -51,11 +51,12 @@ export function processReactions(world: World): void {
       }
       case 'wildfire':
         for (const a of world.queryEnemiesOfTeam(q.team, q.x, q.y, r.radius)) {
-          applyDamage(world, a, makePacket({ amount: base, sourceTeam: q.team, elements: ['fire'], flags: DMG_REACTION, sourceX: q.x, sourceY: q.y }));
+          applyDamage(world, a, makePacket({ amount: base, sourceTeam: q.team, elements: ['fire'], flags, sourceX: q.x, sourceY: q.y }));
         }
         break;
       case 'arcaneDetonation':
-        areaBurst(world, q.x, q.y, r.radius, base * (1 + 0.25 * q.distinct), q.team, -1, ['arcane']);
+        // No status: the burst would mark every foe again, and each mark is another detonation.
+        areaBurst(world, q.x, q.y, r.radius, base * (1 + 0.25 * q.distinct), q.team, -1, ['arcane'], DMG_NO_STATUS);
         break;
       case 'toxicBlaze':
         areaBurst(world, q.x, q.y, r.radius, base + q.stacks * 3, q.team, -1, ['poison']);
@@ -73,10 +74,10 @@ export function processReactions(world: World): void {
   }
 }
 
-function areaBurst(world: World, x: number, y: number, radius: number, amount: number, team: number, skipId: number, elements: Array<'ice' | 'arcane' | 'poison'>): void {
+function areaBurst(world: World, x: number, y: number, radius: number, amount: number, team: number, skipId: number, elements: Array<'ice' | 'arcane' | 'poison'>, extraFlags = 0): void {
   for (const a of world.queryEnemiesOfTeam(team, x, y, radius)) {
     if (a.id === skipId) continue;
-    applyDamage(world, a, makePacket({ amount, sourceTeam: team, elements, flags: DMG_NO_REACT | DMG_REACTION, sourceX: x, sourceY: y, knockback: 4 }));
+    applyDamage(world, a, makePacket({ amount, sourceTeam: team, elements, flags: DMG_NO_REACT | DMG_REACTION | extraFlags, sourceX: x, sourceY: y, knockback: 4 }));
   }
 }
 

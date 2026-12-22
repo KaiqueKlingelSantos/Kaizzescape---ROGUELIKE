@@ -255,6 +255,7 @@ const EN = {
   'status.vulnerable': 'Vulnerable',
   'status.stunned': 'Stunned',
   'toast.fullHealth': 'Already at full health',
+  'toast.ownedRelic': 'You already carry this relic',
   'prompt.fusionLoom': 'Use the Fusion Loom',
   // The Weavers' Hearth (spec HUB_AND_PROGRESSION D13, step H3b): station prompts.
   'prompt.station': '{name}',
@@ -642,6 +643,7 @@ const PT: Record<StringKey, string> = {
   'status.vulnerable': 'Vulnerável',
   'status.stunned': 'Atordoado',
   'toast.fullHealth': 'Vida já está cheia',
+  'toast.ownedRelic': 'Você já carrega esta relíquia',
   'prompt.fusionLoom': 'Usar o Tear de Fusão',
   'prompt.station': '{name}',
   'station.forge': 'Forja — Garrow Vane, o Ferreiro de Fios',

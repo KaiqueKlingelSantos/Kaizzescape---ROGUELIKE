@@ -387,7 +387,6 @@ export interface Trap {
   color: number;
   packet: DamagePacket;
   rootOnBlast: boolean;
-  chill: number;
 }
 
 export interface Orbital {
@@ -559,7 +558,7 @@ export interface SimEvents {
   loot: { kind: 'sigil' | 'relic' | 'gold' | 'heal' | 'catalyst' | 'echoes'; id: string | null; amount: number; x: number; y: number };
   /** A Fusion Loom turned two sigils into `result`. `free` when a catalyst paid for it. */
   fusion: { a: string; b: string; result: string; free: boolean; x: number; y: number };
-  purchaseFailed: { id: number; reason: 'gold' | 'full' };
+  purchaseFailed: { id: number; reason: 'gold' | 'full' | 'owned' };
   fusionFailed: { id: number; reason: 'gold' | 'recipe' };
   /** A hero trait did something worth showing (`value` is a count or amount, per kind). */
   trait: { kind: TraitEventKind; x: number; y: number; value: number };
