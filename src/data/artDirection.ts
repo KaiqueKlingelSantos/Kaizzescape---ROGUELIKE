@@ -108,7 +108,12 @@ export function hueSat(hex: Hex): { h: number; s: number } {
  */
 export const VALUE_BANDS = {
   environment: {
-    voidMax: 0.012,
+    /**
+     * What lies beyond the rooms (docs/world/WORLD_BOUNDARY_SYSTEM.md §2). Replaces the old "void" band
+     * (≤ 0.012), which rendered as near-black screen areas: the ground and mist stay under the biome's own
+     * play floor (ratios of the darker floor tile) but above near-black; the far fog is never black.
+     */
+    boundary: { groundMin: 0.012, groundToFloorMax: 0.67, mistToFloorMax: 0.95, fogMin: 0.01 },
     wallSide: [0.006, 0.03] as Vec2,
     wallTop: [0.02, 0.07] as Vec2,
     floor: [0.035, 0.11] as Vec2,
@@ -285,8 +290,8 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       rimIntensity: 1.0,
       rimOffset: [16, 14, -18],
     },
-    fog: { color: 0x0a1618, near: 50, far: 96, height: 0x1b3a3a, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
-    terrain: { groundY: -1.6, ground: 0x111d18, groundVariation: 0.25, treeScale: 1.35, cliffShade: 0.35, wallOcclusion: 0.045 },
+    fog: { color: 0x14282a, near: 50, far: 96, height: 0x2a473f, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -1.6, ground: 0x2a4433, groundVariation: 0.25, treeScale: 1.35, cliffShade: 0.35, wallOcclusion: 0.045 },
     grade: {
       contrast: 1.08,
       saturation: 0.92,
@@ -341,8 +346,8 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       rimIntensity: 1.15,
       rimOffset: [16, 14, -18],
     },
-    fog: { color: 0x07060d, near: 46, far: 92, height: 0x1a1830, heightDensity: 0.7, heightFalloff: 0.9, heightTop: 0 },
-    terrain: { groundY: -2.2, ground: 0x0b0a12, groundVariation: 0.2, treeScale: 1.25, cliffShade: 0.3, wallOcclusion: 0.05 },
+    fog: { color: 0x1e1b2c, near: 46, far: 92, height: 0x3c3865, heightDensity: 0.7, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.2, ground: 0x333045, groundVariation: 0.2, treeScale: 1.25, cliffShade: 0.3, wallOcclusion: 0.05 },
     grade: {
       contrast: 1.1,
       saturation: 0.86,
@@ -399,8 +404,8 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       rimIntensity: 1.1,
       rimOffset: [16, 14, -18],
     },
-    fog: { color: 0x0d0507, near: 48, far: 94, height: 0x2a1418, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
-    terrain: { groundY: -2.0, ground: 0x120a0c, groundVariation: 0.22, treeScale: 1.2, cliffShade: 0.32, wallOcclusion: 0.05 },
+    fog: { color: 0x311c22, near: 48, far: 94, height: 0x663841, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.0, ground: 0x493339, groundVariation: 0.22, treeScale: 1.2, cliffShade: 0.32, wallOcclusion: 0.05 },
     grade: {
       contrast: 1.08,
       saturation: 0.9,
@@ -458,8 +463,8 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       rimIntensity: 1.0,
       rimOffset: [16, 14, -18],
     },
-    fog: { color: 0x06081a, near: 48, far: 94, height: 0x1a2040, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
-    terrain: { groundY: -2.0, ground: 0x0c0e1c, groundVariation: 0.22, treeScale: 1.15, cliffShade: 0.32, wallOcclusion: 0.05 },
+    fog: { color: 0x191e43, near: 48, far: 94, height: 0x2c3564, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.0, ground: 0x323759, groundVariation: 0.22, treeScale: 1.15, cliffShade: 0.32, wallOcclusion: 0.05 },
     grade: {
       contrast: 1.07,
       saturation: 0.92,
@@ -518,8 +523,8 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       rimOffset: [16, 14, -18],
     },
     // Deeper drop and denser mist below the rooms: the floors read as islands in nothing.
-    fog: { color: 0x050409, near: 46, far: 92, height: 0x14102a, heightDensity: 0.65, heightFalloff: 0.9, heightTop: 0 },
-    terrain: { groundY: -2.6, ground: 0x07060c, groundVariation: 0.18, treeScale: 1.0, cliffShade: 0.3, wallOcclusion: 0.05 },
+    fog: { color: 0x1d1929, near: 46, far: 92, height: 0x302858, heightDensity: 0.65, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.6, ground: 0x312d42, groundVariation: 0.18, treeScale: 1.0, cliffShade: 0.3, wallOcclusion: 0.05 },
     grade: {
       contrast: 1.08,
       saturation: 0.86,
@@ -580,8 +585,8 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       rimIntensity: 1.0,
       rimOffset: [16, 14, -18],
     },
-    fog: { color: 0x0a0610, near: 46, far: 92, height: 0x1c0e1c, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
-    terrain: { groundY: -2.4, ground: 0x0c070c, groundVariation: 0.18, treeScale: 1.0, cliffShade: 0.3, wallOcclusion: 0.05 },
+    fog: { color: 0x21182d, near: 46, far: 92, height: 0x4f304f, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.4, ground: 0x3b2c3b, groundVariation: 0.18, treeScale: 1.0, cliffShade: 0.3, wallOcclusion: 0.05 },
     grade: {
       contrast: 1.07,
       saturation: 0.9,
@@ -640,8 +645,8 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       rimIntensity: 1.0,
       rimOffset: [16, 14, -18],
     },
-    fog: { color: 0x0c0a10, near: 46, far: 92, height: 0x1a1420, heightDensity: 0.55, heightFalloff: 0.9, heightTop: 0 },
-    terrain: { groundY: -2.4, ground: 0x0b0908, groundVariation: 0.18, treeScale: 1.0, cliffShade: 0.3, wallOcclusion: 0.05 },
+    fog: { color: 0x201d27, near: 46, far: 92, height: 0x41354d, heightDensity: 0.55, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.4, ground: 0x393330, groundVariation: 0.18, treeScale: 1.0, cliffShade: 0.3, wallOcclusion: 0.05 },
     grade: {
       contrast: 1.06,
       saturation: 0.94,

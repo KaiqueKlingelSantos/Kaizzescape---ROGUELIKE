@@ -22,7 +22,7 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
 }`;
 
-const FRAG = /* glsl */ `
+export const FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D tDiffuse;
 uniform vec3 uLift;
@@ -52,10 +52,13 @@ void main() {
     col = texture2D( tDiffuse, vUv ).rgb;
   }
   vec3 g = tonemapAndEncode( col );
-  // Lift raises the blacks, gain scales the whites, gamma bends the mids (per channel).
-  g = uGain * ( g + uLift * ( 1.0 - g ) );
+  // Gain scales the whites, gamma bends the mids, contrast pivots at 0.5 (per channel). Lift comes last and sets
+  // the real black level: before contrast it was pushed back below 0 and crushed every dark tone to pure black
+  // (docs/world/WORLD_BOUNDARY_SYSTEM.md §1.3, cause 5).
+  g = uGain * g;
   g = pow( max( g, vec3( 0.0 ) ), 1.0 / uGamma );
-  g = ( g - 0.5 ) * uContrast + 0.5;
+  g = max( ( g - 0.5 ) * uContrast + 0.5, vec3( 0.0 ) );
+  g = g + uLift * ( 1.0 - g );
   float luma = dot( g, vec3( 0.2126, 0.7152, 0.0722 ) );
   g = mix( vec3( luma ), g, uSaturation );
   // Vignette: 0 at the center, 1 at the corners, independent of aspect ratio.

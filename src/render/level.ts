@@ -5,6 +5,10 @@ import type { BiomeDef } from '../data/biomes';
 import type { Floor } from '../world/dungeon';
 import { cellsAxis } from '../world/roomShapes';
 import { Tile, type TileMap } from '../world/tilemap';
+import { BOUNDARY, boundaryKit, type BiomeBoundary } from '../data/boundary';
+import type { QualityPreset } from '../data/quality';
+import { planBoundary, type BoundaryPlan } from './boundary';
+import { buildBoundaryMeshes } from './boundaryView';
 import { planComposition, type CompositionPlan } from './composition';
 import { ChunkCuller, type CullStats } from './chunkCuller';
 import { applyWind, buildDecalAtlas, decalMaterial, setWindTime } from './envShaders';
@@ -253,8 +257,12 @@ export class LevelView {
   private readonly plan: CompositionPlan;
   /** Draws only the chunks of the static meshes near the camera (W3a); the floor's colors are written through it. */
   private readonly culler = new ChunkCuller(ENVIRONMENT.culling);
+  /** The world boundary of this floor (docs/world/WORLD_BOUNDARY_SYSTEM.md): distance field and pieces. */
+  readonly boundary: BoundaryPlan;
+  private readonly boundaryKit: BiomeBoundary;
 
-  constructor(readonly floor: Floor, readonly biome: BiomeDef) {
+  /** `quality`: the render preset at floor load; it sets the boundary's density (a preset change applies next floor). */
+  constructor(readonly floor: Floor, readonly biome: BiomeDef, quality: QualityPreset = 'medium') {
     this.map = floor.map;
     this.plan = planComposition(floor);
     this.floorIndex = new Int32Array(this.map.width * this.map.height).fill(-1);
@@ -279,6 +287,8 @@ export class LevelView {
     this.warnMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(warn[0], warn[1], warn[2]), transparent: true, opacity: WARN_OPACITY, depthWrite: false, toneMapped: false });
     this.secretMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: accent, emissiveIntensity: 0.12, roughness: 0.95 });
     this.mushroomMat = new THREE.MeshStandardMaterial({ color: 0x1b3b37, emissive: new THREE.Color(mats.decorGlow), emissiveIntensity: mats.decorGlowIntensity, roughness: 0.6 });
+    this.boundaryKit = boundaryKit(biome.id);
+    this.boundary = planBoundary(floor, this.boundaryKit, { preset: quality, pitchDeg: ISO.pitchDeg, groundY: this.look.terrain.groundY });
     this.buildFloor();
     this.buildTerrain();
     this.buildWalls();
@@ -286,6 +296,8 @@ export class LevelView {
     this.buildDecor();
     this.buildComposition();
     this.buildDecals();
+    // Low draws the light geometry (MOBILE_BOUNDARY_OPTIMIZATION.md §3): same pieces, fewer faces.
+    for (const m of buildBoundaryMeshes(this.boundary, this.boundaryKit, quality === 'low' ? 1 : 0)) this.group.add(m);
     this.registerStatic();
     this.refreshDynamic();
   }
@@ -454,12 +466,16 @@ export class LevelView {
   }
 
   /**
-   * The misty forest floor below the rooms (art bible §4): one subdivided plane at `terrain.groundY`
-   * with seeded brightness noise in its vertex colors. Height fog blends it into the mist.
+   * The ground below and around the plateaus (art bible §4; ENVIRONMENT_TRANSITIONS.md §2): one subdivided plane at
+   * `terrain.groundY` reaching `BOUNDARY.margin` past the map, so no camera position shows the bare background.
+   * Vertex colors: seeded brightness noise, darker at the plateau's foot, lifted further out where the mist thickens;
+   * a little relief away from the cliffs. Height fog blends it into the mist.
    */
   private buildTerrain(): void {
     const t = this.look.terrain;
-    const margin = 24;
+    const g = this.boundaryKit.ground;
+    const b = this.boundary;
+    const margin = BOUNDARY.margin;
     const w = this.map.width + margin * 2;
     const h = this.map.height + margin * 2;
     const seg = 2; // one vertex every 2 tiles: enough for soft patches
@@ -469,13 +485,20 @@ export class LevelView {
     const pos = geo.getAttribute('position');
     const colors = new Float32Array(pos.count * 3);
     const base = new THREE.Color(t.ground);
+    const smooth = (e0: number, e1: number, v: number) => { const k = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
     for (let i = 0; i < pos.count; i++) {
       const x = Math.floor(pos.getX(i));
       const z = Math.floor(pos.getZ(i));
+      const gx = Math.min(b.w - 1, Math.max(0, x - b.ox));
+      const gz = Math.min(b.h - 1, Math.max(0, z - b.oy));
+      const d = b.dist[gz * b.w + gx];
       const n = hash2(x >> 2, z >> 2, 90) * 0.65 + hash2(x, z, 91) * 0.35;
-      this.tmpColor.copy(base).multiplyScalar(1 + (n - 0.5) * 2 * t.groundVariation);
+      const reach = g.nearShade + (1 - g.nearShade) * smooth(1, 5, d) + (g.farLift - 1) * smooth(5, g.liftAt, d);
+      this.tmpColor.copy(base).multiplyScalar((1 + (n - 0.5) * 2 * t.groundVariation) * reach);
       colors.set([this.tmpColor.r, this.tmpColor.g, this.tmpColor.b], i * 3);
+      if (g.relief > 0) pos.setY(i, t.groundY + (hash2(x >> 1, z >> 1, 92) - 0.5) * 2 * g.relief * smooth(2, 5, d));
     }
+    geo.computeVertexNormals();
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
     mesh.name = 'level.terrain';

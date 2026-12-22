@@ -180,6 +180,24 @@ export class Stage {
   }
 
   /**
+   * Boundary probe (WORLD_BOUNDARY_QA): for each sim point, the Chebyshev distance in tiles to the
+   * nearest non-Wall tile, capped at `cap` (0 = the point is on a walkable or open tile).
+   */
+  wallDepth(points: Array<[number, number]>, cap = 6): number[] {
+    const map = this.world().floor.map;
+    return points.map(([px, py]) => {
+      const x0 = Math.floor(px), y0 = Math.floor(py);
+      for (let r = 0; r <= cap; r++) {
+        for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          if (map.get(x0 + dx, y0 + dy) !== Tile.Wall) return r;
+        }
+      }
+      return cap + 1;
+    });
+  }
+
+  /**
    * Moves the player into a room (by index or the first room of a type). `quiet` marks a combat room
    * as already cleared so no wave spawns (clean composition shots); otherwise the room arms and seals
    * exactly as it would for a player walking in.

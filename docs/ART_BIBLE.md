@@ -46,7 +46,7 @@ Albedo bands use WCAG relative luminance of the base color, before lighting (`VA
 
 | Layer | Band | Forest values |
 |---|---|---|
-| Void / fog | ≤ 0.012 | fog `#0a1618` (0.007) |
+| Beyond the rooms (ground, mist, fog) — `VALUE_BANDS.environment.boundary` | ground ≥ 0.012 and ≤ 0.67 × the darker floor tile; mist < 0.95 × floor; fog ≥ 0.01 (WB, 2026-12-17: replaces the old void band ≤ 0.012, which rendered as black screen areas) | ground `#2a4433` (0.049), mist `#2a473f` (0.054), fog `#14282a` (0.018) |
 | Wall sides | 0.006–0.03 | `#1a2622` (0.017) |
 | Wall tops | 0.02–0.07 | `#2c4236` (0.047) |
 | Floor | 0.035–0.11 | `#3a5446` / `#435f4c` (0.077 / 0.099) |
@@ -71,7 +71,7 @@ Implemented in Phase 2 (`render/renderer.ts`, `render/heightFog.ts`, `render/fin
 - **Key:** warm (`#ffd6a0`, 2.9) from the upper left of the screen. It gives readable top faces and soft shadows toward the lower right. Real-time shadows depend on the quality preset (`RENDER_PRESETS`: High with a 2048 map, Ultra with 4096 since Phase 8). Lower presets keep blob shadows under actors plus the occlusion described below.
 - **Rim / back light:** cool (`#8fb0d8`, 1.0) from the side opposite the key, so silhouettes separate from the floor and tree crowns get a warm/cool split. It is weaker than the key, which a test enforces.
 - **Hemisphere (fill):** cool sky `#9ab8c8`, dark green ground bounce `#233128`.
-- **Terrain:** rooms are plateaus. A dark forest floor (`terrain.ground`, void value band) lies 1.6 units below the play floor. Cliff skirts run under every edge wall (`cliffShade`), and trees grow from the forest floor, scaled so their crowns still frame the walls.
+- **Terrain:** rooms are plateaus. A dark forest floor (`terrain.ground`, boundary value band: darker than the play floor, never near black) lies 1.6 units below the play floor, dressed by the biome's boundary kit (`docs/world/WORLD_BOUNDARY_SYSTEM.md`). Cliff skirts run under every edge wall (`cliffShade`), and trees grow from the forest floor, scaled so their crowns still frame the walls.
 - **Fog:**
   - Distance fog in the fog color.
   - **Height fog:** below `heightTop` (y = 0, the play floor, so gameplay is never fogged), fragments blend toward the mist color `#1b3a3a` by `density × (1 − e^(−depth × falloff))`. Rooms read as islands of light over a misty forest.

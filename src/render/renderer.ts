@@ -258,6 +258,13 @@ export class GameRenderer {
    * Debug capture helper: every visible object whose world position lies within `r` (XZ) of (x, y),
    * with its type, material and emissive read. Used to trace unexpected glows in captures.
    */
+  /** Debug (?debug=1): screen pixel of a sim point (x, y) at height h, for capture probes. */
+  toScreen(x: number, y: number, h: number): { px: number; py: number } {
+    const v = new THREE.Vector3(x, h, y).project(this.iso.camera);
+    const el = this.renderer.domElement;
+    return { px: ((v.x + 1) / 2) * el.clientWidth, py: ((1 - v.y) / 2) * el.clientHeight };
+  }
+
   probe(x: number, y: number, r: number): Array<Record<string, unknown>> {
     const out: Array<Record<string, unknown>> = [];
     const p = new THREE.Vector3();

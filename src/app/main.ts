@@ -770,6 +770,11 @@ class App implements UiContext {
     return this.renderer.probe(x, y, r);
   }
 
+  /** Debug (?debug=1): screen pixel of a sim point, used by the boundary capture probe. */
+  toScreen(x: number, y: number, h: number): { px: number; py: number } {
+    return this.renderer.toScreen(x, y, h);
+  }
+
   /** Debug (?debug=1): scene objects using a given program (hash from renderStats().programKeys). */
   programOwners(hash: string): string[] {
     return this.renderer.programOwners(hash);
@@ -852,7 +857,7 @@ function boot(): void {
     return;
   }
   if (DEBUG) {
-    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id) };
+    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id) };
   }
   if (loading) {
     loading.classList.add('hide');

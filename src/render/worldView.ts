@@ -73,7 +73,7 @@ export class WorldView {
     this.particles = new ParticleSystem(VFX.particleCap[q]);
     this.particles.density = VFX.density[q];
     this.look = biomeLook(world.biome.id);
-    this.level = new LevelView(world.floor, world.biome);
+    this.level = new LevelView(world.floor, world.biome, q);
     this.fx = new FxView(this.particles);
     this.vfx = new SpellVfx(this.particles, this.fx);
     this.traits = new TraitView(world, this.particles, this.fx);

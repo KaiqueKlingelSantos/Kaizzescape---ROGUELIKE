@@ -1,9 +1,17 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BIOME_LOOK, FEEDBACK, POST, relativeLuminance, VALUE_BANDS } from '../src/data/artDirection';
+import { BIOME_BY_ID } from '../src/data/biomes';
 import { RENDER_PRESETS } from '../src/data/quality';
 import { installHeightFog, setHeightFog } from '../src/render/heightFog';
 import { roomMood } from '../src/render/mood';
+
+/** Darker of the biome's two floor tile tokens: the value the boundary must stay under. */
+function playFloor(id: string): number {
+  const p = BIOME_BY_ID.get(id)?.palette;
+  if (!p) throw new Error(`no biome palette for ${id}`);
+  return Math.min(relativeLuminance(p.floorA), relativeLuminance(p.floorB));
+}
 
 describe('lighting and atmosphere tokens (Phase 2)', () => {
   it('height fog never reaches the play floor and the mist stays darker than the floor', () => {
@@ -11,15 +19,19 @@ describe('lighting and atmosphere tokens (Phase 2)', () => {
       expect(look.fog.heightTop, id).toBeLessThanOrEqual(0);
       expect(look.fog.heightDensity, id).toBeGreaterThan(0);
       expect(look.fog.heightDensity, id).toBeLessThan(1);
-      expect(relativeLuminance(look.fog.height), id).toBeLessThan(VALUE_BANDS.environment.floor[0] * 1.1);
+      // WORLD_BOUNDARY_SYSTEM §2: the mist stays darker than this biome's own play floor.
+      expect(relativeLuminance(look.fog.height), id).toBeLessThan(playFloor(id) * VALUE_BANDS.environment.boundary.mistToFloorMax);
       expect(look.fog.near, id).toBeLessThan(look.fog.far);
     }
   });
 
-  it('the forest floor below the rooms sits in the void value band, under the play floor', () => {
+  it('the ground beyond the rooms is darker than the play floor but never near-black (WORLD_BOUNDARY_SYSTEM §2)', () => {
+    const b = VALUE_BANDS.environment.boundary;
     for (const [id, look] of Object.entries(BIOME_LOOK)) {
       expect(look.terrain.groundY, id).toBeLessThan(0);
-      expect(relativeLuminance(look.terrain.ground), id).toBeLessThanOrEqual(VALUE_BANDS.environment.voidMax);
+      expect(relativeLuminance(look.terrain.ground), id).toBeGreaterThanOrEqual(b.groundMin);
+      expect(relativeLuminance(look.terrain.ground), id).toBeLessThanOrEqual(playFloor(id) * b.groundToFloorMax);
+      expect(relativeLuminance(look.fog.color), id).toBeGreaterThanOrEqual(b.fogMin);
       expect(look.terrain.groundVariation, id).toBeLessThan(0.5);
       expect(look.terrain.wallOcclusion * 8, id).toBeLessThan(0.5); // a fully enclosed tile keeps half its value
     }

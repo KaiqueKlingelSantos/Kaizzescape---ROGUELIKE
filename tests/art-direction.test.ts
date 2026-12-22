@@ -66,7 +66,10 @@ describe('art direction: value structure', () => {
       expect(inBand(p.floorB, env.floor), `${b.id} floorB ${relativeLuminance(p.floorB).toFixed(3)}`).toBe(true);
       expect(inBand(p.wallTop, env.wallTop), `${b.id} wallTop ${relativeLuminance(p.wallTop).toFixed(3)}`).toBe(true);
       expect(inBand(p.wall, env.wallSide), `${b.id} wall ${relativeLuminance(p.wall).toFixed(3)}`).toBe(true);
-      expect(relativeLuminance(p.fog), `${b.id} fog`).toBeLessThanOrEqual(env.voidMax);
+      // Palette fog is the UI/reference swatch (the rendered fog is BIOME_LOOK.fog): it stays under the
+      // play floor like the boundary ground (WORLD_BOUNDARY_SYSTEM §2), no longer in the old void band.
+      const floorL = Math.min(relativeLuminance(p.floorA), relativeLuminance(p.floorB));
+      expect(relativeLuminance(p.fog), `${b.id} fog`).toBeLessThanOrEqual(floorL * env.boundary.groundToFloorMax);
       // The play floor is the stage: wall tops must not outshine it.
       expect(relativeLuminance(p.wallTop)).toBeLessThan(relativeLuminance(p.floorB));
       const look = biomeLook(b.id);

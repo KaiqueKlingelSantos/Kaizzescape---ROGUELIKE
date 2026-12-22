@@ -2,6 +2,22 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-22 — World boundary: no more black at the map edges
+
+Request: "World Boundary & Environment Evolution". **Status: Partial.** Built and measured on every floor and the Hearth. Two boss corners miss the floor-to-boundary contrast target on Low, and the owner has not reviewed the before/after sheets.
+
+**Built**
+- **Cause (`docs/world/WORLD_BOUNDARY_SYSTEM.md` §1):** near-black fog and ground tokens, a grade whose contrast cancelled the lift, and a ground plane and prop ring that ended inside the camera's view.
+- **System:** `src/data/boundary.ts` (37 piece kinds in 7 biome kits), `src/render/boundary.ts` (a pure, seeded planner: distance field, three layers, an occlusion rule so nothing hides walkable space), `src/render/boundaryView.ts` (one instanced draw per kind; lighter geometry on Low). Fog, mist and ground tokens per biome follow a new tested value band.
+- **Tool:** `e2e/boundary-probe.mjs` measures dark area, the largest dark region and floor-to-boundary contrast at 3 aspects.
+
+**Verified**
+- Medium, 7 floors, 3 aspects: probe passed. Mean near-black on the run floors 12.7–62.5 % → 5.1–14.9 % (16:9).
+- `npm run typecheck` clean; `npm test` 637 passed, 1 skipped; `npm run bench` 12/12; `npm run e2e` 65/65; `renderstats --check` OK on all floors; `soak --hearth` OK.
+- Nothing under `src/sim` or `src/world` changed. Performance: `PERFORMANCE_REPORT.md` §7.28.
+
+**Not done:** contrast on Low in the Catacombs and Citadel boss corners (1.07 and 1.08 against 1.5; the pale tops of the older ring pillars); the owner's review; any measurement on a real GPU or device. The reference images mentioned in the request did not reach the session.
+
 ## 2026-12-17 — Hub H3b: the Weavers' Hearth look, set pieces, NPCs, prompts and menu backdrop
 
 Second half of step H3 of `docs/specs/HUB_AND_PROGRESSION.md`. The Hearth now has its look and its two keepers, and it is the menu's live backdrop. **Status: Partial.** Everything below is built and verified, but the owner has not reviewed the NPC and prop captures yet, and that review is the spec's exit condition for H3.

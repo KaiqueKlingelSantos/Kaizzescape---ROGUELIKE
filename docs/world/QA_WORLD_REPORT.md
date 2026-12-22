@@ -335,3 +335,17 @@ All views stay far under the ceilings (Low 180, Medium 195). The Forest floor ho
 - New, for the playtest: hollow rooms can drop to 67.6 % open; shaped rooms have about 2 fewer spawn points on average (still ≥ 6).
 - Nothing was measured on a real GPU or device.
 
+### 7.3 World boundary, 2026-12-17 (CPU times 2026-12-22)
+
+The black areas past the map edges are gone on every floor and in the Hearth. Full report: `WORLD_BOUNDARY_QA.md`.
+
+| Measure (Medium, 16:9) | Before | After |
+|---|---|---|
+| Mean near-black share, six run floors | 12.7–62.5 % | 5.1–14.9 % |
+| Largest near-black region, six run floors | 55.9–71.2 % | ≤ 3.7 % |
+| Draw calls, 10 enemies (Ruins is the busiest) | 101–147 | 108–153 (budget 195) |
+| Floor build (Node) | 18.7–91.8 ms | 25.0–125.4 ms |
+
+- W-P2-1 (no depth layers): **resolved**. Three layers (mass, transition, detail) per biome.
+- W-P2-2 (the prop ring reads as a fence): **partially resolved**. The space behind it now has varied silhouettes; the ring itself is unchanged, and its pale tops cause the two A8 misses on Low.
+- Simulation and generation code: no change.

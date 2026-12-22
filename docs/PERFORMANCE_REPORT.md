@@ -744,3 +744,14 @@ With everyone unlocked, the authored Ilunë adds 3 calls at Low and Medium and s
 **CPU** (`npm run bench`, node): 12/12 passed, for example stress forest 60 avg 0.066 ms, p99 0.154 ms; 1500 projectiles avg 0.211 ms, p99 0.983 ms; stress 60 enemies avg 0.126 ms, p99 0.260 ms; level chunk cull avg 0.031 ms, p99 0.074 ms; generateFloor avg 7.7 ms, p99 27.4 ms over 40 seeds (within the 50 ms floor budget; this figure moves between runs, 6.4 ms avg in the previous run of this step).
 
 **Not measured:** frame time, GPU time, load time and memory on the Steam Deck or any real GPU; the NPC idles' cost on a real device.
+
+### 7.28 World boundary — measured
+
+Per-biome instanced scenery past the map edges. Full tables, method and limits: `docs/world/WORLD_BOUNDARY_QA.md` §5.
+
+- **Draws:** +3 to +4 on Low, +4 to +7 on Medium–Ultra. `renderstats --check` OK on all floors; the busiest scene (Ruins, 10 enemies) is at 137/180, 153/195 and 211/280.
+- **Triangles, whole frame, 10 enemies on Medium:** 37–46k → 53–62k.
+- **Floor build (Node):** +6 to +34 ms once per floor (Forest 91.8 → 125.4 ms), after a planner speed-up with byte-identical plans.
+- **Chunk cull:** about 0.03 → 0.06 ms per frame. No new allocation.
+- **Soak:** OK, 21 floor visits, no growth in geometries or textures.
+- **Not measured:** frame time, GPU time and memory on the Steam Deck or any real GPU.
