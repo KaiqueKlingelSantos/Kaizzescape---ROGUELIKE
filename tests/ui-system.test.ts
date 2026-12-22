@@ -29,8 +29,9 @@ describe('UI system: tokens mirror the CSS', () => {
     UI_TOKENS.space.forEach((rem, i) => expect(cssVar(`sp-${i}`), `sp-${i}`).toBe(`${rem}rem`));
     expect(cssVar('reveal')).toBe(`${UI_TOKENS.motionMs.reveal}ms`);
     expect(cssVar('stagger')).toBe(`${UI_TOKENS.motionMs.stagger}ms`);
+    expect(cssVar('scene')).toBe(`${UI_TOKENS.motionMs.scene}ms`);
     expect(cssVar('ease-loop')).toBe(UI_TOKENS.easeLoop);
-    const loopVar = { legend: 'loop-legend', sever: 'loop-sever', lowHp: 'loop-low-hp', held: 'loop-held', thread: 'loop-thread' } as const;
+    const loopVar = { legend: 'loop-legend', sever: 'loop-sever', lowHp: 'loop-low-hp', held: 'loop-held', thread: 'loop-thread', rays: 'loop-rays' } as const;
     for (const [k, s] of Object.entries(UI_TOKENS.loops)) expect(cssVar(loopVar[k as keyof typeof loopVar]), k).toBe(`${s}s`);
   });
 

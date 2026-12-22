@@ -146,10 +146,10 @@ Graph-first: critical path start → 4–6 combat rooms → boss; branches: shop
 
 | Screen | Must show / allow |
 |---|---|
-| Main menu | Live 3D scene, title, New Run, Sanctum, Collection, Settings, Quit (desktop build only) |
+| Main menu | Live 3D scene, title, Play (lands in the Hearth), Sanctum, Collection, Settings, Quit (desktop build only) |
 | Character select | Weaver portrait/model, stats, starting Loom, lock state + unlock condition |
 | Hero select, 3D (built, H2) | All six heroes on pedestals, the focused one animated; locked heroes as statues with the condition and progress; stat bars with numbers; Echo unlocks |
-| Weavers' Hearth (H3a–H3b: floor, stations, look, keepers, prompts and menu backdrop built; owner review pending; station screens and flow planned, H4–H5) | Walkable hub; seams with Sealed / Open / New / Cleared states (icon + text); Forge and Peddler screens with exact before → after values |
+| Weavers' Hearth (H3a–H3b: floor, stations, look, keepers, prompts and menu backdrop built; H4–H5: station screens and the full loop built; owner review pending) | Walkable hub; seams with Sealed / Open / New / Cleared states (icon + text); Forge and Peddler screens with exact before → after values |
 | HUD | HP with delayed damage trail, mana, dash charges, Loom slots with active cast highlight + recharge, gold, relic row, boss bar with phase notches, room objective toasts, interact prompt, damage numbers (capped, toggleable), low-HP vignette |
 | Loom (crafting) | Slots in cast order with group brackets; bag of sigils; drag & drop (mouse) and select-and-place (keyboard/gamepad); per-cast mana, cast delay, recharge; compiler diagnostics; active synergies; tooltips with stats |
 | Inventory | Sigils by kind/element/rarity, relics with descriptions |
@@ -158,7 +158,7 @@ Graph-first: critical path start → 4–6 combat rooms → boss; branches: shop
 | Map | Visited rooms, room types, current position, uncleared/cleared state |
 | Pause | Resume, Settings, Abandon run |
 | Settings | Audio buses, screen shake, hit stop, damage numbers, UI scale, reduce flashing, colorblind-safe telegraphs, quality/bloom/resolution scale, control rebinding (keyboard + gamepad), language (English / Português) |
-| Victory / Defeat | Run summary (time, rooms, kills, damage, reactions), Echoes earned, unlocks, achievements; New Run focused |
+| Victory / Defeat | Run summary (time, rooms, kills, damage, reactions), Echoes earned, unlocks, achievements over the biome's key art; Return to the Hearth focused |
 | Choices / dialogs | Sigil or relic choice cards with rarity frame + label (not color only), shrine offering confirm |
 
 Common criteria: every screen operable by mouse, keyboard and gamepad; no hover-only info; text ≥ 18 px at 1080p and UI scale 80–150%; all strings from the localization table (EN + PT-BR); rarity shown by color **and** frame/label.

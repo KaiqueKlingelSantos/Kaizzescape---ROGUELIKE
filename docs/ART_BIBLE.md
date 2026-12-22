@@ -432,6 +432,16 @@ Written before the code from the Phase 7 audit, then corrected to what was built
 - Before and after sheets in `docs/visual/phase7-before/` and `docs/visual/phase7/`.
 - `npm test`, `npm run bench`, `npm run build && npm run e2e` green.
 
+### 10.2 Painted art (sigils and biome key art)
+
+Owner's request of 2026-12-22: the seam and results images and the sigil pictures looked bland; they should impress.
+
+- **Sigils.** Each of the 64 sigils has its own painted scene showing what the spell does (a black hole for Gravity Well, a prism splitting light for Prism Lance). One subject, one dominant hue, a dark cold backdrop, a near-white core. It must still read at HUD size.
+- **Key art.** Each biome has a 1600×900 painting: its guardian, painted as a rim-lit figure, on the right, its architecture, one light source, and a dark left third for the text. It fills the seam and results screens.
+- **Where:** choice cards, the Loom, HUD, tooltips, Fusion Loom, collection, seams, results. Rarity keeps its frame, letter and label.
+- **Cost:** images only, made offline (`node e2e/key-art.mjs sigils|biomes`). Limits, tested in `tests/key-art.test.ts`: 60 KB per sigil, 250 KB per key art. If an image fails to load, the vector icon or plain panel stays.
+- **Motion:** slow settling and drifting light only; none under reduced motion.
+
 ## 11. Photosensitivity
 
 - **Limits** (`FLASH_LIMITS`, tested):

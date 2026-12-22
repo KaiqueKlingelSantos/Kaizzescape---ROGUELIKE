@@ -14,11 +14,12 @@ import { BIOME_BY_ID } from '../data/biomes';
 import { ENEMY_BY_ID } from '../data/enemies';
 import { clear, confirmDialog, focusFirst, focusQuietly, h, navButton, type Screen } from './dom';
 import { contentDescription, contentName, contentTitle, formatNumber, formatTime, t, type StringKey } from './i18n';
-import { icon, sigilIcon } from './icons';
+import { keyArt } from './art';
+import { icon } from './icons';
 import type { UiContext } from './context';
 import { seamTargetName } from './hearthText';
 import { heroStatRows } from './heroStats';
-import { kbd, rarityClass, relicDesc, relicName, setName, sigilChip, sigilDesc, sigilName, sigilTint } from './widgets';
+import { kbd, rarityClass, relicDesc, relicName, setName, sigilCardArt, sigilChip, sigilDesc, sigilName } from './widgets';
 
 /** Menu screens: main menu, character select, pause, settings, run results, choices and shrine. */
 
@@ -438,7 +439,8 @@ export class ResultScreen implements Screen {
       ? h('div', { class: 'col', style: { alignItems: 'center' } }, h('div', { class: 'section-title', text: t('result.unlocks') }),
         ...outcome.newCharacters.map((id) => h('b', { class: 'title-m', text: contentName(id, CHARACTER_BY_ID.get(id)?.name ?? id) })))
       : null;
-    this.root = h('div', { class: 'result-screen dim' },
+    this.root = h('div', { class: 'result-screen' },
+      keyArt(run.floorPlan.biomeId, victory ? 'victory' : 'defeat'),
       h('div', { class: 'panel result-panel' },
         h('div', { class: 'result-head' },
           h('h1', { class: `result-title ${victory ? 'victory' : 'defeat'}`, text: !victory ? t('result.defeat') : t(expedition ? 'result.cleared' : 'result.victory') }),
@@ -484,7 +486,7 @@ export class ChoiceScreen implements Screen {
       if (relic) {
         const r = getRelic(id);
         card = h('button', { class: `choice-card ${rarityClass(r.rarity)}`, type: 'button', 'data-nav': true, 'data-choice': id, 'data-autofocus': i === 0 ? true : undefined },
-          h('span', { class: 'glyph', text: r.glyph, style: { color: r.color } }),
+          h('span', { class: 'card-art relic-art', style: { color: r.color } }, h('span', { class: 'glyph', text: r.glyph })),
           h('span', { class: 'name', text: relicName(id) }),
           h('span', { class: `rlabel rl-${r.rarity}`, text: t(`rarity.${r.rarity}` as StringKey) }),
           r.category === 'cursed' ? h('span', { class: 'small cursed-tag', text: t('relic.cursed') }) : r.set ? h('span', { class: 'small muted', text: setName(r.set) }) : null,
@@ -492,11 +494,8 @@ export class ChoiceScreen implements Screen {
         );
       } else {
         const s = getSigil(id);
-        const ic = sigilIcon(id, 'icon xl');
-        const tint = sigilTint(s);
-        if (tint) ic.style.color = tint;
         card = h('button', { class: `choice-card ${rarityClass(s.rarity)}`, type: 'button', 'data-nav': true, 'data-choice': id, 'data-autofocus': i === 0 ? true : undefined },
-          ic,
+          sigilCardArt(id),
           h('span', { class: 'name', text: sigilName(id) }),
           h('span', { class: `rlabel rl-${s.rarity}`, text: t(`rarity.${s.rarity}` as StringKey) }),
           h('span', { class: 'small muted', text: t(`kind.${s.kind}` as StringKey) }),

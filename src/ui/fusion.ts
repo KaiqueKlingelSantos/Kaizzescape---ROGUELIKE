@@ -4,8 +4,8 @@ import type { RunState } from '../sim/run';
 import type { Screen } from './dom';
 import { h, navButton } from './dom';
 import { t, type StringKey } from './i18n';
-import { icon, sigilIcon } from './icons';
-import { rarityClass, sigilChip, sigilDesc, sigilName, sigilTint } from './widgets';
+import { icon } from './icons';
+import { rarityClass, sigilCardArt, sigilChip, sigilDesc, sigilName } from './widgets';
 
 /**
  * Fusion Loom screen (docs/specs/CONTENT_EXPANSION.md §3.4). Lists every recipe the player can fuse now,
@@ -51,15 +51,12 @@ export class FusionScreen implements Screen {
 
   private readyCard(r: FusionRecipe, first: boolean, affordable: boolean, price: number, fuse: (a: string, b: string) => void): HTMLElement {
     const s = getSigil(r.result);
-    const ic = sigilIcon(r.result, 'icon xl');
-    const tint = sigilTint(s);
-    if (tint) ic.style.color = tint;
     const card = h('button', {
       class: `choice-card fusion-card ${rarityClass(s.rarity)}${affordable ? '' : ' unaffordable'}`, type: 'button', 'data-nav': true,
       'data-fusion': r.result, 'aria-disabled': affordable ? undefined : 'true', 'data-autofocus': first ? true : undefined,
     },
       h('div', { class: 'row fusion-inputs' }, sigilChip(r.a, 'sigil-chip'), h('span', { class: 'muted', text: '+' }), sigilChip(r.b, 'sigil-chip')),
-      ic,
+      sigilCardArt(r.result),
       h('span', { class: 'name', text: sigilName(r.result) }),
       h('span', { class: `rlabel rl-${s.rarity}`, text: t(`rarity.${s.rarity}` as StringKey) }),
       h('p', { class: 'desc', text: sigilDesc(r.result) }),

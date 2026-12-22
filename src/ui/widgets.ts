@@ -2,6 +2,7 @@ import { ELEMENTS } from '../data/elements';
 import { FUSION_RECIPES } from '../data/fusions';
 import { getRelic, RELIC_SET_BY_ID } from '../data/relics';
 import { getSigil, type SigilDef } from '../data/sigils';
+import { addSigilArt } from './art';
 import { h, setTip } from './dom';
 import { contentDescription, contentName, t, type StringKey } from './i18n';
 import { sigilIcon } from './icons';
@@ -21,7 +22,7 @@ export function setBonusText(setId: string, pieces: 2 | 3): string {
   return contentDescription(`${setId}.${pieces}`, pieces === 2 ? set.bonus2.description : set.bonus3.description);
 }
 
-/** Shared widgets: sigil chips (rarity frame + pip letter + icon), relic chips and their tooltips. */
+/** Shared widgets: sigil chips (rarity frame + pip letter + painting, with the icon as its fallback), relic chips and their tooltips. */
 const PIP: Record<string, string> = { common: 'C', uncommon: 'U', rare: 'R', epic: 'E', legendary: 'L' };
 
 export function rarityClass(r: string): string {
@@ -39,7 +40,18 @@ export function sigilChip(id: string, cls: string, tag: 'div' | 'button' = 'div'
   const el = h(tag, { class: `${cls} ${rarityClass(s.rarity)}`, 'data-sigil': id, ...attrs }, sigilIcon(id), h('span', { class: 'rpip', text: PIP[s.rarity] }));
   const tint = sigilTint(s);
   if (tint) (el.querySelector('svg') as SVGElement).style.color = tint;
+  addSigilArt(el, id);
   setTip(el, () => sigilTip(id));
+  return el;
+}
+
+/** The large picture at the top of a sigil card. */
+export function sigilCardArt(id: string): HTMLElement {
+  const ic = sigilIcon(id, 'icon xl');
+  const tint = sigilTint(getSigil(id));
+  if (tint) ic.style.color = tint;
+  const el = h('span', { class: 'card-art' }, ic);
+  addSigilArt(el, id);
   return el;
 }
 
@@ -62,7 +74,10 @@ export function sigilTip(id: string): HTMLElement {
   const grid = h('div', { class: 'tip-stats' });
   for (const [k, v] of stats) grid.append(h('span', { text: k }), h('span', { text: v }));
   const tint = sigilTint(s);
+  const art = h('div', { class: 'tip-art' }, sigilIcon(id));
+  addSigilArt(art, id);
   return h('div', null,
+    art,
     h('div', { class: 'tip-title', text: sigilName(id), style: tint ? { color: tint } : undefined }),
     h('div', { class: 'tip-sub' },
       h('span', { class: `rlabel rl-${s.rarity}`, text: t(`rarity.${s.rarity}` as StringKey) }),

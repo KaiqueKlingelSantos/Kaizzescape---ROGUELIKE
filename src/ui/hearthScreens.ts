@@ -8,6 +8,7 @@ import type { UiContext } from './context';
 import { clear, h, navButton, type Screen } from './dom';
 import { seamTargetName, upgradeLabel, upgradeValueText } from './hearthText';
 import { contentDescription, contentName, formatNumber, formatTime, t, type StringKey } from './i18n';
+import { keyArt } from './art';
 import { icon } from './icons';
 import { sigilChip } from './widgets';
 
@@ -136,7 +137,9 @@ export class SeamScreen implements Screen {
       if (seam.tier > 0) fact('seam.clearBonus', t('seam.rewardValue', { n: EXPEDITION.clearPerTier * seam.tier }));
     }
     fact('seam.kit', kitText(traversal ? traversalKit(p) : expeditionKit(p, target)));
-    this.root = h('div', { class: 'center dim' },
+    this.root = h('div', { class: 'seam-screen' },
+      keyArt(traversal ? 'biome.hearth' : target, sealed ? 'sealed' : 'open'),
+      sealed ? h('div', { class: 'seam-seal', 'aria-hidden': 'true' }, icon('lock')) : null,
       h('div', { class: 'panel hearth-panel seam-panel', role: 'dialog', 'aria-label': name },
         h('div', { class: 'row hearth-head' },
           h('h2', { class: 'title-l', text: name }), h('div', { class: 'spacer' }),

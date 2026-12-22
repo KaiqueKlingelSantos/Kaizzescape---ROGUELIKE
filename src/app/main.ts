@@ -17,6 +17,7 @@ import { makeExpeditionRun, makeTraversalRun, settleRun } from '../meta/runSetup
 import { NullPlatform, type PlatformServices } from '../platform/platform';
 import { HERO_ASSET_BY_CHARACTER, HERO_ASSETS } from '../data/heroAssets';
 import { HEARTH_PLAN, HEARTH_STATION_BY_ID, TRAVERSAL } from '../data/hearth';
+import { RELICS } from '../data/relics';
 import { browserDelay, browserFetchBytes, HeroAssetLoader, heroAssetMode } from '../render/heroAssetLoader';
 import { HeroLineupView } from '../render/heroLineup';
 import { GameRenderer } from '../render/renderer';
@@ -873,14 +874,14 @@ class App implements UiContext {
    * Debug (?debug=1): grants sigils, relics and fusion catalysts and places a Fusion Loom beside the
    * player, so the fusion flow and its screen can be checked in the real build without playing to a shop.
    */
-  debugLoot(o: { sigils?: string[]; relics?: string[]; catalysts?: number; open?: boolean }): boolean {
+  debugLoot(o: { sigils?: string[]; relics?: string[]; catalysts?: number; open?: boolean; offer?: { kind: 'sigilChoice' | 'relicChoice'; choices: string[] } }): boolean {
     const s = this.session;
     if (!s || s.demo) return false;
     const w = s.world;
     for (const id of o.sigils ?? []) w.run.addSigil(id);
     for (const id of o.relics ?? []) w.run.addRelic(id);
     w.run.fusionCatalysts += o.catalysts ?? 0;
-    const it: Interactable = { id: w.nextId(), kind: 'fusionLoom', x: w.player.x + 1.4, y: w.player.y, room: w.floor.startRoom, used: false, price: ECONOMY.fusionPrice, itemId: null, choices: [], paid: false };
+    const it: Interactable = { id: w.nextId(), kind: o.offer?.kind ?? 'fusionLoom', x: w.player.x + 1.4, y: w.player.y, room: w.floor.startRoom, used: false, price: o.offer ? 0 : ECONOMY.fusionPrice, itemId: null, choices: o.offer?.choices ?? [], paid: false };
     w.interactables.push(it);
     if (o.open ?? true) this.onInteract(it);
     return true;
@@ -950,7 +951,7 @@ function boot(): void {
     return;
   }
   if (DEBUG) {
-    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: () => app.debugClear(), profile: () => structuredClone(app.profile) };
+    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: () => app.debugClear(), profile: () => structuredClone(app.profile), relicIds: () => RELICS.map((r) => r.id) };
   }
   if (loading) {
     loading.classList.add('hide');

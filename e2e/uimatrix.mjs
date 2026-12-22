@@ -271,6 +271,16 @@ async function runConfig(browser, cfg) {
   await stage(page, 'boss', 1);
   await stage(page, 'seconds', 3);
   await shot(page, cfg, 'hud-boss');
+  // Reward cards: one painting per rarity frame, then relics.
+  for (const [name, offer] of [['choice', { kind: 'sigilChoice', choices: ['sigil.gravity_well', 'sigil.multishot', 'sigil.fusion.starfall'] }], ['choice-relic', { kind: 'relicChoice', choices: [] }]]) {
+    offer.choices = await page.evaluate((o) => (o.kind === 'relicChoice' ? window.__kzs.relicIds().filter((_, i) => i % 13 === 0).slice(0, 3) : o.choices), offer);
+    await page.evaluate((o) => window.__kzs.debugLoot({ offer: o }), offer);
+    await page.waitForSelector('.choice-card');
+    await page.waitForTimeout(700);
+    await shot(page, cfg, name);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
   await stage(page, 'open', 'loom');
   await page.waitForTimeout(700);
   await shot(page, cfg, 'loom');

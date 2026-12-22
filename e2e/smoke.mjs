@@ -118,9 +118,8 @@ async function keyboardMouseFlow(browser) {
   const start = await state();
   await page.mouse.move(1150, 420);
   await page.keyboard.down('KeyW');
-  await page.waitForTimeout(1200);
+  s = await waitState(state, (x) => x.time - start.time >= 0.5, 8000); // game time, see the gamepad flow
   await page.keyboard.up('KeyW');
-  s = await state();
   check('WASD moves the player (camera-relative)', Math.hypot(s.px - start.px, s.py - start.py) > 1.5, `moved ${Math.hypot(s.px - start.px, s.py - start.py).toFixed(2)} m`);
 
   const manaBefore = (await state()).mana;
@@ -259,10 +258,10 @@ async function gamepadFlow(browser) {
   check('gamepad: A goes menu → Hearth → hero select → Hearth → seam → expedition', s.state === 'run' && s.hub === false, `${s.state} · ${s.expedition}`);
   const start = await state();
   await page.evaluate(() => { window.__pad.axes[1] = -1; });
-  await page.waitForTimeout(1000);
+  // Game time, not wall time: the software renderer draws 2-3 frames a second, and a frame advances the game 0.1 s at most.
+  s = await waitState(state, (x) => x.time - start.time >= 0.5, 8000);
   await page.evaluate(() => { window.__pad.axes[1] = 0; });
-  s = await state();
-  check('gamepad: left stick moves the player', Math.hypot(s.px - start.px, s.py - start.py) > 1.5, `moved ${Math.hypot(s.px - start.px, s.py - start.py).toFixed(2)} m`);
+  check('gamepad: left stick moves the player', Math.hypot(s.px - start.px, s.py - start.py) > 1.5, `moved ${Math.hypot(s.px - start.px, s.py - start.py).toFixed(2)} m in ${(s.time - start.time).toFixed(2)} s of game time`);
   await press(8); // View → Loom
   await page.waitForSelector('.loom-panel');
   await press(13); // d-pad down moves focus into the bag

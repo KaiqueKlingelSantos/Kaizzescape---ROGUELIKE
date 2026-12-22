@@ -5,6 +5,7 @@ import type { UiNav } from '../input/input';
 import { ACHIEVEMENTS, buyNode, CONSTELLATION, NODE_BY_ID, nodeState, type ConstellationNode } from '../meta/progression';
 import { clear, focusFirst, h, navButton, setTip, type Screen } from './dom';
 import { contentDescription, contentName, formatNumber, formatTime, t, type StringKey } from './i18n';
+import { addSigilArt } from './art';
 import { icon, sigilIcon } from './icons';
 import type { UiContext } from './context';
 import { seamTargetName } from './hearthText';
@@ -137,6 +138,7 @@ export class SanctumScreen implements Screen {
         const tint = sigilTint(s);
         if (found && tint) ic.style.color = tint;
         el.append(ic);
+        if (found) addSigilArt(el, s.id);
       }
       setTip(el, () => (found ? sigilTip(s.id) : t('sanctum.undiscovered')));
       sigils.append(el);

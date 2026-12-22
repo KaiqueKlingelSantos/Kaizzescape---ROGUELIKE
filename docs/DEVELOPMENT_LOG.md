@@ -2,6 +2,30 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-22 — Painted art for sigils, seams and results
+
+Request: the images and the skill pictures looked bland; the owner wants something that impresses. **Status: Implemented, awaiting the owner's review.**
+
+**Built** (`docs/ART_BIBLE.md` §10.2)
+- 64 sigil paintings and 7 key-art images, made offline by this project's own shaders (`node e2e/key-art.mjs`).
+- Seams and results are full-screen paintings with the biome's guardian. The first version used the game's low-poly models and looked like blocks up close; the six guardians are now painted figures. Choice cards, Loom, HUD, tooltips, Fusion Loom and collection show the painted sigils.
+
+**Not done:** relics still use simple icons over light rays. The painted guardians are richer than their low-poly models in combat, which did not change.
+
+**Verified:** `npm run typecheck` clean; `npm test` 690 passed, 2 opt-in skipped; `npm run bench` 12/12; browser flows: keyboard 22/22, gamepad 6/6, heroes 14/14, hero asset 6/6, Hearth 10/10, expedition 12/12, autopilot 8/8; UI matrix 64 screens in 4 configurations, 0 failing; `renderstats --check` OK; `soak --hearth` OK. The movement checks of the keyboard and gamepad flows now wait for 0.5 s of game time instead of wall time: the software renderer draws 2 to 3 frames a second, so the gamepad check failed on speed alone. The 1.5 m limit is unchanged. No real GPU or device was measured.
+
+## 2026-12-22 — Combat fixes from the audit
+
+KZS-067 to KZS-074 in `docs/BUG_TRACKER.md`: status strength, permanent freeze, reactions that fed themselves, Twin Rune, summons beyond closed doors, boss strikes and warnings, mana from immune foes, owned relics in the shop. **Status: Done**, with 13 tests in `tests/combat-fixes.test.ts`. The gates are those of the entry above; the balance simulator was not rerun after the freeze change.
+
+## 2026-12-22 — Hub H4 and H5: Forge, Peddler, seams and the full loop
+
+**Status: Partial** (audio, VFX and polish are H6–H7).
+- Menu → Hearth → hero → seam → expedition → results → Hearth. Forge and Peddler sell permanent upgrades with before and after values. Save v4, with migration.
+- Rooms are sealed after corridors are carved (KZS-065), so the floor golden digests changed on purpose.
+
+**Verified** on the hub build: keyboard 22/22, gamepad 6/6, heroes 14/14, hero asset 6/6, Hearth 10/10, autopilot 8/8; `renderstats --check --hearth` and `soak --hearth` OK.
+
 ## 2026-12-22 — Studio Phase 1: stabilization
 
 Request: "Elite Game Studio Operating System". Six audits (world, combat and heroes, the Loom, the Hearth, QA, product) came first; their findings and owners are in `docs/studio/`. **Status: Done** for the twelve bugs below; the remaining audit findings are in the plan.
