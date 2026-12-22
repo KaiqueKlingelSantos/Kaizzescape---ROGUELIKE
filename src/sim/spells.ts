@@ -48,11 +48,15 @@ export function spawnCast(world: World, cast: CompiledCast, ox: number, oy: numb
   }
 }
 
-/** Aim point for placed deliveries: clamped to range and stopped before walls. */
+/**
+ * Aim point for placed deliveries: clamped to range and stopped before walls. The cast origin sits a little ahead of
+ * the player, so against a wall it can lie inside it: the spell then lands at the player's feet instead of fizzling.
+ */
 function placementPoint(world: World, ox: number, oy: number, dirX: number, dirY: number, range: number): { x: number; y: number } {
   const p = world.player;
   const dx = world.aimPointX - p.x;
   const dy = world.aimPointY - p.y;
+  if (world.map.solidAt(ox, oy)) return { x: p.x, y: p.y };
   const want = Math.min(range, Math.max(1.2, length(dx, dy)));
   const free = rayFreeDistance(world.map, ox, oy, dirX, dirY, want);
   return { x: ox + dirX * free, y: oy + dirY * free };

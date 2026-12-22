@@ -1,6 +1,6 @@
 /**
  * PT-BR text for content that is defined in English in the data catalogs (heroes, enemies, bosses, biomes,
- * sigils, fusions, relics, relic sets and achievements). English comes from the
+ * sigils, fusions, relics, relic sets, achievements, synergies, reactions (`react.<id>`) and Constellation nodes). English comes from the
  * data itself, so a missing entry falls back to it instead of breaking. `tests/floor-flow.test.ts` and
  * `tests/loot.test.ts` check that every covered catalog has an entry.
  */
@@ -257,4 +257,51 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'ach.first_fusion': { name: 'Dois Fios, Um Nó', description: 'Faça uma fusão num Tear de Fusão.' },
   'ach.full_set': { name: 'Conjunto Completo', description: 'Tenha as três relíquias de um conjunto numa run.' },
   'ach.cursed': { name: 'Fardo Voluntário', description: 'Carregue uma relíquia amaldiçoada.' },
+
+  // Synergies
+  'syn.cinder_volley': { name: 'Rajada de Cinzas', description: 'Projéteis de fogo que ricocheteiam explodem em chamas a cada batida.' },
+  'syn.frost_nova': { name: 'Nova Gélida', description: 'Explosões de gelo aplicam 3 acúmulos extras de frio.' },
+  'syn.storm_lattice': { name: 'Trama da Tempestade', description: 'Correntes de raio saltam mais 2 vezes e batem mais forte.' },
+  'syn.singularity': { name: 'Dardo da Singularidade', description: 'Projéteis de gravidade puxam os inimigos para a sua trajetória.' },
+  'syn.miasma': { name: 'Miasma', description: 'Campos de veneno se espalham e dobram a potência do veneno.' },
+  'syn.radiant_lance': { name: 'Lança Radiante', description: 'Lanças de luz são mais largas e têm muito mais acertos críticos.' },
+  'syn.crimson_halo': { name: 'Halo Carmesim', description: 'Estilhaços de sangue roubam mais vida.' },
+  'syn.bramble_snare': { name: 'Laço de Sarça', description: 'Explosões de natureza enraízam tudo o que tocam.' },
+  'syn.resonance': { name: 'Ressonância', description: 'Ecos arcanos ficam mais fortes (+40% de dano).' },
+  'syn.shade_pact': { name: 'Pacto das Sombras', description: 'Familiares de sombra drenam a vida dos alvos.' },
+  'syn.thermal_flux': { name: 'Fluxo Térmico', description: 'Fogo e Gelo tecidos juntos: efeitos de status 50% mais potentes e +10% de dano.' },
+  'syn.cluster_storm': { name: 'Tempestade de Fragmentos', description: 'Explosões divididas causam +20% de dano.' },
+
+  // Reactions (the id in data is camelCase; the key is react.<id>)
+  'react.steamBurst': { name: 'Explosão de Vapor', description: 'Gelo num inimigo em chamas irrompe em vapor escaldante, que atordoa os inimigos próximos.' },
+  'react.thermalShock': { name: 'Choque Térmico', description: 'Fogo num inimigo congelado causa 250% de dano extra.' },
+  'react.shatter': { name: 'Estilhaçar', description: 'Uma força pesada quebra inimigos congelados em estilhaços perfurantes.' },
+  'react.superconduct': { name: 'Supercondução', description: 'Deixa os inimigos Vulneráveis: +40% de dano recebido.' },
+  'react.toxicBlaze': { name: 'Labareda Tóxica', description: 'Incendeia o veneno: o dano cresce com os acúmulos de veneno.' },
+  'react.wildfire': { name: 'Incêndio', description: 'As chamas se espalham para todos os inimigos próximos.' },
+  'react.eclipse': { name: 'Eclipse', description: 'A luz expurga a maldição numa explosão radiante.' },
+  'react.hemorrhage': { name: 'Hemorragia', description: 'Consome os acúmulos de sangramento e causa dano instantâneo.' },
+  'react.stormCore': { name: 'Núcleo da Tempestade', description: 'O raio salta por todos os inimigos sob o peso da gravidade.' },
+  'react.arcaneDetonation': { name: 'Detonação Arcana', description: 'Qualquer outro elemento detona a marca arcana.' },
+
+  // Weaver's Constellation
+  'node.kindled': { name: 'Fio Aceso', description: '+10 de vida máxima.' },
+  'node.flow': { name: 'Mana Fluente', description: '+12% de regeneração de mana.' },
+  'node.edge': { name: 'Gume Afiado', description: '+4% de chance crítica.' },
+  'node.vigor': { name: 'Vigor do Tecelão', description: '+15 de vida máxima.' },
+  'node.fleet': { name: 'Passo Ligeiro', description: '+6% de velocidade de movimento.' },
+  'node.wisp': { name: 'Centelha Familiar', description: 'Libera o sigilo Fogo-Fátuo Familiar.' },
+  'node.orbit': { name: 'Estilhaços Circulares', description: 'Libera o sigilo Estilhaços em Órbita.' },
+  'node.umbral': { name: 'Fio Umbral', description: 'Libera o Sigilo Umbral (Sombra).' },
+  'node.radiant': { name: 'Fio Radiante', description: 'Libera o Sigilo Radiante (Luz).' },
+  'node.gilded': { name: 'Bolsos Dourados', description: '+15% de ouro encontrado.' },
+  'node.dash': { name: 'Terceira Passada', description: '+1 carga de esquiva.' },
+  'node.echo': { name: 'Tear Ressonante', description: 'Libera Eco e Conversão Elemental.' },
+  'node.sanguine': { name: 'Fio Sanguíneo', description: 'Libera o Sigilo Sanguíneo (Sangue).' },
+  'node.gravity': { name: 'Fio da Gravidade', description: 'Libera o Sigilo Gravitacional.' },
+  'node.triple': { name: 'Trama Tripla', description: 'Libera o sigilo Lançamento Triplo.' },
+  'node.totem': { name: 'Guarda Enraizada', description: 'Libera o sigilo Totem de Sarça.' },
+  'node.meteor': { name: 'Estrelas Cadentes', description: 'Libera Runa Meteoro, Poço Gravitacional e Puxão Interno.' },
+  'node.tithe': { name: 'Dízimo Carmesim', description: 'Libera o sigilo Dízimo de Sangue.' },
+  'node.second': { name: 'Segunda Trama', description: 'Uma vez por run, volte da morte com metade da vida.' },
 };

@@ -225,11 +225,7 @@ export class Hud {
       ev.on('fusionFailed', (e) => { if (e.reason === 'gold') this.toast(t('toast.fusionNoGold'), 'warn'); }),
       ev.on('playerDeath', (e) => { if (e.revived) this.toast(t('toast.revived'), 'good big'); }),
       ev.on('bossIntro', (e) => {
-        const name = contentName(e.id, e.name);
-        this.bossName.textContent = name;
-        this.bossShort = name.split(',')[0];
-        this.boss.classList.add('visible');
-        this.bossId = -1;
+        const name = this.showBossBar(e.id, e.name);
         // The card says it now: the "room seals" toast emitted in the same tick would sit on top of it (Phase 6 review).
         this.dropToast(t('toast.roomSealed'));
         this.card.intro(name);
@@ -323,7 +319,23 @@ export class Hud {
       }),
       ev.on('uproot', () => this.voidHint(2048, 'toast.uproot', 'warn big')),
     );
-    this.bossPhase.textContent = t('hud.phase', { n: 1 });
+    // A HUD rebuilt mid-fight (language switch) picks the running boss up again: its intro will not come twice.
+    const boss = this.bossActor(world);
+    if (boss?.def) {
+      const title = bossTitleOf(boss.def);
+      this.showBossBar(title.id, title.name);
+    }
+    this.bossPhase.textContent = t('hud.phase', { n: boss?.phase ?? 1 });
+  }
+
+  /** Shows the boss bar under the boss's localized name, which it returns. */
+  private showBossBar(id: string, fallback: string): string {
+    const name = contentName(id, fallback);
+    this.bossName.textContent = name;
+    this.bossShort = name.split(',')[0];
+    this.boss.classList.add('visible');
+    this.bossId = -1;
+    return name;
   }
 
   unbind(): void {

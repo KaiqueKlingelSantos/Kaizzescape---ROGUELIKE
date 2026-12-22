@@ -7,6 +7,7 @@ import { RAW_WEAVE_COLOR } from '../sim/spells';
 import { TEAM_ENEMY } from '../sim/types';
 import type { World } from '../sim/world';
 import type { DamageNumbers } from '../ui/damageNumbers';
+import { contentName } from '../ui/i18n';
 import { EntityView, hexToCss, SCHOOL_GLOW, type DeathTier } from './entities';
 import type { HeroTemplate } from './heroAssets';
 import type { ModelRig } from './models';
@@ -135,7 +136,7 @@ export class WorldView {
     }));
     s.push(ev.on('reaction', (e) => {
       this.vfx.reaction(e.id, e.x, e.y, e.radius, e.color);
-      this.numbers.spawn(e.x, e.y, 0, { text: e.name, color: hexToCss(e.color), big: true });
+      this.numbers.spawn(e.x, e.y, 0, { text: contentName(`react.${e.id}`, e.name), color: hexToCss(e.color), big: true });
       this.r.kickAberration(POST.aberration.reaction);
     }));
     s.push(ev.on('beam', (e) => this.fx.beam(e.segments, e.color, e.width)));
@@ -208,8 +209,8 @@ export class WorldView {
       this.particles.burst(e.x, e.y, 0.8, rift ? 0xc8b0ff : 0x7cf3ff, { count: rift ? 56 : 40, speed: 5, life: rift ? 1.1 : 0.8, size: 0.3, drag: 2, gravity: rift ? 2 : 6, up: 2 }, 2.2);
       this.r.iso.addTrauma(rift ? 0.45 : 0.3);
     }));
-    s.push(ev.on('arenaWarning', (e) => this.level.showWarning(e.tiles)));
-    s.push(ev.on('arenaChanged', () => { this.level.clearWarning(); this.level.refreshDynamic(); }));
+    s.push(ev.on('arenaWarning', (e) => this.level.addWarning(e.tiles, w.time + e.duration)));
+    s.push(ev.on('arenaChanged', () => this.level.refreshDynamic()));
     s.push(ev.on('status', (st) => {
       const a = w.actorById(st.targetId);
       if (a && st.status === 'frozen') this.particles.burst(a.x, a.y, 1, 0x8fe8ff, { count: 20, speed: 3, life: 0.5, size: 0.22, gravity: 8, up: 2 }, 2.2);
@@ -565,6 +566,7 @@ export class WorldView {
     }
     this.r.iso.update(dt, p.x + ox, p.y + oy, aimX, aimY);
     this.r.followLight(this.r.iso.focusX, this.r.iso.focusY);
+    this.level.expireWarnings(this.world.time);
     this.level.update(dt);
     this.entities.update(dt, w);
     this.fx.update(dt, w);

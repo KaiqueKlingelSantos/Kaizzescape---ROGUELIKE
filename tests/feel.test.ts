@@ -7,6 +7,7 @@ import { deathLurch, deathSwell, playerFlashLevel, rewardTier } from '../src/ren
 import { IsoCamera } from '../src/render/isoCamera';
 import type { Interactable, InteractableKind } from '../src/sim/types';
 import { BossCardState, phaseNumeral } from '../src/ui/bossCard';
+import { EMPTY_INPUT } from '../src/sim/world';
 import { DT, makeWorld, readyEnemy } from './helpers';
 
 /** Phase 6 game feel (art bible §8.2). */
@@ -189,5 +190,34 @@ describe('boss title card', () => {
     expect(s.kind).toBeNull();
     expect(s.update(DT)).toBe(0);
     expect([1, 2, 3, 4].map(phaseNumeral)).toEqual(['I', 'II', 'III', '4']);
+  });
+});
+
+describe('hit stop never eats input', () => {
+  it('a press made while the simulation is frozen acts on the first tick after it', () => {
+    for (const [press, count] of [['dashPressed', 'playerDash'], ['strikePressed', 'playerStrike']] as const) {
+      const w = makeWorld(1);
+      for (let i = 0; i < 5; i++) w.update(DT, EMPTY_INPUT);
+      let n = 0;
+      w.events.on(count, () => n++);
+      w.requestHitStop(0.045, true);
+      w.update(DT, { ...EMPTY_INPUT, [press]: true });
+      expect(n, press).toBe(0);
+      for (let i = 0; i < 10; i++) w.update(DT, EMPTY_INPUT);
+      expect(n, press).toBe(1);
+    }
+  });
+
+  it('the latch keeps the direction of the live input and does not repeat the press', () => {
+    const w = makeWorld(1);
+    for (let i = 0; i < 5; i++) w.update(DT, EMPTY_INPUT);
+    let dir = { x: 0, y: 0 };
+    let n = 0;
+    w.events.on('playerDash', (e) => { n++; dir = { x: e.dirX, y: e.dirY }; });
+    w.requestHitStop(0.045, true);
+    w.update(DT, { ...EMPTY_INPUT, moveY: 1, dashPressed: true });
+    for (let i = 0; i < 120; i++) w.update(DT, { ...EMPTY_INPUT, moveX: 1 });
+    expect(n).toBe(1);
+    expect(dir).toEqual({ x: 1, y: 0 });
   });
 });

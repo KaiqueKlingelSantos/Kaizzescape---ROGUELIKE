@@ -41,9 +41,25 @@ export function padLabel(index: number): string {
   return PAD_NAMES[index] ?? `B${index}`;
 }
 
+const PAD_NAV: Record<number, UiNav> = { 12: 'up', 13: 'down', 14: 'left', 15: 'right', 0: 'confirm', 1: 'back', 4: 'tabPrev', 5: 'tabNext' };
 const DEADZONE = 0.22;
 /** Menu scrolling of a screen's detail region, in fractions of that region's visible height. */
 export const UI_SCROLL = { pageFraction: 0.8, stickViewsPerSecond: 1.5, stickDeadzone: 0.35 } as const;
+
+/**
+ * Gives `code` to `action`. An action that would be left with no binding takes the one `action` gives up, so a rebind
+ * never silently disables something else.
+ */
+function rebindSwap<C>(map: Record<Action, C[]>, action: Action, code: C): void {
+  const before = map[action];
+  for (const a of ACTIONS) {
+    if (a === action || !map[a].includes(code)) continue;
+    const rest = map[a].filter((c) => c !== code);
+    map[a] = rest.length > 0 || before.length === 0 ? rest : [before[0]];
+  }
+  const taken = new Set(ACTIONS.filter((a) => a !== action).flatMap((a) => map[a]));
+  map[action] = [code, ...before.filter((c) => c !== code && !taken.has(c))].slice(0, 2);
+}
 
 export class InputManager {
   bindings: Bindings = cloneBindings(DEFAULT_BINDINGS);
@@ -56,10 +72,17 @@ export class InputManager {
   /** Scrolls the top screen's detail region by a signed fraction of its visible height (PageUp/PageDown, right stick in menus). */
   onUiScroll: ((fraction: number) => void) | null = null;
   onDeviceChange: ((d: Device) => void) | null = null;
+  /** Any gamepad button went down (the audio starts on the first user gesture it can use). */
+  onPadPress: (() => void) | null = null;
+  /** The gamepad in use was unplugged or ran out of battery. */
+  onPadLost: (() => void) | null = null;
   /** While false, gameplay actions are ignored (menus open). */
   gameplayEnabled = true;
   private readonly down = new Set<string>();
+  /** Buttons down on any connected pad: every pad drives the same player. */
   private readonly padDown = new Set<number>();
+  private readonly padWas = new Set<number>();
+  private padCount = 0;
   private readonly pressed = new Set<Action>();
   private rebind: { action: Action; kind: 'key' | 'pad'; done: (ok: boolean) => void } | null = null;
   private navRepeat = 0;
@@ -97,6 +120,14 @@ export class InputManager {
       const r = this.rebind;
       this.rebind = null;
       r.done(e.code !== 'Escape');
+      return;
+    }
+    if (this.rebind && e.code === 'Escape') {
+      // Waiting for a gamepad button: Esc must still cancel, or a player without a pad is stuck in Settings.
+      e.preventDefault();
+      const r = this.rebind;
+      this.rebind = null;
+      r.done(false);
       return;
     }
     // Enter is the UI confirm below: the browser must not also click whatever is focused once the confirm has
@@ -158,13 +189,11 @@ export class InputManager {
   };
 
   private assignKey(action: Action, code: string): void {
-    for (const a of ACTIONS) this.bindings.keys[a] = this.bindings.keys[a].filter((c) => c !== code);
-    this.bindings.keys[action] = [code, ...this.bindings.keys[action].filter((c) => c !== code)].slice(0, 2);
+    rebindSwap(this.bindings.keys, action, code);
   }
 
   private assignPad(action: Action, button: number): void {
-    for (const a of ACTIONS) this.bindings.pad[a] = this.bindings.pad[a].filter((c) => c !== button);
-    this.bindings.pad[action] = [button, ...this.bindings.pad[action]].slice(0, 2);
+    rebindSwap(this.bindings.pad, action, button);
   }
 
   /** Captures the next key/mouse button (kind 'key') or gamepad button (kind 'pad'). Esc cancels. */
@@ -188,12 +217,25 @@ export class InputManager {
     if (anyDown(k.moveDown)) my -= 1;
     this.aimStick.active = false;
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    // All pads are read as one: buttons are the union, each stick comes from the pad that tilts it most. Reading
+    // them one by one made an idle second pad release, and so press again, what the first one held.
+    let lx = 0, ly = 0, rx = 0, ry = 0;
+    let count = 0;
+    this.padWas.clear();
+    for (const i of this.padDown) this.padWas.add(i);
+    this.padDown.clear();
     for (const pad of pads) {
       if (!pad || !pad.connected) continue;
-      const lx = pad.axes[0] ?? 0;
-      const ly = pad.axes[1] ?? 0;
-      const rx = pad.axes[2] ?? 0;
-      const ry = pad.axes[3] ?? 0;
+      count++;
+      const px = pad.axes[0] ?? 0, py = pad.axes[1] ?? 0;
+      const qx = pad.axes[2] ?? 0, qy = pad.axes[3] ?? 0;
+      if (Math.hypot(px, py) > Math.hypot(lx, ly)) { lx = px; ly = py; }
+      if (Math.hypot(qx, qy) > Math.hypot(rx, ry)) { rx = qx; ry = qy; }
+      for (let i = 0; i < pad.buttons.length; i++) if (pad.buttons[i].pressed || pad.buttons[i].value > 0.5) this.padDown.add(i);
+    }
+    const lost = count < this.padCount && this.lastDevice === 'gamepad';
+    this.padCount = count;
+    if (count > 0) {
       const lmag = Math.hypot(lx, ly);
       if (lmag > DEADZONE) {
         const s = (Math.min(1, lmag) - DEADZONE) / (1 - DEADZONE) / lmag;
@@ -207,24 +249,7 @@ export class InputManager {
         this.aimStick.active = true;
         this.setDevice('gamepad');
       }
-      pad.buttons.forEach((b, i) => {
-        const isDown = b.pressed || b.value > 0.5;
-        const was = this.padDown.has(i);
-        if (isDown && !was) {
-          this.padDown.add(i);
-          this.setDevice('gamepad');
-          if (this.rebind?.kind === 'pad') {
-            const r = this.rebind;
-            this.rebind = null;
-            if (i !== 9) this.assignPad(r.action, i);
-            r.done(i !== 9);
-            return;
-          }
-          for (const a of ACTIONS) if (this.bindings.pad[a].includes(i)) this.pressed.add(a);
-          const nav: Record<number, UiNav> = { 12: 'up', 13: 'down', 14: 'left', 15: 'right', 0: 'confirm', 1: 'back', 4: 'tabPrev', 5: 'tabNext' };
-          if (nav[i]) this.onUiNav?.(nav[i]);
-        } else if (!isDown && was) this.padDown.delete(i);
-      });
+      for (const i of this.padDown) if (!this.padWas.has(i)) this.padPressed(i);
       // Left stick navigates menus with repeat.
       const dir: UiNav | null = lmag > 0.6 ? (Math.abs(lx) > Math.abs(ly) ? (lx > 0 ? 'right' : 'left') : ly > 0 ? 'down' : 'up') : null;
       if (dir && !this.gameplayEnabled) {
@@ -233,18 +258,32 @@ export class InputManager {
       } else if (!dir) this.navDir = null;
       // Right stick scrolls a menu's detail region (it aims during gameplay).
       if (!this.gameplayEnabled && Math.abs(ry) > UI_SCROLL.stickDeadzone) this.onUiScroll?.(ry * UI_SCROLL.stickViewsPerSecond * dt);
-      for (const a of ['moveUp', 'moveDown', 'moveLeft', 'moveRight'] as const) {
-        if (this.bindings.pad[a].some((i) => this.padDown.has(i))) {
-          if (a === 'moveUp') my += 1;
-          if (a === 'moveDown') my -= 1;
-          if (a === 'moveLeft') mx -= 1;
-          if (a === 'moveRight') mx += 1;
-        }
-      }
-    }
+      const padHeld = (a: Action) => this.bindings.pad[a].some((i) => this.padDown.has(i));
+      if (padHeld('moveUp')) my += 1;
+      if (padHeld('moveDown')) my -= 1;
+      if (padHeld('moveLeft')) mx -= 1;
+      if (padHeld('moveRight')) mx += 1;
+    } else this.navDir = null;
+    if (lost) this.onPadLost?.();
     const len = Math.hypot(mx, my);
     this.move.x = len > 1 ? mx / len : mx;
     this.move.y = len > 1 ? my / len : my;
+  }
+
+  /** One press edge of a gamepad button: rebind capture, else its actions and its menu navigation. */
+  private padPressed(i: number): void {
+    this.setDevice('gamepad');
+    this.onPadPress?.();
+    if (this.rebind?.kind === 'pad') {
+      const r = this.rebind;
+      this.rebind = null;
+      if (i !== 9) this.assignPad(r.action, i);
+      r.done(i !== 9);
+      return;
+    }
+    for (const a of ACTIONS) if (this.bindings.pad[a].includes(i)) this.pressed.add(a);
+    const nav = PAD_NAV[i];
+    if (nav) this.onUiNav?.(nav);
   }
 
   held(action: Action): boolean {

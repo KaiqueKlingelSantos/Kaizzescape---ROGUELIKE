@@ -7,6 +7,7 @@ import {
   type Actor, type DamagePacket, type Projectile, type RuleState,
 } from './types';
 import type { World } from './world';
+import { settleActor } from './motion';
 import { meltRoomWax, onArchivistKilled, onSovereignKilled, onUnravelerKilled, onWardenKilled } from './bossRules';
 import { interruptMend } from './enemyAI';
 
@@ -120,6 +121,8 @@ export function detachLatch(world: World, a: Actor): void {
   const dx = a.x - p.x;
   const dy = a.y - p.y;
   const d = Math.hypot(dx, dy) || 1;
+  // It rode without collision: with the player's back to a wall it sits inside the wall.
+  settleActor(world.map, a, p.x, p.y, a.def?.flying ? world.map.flyablePredicate : world.map.walkablePredicate);
   a.kx += (dx / d) * 6;
   a.ky += (dy / d) * 6;
   world.events.emit('latch', { actorId: a.id, x: a.x, y: a.y, attached: false, drain: 0 });

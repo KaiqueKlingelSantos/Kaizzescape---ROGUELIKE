@@ -8,8 +8,8 @@
 |---|---|---|
 | Platform abstraction | `src/platform/platform.ts` (`PlatformServices`) | Done. Gameplay and UI call only this interface. |
 | Local implementation | `NullPlatform` | Done. Makes no network calls. |
-| Achievement set with stable IDs (12) | `src/meta/progression.ts` (`ach.*`) | Done locally; designed to map 1:1 to Steam achievement API names |
-| Cheated-run guard | `App.finishRun` | Done. Autopilot/god-mode runs never call `unlockAchievement`; verified by E2E. |
+| Achievement set with stable IDs (17) | `src/meta/progression.ts` (`ach.*`) | Done locally; designed to map 1:1 to Steam achievement API names |
+| Cheated-run guard | `App.finishRun` | Done. Autopilot, god-mode and `?debug` runs never call `unlockAchievement`; verified by E2E. |
 | Versioned, checksummed save with backup + migrations | `src/save/save.ts` | Done. A single small profile is a good fit for Steam Cloud (Auto-Cloud). |
 | Full gamepad support with device glyphs | `src/input/input.ts` | Done, verified with a virtual standard-mapping pad in E2E. Not yet verified on a physical pad or Steam Deck. |
 | Text legibility and UI scale | `styles.css`, settings | UI scales with window height (minimum 0.74×) plus a user UI-scale setting |
@@ -25,7 +25,7 @@
    - `setPresence`: rich presence with localization tokens;
    - Steam Cloud: profile file under the user data directory, then Auto-Cloud config in Steamworks.
    - If the Steam client is not running, fall back to `NullPlatform` behavior. Never crash.
-4. **Achievements in Steamworks:** create the 12 `ach.*` entries (names and descriptions in EN and PT-BR, icons 64×64 locked and unlocked). Icons must be original art.
+4. **Achievements in Steamworks:** create the 17 `ach.*` entries (names and descriptions in EN and PT-BR, icons 64×64 locked and unlocked). Icons must be original art.
 5. **Steam Input:** publish a default controller configuration (gamepad template). The game reads the standard Gamepad API; check Steam Deck glyph mapping.
 6. **Steam Deck compatibility review:**
    - default to 1280×800 with legible text;
@@ -48,10 +48,10 @@
 **Short description:** *You are the last Weaver, sealed in a prison built from forgotten spells. Weave sigils into a living Loom, invent forbidden magic, and tear your way out, one procedural floor at a time.*
 
 **Feature bullets:**
-- 32 combinable sigils: 8 delivery types, 11 modifiers, multicasts and 10 elements.
+- 48 combinable sigils and 16 fusions: 8 delivery types, 19 modifiers, multicasts and 10 elements.
 - Elemental reactions and data-driven synergies that change how spells behave, not just their numbers.
 - Telegraphed, fair real-time combat with dashes, weave strikes and readable threats.
-- Procedural floors with secrets, shops, shrines and a three-phase Warden.
+- Six procedural floors with secrets, shops, shrines and a boss at the end of each.
 - Permanent progression in the Sanctum: the Weaver's Constellation, new Weavers, achievements.
 - Full controller support, rebinding, accessibility options, EN and PT-BR.
 
@@ -60,5 +60,5 @@
 See `ROADMAP.md` (Milestone M2) and `BUG_TRACKER.md`. At minimum:
 - performance verified on real GPUs and on a Steam Deck;
 - a physical-gamepad pass;
-- content descriptions localized in PT-BR (sigil and relic texts are English only today);
+- synergy, reaction and Constellation texts localized in PT-BR (English only today);
 - the remaining open bugs.

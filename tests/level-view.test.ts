@@ -36,6 +36,21 @@ describe('Level view builds for every implemented biome (environment kit)', () =
     });
   }
 
+  it('arena warnings add up and each lasts its own time, whatever else changes in the arena', () => {
+    const biome = BIOMES.find((b) => b.id === 'biome.abyssal_catacombs')!;
+    const view = new LevelView(generateFloor(8919, biome), biome);
+    view.addWarning([10, 11], 1.1);
+    view.addWarning([11, 12], 2);
+    view.refreshDynamic();
+    view.expireWarnings(1);
+    expect(view.warnedTiles.sort()).toEqual([10, 11, 12]);
+    view.expireWarnings(1.2);
+    expect(view.warnedTiles.sort()).toEqual([11, 12]);
+    view.expireWarnings(2.1);
+    expect(view.warnedTiles).toEqual([]);
+    view.dispose();
+  });
+
   it('wax tiles get pillars on refresh and lose them when they melt', () => {
     const catacombs = BIOMES.find((b) => b.id === 'biome.abyssal_catacombs')!;
     expect(biomeLook(catacombs.id).kit.hazard).toBe('pool');

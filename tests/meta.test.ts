@@ -60,6 +60,58 @@ describe('Save system', () => {
   });
 });
 
+/** A store holding `data` as an envelope of `version` under `key`. */
+function put(store: MemoryStore, key: string, version: number, data: unknown): string {
+  const raw = JSON.stringify({ format: 'kzs', version, savedAt: '', checksum: checksum(JSON.stringify(data)), data });
+  store.setItem(key, raw);
+  return raw;
+}
+
+describe('Save safety', () => {
+  it('sets a save from a newer version aside untouched before anything overwrites it', () => {
+    const store = new MemoryStore();
+    const raw = put(store, 'kaizzescape.profile', 99, { echoes: 777 });
+    put(store, 'kaizzescape.profile.bak', 99, { echoes: 700 });
+    const saves = new SaveStore(store);
+    const p = saves.load();
+    expect(saves.newerSaveKept).toBe(true);
+    saves.save(p);
+    saves.save(p);
+    expect(store.getItem('kaizzescape.profile.newer')).toBe(raw);
+  });
+
+  it('a normal load keeps nothing aside', () => {
+    const store = new MemoryStore();
+    const saves = new SaveStore(store);
+    saves.save(defaultProfile());
+    saves.load();
+    expect(saves.newerSaveKept).toBe(false);
+    expect(store.getItem('kaizzescape.profile.newer')).toBeNull();
+  });
+
+  it('a damaged but readable save loads with usable values', () => {
+    const store = new MemoryStore();
+    const good = { character: 'char.kaizz', victory: false, time: 10, kills: 1, rooms: 1, echoes: 2, seed: 3 };
+    const data = JSON.parse(JSON.stringify(defaultProfile()));
+    data.echoes = -5;
+    data.history = [null, {}, good];
+    data.settings.master = 50;
+    data.settings.shake = -3;
+    delete data.settings.bindings.keys.map;
+    data.settings.bindings.pad.cast = 'RT';
+    data.settings.bindings.keys.dash = ['KeyC', 4];
+    put(store, 'kaizzescape.profile', SAVE_VERSION, data);
+    const p = new SaveStore(store).load();
+    expect(p.echoes).toBe(0);
+    expect(p.history).toEqual([good]);
+    expect(p.settings.master).toBe(1);
+    expect(p.settings.shake).toBe(0);
+    expect(p.settings.bindings.keys.map).toEqual(['KeyM']);
+    expect(p.settings.bindings.pad.cast).toEqual([7]);
+    expect(p.settings.bindings.keys.dash).toEqual(['KeyC']);
+  });
+});
+
 /** Loads a fixture's data as a saved envelope of `version` and returns the loaded profile. */
 function loadFixture(name: string, version: number): { loaded: ReturnType<SaveStore['load']>; saves: SaveStore } {
   const data = JSON.parse(readFileSync(new URL(`./fixtures/save/${name}.json`, import.meta.url), 'utf8'));

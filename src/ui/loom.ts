@@ -6,7 +6,7 @@ import type { CompiledCast } from '../magic/compiler';
 import type { UiNav } from '../input/input';
 import type { RunState } from '../sim/run';
 import { clear, focusFirst, h, navButton, setTip, type Screen, type UiSound } from './dom';
-import { t, type StringKey } from './i18n';
+import { contentDescription, contentName, t, type StringKey } from './i18n';
 import { icon } from './icons';
 import { rarityClass, relicDesc, relicName, setBonusText, setName, sigilChip, sigilName } from './widgets';
 
@@ -243,7 +243,7 @@ export class LoomScreen implements Screen {
     for (const c of compiled.casts) for (const n of c.nodes) for (const syn of n.synergies) synergies.set(syn.id, syn);
     const syn = h('div', null, h('div', { class: 'section-title', text: t('loom.synergies') }));
     if (synergies.size === 0) syn.append(h('p', { class: 'small muted', text: t('loom.noSynergies') }));
-    for (const s of synergies.values()) syn.append(h('div', { class: 'syn-item' }, h('b', { text: s.name }), h('span', { text: s.description })));
+    for (const s of synergies.values()) syn.append(h('div', { class: 'syn-item' }, h('b', { text: contentName(s.id, s.name) }), h('span', { text: contentDescription(s.id, s.description) })));
 
     const filled = run.loom.filter(Boolean).length;
     const recharge = (LOOM.baseRecharge + 0.03 * filled) * run.getStats().rechargeMul;

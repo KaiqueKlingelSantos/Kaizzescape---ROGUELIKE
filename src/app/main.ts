@@ -175,6 +175,9 @@ class App implements UiContext {
       if (this.stack.size > 0 && !this.input.rebinding) this.stack.scroll(f);
     };
     this.input.onDeviceChange = () => this.hud.refreshHints();
+    // A pad that dies mid-fight must not leave the hero standing there.
+    this.input.onPadLost = () => { if (this.state === 'run' && this.stack.size === 0) this.openPause(); };
+    this.input.onPadPress = () => unlock();
     const unlock = () => {
       if (this.audio.ready) return;
       this.audio.unlock();
@@ -190,7 +193,8 @@ class App implements UiContext {
     });
     this.applySettings();
     this.resize();
-    if (this.saves.lastLoadSource === 'backup') window.setTimeout(() => this.hud.toast(t('toast.loadedBackup'), 'warn'), 500);
+    if (this.saves.newerSaveKept) window.setTimeout(() => this.hud.toast(t('toast.newerSave'), 'warn big'), 500);
+    else if (this.saves.lastLoadSource === 'backup') window.setTimeout(() => this.hud.toast(t('toast.loadedBackup'), 'warn'), 500);
     this.goToMenu();
     requestAnimationFrame(this.frame);
   }
@@ -374,7 +378,10 @@ class App implements UiContext {
         if (characterUnlocked(this.profile, id)) this.menuCharacter = id;
       },
       unlocked: () => this.lineup?.refreshUnlocks(),
-      back: () => this.showMenuBackdrop(this.menuCharacter),
+      back: () => {
+        this.runStartToken++; // a run still waiting for its hero file no longer starts
+        this.showMenuBackdrop(this.menuCharacter);
+      },
     });
     this.lineup.focus(select.selectedId, true);
     this.stack.push(select);
@@ -469,8 +476,9 @@ class App implements UiContext {
     const rooms = s.world.rooms;
     if (it.kind === 'shrine' && !it.paid) {
       const cost = Math.round(s.world.player.maxHp * ROOMS.shrineHpCost);
-      const screen = new ShrineScreen(cost, () => {
-        this.stack.pop();
+      const screen: ShrineScreen = new ShrineScreen(cost, () => {
+        // Closed as a modal: with no relic left to offer, no other screen opens to hand the controls back.
+        this.closeModal(screen);
         if (rooms.acceptShrine(it.id)) s.tracker?.noteShrineAccepted();
       }, () => this.closeModal(screen));
       this.openModal(screen);
@@ -513,7 +521,7 @@ class App implements UiContext {
     const s = this.session;
     if (!s || s.demo) return;
     // In the Hearth there is no run to abandon: the pause menu returns to the menu and the profile is untouched.
-    const leave = s.world.hub ? () => this.goToMenu() : () => this.finishRun(false);
+    const leave = s.world.hub ? () => this.goToMenu() : () => this.finishRun(s.world.victory);
     const screen: PauseScreen = new PauseScreen(this, s.world.run, () => this.closeModal(screen), leave, s.world.hub);
     this.openModal(screen);
   }
@@ -550,7 +558,8 @@ class App implements UiContext {
     // Debug autopilot / god-mode runs still update the local profile (QA relies on it) but are never
     // reported to the platform layer, so a cheated run can never unlock a store achievement.
     // Runs touched by the debug capture stage are treated the same way.
-    const reportToPlatform = !s.pilot && !this.stage?.tainted;
+    // So are debug builds and `?debug` sessions, whose URL switches change the run (seed, floors, speed, rift, loot).
+    const reportToPlatform = !DEBUG && !s.pilot && !this.stage?.tainted;
     for (const a of outcome.newAchievements) {
       if (reportToPlatform) this.platform.unlockAchievement(a.id);
       this.hud.toast(t('achievement.unlocked', { name: contentName(a.id, a.name) }), 'gold');

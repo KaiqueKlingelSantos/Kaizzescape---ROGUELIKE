@@ -5,7 +5,9 @@ import { availableFusions, FUSION_RECIPES, fusionOf, recipesUsing, validateRecip
 import { RELIC_SETS, RELICS, relicCategory, relicModifiers, setProgress } from '../src/data/relics';
 import { getSigil, LOOT_SIGILS, SIGILS } from '../src/data/sigils';
 import { compileLoom } from '../src/magic/compiler';
-import { ACHIEVEMENTS } from '../src/meta/progression';
+import { REACTIONS } from '../src/data/elements';
+import { SYNERGIES } from '../src/data/synergies';
+import { ACHIEVEMENTS, CONSTELLATION } from '../src/meta/progression';
 import { spawnCast } from '../src/sim/spells';
 import { RunState } from '../src/sim/run';
 import type { Interactable } from '../src/sim/types';
@@ -223,8 +225,10 @@ describe('New sigil behaviors', () => {
     spawnCast(w, c, w.player.x, w.player.y, 1, 0, 1);
     const zone = w.areas[w.areas.length - 1];
     expect(zone.pull).toBeGreaterThan(0);
-    // A light foe at the edge of the field, held in place so only the pull moves it.
-    const a = readyEnemy(w, 'enemy.thornling', zone.x - w.player.x + zone.radius * 0.8, 0);
+    // A light foe at the edge of the field, held in place so only the pull moves it. On the player's side: the field
+    // lands against the corridor's end wall, and a body overlapping that wall cannot move (pulls respect walls).
+    const a = readyEnemy(w, 'enemy.thornling', zone.x - w.player.x - zone.radius * 0.8, 0);
+    expect(w.map.circleFree(a.x, a.y, a.radius, w.map.walkablePredicate)).toBe(true);
     a.ai!.state = 'stagger';
     a.ai!.timer = 5;
     const d0 = Math.hypot(a.x - zone.x, a.y - zone.y);
@@ -362,5 +366,13 @@ describe('PT-BR loot text', () => {
       expect(CONTENT_PT[`${set.id}.3`]?.description, set.id).toBeTruthy();
     }
     for (const a of ACHIEVEMENTS) expect(CONTENT_PT[a.id]?.name, a.id).toBeTruthy();
+  });
+
+  it('every synergy, reaction and Constellation node has a PT-BR name and description', () => {
+    const ids = [...SYNERGIES.map((s) => s.id), ...REACTIONS.map((r) => `react.${r.id}`), ...CONSTELLATION.map((n) => n.id)];
+    for (const id of ids) {
+      expect(CONTENT_PT[id]?.name, id).toBeTruthy();
+      expect(CONTENT_PT[id]?.description, id).toBeTruthy();
+    }
   });
 });

@@ -1,7 +1,7 @@
 # KAIZZESCAPE — Roadmap and Feature Status
 
 > **Done** = implemented and verified (test, E2E check, recorded run or reviewed screenshot; evidence listed). **Partial** = works, with known gaps listed. **Not started** = no code yet.
-> Last verification: `npm test` 69 passed (+1 opt-in probe), `npm run bench` within budget, `npm run build && npm run e2e` 28/28.
+> Last verification: `npm test` 667 passed, 1 opt-in probe skipped, `npm run bench` 12/12, `npm run build && npm run e2e` 63/65 (the pad movement check passed when run alone; the authored-hero check exceeded the 4 s load limit under the software renderer, KZS-049). The current plan and per-area status are in `docs/studio/`.
 
 ## M1 — Vertical slice (current milestone)
 
@@ -17,8 +17,8 @@
 ### Magic
 | Feature | Status | Evidence / gaps |
 |---|---|---|
-| 8 delivery kinds (projectile, beam, explosion, area, summon, trap, orbital, chain; 9 sigils) | Done | `compiler.test.ts`, `combat.test.ts` |
-| Modifiers (11; required: 10) | Done | Compiler tests per modifier |
+| 8 delivery kinds, 17 delivery sigils and 16 fusions | Done | `compiler.test.ts`, `combat.test.ts` |
+| Modifiers (19; required: 10) | Done | Compiler tests per modifier |
 | Multicast (twin, triple) | Done | Compiler tests |
 | 10 elements, 13 statuses, 10 reactions (ICD, no chaining) | Done | `combat.test.ts` reaction tests. The autopilot doesn't trigger reactions (KZS-021). |
 | 12 data-driven synergies | Done | Compiler tests |
@@ -27,7 +27,7 @@
 ### Enemies and combat
 | Feature | Status | Evidence / gaps |
 |---|---|---|
-| 7 enemy archetypes (rusher, caster, assassin, tank, summoner, flyer, exploder) + elites | Done | `combat.test.ts`, autopilot floors |
+| 24 regular enemies over six floors (7 base archetypes) + elites | Done | `combat.test.ts`, autopilot floors |
 | Telegraphs for every enemy attack; attack tokens | Done | `combat.test.ts` |
 | Boss: Thornveil, 3 phases, core exposure, arena hazards, no phase skipping | Done | `simulation.test.ts` (phases 2 and 3 on 3 seeds), E2E full run |
 | Hit feedback: flash, hit stop, shake, damage numbers, SFX | Partial | Visible in screenshots. SFX play without errors but have **not been reviewed by ear** (the dev environment has no audio output). |
@@ -36,15 +36,16 @@
 | Feature | Status | Evidence / gaps |
 |---|---|---|
 | Procedural floors (graph-first, validated, retries, secrets, shop, shrine, treasure, elite) | Done | `dungeon.test.ts` (500 seeds) |
-| Relics (16), gold, shop, shrine, chests, sigil choices biased by build | Done | `rooms.test.ts`, `meta.test.ts` |
-| Meta: Echoes, Constellation skill tree (16 nodes), sigil unlocks | Done | `meta.test.ts`, E2E Sanctum purchase |
-| Characters (3; 2 unlockable) | Done | Character select screenshot 02; unlock on Warden kill shown on victory screen 11 |
-| Achievements (12, local; cheated runs never reach the platform layer) | Done | `meta.test.ts`, `ui-data.test.ts`, E2E checks |
+| Relics (42), gold, shop, shrine, chests, sigil choices biased by build | Done | `rooms.test.ts`, `meta.test.ts` |
+| Meta: Echoes, Constellation skill tree (19 nodes), sigil unlocks | Done | `meta.test.ts`, E2E Sanctum purchase |
+| Characters (6; 5 unlockable) | Done | Character select screenshot 02; unlock on Warden kill shown on victory screen 11 |
+| Achievements (17, local; cheated runs never reach the platform layer) | Done | `meta.test.ts`, `ui-data.test.ts`, E2E checks |
 | Save: versioned, checksummed, backup, migrations | Done | `meta.test.ts`, E2E persistence after reload |
 | World Evolution W1: world audit and measured baseline | Done | `docs/world/QA_WORLD_REPORT.md` (P0–P3, baseline tools `npm run world:baseline`, `e2e/worldtour.mjs`) |
 | World Evolution W2: art direction, pilot map (Forest), phased plan | Done | `docs/world/*.md`; the owner started the Forest pilot on 2026-12-16 |
 | World Evolution W3a: pay first (chunk culling, hidden faces) | Done | `QA_WORLD_REPORT.md` §7.1: −82% to −93% triangles per view, draw calls unchanged, image unchanged within capture noise |
 | World Evolution W3b: Forest room shapes (glade, grove, ridge, hollow) | Done (owner review of the capture sheet pending) | `QA_WORLD_REPORT.md` §7.2: 99 % of Forest fight rooms shaped, mean open share 82.8–89.0 %, generation p99 17.5 ms over 10,000 seeds, other biomes byte-identical, stress scenes within 10 % |
+| World boundary (black map edges) | Partial | `docs/world/WORLD_BOUNDARY_QA.md`: every floor measured; two Low boss corners miss the contrast target; owner review pending |
 | World Evolution W3c–W9: depth, living ambience, points of interest, light pools, low-power profile, other biomes, QA | Not started | Plan and acceptance criteria in `docs/world/WORLD_ART_DIRECTION.md` §6.2 |
 
 ### UI, audio, platform
@@ -53,7 +54,7 @@
 | Screens: main menu (live 3D), character select, HUD, Loom/inventory, relics, Sanctum (skill tree, collection, achievements, history), map, settings, pause, choices, shrine, victory/defeat | Done | E2E screenshots 01–12 |
 | Full keyboard/mouse and gamepad navigation, rebinding, device glyphs | Partial | Verified with a virtual pad only (KZS-020) |
 | Accessibility: UI scale, shake scale, hit stop toggle, damage numbers toggle, reduce flashing, colorblind-safe telegraphs, aim assist | Done | Settings screenshots 07/08 |
-| Localization EN / PT-BR | Partial | UI chrome complete, with a parity test. Content texts are English only (KZS-016). |
+| Localization EN / PT-BR | Partial | UI and most content texts are translated, with parity tests. Synergies, reactions and Constellation nodes are English only (KZS-016). |
 | Adaptive procedural music + SFX | Partial | State machine verified in code and tests. Not reviewed by ear. |
 | Performance: sim budget and allocations | Partial | Sim 0.15 ms/tick in the stress test; GC reduced 6× but not zero (KZS-018) |
 | 60 FPS on real GPUs and Steam Deck | Not started | Needs hardware (PERFORMANCE_REPORT §5) |
@@ -79,7 +80,7 @@
   - one seam per biome, opened in order by first clears, with tiered difficulty and a catch-up kit;
   - today's six-floor run kept as the Traversal;
   - save schema v3 with a migration that keeps reached content.
-- More sigils (target 60+), relic synergies, events, curses and a heat/difficulty ladder.
+- Relic synergies, events, curses and a heat/difficulty ladder.
 - Daily seeded run and leaderboards (Steam).
 
 ## M4 — Early Access / 1.0

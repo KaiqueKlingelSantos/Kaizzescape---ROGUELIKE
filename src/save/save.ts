@@ -1,4 +1,4 @@
-import { cloneBindings, DEFAULT_BINDINGS, type Bindings } from '../input/input';
+import { ACTIONS, cloneBindings, DEFAULT_BINDINGS, type Bindings } from '../input/input';
 import { QUALITY_PRESETS, type QualityPreset } from '../data/quality';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { HEARTH_UPGRADE_BY_ID, SEAM_BY_BIOME } from '../data/hearth';
@@ -12,6 +12,8 @@ import { HEARTH_UPGRADE_BY_ID, SEAM_BY_BIOME } from '../data/hearth';
 export const SAVE_VERSION = 3;
 const KEY = 'kaizzescape.profile';
 const BACKUP_KEY = 'kaizzescape.profile.bak';
+/** A save written by a newer version of the game, set aside before this version writes its own. */
+const NEWER_KEY = 'kaizzescape.profile.newer';
 
 export type Language = 'en' | 'pt';
 
@@ -162,6 +164,8 @@ export type LoadSource = 'main' | 'backup' | 'fresh';
 export class SaveStore {
   lastLoadSource: LoadSource = 'fresh';
   lastError: string | null = null;
+  /** The last load found a save from a newer version and set it aside untouched. */
+  newerSaveKept = false;
 
   constructor(private readonly store: KeyValueStore) {}
 
@@ -186,7 +190,27 @@ export class SaveStore {
     }
   }
 
+  /**
+   * An older build must never destroy the progress of a newer one (a player going back a version, or a cloud save
+   * from another machine). The first valid newer save found is copied as it is; this version then plays on its own.
+   */
+  private keepNewerSave(): void {
+    this.newerSaveKept = false;
+    for (const key of [KEY, BACKUP_KEY]) {
+      const raw = this.store.getItem(key);
+      if (!raw) continue;
+      try {
+        const env = JSON.parse(raw) as Envelope;
+        if (env.format !== 'kzs' || !(env.version > SAVE_VERSION) || checksum(JSON.stringify(env.data)) !== env.checksum) continue;
+        this.store.setItem(NEWER_KEY, raw);
+        this.newerSaveKept = true;
+        return;
+      } catch { /* unreadable, or storage is full: load() reports it */ }
+    }
+  }
+
   load(fallbackLanguage: Language = 'en'): Profile {
+    this.keepNewerSave();
     const main = this.parse(this.store.getItem(KEY));
     if (main) { this.lastLoadSource = 'main'; return main; }
     const backup = this.parse(this.store.getItem(BACKUP_KEY));
@@ -219,54 +243,69 @@ export class SaveStore {
 function sanitize(d: Record<string, unknown>): Profile {
   const base = defaultProfile();
   const num = (v: unknown, def: number) => (typeof v === 'number' && Number.isFinite(v) ? v : def);
+  const count = (v: unknown) => Math.max(0, num(v, 0));
+  const range = (v: unknown, def: number, min: number, max: number) => Math.min(max, Math.max(min, num(v, def)));
   const strs = (v: unknown, def: string[]) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : def);
   const s = (d.settings ?? {}) as Partial<Settings>;
   const ds = base.settings;
-  const bindings = s.bindings && s.bindings.keys && s.bindings.pad ? s.bindings : ds.bindings;
   return {
-    echoes: num(d.echoes, 0),
-    totalEchoes: num(d.totalEchoes, 0),
-    runs: num(d.runs, 0),
-    wins: num(d.wins, 0),
-    bestTime: num(d.bestTime, 0),
-    totalKills: num(d.totalKills, 0),
+    echoes: count(d.echoes),
+    totalEchoes: count(d.totalEchoes),
+    runs: count(d.runs),
+    wins: count(d.wins),
+    bestTime: count(d.bestTime),
+    totalKills: count(d.totalKills),
     unlockedCharacters: ((list) => (list.includes('char.kaizz') ? list : ['char.kaizz', ...list]))(strs(d.unlockedCharacters, [])),
     constellation: strs(d.constellation, []),
     discoveredSigils: strs(d.discoveredSigils, []),
     discoveredRelics: strs(d.discoveredRelics, []),
     achievements: strs(d.achievements, []),
-    history: Array.isArray(d.history) ? (d.history as RunRecord[]).slice(-20).map(sanitizeRecord) : [],
+    history: Array.isArray(d.history) ? d.history.map(sanitizeRecord).filter((r): r is RunRecord => r !== null).slice(-20) : [],
     biomesCleared: unique(strs(d.biomesCleared, []).filter((id) => SEAM_BY_BIOME.has(id))),
     biomeBest: sanitizeBest(d.biomeBest),
     seamsEntered: unique(strs(d.seamsEntered, []).filter((id) => SEAM_BY_BIOME.has(id))),
     hearth: sanitizeHearth(d.hearth),
     lastCharacter: typeof d.lastCharacter === 'string' && CHARACTER_BY_ID.has(d.lastCharacter) ? d.lastCharacter : null,
     settings: {
-      master: num(s.master, ds.master), music: num(s.music, ds.music), sfx: num(s.sfx, ds.sfx), ui: num(s.ui, ds.ui),
-      shake: num(s.shake, ds.shake), hitStop: typeof s.hitStop === 'boolean' ? s.hitStop : ds.hitStop,
+      master: range(s.master, ds.master, 0, 1), music: range(s.music, ds.music, 0, 1), sfx: range(s.sfx, ds.sfx, 0, 1), ui: range(s.ui, ds.ui, 0, 1),
+      shake: range(s.shake, ds.shake, 0, 1.5), hitStop: typeof s.hitStop === 'boolean' ? s.hitStop : ds.hitStop,
       damageNumbers: typeof s.damageNumbers === 'boolean' ? s.damageNumbers : ds.damageNumbers,
-      uiScale: Math.min(1.5, Math.max(0.8, num(s.uiScale, ds.uiScale))),
+      uiScale: range(s.uiScale, ds.uiScale, 0.8, 1.5),
       reduceFlashing: typeof s.reduceFlashing === 'boolean' ? s.reduceFlashing : ds.reduceFlashing,
       colorblind: typeof s.colorblind === 'boolean' ? s.colorblind : ds.colorblind,
       quality: QUALITY_PRESETS.includes(s.quality as QualityPreset) ? (s.quality as QualityPreset) : ds.quality,
-      resolutionScale: Math.min(1, Math.max(0.5, num(s.resolutionScale, ds.resolutionScale))),
+      resolutionScale: range(s.resolutionScale, ds.resolutionScale, 0.5, 1),
       bloom: typeof s.bloom === 'boolean' ? s.bloom : ds.bloom,
-      aimAssist: Math.min(1, Math.max(0, num(s.aimAssist, ds.aimAssist))),
+      aimAssist: range(s.aimAssist, ds.aimAssist, 0, 1),
       language: s.language === 'pt' || s.language === 'en' ? s.language : ds.language,
-      bindings,
+      bindings: sanitizeBindings(s.bindings),
     },
   };
 }
 
-/** A run record as saved, with its optional `loom` kept only when it is a list of strings. */
-function sanitizeRecord(r: RunRecord): RunRecord {
-  if (!r || typeof r !== 'object' || r.loom === undefined) return r;
-  if (!Array.isArray(r.loom)) {
-    const rest = { ...r };
-    delete rest.loom;
-    return rest;
+/** Every action keeps a list of the right type; a missing or malformed one goes back to its default. */
+function sanitizeBindings(v: unknown): Bindings {
+  const out = cloneBindings(DEFAULT_BINDINGS);
+  const b = (v && typeof v === 'object' ? v : {}) as { keys?: Record<string, unknown>; pad?: Record<string, unknown> };
+  for (const a of ACTIONS) {
+    const keys = b.keys?.[a];
+    const pad = b.pad?.[a];
+    if (Array.isArray(keys)) out.keys[a] = keys.filter((x): x is string => typeof x === 'string');
+    if (Array.isArray(pad)) out.pad[a] = pad.filter((x): x is number => typeof x === 'number');
   }
-  return { ...r, loom: r.loom.filter((x): x is string => typeof x === 'string') };
+  return out;
+}
+
+/** A run record as saved, or null when it names no hero. Its optional `loom` is kept only as a list of strings. */
+function sanitizeRecord(v: unknown): RunRecord | null {
+  if (!v || typeof v !== 'object' || typeof (v as RunRecord).character !== 'string') return null;
+  const r = { ...(v as RunRecord) };
+  for (const k of ['time', 'kills', 'rooms', 'echoes', 'seed'] as const) if (typeof r[k] !== 'number' || !Number.isFinite(r[k])) r[k] = 0;
+  r.victory = r.victory === true;
+  if (r.loom === undefined) return r;
+  if (Array.isArray(r.loom)) r.loom = r.loom.filter((x): x is string => typeof x === 'string');
+  else delete r.loom;
+  return r;
 }
 
 function unique(list: string[]): string[] {

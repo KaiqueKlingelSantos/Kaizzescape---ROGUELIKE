@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hdrFor } from '../data/artDirection';
-import { BOSS_RULES, ENEMY_RULES } from '../data/balance';
+import { BOSS_RULES, COMBAT, ENEMY_RULES } from '../data/balance';
 import { ISO } from './isoCamera';
 import { TEAM_ENEMY, type BeamSegment } from '../sim/types';
 import type { World } from '../sim/world';
@@ -128,7 +128,7 @@ export class FxView {
     coinGeo.rotateX(Math.PI / 2);
     this.coins = new InstancedPool(coinGeo, new THREE.MeshStandardMaterial({ color: 0xffc94a, emissive: new THREE.Color(0xffb020), emissiveIntensity: 1.4, metalness: 0.8, roughness: 0.3 }), 256);
     this.healOrbs = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 2.4, 0.9) }), 64);
-    this.orbitals = new InstancedPool(shardGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), 96);
+    this.orbitals = new InstancedPool(shardGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), COMBAT.orbitalCap);
     this.wisps = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 16);
     for (const p of [this.halos, this.orbs, this.shards, this.hostileHalos, this.hostileCores, this.coins, this.healOrbs, this.orbitals, this.wisps]) this.group.add(p.mesh);
     for (let i = 0; i < 4; i++) {

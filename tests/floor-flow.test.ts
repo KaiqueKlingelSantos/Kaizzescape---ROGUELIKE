@@ -10,7 +10,8 @@ import { Autopilot } from '../src/dev/autopilot';
 import { runEchoes } from '../src/meta/progression';
 import { nextFloorWorld, worldForRun } from '../src/sim/floorFlow';
 import { RunState } from '../src/sim/run';
-import type { World } from '../src/sim/world';
+import { EMPTY_INPUT, type World } from '../src/sim/world';
+import { applyDamage, applyStatus, makePacket } from '../src/combat/damage';
 import { DT, record } from './helpers';
 
 const FOREST: FloorPlan = { biomeId: 'biome.forgotten_forest', kind: 'floor' };
@@ -136,5 +137,32 @@ describe('PT-BR content text', () => {
       expect(CONTENT_PT[c.id]?.title, c.id).toBeTruthy();
       expect(CONTENT_PT[c.id]?.description, c.id).toBeTruthy();
     }
+  });
+});
+
+describe('Once the floor is over', () => {
+  it('nothing can hurt the player between the exit portal and the next floor', () => {
+    const run = new RunState(5, 'char.kaizz', [], [], 0, [FOREST, FOREST]);
+    const w = worldForRun(run);
+    w.player.hp = 3;
+    applyStatus(w, w.player, 'fire', makePacket({ amount: 60, sourceTeam: 1, elements: ['fire'] }), 60);
+    w.floorComplete = true;
+    for (let i = 0; i < 90; i++) w.update(DT, EMPTY_INPUT);
+    expect(w.gameOver).toBe(false);
+    expect(w.player.hp).toBe(3);
+  });
+
+  it('nor after the final victory', () => {
+    const w = worldForRun(new RunState(5, 'char.kaizz', [], [], 0, [FOREST]));
+    w.victory = true;
+    applyDamage(w, w.player, makePacket({ amount: 9999, sourceTeam: 1 }));
+    expect(w.player.alive).toBe(true);
+  });
+
+  it('a run lost before the portal never goes on to the next floor', () => {
+    const w = worldForRun(new RunState(5, 'char.kaizz', [], [], 0, [FOREST, FOREST]));
+    w.killActor(w.player);
+    w.floorComplete = true;
+    expect(nextFloorWorld(w)).toBeNull();
   });
 });

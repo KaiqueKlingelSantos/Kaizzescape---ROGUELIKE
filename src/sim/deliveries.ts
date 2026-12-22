@@ -2,8 +2,8 @@ import { COMBAT, LOOM } from '../data/balance';
 import type { ElementId } from '../data/elements';
 import { applyDamage } from '../combat/damage';
 import type { CastNode } from '../magic/compiler';
-import { hasLineOfSight } from './motion';
-import { TEAM_ENEMY, TEAM_PLAYER, type AreaZone, type BeamSegment, type DamagePacket } from './types';
+import { canReach, moveActor } from './motion';
+import { TEAM_ENEMY, TEAM_PLAYER, type AreaZone, type BeamSegment, type DamagePacket, type Projectile } from './types';
 import type { World } from './world';
 import { length } from '../core/math';
 
@@ -28,7 +28,7 @@ export function explode(world: World, x: number, y: number, radius: number, pack
     ? [...world.queryTeam(TEAM_PLAYER, x, y, radius), ...world.queryTeam(TEAM_ENEMY, x, y, radius)]
     : world.queryEnemiesOfTeam(packet.sourceTeam, x, y, radius);
   for (const t of targets) {
-    if (!hasLineOfSight(world.map, x, y, t.x, t.y)) continue;
+    if (!canReach(world.map, x, y, t)) continue;
     const d = length(t.x - x, t.y - y);
     const falloff = d <= radius * 0.5 ? 1 : 1 - 0.4 * ((d - radius * 0.5) / (radius * 0.5));
     applyDamage(world, t, { ...packet, amount: packet.amount * falloff, sourceX: x, sourceY: y, root: packet.root || !!opts.root, chillBonus: packet.chillBonus + (opts.chill ?? 0) });
@@ -116,7 +116,7 @@ export function castChain(
   const jumps = stats.count + Math.round((node.mods.bounces / 3) * 2) + node.effects.extraJumps;
   const cone = Math.cos((75 * Math.PI) / 180);
   const candidates = world.queryEnemiesOfTeam(TEAM_PLAYER, ox, oy, range)
-    .filter((e) => e.ai?.state !== 'spawning' && hasLineOfSight(world.map, ox, oy, e.x, e.y))
+    .filter((e) => e.ai?.state !== 'spawning' && canReach(world.map, ox, oy, e))
     .map((e) => ({ e, d: length(e.x - ox, e.y - oy) }))
     .filter(({ e, d }) => ((e.x - ox) * dx + (e.y - oy) * dy) / (d || 1) >= cone)
     .sort((a, b) => a.d - b.d);
@@ -135,7 +135,7 @@ export function castChain(
     applyDamage(world, current, { ...packet, sourceX: ox, sourceY: oy });
     for (let j = 0; j < jumps; j++) {
       const next = world.nearestEnemyOf(TEAM_PLAYER, current.x, current.y, jumpRange, hit);
-      if (!next || !hasLineOfSight(world.map, current.x, current.y, next.x, next.y)) break;
+      if (!next || !canReach(world.map, current.x, current.y, next)) break;
       amount *= 0.9;
       hit.add(next.id);
       points.push({ x: next.x, y: next.y });
@@ -179,6 +179,8 @@ export function spawnSummon(world: World, node: CastNode, packet: DamagePacket, 
 export function spawnOrbitals(world: World, node: CastNode, packet: DamagePacket, color: number, count: number): void {
   const s = node.delivery.stats!;
   const capped = Math.min(count, 12);
+  const excess = world.orbitals.length + capped - COMBAT.orbitalCap;
+  if (excess > 0) world.orbitals.splice(0, excess);
   for (let i = 0; i < capped; i++) {
     world.orbitals.push({
       id: world.nextId(), ownerId: world.player.id, angle: (i / capped) * Math.PI * 2 + world.time * 2,
@@ -232,9 +234,9 @@ function pullTowardArea(world: World, a: AreaZone, dt: number): void {
     const d = length(dx, dy);
     if (d < 0.25) continue;
     const k = a.pull! * dt * (1 - (e.def?.knockbackResist ?? 0));
-    const nx = e.x + (dx / d) * Math.min(k, d);
-    const ny = e.y + (dy / d) * Math.min(k, d);
-    if (!world.map.solidAt(nx, ny)) { e.x = nx; e.y = ny; }
+    // Moved like any other motion: a center-only check wedged bodies into corners and over chasms for good.
+    const m = Math.min(k, d);
+    moveActor(world.map, e, (dx / d) * m, (dy / d) * m, !!e.def?.flying);
   }
 }
 
@@ -260,8 +262,14 @@ function updateTraps(world: World, dt: number): void {
   }
 }
 
+/** Enemy projectiles alive this tick, gathered once for all shards. Scratch: only valid inside updateOrbitals. */
+const hostileShots: Projectile[] = [];
+
 function updateOrbitals(world: World, dt: number): void {
+  if (world.orbitals.length === 0) return;
   const owner = world.player;
+  let shots = 0; // a count, not `length = 0`: that would drop the array's storage every tick
+  for (const p of world.projectiles) if (p.active && p.team === TEAM_ENEMY) hostileShots[shots++] = p;
   for (let i = world.orbitals.length - 1; i >= 0; i--) {
     const o = world.orbitals[i];
     o.life -= dt;
@@ -275,8 +283,9 @@ function updateOrbitals(world: World, dt: number): void {
       applyDamage(world, e, { ...o.packet, sourceX: owner.x, sourceY: owner.y, knockback: 3 });
     }
     // Orbitals shield the weaver from enemy projectiles.
-    for (const p of world.projectiles) {
-      if (p.active && p.team === TEAM_ENEMY && length(p.x - o.x, p.y - o.y) < o.radius + p.radius) world.killProjectile(p);
+    for (let k = 0; k < shots; k++) {
+      const p = hostileShots[k];
+      if (p.active && length(p.x - o.x, p.y - o.y) < o.radius + p.radius) world.killProjectile(p);
     }
     if (o.life <= 0) {
       if (o.homing > 0 || o.splits > 0) launchShard(world, o.x, o.y, o.angle, o);
@@ -311,7 +320,7 @@ function updateSummons(world: World, dt: number): void {
     s.fireTimer -= dt;
     if (s.fireTimer <= 0) {
       const target = world.nearestEnemyOf(TEAM_PLAYER, s.x, s.y, 9.5);
-      if (target && hasLineOfSight(world.map, s.x, s.y, target.x, target.y)) {
+      if (target && canReach(world.map, s.x, s.y, target)) {
         s.fireTimer = s.interval;
         const base = Math.atan2(target.y - s.y, target.x - s.x);
         const n = s.volley ?? 1;

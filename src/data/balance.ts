@@ -47,6 +47,8 @@ export const COMBAT = {
   detonateDamage: 0.6,
   splitDamage: 0.5,
   globalProjectileCap: 1800,
+  /** Shards alive at once; a new ring replaces the oldest ones. Every live shard is drawn (render/fx.ts). */
+  orbitalCap: 96,
 } as const;
 
 export const ECONOMY = {

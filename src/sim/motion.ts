@@ -30,6 +30,67 @@ export function rayFreeDistance(map: TileMap, x: number, y: number, dirX: number
   return maxDist;
 }
 
+const COVER_STEP = 0.2;
+
+/**
+ * How far one must go from (x, y) toward (tx, ty) to leave the cover right under it: 0 on open ground, the obstacle's
+ * extent for a flyer hovering over one, -1 inside a tile no flyer enters or when the cover reaches (tx, ty).
+ */
+function coverUnder(map: TileMap, x: number, y: number, dirX: number, dirY: number, dist: number): number {
+  for (let d = 0; d < dist; d += COVER_STEP) {
+    const t = map.get(Math.floor(x + dirX * d), Math.floor(y + dirY * d));
+    if (!map.isSolidTile(t)) return d;
+    if (!map.isFlyableTile(t)) return -1;
+  }
+  return dist < COVER_STEP ? 0 : -1;
+}
+
+/**
+ * Line of sight from a point to an actor. A flyer may hover over an obstacle, whose tile is solid to spells: the
+ * cover right under either end does not hide it (a chain also leaves from a flyer), everything in between still does.
+ */
+export function canReach(map: TileMap, x: number, y: number, a: Actor): boolean {
+  const dx = a.x - x;
+  const dy = a.y - y;
+  const dist = length(dx, dy);
+  if (dist < 1e-4 || (!map.solidAt(x, y) && !map.solidAt(a.x, a.y))) return hasLineOfSight(map, x, y, a.x, a.y);
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const from = coverUnder(map, x, y, ux, uy, dist);
+  const to = coverUnder(map, a.x, a.y, -ux, -uy, dist);
+  if (from < 0 || to < 0) return sameCover(map, x, y, ux, uy, dist);
+  if (from + to >= dist) return true;
+  return hasLineOfSight(map, x + ux * from, y + uy * from, a.x - ux * to, a.y - uy * to);
+}
+
+/** Both ends hover over the same obstacle: nothing but tiles a flyer can cross lies between them. */
+function sameCover(map: TileMap, x: number, y: number, ux: number, uy: number, dist: number): boolean {
+  for (let d = 0; d <= dist; d += COVER_STEP) if (!map.isFlyableTile(map.get(Math.floor(x + ux * d), Math.floor(y + uy * d)))) return false;
+  return true;
+}
+
+/**
+ * Puts an actor that was carried without collision (a latched gargoyle) back on ground it fits on: its own place,
+ * else the closest free point on rings around (x, y), else (x, y) itself.
+ */
+export function settleActor(map: TileMap, a: Actor, x: number, y: number, passable: (t: number) => boolean): void {
+  if (map.circleFree(a.x, a.y, a.radius, passable)) return;
+  a.x = x;
+  a.y = y;
+  if (map.circleFree(x, y, a.radius, passable)) return;
+  for (let r = 0.2; r <= 1.6; r += 0.2) {
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2;
+      const px = x + Math.cos(ang) * r;
+      const py = y + Math.sin(ang) * r;
+      if (!map.circleFree(px, py, a.radius, passable)) continue;
+      a.x = px;
+      a.y = py;
+      return;
+    }
+  }
+}
+
 /** Line of sight between two points (projectile-solid tiles block). */
 export function hasLineOfSight(map: TileMap, x0: number, y0: number, x1: number, y1: number): boolean {
   const dx = x1 - x0;

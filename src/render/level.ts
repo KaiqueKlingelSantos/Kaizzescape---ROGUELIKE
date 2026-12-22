@@ -230,6 +230,7 @@ export class LevelView {
   private readonly spikeGeo: THREE.BufferGeometry;
   private readonly spikeMat: THREE.MeshStandardMaterial;
   private warnMesh: THREE.InstancedMesh | null = null;
+  private warnings: { tiles: number[]; until: number }[] = [];
   private waxMesh: THREE.InstancedMesh | null = null;
   private waxGeo: THREE.BufferGeometry | null = null;
   private waxMat: THREE.MeshStandardMaterial | null = null;
@@ -1303,13 +1304,39 @@ export class LevelView {
     return mesh;
   }
 
-  /** Pulsing overlay on tiles about to become hazards (boss arena changes). */
-  showWarning(tiles: number[]): void {
-    this.clearWarning();
+  /**
+   * Pulsing overlay on tiles about to become hazards (boss arena changes), until sim time `until`. Warnings add up and
+   * each one lasts its own duration: another arena change (wax rising elsewhere) must not hide a threat still coming.
+   */
+  addWarning(tiles: number[], until: number): void {
+    this.warnings.push({ tiles, until });
+    this.rebuildWarnings();
+  }
+
+  /** Drops the warnings whose time has come (call once per frame with the simulation time). */
+  expireWarnings(now: number): void {
+    if (this.warnings.length === 0 || this.warnings.every((w) => w.until > now)) return;
+    this.warnings = this.warnings.filter((w) => w.until > now);
+    this.rebuildWarnings();
+  }
+
+  /** Tiles under a warning right now. */
+  get warnedTiles(): number[] {
+    return [...new Set(this.warnings.flatMap((w) => w.tiles))];
+  }
+
+  private rebuildWarnings(): void {
+    if (this.warnMesh) {
+      this.group.remove(this.warnMesh);
+      this.warnMesh.geometry.dispose();
+      this.warnMesh.dispose();
+      this.warnMesh = null;
+    }
+    const tiles = this.warnedTiles;
+    if (tiles.length === 0) return;
     const geo = new THREE.PlaneGeometry(0.94, 0.94);
     geo.rotateX(-Math.PI / 2);
-    this.warnMesh = new THREE.InstancedMesh(geo, this.warnMat, Math.max(1, tiles.length));
-    this.warnMesh.count = tiles.length;
+    this.warnMesh = new THREE.InstancedMesh(geo, this.warnMat, tiles.length);
     tiles.forEach((idx, i) => {
       this.dummy.position.set((idx % this.map.width) + 0.5, 0.02, ((idx / this.map.width) | 0) + 0.5);
       this.dummy.rotation.set(0, 0, 0);
@@ -1318,14 +1345,6 @@ export class LevelView {
       this.warnMesh!.setMatrixAt(i, this.dummy.matrix);
     });
     this.group.add(this.warnMesh);
-  }
-
-  clearWarning(): void {
-    if (!this.warnMesh) return;
-    this.group.remove(this.warnMesh);
-    this.warnMesh.geometry.dispose();
-    this.warnMesh.dispose();
-    this.warnMesh = null;
   }
 
   update(dt: number): void {

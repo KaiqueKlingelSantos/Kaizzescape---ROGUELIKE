@@ -122,6 +122,10 @@ export class World {
   readonly hub: boolean;
   /** The Hearth's input with cast and strike cleared, reused every tick (no allocation). */
   private readonly calmInput: SimInput = { ...EMPTY_INPUT };
+  /** Presses made while a hit stop froze the simulation (see `latchPresses`), and the input that delivers them. */
+  private readonly latchInput: SimInput = { ...EMPTY_INPUT };
+  private readonly mergedInput: SimInput = { ...EMPTY_INPUT };
+  private pressLatched = false;
 
   constructor(readonly floor: Floor, readonly run: RunState) {
     this.map = floor.map;
@@ -410,8 +414,11 @@ export class World {
     if (this.hitStopCooldown > 0) this.hitStopCooldown -= dt;
     if (this.hitStop > 0) {
       this.hitStop -= dt;
-      return; // input is buffered by the caller and read next tick
+      // The caller has already consumed these presses: hold them, so a hit stop never eats input.
+      this.latchPresses(input);
+      return;
     }
+    if (this.pressLatched) input = this.releaseLatch(input);
     this.time += dt;
     this.tick++;
     this.run.time += dt;
@@ -446,6 +453,27 @@ export class World {
     // While the Unraveler's sever is marking a slot, Interact moves the mark instead of reaching the room.
     this.rooms.update(dt, input.interactPressed && severMarking(this) ? (cycleSeverMark(this), NO_INTERACT(input)) : input);
     this.compactActors();
+  }
+
+  /** Keeps the presses of a frozen tick for the first tick after it. */
+  private latchPresses(input: SimInput): void {
+    const l = this.latchInput;
+    l.dashPressed ||= input.dashPressed;
+    l.strikePressed ||= input.strikePressed;
+    l.interactPressed ||= input.interactPressed;
+    this.pressLatched = l.dashPressed || l.strikePressed || l.interactPressed;
+  }
+
+  /** The live input of this tick plus the presses made during the hit stop that just ended (a reused object). */
+  private releaseLatch(input: SimInput): SimInput {
+    const l = this.latchInput;
+    const m = Object.assign(this.mergedInput, input);
+    m.dashPressed ||= l.dashPressed;
+    m.strikePressed ||= l.strikePressed;
+    m.interactPressed ||= l.interactPressed;
+    l.dashPressed = l.strikePressed = l.interactPressed = false;
+    this.pressLatched = false;
+    return m;
   }
 
   /** `input` with casting and strikes off (the Hearth), copied into a reused object. */

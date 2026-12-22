@@ -68,8 +68,8 @@ export const SYNERGIES: SynergyDef[] = [
     requires: { elements: ['arcane'], modifierTags: ['echo'] }, effects: { echoDamageMul: 1.4 } },
   { id: 'syn.shade_pact', name: 'Shade Pact', description: 'Shadow familiars drain life from their targets.',
     requires: { elements: ['shadow'], deliveries: ['summon'] }, effects: { lifesteal: 0.05, damageMul: 1.15 } },
-  { id: 'syn.thermal_flux', name: 'Thermal Flux', description: 'Fire and Ice woven together: statuses hit twice as hard.',
+  { id: 'syn.thermal_flux', name: 'Thermal Flux', description: 'Fire and Ice woven together: statuses are 50% more potent, +10% damage.',
     requires: { elements: ['fire', 'ice'] }, effects: { potencyMul: 1.5, damageMul: 1.1 } },
-  { id: 'syn.cluster_storm', name: 'Cluster Storm', description: 'Split explosions grow larger.',
+  { id: 'syn.cluster_storm', name: 'Cluster Storm', description: 'Split explosions deal 20% more damage.',
     requires: { deliveries: ['explosion', 'trap'], modifierTags: ['split', 'area'] }, effects: { damageMul: 1.2 } },
 ];

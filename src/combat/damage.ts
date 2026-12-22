@@ -186,6 +186,8 @@ export function inflictStatus(world: World, target: Actor, status: StatusId, dur
 /** Applies a damage packet; returns damage dealt. */
 export function applyDamage(world: World, target: Actor, p: DamagePacket): number {
   if (!target.alive) return 0;
+  // The floor is over (exit portal taken or run won): a lingering burn or stray shot must not undo it.
+  if (target === world.player && (world.floorComplete || world.victory)) return 0;
   // The Hollow Sovereign's Crown is also immune while its Mantle stands closed (bossRules.crownGuarded); Your Echo
   // while it dashes, as the player is.
   const st = target.ai?.state;

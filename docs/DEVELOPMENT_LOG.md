@@ -2,6 +2,22 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-22 — Studio Phase 1: stabilization
+
+Request: "Elite Game Studio Operating System". Six audits (world, combat and heroes, the Loom, the Hearth, QA, product) came first; their findings and owners are in `docs/studio/`. **Status: Done** for the twelve bugs below; the remaining audit findings are in the plan.
+
+**Fixed** (`docs/BUG_TRACKER.md`, KZS-051 to KZS-062)
+- **Save:** a newer version's save is kept instead of overwritten; damaged values inside a valid save no longer reach the game.
+- **Input:** presses made during hit stop are kept; several gamepads read as one and losing one pauses; rebinding never leaves an action without a key.
+- **Run flow:** no death after a floor is complete or the run is won; Back cancels a start that is still loading; closing a shrine gives the controls back.
+- **Combat:** explosions, chains and summons reach flyers over obstacles; pulls and landings no longer put actors inside walls; orbiting shards have a global cap.
+- **UI:** overlapping arena warnings keep their own time; the boss bar survives a language change.
+
+**Verified**
+- `npm run typecheck` clean; `npm test` 667 passed, 1 skipped; `npm run bench` 12/12; `renderstats --check` OK (12 scenes); `soak` OK (3 runs, 18 floors, no growth).
+- `npm run e2e` 63/65. "Left stick moves the player" passed when that flow ran alone (it had shared the CPU with the unit suite). "Kaizz runs in the authored model" failed alone too: under the software renderer the file takes 3.3 to 3.6 s to load against the 4 s limit, so any extra load brings the procedural fallback (KZS-049). The check is changed in the next commit to wait for the file.
+- No real GPU or device was measured.
+
 ## 2026-12-22 — World boundary: no more black at the map edges
 
 Request: "World Boundary & Environment Evolution". **Status: Partial.** Built and measured on every floor and the Hearth. Two boss corners miss the floor-to-boundary contrast target on Low, and the owner has not reviewed the before/after sheets.

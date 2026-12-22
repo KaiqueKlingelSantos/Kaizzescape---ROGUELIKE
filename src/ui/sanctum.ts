@@ -79,7 +79,7 @@ export class SanctumScreen implements Screen {
     sky.append(svg);
     for (const n of CONSTELLATION) {
       const state = nodeState(p, n);
-      const star = h('button', { class: `star ${state}`, type: 'button', 'data-nav': true, 'data-node': n.id, style: { left: `${n.x}%`, top: `${n.y}%` }, 'aria-label': n.name, 'data-autofocus': n === this.selected ? true : undefined },
+      const star = h('button', { class: `star ${state}`, type: 'button', 'data-nav': true, 'data-node': n.id, style: { left: `${n.x}%`, top: `${n.y}%` }, 'aria-label': contentName(n.id, n.name), 'data-autofocus': n === this.selected ? true : undefined },
         icon(state === 'locked' ? 'lock' : n.unlockSigils ? 'star' : 'echoes'));
       star.addEventListener('focus', () => { this.selected = n; this.renderDetail(detail); });
       star.addEventListener('click', () => this.buy(n));
@@ -96,9 +96,9 @@ export class SanctumScreen implements Screen {
     const state = nodeState(p, n);
     clear(el);
     el.append(
-      h('h3', { class: 'title-m', text: n.name }),
+      h('h3', { class: 'title-m', text: contentName(n.id, n.name) }),
       h('span', { class: 'small', style: { color: state === 'owned' ? 'var(--gold)' : state === 'available' ? 'var(--accent)' : 'var(--faint)' }, text: state === 'owned' ? t('common.owned') : state === 'locked' ? t('common.locked') : `${t('common.cost')}: ${n.cost}` }),
-      h('p', { class: 'muted', text: n.description }),
+      h('p', { class: 'muted', text: contentDescription(n.id, n.description) }),
     );
     if (n.unlockSigils?.length) el.append(h('p', { class: 'small muted', text: t('sanctum.unlocksSigils', { list: n.unlockSigils.map((id) => sigilName(id)).join(', ') }) }));
     if (state === 'available') {

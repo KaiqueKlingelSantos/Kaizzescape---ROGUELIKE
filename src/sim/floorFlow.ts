@@ -17,10 +17,10 @@ export function worldForRun(run: RunState): World {
 
 /**
  * After `world.floorComplete`: moves the run to the next floor (carrying the player's HP) and returns
- * the new floor's World. Returns null when there is no next floor.
+ * the new floor's World. Returns null when there is no next floor, or when the run was already lost.
  */
 export function nextFloorWorld(world: World): World | null {
-  if (!world.floorComplete) return null;
+  if (!world.floorComplete || world.gameOver) return null;
   if (!world.run.advanceFloor(world.player.hp)) return null;
   return worldForRun(world.run);
 }

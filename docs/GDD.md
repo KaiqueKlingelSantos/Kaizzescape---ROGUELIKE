@@ -59,16 +59,17 @@ Sanctum (spend Echoes, pick Weaver) → Floor (procedural rooms) → fight / loo
 | Dash (i-frames) | Space | Left trigger / A |
 | Interact | E | X |
 | Loom & inventory | Tab | Back/View |
-| Map | M | D-pad up |
+| Map | M | Y |
 | Pause | Esc | Start/Menu |
 
 ## 5. Magic System — the Loom
 
-### 5.1 Sigils (32 implemented)
-- **Deliveries (8 kinds, 9 sigils):** projectile (Spark Bolt, Heavy Orb), beam (Prism Lance), explosion (Rune Burst), area (Mire Field), summon (Wisp Familiar), trap (Glyph Mine), orbital (Orbit Shards), chain (Arc Chain).
-- **Modifiers (11):** Multishot, Ricochet, Piercing, Homing, Splitting, Delayed Detonation, Quickening (velocity), Expansion (area), Echo (repeated casting), Elemental Conversion, Empower.
+### 5.1 Sigils (48 base sigils and 16 fusions implemented)
+- **Deliveries (17, of 8 kinds):** projectile, beam, explosion, area, summon, trap, orbital, chain. The full list with numbers is `src/data/sigils.ts`.
+- **Modifiers (19)**, among them Multishot, Ricochet, Piercing, Homing, Splitting, Delayed Detonation, Quickening (velocity), Expansion (area), Echo (repeated casting), Elemental Conversion, Empower.
 - **Multicasts (2):** Twin Cast, Triple Cast. A multicast draws the next N deliveries into one cast.
 - **Elements (10):** Fire, Ice, Lightning, Poison, Arcane, Shadow, Light, Nature, Blood, Gravity.
+- **Fusions (16):** two base sigils become one delivery at the Fusion Loom (`docs/specs/CONTENT_EXPANSION.md`).
 
 ### 5.2 Compilation rules (implemented in `src/magic/compiler.ts`, tested)
 - The Loom is read left to right. Modifiers and elements accumulate onto the **next delivery**; a multicast groups the following deliveries into one simultaneous cast.
@@ -133,12 +134,12 @@ Elite variants (bigger, +HP/poise/damage, more gold) appear in elite rooms.
 
 ## 8. Dungeon Generation (implemented, validated on 500 seeds)
 
-Graph-first: critical path start → 4–6 combat rooms → boss; branches: shop, treasure, elite (required), event shrine, extra combat, extra treasure, secret (probabilistic). Grid embedding guarantees no overlaps; obstacles never disconnect a room; spawn points keep 5 m from doors; encounter budgets scale with depth; validation retries up to 40 attempts. Seeds are shareable codes.
+Graph-first: critical path start → 4–6 combat rooms → boss; branches: shop, treasure, elite (required), event shrine, extra combat, extra treasure, secret (probabilistic). Grid embedding guarantees no overlaps; obstacles never disconnect a room; spawn points keep 5 m from doors; encounter budgets scale with depth; validation retries up to 40 attempts. The seed reproduces the floor; there is no screen to enter one yet.
 
 ## 9. Progression
 
-- **In-run:** sigils (choices biased toward your build tags), relics (16), gold, shop (sigils, relic, healing), shrine (trade 15% max HP for a relic choice), chests, secrets.
-- **Meta (Sanctum):** Echoes earned from rooms, elites, boss and achievements. The **Weaver's Constellation** skill tree grants permanent stat nodes, unlocks sigils in the loot pool and unlocks characters (Vessa by Echoes, Orin by defeating the Warden).
+- **In-run:** sigils (choices biased toward your build tags), relics (42), gold, shop (sigils, relic, healing), shrine (trade 15% max HP for a relic choice), chests, secrets.
+- **Meta (Sanctum):** Echoes earned from rooms, elites, boss and achievements. The **Weaver's Constellation** skill tree grants permanent stat nodes, and unlocks sigils in the loot pool. Heroes unlock on their own conditions (`src/data/characters.ts`), not through the tree.
 - **Achievements:** local achievement set designed to map 1:1 to Steam achievements later (no Steam calls without owner credentials).
 
 ## 10. UI / UX — screens and acceptance criteria
@@ -147,7 +148,7 @@ Graph-first: critical path start → 4–6 combat rooms → boss; branches: shop
 |---|---|
 | Main menu | Live 3D scene, title, New Run, Sanctum, Collection, Settings, Quit (desktop build only) |
 | Character select | Weaver portrait/model, stats, starting Loom, lock state + unlock condition |
-| Hero select, 3D (planned, H2) | All six heroes on pedestals, the focused one animated; locked heroes as statues with the condition and progress; stat bars with numbers; Echo unlocks |
+| Hero select, 3D (built, H2) | All six heroes on pedestals, the focused one animated; locked heroes as statues with the condition and progress; stat bars with numbers; Echo unlocks |
 | Weavers' Hearth (H3a–H3b: floor, stations, look, keepers, prompts and menu backdrop built; owner review pending; station screens and flow planned, H4–H5) | Walkable hub; seams with Sealed / Open / New / Cleared states (icon + text); Forge and Peddler screens with exact before → after values |
 | HUD | HP with delayed damage trail, mana, dash charges, Loom slots with active cast highlight + recharge, gold, relic row, boss bar with phase notches, room objective toasts, interact prompt, damage numbers (capped, toggleable), low-HP vignette |
 | Loom (crafting) | Slots in cast order with group brackets; bag of sigils; drag & drop (mouse) and select-and-place (keyboard/gamepad); per-cast mana, cast delay, recharge; compiler diagnostics; active synergies; tooltips with stats |
@@ -176,5 +177,5 @@ Common criteria: every screen operable by mouse, keyboard and gamepad; no hover-
 
 ## 13. Vertical Slice Scope
 
-1 biome (Forgotten Forest) · playable character Kaizz (+2 unlockable) · 7 enemy archetypes (≥ 5 required) · 1 three-phase boss · 32 sigils (≥ 15 required) · Loom crafting UI · inventory · HUD · procedural VFX and audio · meta progression and save.
-Out of scope for the slice: biomes 2–5, co-op, Steamworks calls (needs owner credentials), localization beyond EN/PT-BR.
+Original scope: 1 biome (Forgotten Forest) · playable character Kaizz (+2 unlockable) · 7 enemy archetypes (≥ 5 required) · 1 three-phase boss · 32 sigils (≥ 15 required) · Loom crafting UI · inventory · HUD · procedural VFX and audio · meta progression and save. All of it was built; the game has since grown to six floors, six heroes and 64 sigils (README).
+Out of scope for the slice: co-op, Steamworks calls (needs owner credentials), localization beyond EN/PT-BR.
