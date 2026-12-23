@@ -2,7 +2,7 @@
 // implemented biome on one seed, from the production bundle. No wave spawns and the HUD is hidden, so each view shows
 // the environment alone; the renderer's stats are read in every view, so before/after numbers come from the same tour.
 // Usage: npm run build && node e2e/worldtour.mjs [--label w1] [--quality medium] [--seed 8919] [--biome <id>]
-//   --shapes: instead, visit Forest fight rooms on seeds from --seed upward until each room shape (W3b) has two
+//   --shapes: instead, visit the fight rooms of --biome (Forest by default) on seeds from --seed upward until each room shape (W3b) has two
 //   captures (at most 8 seeds); the sheet is sheet-shapes.jpg.
 // Output: e2e/artifacts/world/<label>/*.png, tour.json there, and a contact sheet in docs/world/captures/<label>/.
 import { createRequire } from 'node:module';
@@ -27,7 +27,8 @@ const QUALITY = arg('quality', 'medium');
 const SEED = Number(arg('seed', '8919'));
 const ONLY = arg('biome', null);
 const SHAPES = process.argv.includes('--shapes');
-const SHAPE_IDS = ['glade', 'grove', 'ridge', 'hollow'];
+const SHAPE_BIOME = ONLY ?? 'biome.forgotten_forest';
+const SHAPE_IDS = { 'biome.forgotten_forest': ['glade', 'grove', 'ridge', 'hollow'], 'biome.abyssal_catacombs': ['nave', 'apse', 'flooded'] }[SHAPE_BIOME] ?? [];
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = path.join(root, 'e2e', 'artifacts', 'world', LABEL);
 const sheetDir = path.join(root, 'docs', 'world', 'captures', LABEL);
@@ -37,9 +38,9 @@ const PORT = 4191;
 const BASE = `http://localhost:${PORT}/`;
 const BIOMES = ['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins', 'biome.void_dimension', 'biome.prison_heart']
   .filter((b) => !ONLY || b === ONLY);
-/** One visit: a biome on a seed; in --shapes mode, Forest seeds counted upward from --seed. */
+/** One visit: a biome on a seed; in --shapes mode, one biome's seeds counted upward from --seed. */
 const VISITS = SHAPES
-  ? Array.from({ length: 8 }, (_, i) => ({ biome: 'biome.forgotten_forest', seed: SEED + i }))
+  ? Array.from({ length: 8 }, (_, i) => ({ biome: SHAPE_BIOME, seed: SEED + i }))
   : BIOMES.map((biome) => ({ biome, seed: SEED }));
 const shapeCount = Object.fromEntries(SHAPE_IDS.map((s) => [s, 0]));
 /** Room types in visiting order; a type the floor does not have is skipped. */
@@ -105,7 +106,7 @@ try {
       figure{margin:0;background:#1a1d23;border-radius:6px;overflow:hidden}
       img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
       figcaption{padding:5px 9px;font-size:12px;color:#c9c6bf}
-    </style></head><body><h1>KAIZZESCAPE world tour — ${LABEL} — ${SHAPES ? `Forest room shapes, seeds ${SEED}+` : `seed ${SEED}`}, ${QUALITY}, no waves, no HUD</h1><div class="grid">${items}</div></body></html>`);
+    </style></head><body><h1>KAIZZESCAPE world tour — ${LABEL} — ${SHAPES ? `${SHAPE_BIOME.replace('biome.', '')} room shapes, seeds ${SEED}+` : `seed ${SEED}`}, ${QUALITY}, no waves, no HUD</h1><div class="grid">${items}</div></body></html>`);
     const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 });
     await page.goto(pathToFileURL(html).href, { waitUntil: 'load' });
     const out = path.join(sheetDir, SHAPES ? 'sheet-shapes.jpg' : 'sheet-tour.jpg');

@@ -873,6 +873,9 @@ export const ENVIRONMENT = {
   shapeProps: {
     pillar: { height: 1.45, radiusTop: 0.3, radiusFoot: 0.4, flare: 0.62, flareHeight: 0.32, crown: 0.36, sides: 7, scaleJitter: 0.16 },
     root: { radius: 0.3, length: 1.15, height: 0.34, knots: 0.22, mossShare: 0.35, yawJitter: 0.35 },
+    /** Catacombs: nave and drowned columns, and the blocks of tomb walls and altars. */
+    column: { radius: 0.27, sides: 8, height: 1.25, foot: 0.78, footHeight: 0.2, capital: 0.8, lighten: 3, lean: 0.07, heightJitter: 0.12 },
+    tomb: { height: 0.72, thickness: 0.62, lighten: 2.5 },
   },
   /**
    * The Unraveler's chasm (Tile.Rift): an unlit near-black cover (a hole at any light level, under every overlay:

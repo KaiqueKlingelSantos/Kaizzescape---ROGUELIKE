@@ -55,8 +55,10 @@ export interface Room {
   neighbors: number[];
   /** The room's shape (stage 5); undefined for a plain rectangle. */
   shape?: RoomShapeId;
-  /** Tile indices of the obstacles the shape placed (grove pillars, ridge roots), for presentation to dress. */
+  /** Tile indices of the obstacles the shape placed, for presentation to dress. */
   shapeCells?: number[];
+  /** Those of `shapeCells` that stand alone as columns; the rest belong to a run (ridge, tomb wall, altar). */
+  shapePillars?: number[];
 }
 
 export interface Floor {
@@ -574,12 +576,16 @@ function shapeRooms(floor: Floor, biome: BiomeDef, seed: number): void {
       }
       if (!doorsReachAll(map, room)) continue;
       room.spawnPoints = [];
-      placeObstacles(map, room, rng, GEN.hazardChance);
+      // A flooded room already has its hazard: no second patch, and its doors must stay joined over dry floor.
+      const flooded = cells.some((c) => c.tile === Tile.Hazard);
+      placeObstacles(map, room, rng, flooded ? 0 : GEN.hazardChance);
+      if (flooded && !doorsJoinedDry(map, room)) continue;
       findSpawnPoints(map, room, rng);
       if (room.spawnPoints.length < GEN.minSpawnPoints || map.get(room.cx, room.cy) !== Tile.Floor) continue;
       room.waves = saved.waves.map((wave) => assignSpawns(room, wave.map((s) => s.enemyId), wave[0]?.elite ?? false, rng));
       room.shape = shape;
       room.shapeCells = cells.filter((c) => c.tile === Tile.Obstacle).map((c) => c.y * map.width + c.x);
+      room.shapePillars = cells.filter((c) => c.pillar).map((c) => c.y * map.width + c.x);
       kept = true;
     }
     if (!kept) restoreRoom(map, room, saved);
@@ -618,6 +624,7 @@ function restoreRoom(map: TileMap, room: Room, saved: SavedRoom): void {
   room.waves = saved.waves;
   room.shape = undefined;
   room.shapeCells = undefined;
+  room.shapePillars = undefined;
 }
 
 /** Back to the carved rectangle: plain floor owned by the room (fight rooms hold only floor, obstacles and hazards). */
@@ -628,6 +635,23 @@ function clearRoom(map: TileMap, room: Room): void {
       map.roomOf[y * map.width + x] = room.index;
     }
   }
+}
+
+/** True if every door reaches the room's center over plain floor, never stepping on the hazard. */
+function doorsJoinedDry(map: TileMap, room: Room): boolean {
+  const seen = new Set<number>();
+  const stack: Array<[number, number]> = [[room.cx, room.cy]];
+  while (stack.length) {
+    const [x, y] = stack.pop()!;
+    const i = y * map.width + x;
+    if (seen.has(i) || x < room.x || y < room.y || x >= room.x + room.w || y >= room.y + room.h || map.get(x, y) !== Tile.Floor) continue;
+    seen.add(i);
+    stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+  return room.doors.every((d) => {
+    const s = stepInside(room, d.tiles[1].x, d.tiles[1].y);
+    return seen.has(s.y * map.width + s.x);
+  });
 }
 
 /** True if every walkable tile of the room is reached from every door without leaving the room. */

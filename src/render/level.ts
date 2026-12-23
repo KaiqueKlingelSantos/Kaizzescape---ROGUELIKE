@@ -281,7 +281,7 @@ export class LevelView {
       this.spikeGeo = new THREE.ConeGeometry(0.09, 0.55, 4).translate(0, 0.27, 0);
       this.spikeMat = new THREE.MeshStandardMaterial({ color: mats.hazardSpike, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.35, roughness: 0.7, flatShading: true });
     } else {
-      this.spikeGeo = new THREE.PlaneGeometry(0.98, 0.98).rotateX(-Math.PI / 2);
+      this.spikeGeo = new THREE.PlaneGeometry(this.look.kit.hazard === 'pool' ? 1 : 0.98, this.look.kit.hazard === 'pool' ? 1 : 0.98).rotateX(-Math.PI / 2);
       this.spikeMat = new THREE.MeshStandardMaterial({ color: mats.hazardTile, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.06, roughness: 0.12, metalness: 0.25 });
     }
     const warn = ROLE_COLORS.arenaWarning;
@@ -748,16 +748,23 @@ export class LevelView {
     const { map } = this;
     const rocks: Array<[number, number]> = [];
     const stumps: Array<[number, number]> = [];
-    // Obstacles a room shape placed get their own dressing (W3b): grove pillars and ridge roots.
+    // Obstacles a room shape placed get their own dressing: standing columns (grove trunks, nave columns) and runs
+    // (ridge roots, tomb walls and altars).
     const pillars: Array<[number, number]> = [];
     const roots: Array<[number, number, boolean]> = [];
-    const shaped = new Map<number, { shape: string; horizontal: boolean }>();
+    const shaped = new Map<number, { pillar: boolean; horizontal: boolean }>();
     for (const room of this.floor.rooms) {
       if (!room.shapeCells?.length) continue;
       // Roots lie along the ridge, which can run along the room's short side: the axis comes from the cells.
       const axis = cellsAxis(room.shapeCells, map.width);
       const horizontal = axis ? axis === 'x' : room.w >= room.h;
-      for (const i of room.shapeCells) shaped.set(i, { shape: room.shape!, horizontal });
+      const columns = new Set(room.shapePillars);
+      const cells = new Set(room.shapeCells);
+      for (const i of cells) {
+        // A ridge is one thick line; other runs are single file, so each piece follows its own neighbors.
+        const own = room.shape === 'ridge' ? horizontal : cells.has(i - 1) || cells.has(i + 1);
+        shaped.set(i, { pillar: columns.has(i), horizontal: own });
+      }
     }
     for (let i = 0; i < map.tiles.length; i++) {
       if (map.tiles[i] !== Tile.Obstacle) continue;
@@ -765,7 +772,7 @@ export class LevelView {
       if (own) {
         const x = i % map.width;
         const y = (i / map.width) | 0;
-        if (own.shape === 'grove') pillars.push([x, y]);
+        if (own.pillar) pillars.push([x, y]);
         else roots.push([x, y, own.horizontal]);
         continue;
       }
@@ -806,8 +813,9 @@ export class LevelView {
     place(stumps, stumpGeo, crystal
       ? new THREE.MeshStandardMaterial({ color: this.look.materials.stump, roughness: 0.25, metalness: 0.1, emissive: glow, emissiveIntensity: 0.16, flatShading: true })
       : new THREE.MeshStandardMaterial({ color: this.look.materials.stump, roughness: 1, flatShading: true }));
-    if (pillars.length) this.buildShapePillars(pillars);
-    if (roots.length) this.buildShapeRoots(roots);
+    const crypt = this.look.kit.obstacle === 'coffin';
+    if (pillars.length) { if (crypt) this.buildCryptColumns(pillars); else this.buildShapePillars(pillars); }
+    if (roots.length) { if (crypt) this.buildTombWalls(roots); else this.buildShapeRoots(roots); }
   }
 
   /** Grove colonnades (W3b): old trunk stubs with a flared foot and a moss crown, one draw call. */
@@ -834,6 +842,66 @@ export class LevelView {
       mesh.setColorAt(i, this.tmpColor.setScalar(0.85 + hash2(x, y, 34) * 0.3));
     });
     this.group.add(mesh);
+  }
+
+  /** Catacomb columns (nave rows, drowned columns): a square foot, a banded shaft and a capital, one draw call. */
+  private buildCryptColumns(cells: Array<[number, number]>): void {
+    const P = ENVIRONMENT.shapeProps.column;
+    const stone = new THREE.Color(this.look.materials.rock).multiplyScalar(P.lighten);
+    const dark = stone.clone().multiplyScalar(0.72);
+    const lichen = new THREE.Color(this.look.materials.moss);
+    const geo = mergeGeometries([
+      tinted(new THREE.BoxGeometry(P.foot, P.footHeight, P.foot).translate(0, P.footHeight / 2, 0), dark),
+      tinted(new THREE.CylinderGeometry(P.radius, P.radius * 1.12, P.height, P.sides, 1, true).translate(0, P.footHeight + P.height / 2, 0), stone),
+      tinted(new THREE.CylinderGeometry(P.radius * 1.28, P.radius * 1.28, 0.12, P.sides).translate(0, P.footHeight + P.height * 0.3, 0), dark),
+      tinted(new THREE.CylinderGeometry(P.capital * 0.72, P.radius, 0.16, P.sides).translate(0, P.footHeight + P.height + 0.06, 0), stone),
+      tinted(new THREE.BoxGeometry(P.capital, 0.16, P.capital).translate(0, P.footHeight + P.height + 0.2, 0), stone.clone().multiplyScalar(1.12)),
+      tinted(new THREE.BoxGeometry(P.foot * 1.04, 0.05, P.foot * 1.04).translate(0, 0.03, 0), lichen),
+    ]);
+    const mesh = this.shapeMesh(geo, cells.length, 'level.cryptColumns');
+    cells.forEach(([x, y], i) => {
+      this.dummy.position.set(x + 0.5, 0, y + 0.5);
+      this.dummy.rotation.set((hash2(x, y, 40) - 0.5) * P.lean, 0, (hash2(x, y, 41) - 0.5) * P.lean);
+      this.dummy.scale.set(1, 1 - hash2(x, y, 42) * P.heightJitter, 1);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(i, this.dummy.matrix);
+      mesh.setColorAt(i, this.tmpColor.setScalar(0.88 + hash2(x, y, 43) * 0.24));
+    });
+    this.group.add(mesh);
+  }
+
+  /** Low tomb walls and altars: one block per cell with a coping slab and a dark burial niche on both faces. */
+  private buildTombWalls(cells: Array<[number, number, boolean]>): void {
+    const W = ENVIRONMENT.shapeProps.tomb;
+    const stone = new THREE.Color(this.look.materials.rock).multiplyScalar(W.lighten);
+    const bone = new THREE.Color(this.look.materials.grass);
+    const parts = [
+      tinted(new THREE.BoxGeometry(1, W.height, W.thickness).translate(0, W.height / 2, 0), stone),
+      tinted(new THREE.BoxGeometry(1.02, 0.12, W.thickness + 0.16).translate(0, W.height + 0.06, 0), stone.clone().multiplyScalar(1.2)),
+    ];
+    for (const face of [1, -1]) {
+      parts.push(tinted(new THREE.BoxGeometry(0.56, W.height * 0.5, 0.03).translate(0, W.height * 0.5, face * (W.thickness / 2 + 0.01)), stone.clone().multiplyScalar(0.25)));
+      parts.push(tinted(new THREE.IcosahedronGeometry(0.1, 0).translate(0.1, W.height * 0.36, face * (W.thickness / 2 + 0.03)), bone));
+    }
+    const mesh = this.shapeMesh(mergeGeometries(parts), cells.length, 'level.tombWalls');
+    cells.forEach(([x, y, horizontal], i) => {
+      this.dummy.position.set(x + 0.5, 0, y + 0.5);
+      this.dummy.rotation.set(0, horizontal ? 0 : Math.PI / 2, 0);
+      this.dummy.scale.setScalar(1);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(i, this.dummy.matrix);
+      mesh.setColorAt(i, this.tmpColor.setScalar(0.88 + hash2(x, y, 44) * 0.24));
+    });
+    this.group.add(mesh);
+  }
+
+  /** An instanced mesh for vertex-colored shape props, in the shadow pass. */
+  private shapeMesh(geo: THREE.BufferGeometry, count: number, name: string): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), count);
+    mesh.name = name;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
   }
 
   /** Ridge roots (W3b): a root lying along the ridge in each cell, with a knot and moss on some, one draw call. */

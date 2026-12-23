@@ -64,7 +64,7 @@ function floorDigest(f: Floor): number {
  * 500 seeds per biome. First digested with the generator as it was before the shape stage existed (2026-12-16,
  * 0f5c106); re-digested on 2026-12-22 when rooms were sealed beside their doors (KZS-065): against the old generator,
  * floors differ only by corridor tiles turned into wall, and about 7 % of seeds validate on an earlier attempt.
- * The Forest entry is generated with `shapes: false`: the plain floor under the shapes is the floor of before.
+ * Biomes with a shape table are generated with `shapes: false`: the plain floor under the shapes is the floor of before.
  */
 const GOLDEN: Array<[string, boolean, number]> = [
   ['biome.forgotten_forest', false, 102982481],
@@ -77,8 +77,8 @@ const GOLDEN: Array<[string, boolean, number]> = [
 ];
 
 describe('Room shapes (World Evolution W3b)', () => {
-  it('the pilot shapes only Forest fight rooms, with every shape weighted', () => {
-    expect(Object.keys(ROOM_SHAPES)).toEqual([forest.id]);
+  it('only the Forest and the Catacombs have shapes; the Forest shapes fight rooms, with every shape weighted', () => {
+    expect(Object.keys(ROOM_SHAPES)).toEqual([forest.id, 'biome.abyssal_catacombs']);
     const table = ROOM_SHAPES[forest.id];
     expect(Object.keys(table).sort()).toEqual(['combat', 'elite']);
     for (const entries of Object.values(table)) {
@@ -145,12 +145,12 @@ describe('Room shapes (World Evolution W3b)', () => {
     }
   }, 120_000);
 
-  it('every other biome, and the Forest without shapes, generates exactly the floors of before the stage (500 seeds each)', () => {
+  it('every biome without a table, and the shaped ones with shapes off, generate exactly the floors of before the stage (500 seeds each)', () => {
     const got: typeof GOLDEN = [];
     for (const [id, rift] of GOLDEN) {
       let h = 2166136261;
       for (let s = 1; s <= 500; s++) {
-        const floor = generateFloor(seedOf(s), BIOME_BY_ID.get(id)!, undefined, { rift, shapes: id !== forest.id });
+        const floor = generateFloor(seedOf(s), BIOME_BY_ID.get(id)!, undefined, { rift, shapes: !(id in ROOM_SHAPES) });
         expect(floor.rooms.every((r) => r.shape === undefined)).toBe(true);
         h = Math.imul(h ^ floorDigest(floor), 16777619);
       }
@@ -213,14 +213,14 @@ describe('Room shapes (World Evolution W3b)', () => {
 
   it('a shaped room keeps the main feature of its shape (doors cannot erase a ridge, colonnade or stepped wall)', () => {
     // Per-shape minimum of mask cells for the feature to read: a ridge or stepped wall is a line, a grove two lines.
-    const min: Record<RoomShapeId, number> = { glade: 8, grove: 5, ridge: 8, hollow: 10 };
+    const min: Partial<Record<RoomShapeId, number>> = { glade: 8, grove: 5, ridge: 8, hollow: 10 };
     const seen: Record<string, number[]> = {};
     for (let i = 1; i <= 300; i++) {
       const floor = generateFloor(seedOf(i), forest);
       for (const r of floor.rooms) {
         if (!r.shape) continue;
         const obstacles = r.shapeCells?.length ?? 0;
-        if (r.shape === 'grove' || r.shape === 'ridge') expect(obstacles, `${r.shape} room ${r.index} seed ${i}`).toBeGreaterThanOrEqual(min[r.shape]);
+        if (r.shape === 'grove' || r.shape === 'ridge') expect(obstacles, `${r.shape} room ${r.index} seed ${i}`).toBeGreaterThanOrEqual(min[r.shape]!);
         (seen[r.shape] ??= []).push(obstacles);
       }
     }

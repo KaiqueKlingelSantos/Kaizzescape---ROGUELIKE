@@ -5,7 +5,7 @@ import { Tile, type TileType } from './tilemap';
 
 /**
  * Room shape masks (World Evolution W3b, docs/world/PROCEDURAL_GENERATION.md §4). A mask turns floor into walls
- * (notches, stepped walls) or obstacles (pillars, ridges), never in a door's approach (`SHAPE_RULES.doorApproach`)
+ * (notches, stepped walls, an apse), obstacles (pillars, ridges, tombs) or the biome's hazard (flooded crypts), never in a door's approach (`SHAPE_RULES.doorApproach`)
  * or within `centerClear` of the room center. Doors can sit on any side, so a shape with a direction (grove, ridge, hollow)
  * tries each orientation and side and keeps the placement where the safety rules erase least of its main feature;
  * `keptShare` reports how much survived. The stage that applies a plan, checks it and lays the room out again is
@@ -15,6 +15,8 @@ export interface ShapeCell {
   x: number;
   y: number;
   tile: TileType;
+  /** The obstacle stands alone as a column (grove trunk, nave column), rather than being part of a run. */
+  pillar?: boolean;
 }
 
 export interface ShapePlan {
@@ -59,13 +61,13 @@ class MaskBuilder {
   }
 
   /** `core`: part of the shape's main feature (lines, ridge, stepped wall, glade notch), counted in `keptShare`. */
-  add(x: number, y: number, tile: TileType, core = true): void {
+  add(x: number, y: number, tile: TileType, core = true, pillar = false): void {
     const key = (y << 16) | x;
     const firstWish = core && !this.wantedCore.has(key);
     if (firstWish) this.wantedCore.add(key);
     if (this.seen.has(key) || !maskable(this.room, x, y)) return;
     this.seen.add(key);
-    this.cells.push({ x, y, tile });
+    this.cells.push(pillar ? { x, y, tile, pillar } : { x, y, tile });
     if (firstWish) this.keptCore++;
   }
 
@@ -112,7 +114,7 @@ function frames(room: Room): Frame[] {
   return [frame(room, long), frame(room, !long)];
 }
 
-const put = (m: MaskBuilder, f: Frame, along: number, across: number, tile: TileType) => (f.horizontal ? m.add(along, across, tile) : m.add(across, along, tile));
+const put = (m: MaskBuilder, f: Frame, along: number, across: number, tile: TileType, core = true, pillar = false) => (f.horizontal ? m.add(along, across, tile, core, pillar) : m.add(across, along, tile, core, pillar));
 
 /**
  * Builds every candidate placement, keeps those within 0.05 of the best surviving share and draws one of them.
@@ -148,7 +150,7 @@ function grovePlan(room: Room, rng: Rng, m: MaskBuilder): void {
   const lines = (b: MaskBuilder, c: C) => {
     for (const line of [c.f.center - c.o1, c.f.center + c.o2]) {
       if (line < c.f.acrossStart + 1 || line > c.f.acrossStart + c.f.acrossLength - 2) continue;
-      for (let p = c.f.alongStart + 1 + c.phase; p <= c.f.alongStart + c.f.alongLength - 2; p += R.spacing) put(b, c.f, p, line, Tile.Obstacle);
+      for (let p = c.f.alongStart + 1 + c.phase; p <= c.f.alongStart + c.f.alongLength - 2; p += R.spacing) put(b, c.f, p, line, Tile.Obstacle, true, true);
     }
   };
   lines(m, bestOf(room, candidates, lines, rng));
@@ -206,6 +208,90 @@ function hollowPlan(room: Room, rng: Rng, m: MaskBuilder): void {
   stepped(m, bestOf(room, frames(room), stepped, rng));
 }
 
+/** Catacombs: two mirrored rows of columns along the room, with low tomb walls filling some of the spans. */
+function navePlan(room: Room, rng: Rng, m: MaskBuilder): void {
+  const R = SHAPE_RULES.nave;
+  type C = { f: Frame; offset: number; phase: number };
+  const candidates: C[] = [];
+  for (const f of frames(room)) {
+    for (let offset = R.offset[0]; offset <= R.offset[1]; offset++) {
+      if (f.center - offset < f.acrossStart + 1 || f.center + offset > f.acrossStart + f.acrossLength - 2) continue;
+      for (let phase = 0; phase < R.spacing; phase++) candidates.push({ f, offset, phase });
+    }
+  }
+  if (!candidates.length) return;
+  const columns = (b: MaskBuilder, { f, offset, phase }: C) => {
+    for (const line of [f.center - offset, f.center + offset]) {
+      for (let p = f.alongStart + 1 + phase; p <= f.alongStart + f.alongLength - 2; p += R.spacing) put(b, f, p, line, Tile.Obstacle, true, true);
+    }
+  };
+  const best = bestOf(room, candidates, columns, rng);
+  columns(m, best);
+  const { f, offset, phase } = best;
+  const standing = (p: number, line: number) => (f.horizontal ? maskable(room, p, line) : maskable(room, line, p));
+  for (const line of [f.center - offset, f.center + offset]) {
+    let walled = false;
+    for (let p = f.alongStart + 1 + phase; p + R.spacing <= f.alongStart + f.alongLength - 2; p += R.spacing) {
+      walled = !walled && rng.chance(R.wallChance) && Array.from({ length: R.spacing + 1 }, (_, k) => p + k).every((q) => standing(q, line));
+      if (walled) for (let k = 1; k < R.spacing; k++) put(m, f, p + k, line, Tile.Obstacle, false);
+    }
+  }
+}
+
+/** Catacombs: one end of the room rounded into a chapel apse (walls), with an altar tomb standing in it. */
+function apsePlan(room: Room, rng: Rng, m: MaskBuilder): void {
+  const R = SHAPE_RULES.apse;
+  type C = { f: Frame; far: boolean };
+  const candidates: C[] = frames(room).flatMap((f) => [{ f, far: false }, { f, far: true }]);
+  const at = ({ f, far }: C, fromEnd: number) => (far ? f.alongStart + f.alongLength - 1 - fromEnd : f.alongStart + fromEnd);
+  const round = (b: MaskBuilder, c: C) => {
+    const half = c.f.acrossLength / 2;
+    const depth = Math.min(half, c.f.alongLength * R.maxDepthShare);
+    for (let d = 0; d < depth; d++) {
+      const allowed = half * Math.sqrt(Math.max(0, 1 - ((depth - d - 0.5) / depth) ** 2));
+      for (let a = 0; a < c.f.acrossLength; a++) if (Math.abs(a + 0.5 - half) > allowed) put(b, c.f, at(c, d), c.f.acrossStart + a, Tile.Wall);
+    }
+  };
+  // The altar stands whole or not at all, so an end where it fits (no door behind it) is preferred.
+  const altar = (c: C): Array<[number, number]> => Array.from({ length: R.altarHalf * 2 + 1 }, (_, i) => [at(c, R.altarInset), c.f.center + i - R.altarHalf]);
+  const fits = (c: C) => altar(c).every(([p, q]) => (c.f.horizontal ? maskable(room, p, q) : maskable(room, q, p)));
+  const roomy = candidates.filter(fits);
+  const best = bestOf(room, roomy.length ? roomy : candidates, round, rng);
+  round(m, best);
+  if (fits(best)) for (const [p, q] of altar(best)) put(m, best.f, p, q, Tile.Obstacle, false);
+}
+
+/** Catacombs: one side of the room under Black Water. Doors on that side keep a dry causeway to the center line. */
+function floodedPlan(room: Room, rng: Rng, m: MaskBuilder): void {
+  const R = SHAPE_RULES.flooded;
+  const phase = rng.int(0, R.columnSpacing);
+  const ragged = Array.from({ length: Math.max(room.w, room.h) }, () => rng.chance(R.ragged));
+  type C = { f: Frame; side: number };
+  const candidates: C[] = frames(room).flatMap((f) => [{ f, side: -1 }, { f, side: 1 }]);
+  const water = (b: MaskBuilder, { f, side }: C, columns: boolean) => {
+    const last = side < 0 ? f.center - f.acrossStart : f.acrossStart + f.acrossLength - 1 - f.center;
+    const shore = Math.max(R.start, last - R.maxDepth + 1);
+    // Dry strips from the center line to each door on the flooded side, as far out as the door: straight in for a door
+    // on the flooded wall, along the end wall for a door on that wall. Doors on the dry side need none.
+    const dry: Array<{ p: number; upTo: number }> = [];
+    for (const d of room.doors) {
+      const [along, across] = f.horizontal ? [d.tiles[1].x, d.tiles[1].y] : [d.tiles[1].y, d.tiles[1].x];
+      const row = (across - f.center) * side;
+      if (row <= 0) continue;
+      dry.push({ p: Math.min(Math.max(along, f.alongStart + R.causeway), f.alongStart + f.alongLength - 1 - R.causeway), upTo: row });
+    }
+    for (let i = 0; i < f.alongLength; i++) {
+      const p = f.alongStart + i;
+      for (let k = shore + (ragged[i] ? 1 : 0); k <= last; k++) {
+        if (dry.some((a) => k <= a.upTo && Math.abs(p - a.p) <= R.causeway)) continue;
+        const column = k === shore + R.columnRow && i % R.columnSpacing === phase && i > 0 && i < f.alongLength - 1;
+        if (column) { if (columns) put(b, f, p, f.center + side * k, Tile.Obstacle, false, true); } else put(b, f, p, f.center + side * k, Tile.Hazard);
+      }
+    }
+  };
+  water(m, bestOf(room, candidates, (b, c) => water(b, c, false), rng), true);
+}
+
 /** The plan of a shape in `room`, drawn from `rng`. Pure: it reads the room's rectangle and doors only. */
 export function planShape(shape: RoomShapeId, room: Room, rng: Rng): ShapePlan {
   const m = new MaskBuilder(room);
@@ -214,6 +300,9 @@ export function planShape(shape: RoomShapeId, room: Room, rng: Rng): ShapePlan {
     case 'grove': grovePlan(room, rng, m); break;
     case 'ridge': ridgePlan(room, rng, m); break;
     case 'hollow': hollowPlan(room, rng, m); break;
+    case 'nave': navePlan(room, rng, m); break;
+    case 'apse': apsePlan(room, rng, m); break;
+    case 'flooded': floodedPlan(room, rng, m); break;
   }
   return { cells: m.cells, keptShare: m.keptShare, keptCore: m.keptCore };
 }

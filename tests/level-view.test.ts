@@ -107,6 +107,21 @@ describe('Citadel presentation pieces', () => {
 });
 
 describe('Catacomb presentation pieces', () => {
+  it('Catacomb shapes are dressed as crypt columns and tomb walls, Forest shapes as trunks and roots', () => {
+    const names = (id: string, seeds: number[]) => {
+      const biome = BIOMES.find((b) => b.id === id)!;
+      const found = new Set<string>();
+      for (const s of seeds) {
+        const view = new LevelView(generateFloor(s, biome), biome);
+        view.group.traverse((o) => { if (/^level\.(shape|crypt|tomb)/.test(o.name)) found.add(o.name); });
+        view.dispose();
+      }
+      return [...found].sort();
+    };
+    expect(names('biome.abyssal_catacombs', [8919, 8920])).toEqual(['level.cryptColumns', 'level.tombWalls']);
+    expect(names('biome.forgotten_forest', [8919, 8920, 8921])).toEqual(['level.shapePillars', 'level.shapeRoots']);
+  });
+
   it('every catacomb enemy model builds with valid geometry', () => {
     for (const id of ['enemy.lamplighter', 'enemy.carillon', 'enemy.crawler', 'enemy.crawler_half', 'enemy.echo_thief', 'enemy.morvane', 'enemy.wax_ember', 'enemy.wax_tallow']) {
       const def = getEnemy(id);

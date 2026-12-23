@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-23 — Catacomb room shapes
+
+**Status: Implemented, awaiting the owner's review. Catacomb objects not started.**
+
+**Built** (`docs/world/PROCEDURAL_GENERATION.md` §4.1): three layouts for Catacomb fight rooms (nave, apse, flooded crypt), with crypt columns, tomb walls and altars. Pools of water, blood and thread are now drawn without gaps between tiles.
+
+**Verified:** `npm run typecheck` clean; `npm test` 737 passed, 2 opt-in skipped; `npm run bench` 12/12; build OK; browser flows 78/78; `renderstats --check` OK for the default scenes and for the Catacombs; `soak` OK; 3,000 seeds valid. No real GPU or device was measured, and no person has played the new rooms yet.
+
 ## 2026-12-23 — Destructible objects, Forest pilot
 
 **Status: Implemented in the Forest, awaiting the owner's review. Other biomes not started.**

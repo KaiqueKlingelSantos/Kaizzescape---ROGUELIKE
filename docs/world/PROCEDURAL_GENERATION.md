@@ -92,6 +92,25 @@ Measured (`QA_WORLD_REPORT.md` §3.1): 4–5.5 ms average, p99 13–22 ms and ma
 - Hazard patches (1,000 seeds): 41.8 % of plain fight rooms and 42.3 % of shaped ones have one, 7.8 and 7.6 tiles per patch.
 - Some hollow rooms fall to 67.6 % open (deep steps in a small room). The criterion is the mean per shape; the minimum is recorded for the playtest.
 
+### 4.1 Catacomb shapes (built 2026-12-23)
+
+Same stage, seed streams, safety rules and fallback as the Forest, with three masks of their own (`tests/catacomb-shapes.test.ts`, 8 tests, written before the code). Capture: `captures/catacomb-shapes/rooms.jpg`.
+
+| Shape | Mask | What it changes in a fight |
+|---|---|---|
+| **nave** | Two mirrored rows of columns, 3 tiles apart, 3–4 from the center line. Low tomb walls fill some spans, never two in a row | Three aisles: columns break sight lines, tomb walls block a lane |
+| **apse** | One end rounded like a chapel (walls), with a 3-tile altar in it | A funnel at one end, open ground at the other |
+| **flooded** | Black Water from one wall toward the center, at most 6 rows, with drowned columns | Less dry ground: crossing the water is a choice |
+
+- **The flooded crypt never forces damage.** Dry causeways lead to every door on the flooded side, a try is discarded unless every door reaches the center over dry floor, and nobody spawns in the water. It gets no second hazard patch.
+- **Altar:** placed whole or not at all, and the shape prefers an end where it fits.
+- **Presentation:** `room.shapePillars` separates standing columns from runs, so the renderer no longer guesses from the shape's name. Before this, any biome other than the Forest would have drawn its shapes as roots.
+- **Other floors:** 400 Forest floors are identical before and after. Catacomb floors with `shapes: false` keep their golden digest.
+
+**Measured** (3,000 seeds, 20,948 fight rooms): 99.1 % shaped; nave 32.8 %, apse 33.5 %, flooded 32.8 %; walkable share 93.6, 88.5 and 97.5 %; water covers 28.1 % of a flooded crypt; generation p99 13.5 ms. 72 % of apses hold their altar (200 seeds).
+
+**Effect on play** (24 floors with the bot, with and without shapes): 24 of 24 floors completed both ways, 141 s and 142 s on average. Without invincibility the bot won 5.21 fights per floor both ways. The bot does not avoid water, so how the flooded crypt feels needs a person.
+
 ## 5. Population additions (design, Phase 5)
 
 - A `poi` stream places thread caches (0–2) in the decor band of non-boss, non-start rooms, and swaps at most one optional combat branch for the Lantern Circle (≤ 1 per floor).

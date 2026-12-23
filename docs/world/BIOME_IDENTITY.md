@@ -10,7 +10,7 @@
 | Aspect | Finding |
 |---|---|
 | Color, light, props, enemies, boss, music | Different in every biome |
-| Room layout | Only the Forest has room shapes. On the same seed, Citadel, Ruins and Void share the same tile map |
+| Room layout | Only the Forest had room shapes at the time of the audit; the Catacombs got theirs on 2026-12-23. On the same seed, Citadel, Ruins and Void still share the same tile map |
 | Things to interact with inside a room | None anywhere before this pilot |
 | Ambient sound | None in any biome |
 
@@ -18,10 +18,10 @@ The largest gap is therefore **structure**, then **interaction**, then **ambienc
 
 ## 2. Identity per biome
 
-| Biome | Verb | Structure (proposal, except Forest) | Plain object | Healing object | Dangerous object | Rare element (proposal) |
+| Biome | Verb | Structure (proposal, except where built) | Plain object | Healing object | Dangerous object | Rare element (proposal) |
 |---|---|---|---|---|---|---|
 | **Forgotten Forest** | *Grows over* | Glades, groves, ridges, hollows (built) | Traveler's Cocoon (built) | Sap Bloom (built) | Sporeswell, explodes (built) | A cocoon that still breathes |
-| **Abyssal Catacombs** | *Answers* | Pillared aisles, apses, flooded halves | Votive jar | Candle shrine | Cracked bell: a ring that shoves everything back | A bell that opens a niche |
+| **Abyssal Catacombs** | *Answers* | Pillared naves, apses, flooded crypts (built) | Votive jar | Candle shrine | Cracked bell: a ring that shoves everything back | A bell that opens a niche |
 | **Crimson Citadel** | *Bargains* | Courtyards, cross halls, daises | Tithe coffer | Blood chalice | Ember brazier: leaves burning ground | A coffer that asks for health |
 | **Arcane Ruins** | *Records* | Shelf aisles, lecture rings, studies | Reading desk | Ink well of light | Unstable prism: splits the spell that hits it | A page that names a synergy |
 | **Void Dimension** | *Unravels* | Islands, broken rings | Thread spool | Star seed | Collapsing knot: pulls, then releases | An echo of a past run |
@@ -40,6 +40,6 @@ Each dangerous object does something different on purpose. It should change how 
 | Risk | Strategy |
 |---|---|
 | Generation changes break seeds or reachability | New stages use their own random streams; the golden digests stay; reachability is tested on hundreds of floors |
-| The non-Forest shapes would be drawn as Forest roots (`render/level.ts`) | Fix the drawing before shaping a second biome |
+| A new biome's shapes would be drawn with another biome's props | Solved: columns and runs are told apart by data, and each kit has its own models |
 | Rewards inflate the economy | A simulated budget per floor, with a test that fails when it is exceeded |
 | Clutter hides threats | At most five objects in a room (measured on 400 floors), kept to room edges and 1.3 tiles apart, one accent color each |
