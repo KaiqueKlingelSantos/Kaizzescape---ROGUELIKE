@@ -6,6 +6,7 @@ import { TEAM_ENEMY, type BeamSegment } from '../sim/types';
 import type { World } from '../sim/world';
 import type { ParticleSystem } from './particles';
 import { disposeTree } from './dispose';
+import { fieldSheet, fxClock, fxMaterial, glyphSheet, tailCone, waveSheet } from './fxMaterials';
 
 /**
  * Pooled, allocation-free (per frame) views for transient magic: projectiles (instanced, HDR cores
@@ -16,6 +17,8 @@ import { disposeTree } from './dispose';
 const HOSTILE_RIM = new THREE.Color(2.6, 0.25, 0.75);
 const tmpColor = new THREE.Color();
 const tmpObj = new THREE.Object3D();
+/** A bolt's tail: how much of its path it still holds, in seconds, and its length limits (m). */
+const BOLT_TAIL = { seconds: 0.09, min: 0.25, max: 1.5 } as const;
 /** Points per weaver thread (a gentle sag). */
 const THREAD_POINTS = 9;
 
@@ -79,6 +82,8 @@ export class FxView {
   private readonly orbs: InstancedPool;
   private readonly shards: InstancedPool;
   private readonly halos: InstancedPool;
+  /** What bolts drag behind them (as long as they are fast). */
+  private readonly tails: InstancedPool;
   private readonly hostileCores: InstancedPool;
   private readonly hostileHalos: InstancedPool;
   private readonly coins: InstancedPool;
@@ -123,7 +128,8 @@ export class FxView {
     shardGeo.scale(1.9, 0.55, 0.55);
     this.orbs = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 1024);
     this.shards = new InstancedPool(shardGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), 512);
-    this.halos = new InstancedPool(sphere, additive(0.32), 1024);
+    this.halos = new InstancedPool(sphere, fxMaterial('halo', 0.75), 1024);
+    this.tails = new InstancedPool(tailCone(), fxMaterial('tail', 0.8), 1024);
     this.hostileCores = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: 0x12030a }), 512);
     this.hostileHalos = new InstancedPool(sphere, additive(0.55), 512);
     const coinGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.04, 10);
@@ -134,7 +140,7 @@ export class FxView {
     this.boonRings = new InstancedPool(new THREE.TorusGeometry(0.2, 0.05, 6, 18), new THREE.MeshBasicMaterial({ color: new THREE.Color(...ROLE_COLORS.pickupBoon) }), 16);
     this.orbitals = new InstancedPool(shardGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), COMBAT.orbitalCap);
     this.wisps = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 16);
-    for (const p of [this.halos, this.orbs, this.shards, this.hostileHalos, this.hostileCores, this.coins, this.healOrbs, this.manaMotes, this.boonRings, this.orbitals, this.wisps]) this.group.add(p.mesh);
+    for (const p of [this.halos, this.tails, this.orbs, this.shards, this.hostileHalos, this.hostileCores, this.coins, this.healOrbs, this.manaMotes, this.boonRings, this.orbitals, this.wisps]) this.group.add(p.mesh);
     for (let i = 0; i < 4; i++) {
       const light = new THREE.PointLight(0xffffff, 0, 9, 2);
       light.position.set(0, -100, 0);
@@ -153,7 +159,7 @@ export class FxView {
     const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0.01, 0, 0)]);
     // The throne's plain flat-shaded standard material (built lazily at the Sovereign's phase 2).
     const throne = new THREE.MeshStandardMaterial({ flatShading: true });
-    return [new THREE.Mesh(g, additiveMaterial()), new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide)), new THREE.Mesh(g, hostileCoreMaterial()), new THREE.Line(lineGeo, arcMaterial()), new THREE.Mesh(g, throne)];
+    return [new THREE.Mesh(g, additiveMaterial()), new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide)), ...(['wave', 'field', 'glyph'] as const).map((k) => new THREE.Mesh(g, fxMaterial(k))), new THREE.Mesh(g, hostileCoreMaterial()), new THREE.Line(lineGeo, arcMaterial()), new THREE.Mesh(g, throne)];
   }
 
   // ------------------------------------------------------------------ transients
@@ -252,12 +258,10 @@ export class FxView {
    * a filled bright disc hid the boss (audit R1).
    */
   shockwave(x: number, y: number, radius: number, color: number, hostile: boolean, big: boolean, flash = true, ringHdr = 1.5): void {
-    const ring = this.take(this.ringPool, () => {
-      const g = new THREE.RingGeometry(0.82, 1, 48);
-      g.rotateX(-Math.PI / 2);
-      return new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide));
-    });
+    const ring = this.take(this.ringPool, () => new THREE.Mesh(waveSheet(), fxMaterial('wave')));
     ring.position.set(x, 0.06, y);
+    // No two blasts tear the same way.
+    ring.rotation.y = Math.random() * Math.PI * 2;
     (ring.material as THREE.MeshBasicMaterial).color.copy(hostile ? HOSTILE_RIM : hdr(color, ringHdr));
     this.transients.push({ obj: ring, life: 0.32, maxLife: 0.32, kind: 'ring', radius: Math.max(0.4, radius) });
     if (flash && radius >= 1.2) {
@@ -279,11 +283,7 @@ export class FxView {
    * `ripple` expands fast (immune shield). Same material variant as the shock ring (prewarmed).
    */
   hexMark(x: number, y: number, radius: number, color: number, wantedHdr: number, life: number, kind: 'glyph' | 'ripple'): void {
-    const m = this.take(this.hexPool, () => {
-      const g = new THREE.RingGeometry(0.84, 1, 6);
-      g.rotateX(-Math.PI / 2);
-      return new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide));
-    });
+    const m = this.take(this.hexPool, () => new THREE.Mesh(glyphSheet(), fxMaterial('glyph')));
     if (kind === 'glyph') {
       m.position.set(x, 0.07, y);
       m.rotation.set(0, Math.random() * Math.PI, 0, 'XYZ');
@@ -309,6 +309,7 @@ export class FxView {
   // ------------------------------------------------------------------ per frame
   update(dt: number, world: World): void {
     this.time += dt;
+    fxClock.value = this.time;
     this.trailToggle = !this.trailToggle;
     this.updateProjectiles(world);
     this.updateZones(world);
@@ -336,7 +337,7 @@ export class FxView {
   }
 
   private updateProjectiles(world: World): void {
-    this.orbs.begin(); this.shards.begin(); this.halos.begin(); this.hostileCores.begin(); this.hostileHalos.begin();
+    this.orbs.begin(); this.shards.begin(); this.halos.begin(); this.tails.begin(); this.hostileCores.begin(); this.hostileHalos.begin();
     for (const p of world.projectiles) {
       if (!p.active) continue;
       const h = p.team === TEAM_ENEMY ? 0.8 : 0.95;
@@ -355,20 +356,23 @@ export class FxView {
         tmpObj.scale.setScalar(r * 0.9);
         this.shards.push(tmpObj, core);
       } else {
-        tmpObj.scale.setScalar(r * (p.shape === 'heavyOrb' ? 0.85 : 0.7));
+        const k = r * (p.shape === 'heavyOrb' ? 0.85 : 0.62);
+        tmpObj.scale.set(k * 1.35, k, k);
         this.orbs.push(tmpObj, core);
       }
-      tmpObj.scale.setScalar(r * (p.shape === 'heavyOrb' ? 2.2 : 1.9));
+      tmpObj.scale.setScalar(r * (p.shape === 'heavyOrb' ? 2.6 : 2.3));
       this.halos.push(tmpObj, hdr(p.color, 1.2));
+      const length = Math.min(BOLT_TAIL.max, Math.hypot(p.vx, p.vy) * BOLT_TAIL.seconds);
+      if (length < BOLT_TAIL.min) continue;
+      tmpObj.scale.set(length, r * 0.95, r * 0.95);
+      this.tails.push(tmpObj, hdr(p.color, 1.5));
     }
-    this.orbs.end(); this.shards.end(); this.halos.end(); this.hostileCores.end(); this.hostileHalos.end();
+    this.orbs.end(); this.shards.end(); this.halos.end(); this.tails.end(); this.hostileCores.end(); this.hostileHalos.end();
   }
 
   private zoneMesh(pool: THREE.Mesh[], i: number, trap: boolean): THREE.Mesh {
     if (pool[i]) return pool[i];
-    const g = trap ? new THREE.RingGeometry(0.55, 1, 6, 1) : new THREE.CircleGeometry(1, 40);
-    g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide));
+    const m = trap ? new THREE.Mesh(glyphSheet(), fxMaterial('glyph')) : new THREE.Mesh(fieldSheet(), fxMaterial('field'));
     pool[i] = m;
     this.group.add(m);
     return m;
@@ -383,8 +387,8 @@ export class FxView {
       const fadeIn = Math.min(1, (a.maxLife - a.life) * 6);
       const fadeOut = Math.min(1, a.life * 2);
       const mat = m.material as THREE.MeshBasicMaterial;
-      mat.color.copy(hdr(a.color, 0.55 + Math.sin(this.time * 5 + i) * 0.12));
-      mat.opacity = 0.55 * fadeIn * fadeOut;
+      mat.color.copy(hdr(a.color, 0.95));
+      mat.opacity = 0.7 * fadeIn * fadeOut;
       if (Math.random() < 0.35) {
         const ang = Math.random() * Math.PI * 2;
         const rr = Math.sqrt(Math.random()) * a.radius;
@@ -398,7 +402,7 @@ export class FxView {
       m.position.set(t.x, 0.05, t.y);
       m.rotation.y = this.time * (t.armTime > 0 ? 0.6 : 2.2);
       const armed = t.armTime <= 0;
-      m.scale.setScalar(armed ? 0.7 + Math.sin(this.time * 8) * 0.05 : 0.5);
+      m.scale.setScalar(armed ? 0.85 + Math.sin(this.time * 6) * 0.04 : 0.6);
       const mat = m.material as THREE.MeshBasicMaterial;
       mat.color.copy(hdr(t.color, armed ? 1.25 : 0.7));
       mat.opacity = armed ? 0.8 : 0.45;

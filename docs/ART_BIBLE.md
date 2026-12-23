@@ -1,5 +1,7 @@
 # KAIZZESCAPE: Art Bible
 
+> For environments, creatures and interface, `docs/visual-overhaul/ART_DIRECTION_2.md` extends this document and wins where they differ.
+
 > The rules every visual in the game follows. The numbers live in code as data, in `src/data/artDirection.ts` (and `src/data/biomes.ts` for base palettes), and `tests/art-direction.test.ts` checks the rules that can be checked automatically.
 > The identity is 100% original. Reference games (Hades, Dead Cells, Noita, Wizard of Legend, Magicraft) set a quality bar only: no character, UI, logo, VFX shape, signature palette, typography or screen composition is copied or imitated.
 

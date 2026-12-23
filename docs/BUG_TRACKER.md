@@ -20,6 +20,9 @@
 
 | ID | Sev | Area | Description | Fix | Evidence |
 |---|---|---|---|---|---|
+| KZS-077 | S3 | Visual | Shaded leaves and walls of the new Forest fell to near black: 20 % of the screen, limit 15 %. Introduced and fixed within the visual overhaul. | `SurfaceLook.air` lights only what is darker than itself | `boundary-probe --check`: 8.5 %; `tests/surface-shader.test.ts` |
+| KZS-076 | S3 | Performance (hitch) | Shader programs died with their last material and were compiled again on the next floor (12 on entering the Hearth). | `ProgramPins` keeps them for the session | `soak --hearth`: 0 compiled; `tests/program-pins.test.ts` |
+| KZS-075 | S3 | Visual | The Forest floor was drawn in the Hearth's colors: the program cache key lacked the biome's ground colors. Introduced and fixed within the visual overhaul. | The key includes the ground code | `tests/surface-shader.test.ts` |
 | KZS-074 | S3 | Shop | The shop took gold for a relic the player already owned. | The purchase is refused with a message, EN and PT-BR | `tests/combat-fixes.test.ts` |
 | KZS-073 | S3 | Combat | Striking foes that were still arriving (immune) restored mana, and stepping on and off broken ground hurt more often than standing on it. | Immune hits give no mana; the hazard timer keeps running off the hazard | `tests/combat-fixes.test.ts` |
 | KZS-072 | S3 | Bosses | Ground strikes begun before a phase change kept landing, and phase 3 could shorten a warning below the fair minimum. | The repeats stop with the phase; `COMBAT.bossMinTelegraph` 0.6 s | `tests/combat-fixes.test.ts` |

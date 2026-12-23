@@ -54,7 +54,7 @@ export class SanctumScreen implements Screen {
     this.balance.append(icon('echoes'), t('sanctum.balance', { n: formatNumber(this.ctx.profile.echoes) }));
     clear(this.tabs);
     const names: Record<SanctumTab, StringKey> = { constellation: 'sanctum.tabConstellation', collection: 'sanctum.tabCollection', achievements: 'sanctum.tabAchievements', history: 'sanctum.tabHistory' };
-    for (const id of ORDER) this.tabs.append(navButton(t(names[id]), () => { this.tab = id; this.render(); }, `tab${this.tab === id ? ' active' : ''}`, { role: 'tab', 'aria-selected': String(this.tab === id) }));
+    for (const id of ORDER) this.tabs.append(navButton(t(names[id]), () => { this.tab = id; this.render(); this.tabs.querySelector<HTMLElement>('.tab.active')?.focus({ preventScroll: true }); }, `tab${this.tab === id ? ' active' : ''}`, { role: 'tab', 'aria-selected': String(this.tab === id) }));
     clear(this.body);
     if (this.tab === 'constellation') this.renderConstellation();
     else if (this.tab === 'collection') this.renderCollection();

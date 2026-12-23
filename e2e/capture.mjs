@@ -24,6 +24,9 @@ const arg = (name, fallback) => {
 };
 const LABEL = arg('label', 'baseline');
 const ONLY = arg('only', '') ? new Set(arg('only', '').split(',')) : null;
+/** `--only` takes scene names or their beginnings (`3x` is every element). Groups without a wanted scene are skipped. */
+const wanted = (name) => !ONLY || [...ONLY].some((o) => name.startsWith(o));
+const wants = (...groups) => !ONLY || [...ONLY].some((o) => groups.some((g) => o.startsWith(g) || g.startsWith(o)));
 const QUALITY = arg('quality', '');
 // The results screen comes about 16 frames after the run ends. Under SwiftShader a High or Ultra frame takes about
 // a second, so the wait is generous (KZS-045); the frame count, not wall time, is what the game controls.
@@ -35,7 +38,9 @@ const outDir = path.join(root, 'e2e', 'artifacts', 'capture', LABEL);
 const sheetDir = path.join(root, 'docs', 'visual', LABEL);
 mkdirSync(outDir, { recursive: true });
 mkdirSync(sheetDir, { recursive: true });
-const PORT = 4181;
+// `--port`, `--dpr 1` and `--no-sheets` let independent parts of a review run side by side.
+const PORT = Number(arg('port', '4181'));
+const DPR = Number(arg('dpr', '2'));
 const BASE = `http://localhost:${PORT}/`;
 const SEED = 8919;
 const VIEW = { width: 1280, height: 720 };
@@ -60,7 +65,7 @@ const captures = [];
 const errors = [];
 
 async function openGame(browser, query = '') {
-  const page = await browser.newPage({ viewport: VIEW, deviceScaleFactor: 2 });
+  const page = await browser.newPage({ viewport: VIEW, deviceScaleFactor: DPR });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(`${e.message}\n${e.stack ?? ''}`));
   await page.goto(`${BASE}?debug=1&seed=${SEED}${query}`, { waitUntil: 'load' });
@@ -76,7 +81,7 @@ async function settle(page, ms = 0) {
 }
 
 async function shot(page, name, title, group) {
-  if (ONLY && !ONLY.has(name)) return;
+  if (!wanted(name)) return;
   await settle(page);
   const file = path.join(outDir, `${name}.png`);
   await page.screenshot({ path: file });
@@ -107,277 +112,298 @@ const ELEMENTS = ['fire', 'ice', 'lightning', 'poison', 'arcane', 'shadow', 'lig
 const ENEMIES = ['enemy.thornling', 'enemy.sporecaster', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.shaman', 'enemy.gloomwing', 'enemy.bramblebomb'];
 
 async function scenes(browser) {
+  let page;
   // ---------------------------------------------------------------- menus
-  let page = await openGame(browser);
-  await page.waitForTimeout(2500);
-  await shot(page, '01-menu', 'Main menu (live 3D backdrop)', 'ui');
-  // Play lands in the Hearth; the Hall of Weavers there opens the hero select (spec HUB_AND_PROGRESSION D9, D14).
-  const inHearth = () => page.waitForFunction(() => { const s = window.__kzs.state(); return s.state === 'run' && s.hub === true && s.screens === 0; }, null, { timeout: 60000 });
-  await page.click('#btn-new-run');
-  await inHearth();
-  await stage(page, 'station', 'station.hall');
-  await page.waitForTimeout(400);
-  await page.keyboard.press('KeyE');
-  await page.waitForSelector('.char-card');
-  await page.waitForTimeout(900);
-  await shot(page, '02-character-select', 'Character select', 'ui');
-  await page.keyboard.press('Escape');
-  await inHearth();
-  await page.evaluate(() => window.__kzs.toMenu());
-  await page.waitForSelector('#btn-new-run');
-  await page.waitForTimeout(700);
-  const menuItems = page.locator('.menu-item');
-  {
-    await menuItems.nth(1).click();
+  if (wants('01', '02', '03', '04')) {
+    page = await openGame(browser);
+    await page.waitForTimeout(2500);
+    await shot(page, '01-menu', 'Main menu (live 3D backdrop)', 'ui');
+    // Play lands in the Hearth; the Hall of Weavers there opens the hero select (spec HUB_AND_PROGRESSION D9, D14).
+    const inHearth = () => page.waitForFunction(() => { const s = window.__kzs.state(); return s.state === 'run' && s.hub === true && s.screens === 0; }, null, { timeout: 60000 });
+    await page.click('#btn-new-run');
+    await inHearth();
+    await stage(page, 'station', 'station.hall');
+    await page.waitForTimeout(400);
+    await page.keyboard.press('KeyE');
+    await page.waitForSelector('.char-card');
     await page.waitForTimeout(900);
-    await shot(page, '03-sanctum', 'Sanctum (meta progression)', 'ui');
+    await shot(page, '02-character-select', 'Character select', 'ui');
     await page.keyboard.press('Escape');
+    await inHearth();
+    await page.evaluate(() => window.__kzs.toMenu());
+    await page.waitForSelector('#btn-new-run');
     await page.waitForTimeout(700);
+    const menuItems = page.locator('.menu-item');
+    {
+      await menuItems.nth(1).click();
+      await page.waitForTimeout(900);
+      await shot(page, '03-sanctum', 'Sanctum (meta progression)', 'ui');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(700);
+    }
+    {
+      await menuItems.nth(3).click();
+      await page.waitForTimeout(900);
+      await shot(page, '04-settings', 'Settings', 'ui');
+    }
+    await page.close();
   }
-  {
-    await menuItems.nth(3).click();
-    await page.waitForTimeout(900);
-    await shot(page, '04-settings', 'Settings', 'ui');
-  }
-  await page.close();
 
   // ---------------------------------------------------------------- combat with HUD
-  page = await openGame(browser);
-  await stage(page, 'start');
-  await stage(page, 'freeze', true);
-  await stage(page, 'setGod', true);
-  const rooms = await stage(page, 'rooms');
-  const combat = rooms.find((r) => r.type === 'combat');
-  await stage(page, 'teleport', combat.index, { dx: 0, dy: -Math.floor(combat.h / 2) + 4 });
-  await stage(page, 'seconds', 1.6);
-  await castAtNearest(page);
-  await stage(page, 'seconds', 0.9);
-  await shot(page, '10-combat-hud', 'First combat room, HUD on, casting', 'combat');
-  await stage(page, 'setPlayerHp', 0.2);
-  await stage(page, 'seconds', 0.5);
-  await shot(page, '11-low-hp', 'Low health state (20%)', 'combat');
-  await stage(page, 'setPlayerHp', 1);
-  // Explore view: same room after a few seconds of fighting.
-  for (let i = 0; i < 6; i++) { await castAtNearest(page); await stage(page, 'seconds', 0.5); }
-  await stage(page, 'hud', false);
-  await shot(page, '12-combat-nohud', 'Same fight without HUD (pure scene readability)', 'combat');
-  await page.close();
+  if (wants('10', '11', '12')) {
+    page = await openGame(browser);
+    await stage(page, 'start');
+    await stage(page, 'freeze', true);
+    await stage(page, 'setGod', true);
+    const rooms = await stage(page, 'rooms');
+    const combat = rooms.find((r) => r.type === 'combat');
+    await stage(page, 'teleport', combat.index, { dx: 0, dy: -Math.floor(combat.h / 2) + 4 });
+    await stage(page, 'seconds', 1.6);
+    await castAtNearest(page);
+    await stage(page, 'seconds', 0.9);
+    await shot(page, '10-combat-hud', 'First combat room, HUD on, casting', 'combat');
+    await stage(page, 'setPlayerHp', 0.2);
+    await stage(page, 'seconds', 0.5);
+    await shot(page, '11-low-hp', 'Low health state (20%)', 'combat');
+    await stage(page, 'setPlayerHp', 1);
+    // Explore view: same room after a few seconds of fighting.
+    for (let i = 0; i < 6; i++) { await castAtNearest(page); await stage(page, 'seconds', 0.5); }
+    await stage(page, 'hud', false);
+    await shot(page, '12-combat-nohud', 'Same fight without HUD (pure scene readability)', 'combat');
+    await page.close();
+  }
 
   // ---------------------------------------------------------------- enemy lineup
-  page = await openGame(browser);
-  await stage(page, 'start');
-  await stage(page, 'freeze', true);
-  await stage(page, 'setGod', true);
-  await stage(page, 'teleport', 'combat', { quiet: true });
-  await stage(page, 'hud', false);
-  for (let i = 0; i < ENEMIES.length; i++) await stage(page, 'spawn', ENEMIES[i], -9 + i * 3, 4.5, false);
-  await stage(page, 'seconds', 1.3);
-  await stage(page, 'holdEnemies');
-  await shot(page, '20-enemy-lineup', 'Enemy lineup: thornling, sporecaster, duskstalker, barkhide, shaman, gloomwing, bramblebomb', 'enemies');
-  await stage(page, 'spawn', 'enemy.thornling', -3, -3.5, true);
-  await stage(page, 'spawn', 'enemy.barkhide', 3, -3.5, true);
-  await stage(page, 'seconds', 1.3);
-  await stage(page, 'holdEnemies');
-  await shot(page, '21-elites', 'Elite variants (front row) vs regular (back row)', 'enemies');
-  await page.close();
+  if (wants('20', '21')) {
+    page = await openGame(browser);
+    await stage(page, 'start');
+    await stage(page, 'freeze', true);
+    await stage(page, 'setGod', true);
+    await stage(page, 'teleport', 'combat', { quiet: true });
+    await stage(page, 'hud', false);
+    for (let i = 0; i < ENEMIES.length; i++) await stage(page, 'spawn', ENEMIES[i], -9 + i * 3, 4.5, false);
+    await stage(page, 'seconds', 1.3);
+    await stage(page, 'holdEnemies');
+    await shot(page, '20-enemy-lineup', 'Enemy lineup: thornling, sporecaster, duskstalker, barkhide, shaman, gloomwing, bramblebomb', 'enemies');
+    await stage(page, 'spawn', 'enemy.thornling', -3, -3.5, true);
+    await stage(page, 'spawn', 'enemy.barkhide', 3, -3.5, true);
+    await stage(page, 'seconds', 1.3);
+    await stage(page, 'holdEnemies');
+    await shot(page, '21-elites', 'Elite variants (front row) vs regular (back row)', 'enemies');
+    await page.close();
+  }
 
   // ---------------------------------------------------------------- procedural animation poses (art bible §9)
-  // The camera follows the player, so the player sits near the screen center; the enemy is spawned close
-  // by so the pose sheet's center crop holds both.
-  page = await openGame(browser);
-  await stage(page, 'start');
-  await stage(page, 'freeze', true);
-  await stage(page, 'setGod', true);
-  await stage(page, 'teleport', 'combat', { quiet: true });
-  await stage(page, 'hud', false);
-  await stage(page, 'script', { castHeld: false });
-  await stage(page, 'seconds', 1);
-  await shot(page, '22-pose-rest', 'Pose: player at rest (breathing only)', 'poses');
-  await stage(page, 'script', { castHeld: true, aimDx: 0, aimDy: 6 });
-  await stage(page, 'step', 3);
-  await shot(page, '23-pose-cast', 'Pose: cast, 3 steps after the press (hands raised, recoil)', 'poses');
-  await stage(page, 'script', { castHeld: false });
-  await stage(page, 'seconds', 0.5);
-  await stage(page, 'script', { moveX: 1, moveY: 0 });
-  await stage(page, 'step', 14);
-  await shot(page, '24-pose-lean', 'Pose: running lean, 14 steps after starting to move', 'poses');
-  await stage(page, 'script', { castHeld: false });
-  await stage(page, 'seconds', 0.6);
-  await stage(page, 'spawn', 'enemy.thornling', 2.2, 1.6, false);
-  const reached = (state) => page.evaluate((want) => {
-    const s = window.__kzs.stage;
-    for (let i = 0; i < 300; i++) {
-      if (s.enemies().some((e) => e.state === want)) return true;
-      s.step(1);
+  if (wants('22', '23', '24', '25', '26')) {
+    // The camera follows the player, so the player sits near the screen center; the enemy is spawned close
+    // by so the pose sheet's center crop holds both.
+    page = await openGame(browser);
+    await stage(page, 'start');
+    await stage(page, 'freeze', true);
+    await stage(page, 'setGod', true);
+    await stage(page, 'teleport', 'combat', { quiet: true });
+    await stage(page, 'hud', false);
+    await stage(page, 'script', { castHeld: false });
+    await stage(page, 'seconds', 1);
+    await shot(page, '22-pose-rest', 'Pose: player at rest (breathing only)', 'poses');
+    await stage(page, 'script', { castHeld: true, aimDx: 0, aimDy: 6 });
+    await stage(page, 'step', 3);
+    await shot(page, '23-pose-cast', 'Pose: cast, 3 steps after the press (hands raised, recoil)', 'poses');
+    await stage(page, 'script', { castHeld: false });
+    await stage(page, 'seconds', 0.5);
+    await stage(page, 'script', { moveX: 1, moveY: 0 });
+    await stage(page, 'step', 14);
+    await shot(page, '24-pose-lean', 'Pose: running lean, 14 steps after starting to move', 'poses');
+    await stage(page, 'script', { castHeld: false });
+    await stage(page, 'seconds', 0.6);
+    await stage(page, 'spawn', 'enemy.thornling', 2.2, 1.6, false);
+    const reached = (state) => page.evaluate((want) => {
+      const s = window.__kzs.stage;
+      for (let i = 0; i < 300; i++) {
+        if (s.enemies().some((e) => e.state === want)) return true;
+        s.step(1);
+      }
+      return false;
+    }, state);
+    if (await reached('windup')) {
+      await stage(page, 'step', 8);
+      await shot(page, '25-pose-windup', 'Pose: thornling attack windup (anticipation crouch)', 'poses');
     }
-    return false;
-  }, state);
-  if (await reached('windup')) {
-    await stage(page, 'step', 8);
-    await shot(page, '25-pose-windup', 'Pose: thornling attack windup (anticipation crouch)', 'poses');
+    if (await reached('active')) await shot(page, '26-pose-strike', 'Pose: thornling strike (stretch)', 'poses');
+    await page.close();
   }
-  if (await reached('active')) await shot(page, '26-pose-strike', 'Pose: thornling strike (stretch)', 'poses');
-  await page.close();
 
   // ---------------------------------------------------------------- one cast per element
-  page = await openGame(browser);
-  await stage(page, 'start');
-  await stage(page, 'freeze', true);
-  await stage(page, 'setGod', true);
-  await stage(page, 'teleport', 'combat', { quiet: true });
-  await stage(page, 'hud', false);
-  for (const el of ELEMENTS) {
-    if (ONLY && !ONLY.has(`3x-${el}`)) continue;
-    await stage(page, 'loom', [`sigil.element.${el}`, 'sigil.spark_bolt', `sigil.element.${el}`, 'sigil.rune_burst']);
-    const target = await stage(page, 'spawn', 'enemy.barkhide', 0, 6, false);
-    await stage(page, 'seconds', 1.2);
-    await stage(page, 'holdEnemies');
-    await page.evaluate(() => window.__kzs.stage.script({ castHeld: true, aimDx: 0, aimDy: 6 }));
-    await stage(page, 'seconds', 1.1);
-    await shot(page, `3x-${el}`, `Element: ${el} (spark bolt + rune burst on a barkhide)`, 'elements');
-    await stage(page, 'script', null);
-    // Clear the target before the next element: kill it through the regular path.
-    await page.evaluate((id) => { const s = window.__kzs.stage; const w = s.bound; const a = w?.actorById(id); if (a) w.killActor(a); }, target);
-    await stage(page, 'seconds', 1.5);
+  if (wants('3x')) {
+    page = await openGame(browser);
+    await stage(page, 'start');
+    await stage(page, 'freeze', true);
+    await stage(page, 'setGod', true);
+    await stage(page, 'teleport', 'combat', { quiet: true });
+    await stage(page, 'hud', false);
+    for (const el of ELEMENTS) {
+      if (!wanted(`3x-${el}`)) continue;
+      await stage(page, 'loom', [`sigil.element.${el}`, 'sigil.spark_bolt', `sigil.element.${el}`, 'sigil.rune_burst']);
+      const target = await stage(page, 'spawn', 'enemy.barkhide', 0, 6, false);
+      await stage(page, 'seconds', 1.2);
+      await stage(page, 'holdEnemies');
+      await page.evaluate(() => window.__kzs.stage.script({ castHeld: true, aimDx: 0, aimDy: 6 }));
+      await stage(page, 'seconds', 1.1);
+      await shot(page, `3x-${el}`, `Element: ${el} (spark bolt + rune burst on a barkhide)`, 'elements');
+      await stage(page, 'script', null);
+      // Clear the target before the next element: kill it through the regular path.
+      await page.evaluate((id) => { const s = window.__kzs.stage; const w = s.bound; const a = w?.actorById(id); if (a) w.killActor(a); }, target);
+      await stage(page, 'seconds', 1.5);
+    }
+    await page.close();
   }
-  await page.close();
 
   // ---------------------------------------------------------------- reactions
-  page = await openGame(browser);
-  await stage(page, 'start');
-  await stage(page, 'freeze', true);
-  await stage(page, 'setGod', true);
-  await stage(page, 'teleport', 'combat', { quiet: true });
-  await stage(page, 'hud', false);
-  const reactionLooms = [
-    ['40-reaction-steam', 'Reaction: Steam Burst (fire then ice)', ['sigil.element.fire', 'sigil.spark_bolt', 'sigil.element.ice', 'sigil.spark_bolt']],
-    ['41-reaction-toxic', 'Reaction: Toxic Blaze (poison then fire)', ['sigil.element.poison', 'sigil.spark_bolt', 'sigil.element.fire', 'sigil.rune_burst']],
-    ['42-reaction-arcane', 'Reaction: Arcane Detonation (arcane then lightning)', ['sigil.element.arcane', 'sigil.spark_bolt', 'sigil.element.lightning', 'sigil.arc_chain']],
-  ];
-  for (const [name, title, loom] of reactionLooms) {
-    if (ONLY && !ONLY.has(name)) continue;
-    await stage(page, 'loom', loom);
-    for (let i = -1; i <= 1; i++) await stage(page, 'spawn', 'enemy.barkhide', i * 2.5, 6, false);
-    await stage(page, 'seconds', 1.2);
-    await stage(page, 'holdEnemies');
-    await stage(page, 'resetCounters');
-    await page.evaluate(() => window.__kzs.stage.script({ castHeld: true, aimDx: 0, aimDy: 6 }));
-    // Step until the first reaction fires (max 6 s), then a few frames so the burst is visible.
-    let fired = false;
-    for (let i = 0; i < 60 && !fired; i++) {
-      await stage(page, 'step', 6);
-      fired = (await stage(page, 'counters')).reactions.length > 0;
+  if (wants('40', '41', '42')) {
+    page = await openGame(browser);
+    await stage(page, 'start');
+    await stage(page, 'freeze', true);
+    await stage(page, 'setGod', true);
+    await stage(page, 'teleport', 'combat', { quiet: true });
+    await stage(page, 'hud', false);
+    const reactionLooms = [
+      ['40-reaction-steam', 'Reaction: Steam Burst (fire then ice)', ['sigil.element.fire', 'sigil.spark_bolt', 'sigil.element.ice', 'sigil.spark_bolt']],
+      ['41-reaction-toxic', 'Reaction: Toxic Blaze (poison then fire)', ['sigil.element.poison', 'sigil.spark_bolt', 'sigil.element.fire', 'sigil.rune_burst']],
+      ['42-reaction-arcane', 'Reaction: Arcane Detonation (arcane then lightning)', ['sigil.element.arcane', 'sigil.spark_bolt', 'sigil.element.lightning', 'sigil.arc_chain']],
+    ];
+    for (const [name, title, loom] of reactionLooms) {
+      if (!wanted(name)) continue;
+      await stage(page, 'loom', loom);
+      for (let i = -1; i <= 1; i++) await stage(page, 'spawn', 'enemy.barkhide', i * 2.5, 6, false);
+      await stage(page, 'seconds', 1.2);
+      await stage(page, 'holdEnemies');
+      await stage(page, 'resetCounters');
+      await page.evaluate(() => window.__kzs.stage.script({ castHeld: true, aimDx: 0, aimDy: 6 }));
+      // Step until the first reaction fires (max 6 s), then a few frames so the burst is visible.
+      let fired = false;
+      for (let i = 0; i < 60 && !fired; i++) {
+        await stage(page, 'step', 6);
+        fired = (await stage(page, 'counters')).reactions.length > 0;
+      }
+      await stage(page, 'step', 4);
+      const c = await stage(page, 'counters');
+      await shot(page, name, `${title}${fired ? '' : ' — NO REACTION FIRED'} [${c.reactions.join(', ')}]`, 'reactions');
+      await stage(page, 'script', null);
+      await page.evaluate(() => { const s = window.__kzs.stage; const w = s.bound; for (const a of w.actors) if (a.alive && a !== w.player) w.killActor(a); });
+      await stage(page, 'seconds', 1.5);
     }
-    await stage(page, 'step', 4);
-    const c = await stage(page, 'counters');
-    await shot(page, name, `${title}${fired ? '' : ' — NO REACTION FIRED'} [${c.reactions.join(', ')}]`, 'reactions');
-    await stage(page, 'script', null);
-    await page.evaluate(() => { const s = window.__kzs.stage; const w = s.bound; for (const a of w.actors) if (a.alive && a !== w.player) w.killActor(a); });
-    await stage(page, 'seconds', 1.5);
+    await page.close();
   }
-  await page.close();
 
   // ---------------------------------------------------------------- chaos (readability worst case)
-  page = await openGame(browser);
-  await stage(page, 'start');
-  await stage(page, 'freeze', true);
-  await stage(page, 'setGod', true);
-  await stage(page, 'teleport', 'combat', { quiet: true });
-  await stage(page, 'loom', ['sigil.twin_cast', 'sigil.multishot', 'sigil.element.fire', 'sigil.spark_bolt', 'sigil.element.lightning', 'sigil.orbit_shards']);
-  const chaos = ['enemy.thornling', 'enemy.thornling', 'enemy.sporecaster', 'enemy.shaman', 'enemy.gloomwing', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.bramblebomb', 'enemy.thornling', 'enemy.sporecaster'];
-  for (let i = 0; i < chaos.length; i++) {
-    const ang = (i / chaos.length) * Math.PI * 2;
-    await stage(page, 'spawn', chaos[i], Math.cos(ang) * 7, Math.sin(ang) * 6, false);
+  if (wants('50')) {
+    page = await openGame(browser);
+    await stage(page, 'start');
+    await stage(page, 'freeze', true);
+    await stage(page, 'setGod', true);
+    await stage(page, 'teleport', 'combat', { quiet: true });
+    await stage(page, 'loom', ['sigil.twin_cast', 'sigil.multishot', 'sigil.element.fire', 'sigil.spark_bolt', 'sigil.element.lightning', 'sigil.orbit_shards']);
+    const chaos = ['enemy.thornling', 'enemy.thornling', 'enemy.sporecaster', 'enemy.shaman', 'enemy.gloomwing', 'enemy.duskstalker', 'enemy.barkhide', 'enemy.bramblebomb', 'enemy.thornling', 'enemy.sporecaster'];
+    for (let i = 0; i < chaos.length; i++) {
+      const ang = (i / chaos.length) * Math.PI * 2;
+      await stage(page, 'spawn', chaos[i], Math.cos(ang) * 7, Math.sin(ang) * 6, false);
+    }
+    await stage(page, 'seconds', 1.4);
+    for (let i = 0; i < 5; i++) { await castAtNearest(page); await stage(page, 'seconds', 0.45); }
+    await shot(page, '50-chaos', 'Worst case: 10 enemies + twin cast multishot fire bolt / lightning orbit shards, HUD on', 'combat');
+    await page.close();
   }
-  await stage(page, 'seconds', 1.4);
-  for (let i = 0; i < 5; i++) { await castAtNearest(page); await stage(page, 'seconds', 0.45); }
-  await shot(page, '50-chaos', 'Worst case: 10 enemies + twin cast multishot fire bolt / lightning orbit shards, HUD on', 'combat');
-  await page.close();
 
   // ---------------------------------------------------------------- boss phases
-  page = await openGame(browser);
-  await stage(page, 'start');
-  await stage(page, 'freeze', true);
-  await stage(page, 'setGod', true);
-  await stage(page, 'loom', ['sigil.element.fire', 'sigil.spark_bolt', 'sigil.element.ice', 'sigil.heavy_orb']);
-  for (const phase of [1, 2, 3]) {
-    await stage(page, 'boss', phase);
-    await castAtNearest(page);
-    await stage(page, 'seconds', phase === 1 ? 2.2 : 1.6);
-    await shot(page, `6${phase}-boss-phase${phase}`, `Boss phase ${phase}`, 'boss');
-    await stage(page, 'script', null);
+  if (wants('61', '62', '63')) {
+    page = await openGame(browser);
+    await stage(page, 'start');
+    await stage(page, 'freeze', true);
+    await stage(page, 'setGod', true);
+    await stage(page, 'loom', ['sigil.element.fire', 'sigil.spark_bolt', 'sigil.element.ice', 'sigil.heavy_orb']);
+    for (const phase of [1, 2, 3]) {
+      await stage(page, 'boss', phase);
+      await castAtNearest(page);
+      await stage(page, 'seconds', phase === 1 ? 2.2 : 1.6);
+      await shot(page, `6${phase}-boss-phase${phase}`, `Boss phase ${phase}`, 'boss');
+      await stage(page, 'script', null);
+    }
+    await page.close();
   }
-  await page.close();
 
   // ---------------------------------------------------------------- feedback tiers (Phase 6, art bible §8.2)
-  const feelPage = async () => {
-    const pg = await openGame(browser);
-    await stage(pg, 'start');
-    await stage(pg, 'freeze', true);
-    await stage(pg, 'setGod', true);
-    return pg;
-  };
-  page = await feelPage();
-  await stage(page, 'teleport', 'combat', { quiet: true });
-  await stage(page, 'feel', 'kill');
-  await shot(page, '80-feel-kill', 'Kill: death pop along the blow, sparks and soul motes (4 steps in)', 'feel');
-  await stage(page, 'seconds', 1.2);
-  await stage(page, 'feel', 'eliteKill');
-  await shot(page, '81-feel-elite-kill', 'Elite kill: bigger pop, ground ring, camera kick (4 steps in)', 'feel');
-  await stage(page, 'seconds', 1.2);
-  await stage(page, 'feel', 'rewards');
-  await shot(page, '82-feel-rewards', 'Reward pillars by rarity, left to right: common, uncommon, rare, epic, legendary', 'feel');
-  await page.close();
-  page = await feelPage();
-  await stage(page, 'feel', 'cleared');
-  await shot(page, '83-feel-cleared', 'Room cleared: relief motes and door puffs (0.35 s after the clear)', 'feel');
-  await page.close();
-  page = await feelPage();
-  await stage(page, 'feel', 'intro');
-  await shot(page, '84-feel-boss-intro', 'Boss intro card, 0.6 s in (the camera eases toward the boss room)', 'feel');
-  await page.close();
-  page = await feelPage();
-  await stage(page, 'feel', 'phase');
-  await shot(page, '85-feel-boss-phase', 'Boss phase card (phase II, 0.5 s in)', 'feel');
-  await page.close();
+  if (wants('80', '81', '82', '83', '84', '85')) {
+    const feelPage = async () => {
+      const pg = await openGame(browser);
+      await stage(pg, 'start');
+      await stage(pg, 'freeze', true);
+      await stage(pg, 'setGod', true);
+      return pg;
+    };
+    page = await feelPage();
+    await stage(page, 'teleport', 'combat', { quiet: true });
+    await stage(page, 'feel', 'kill');
+    await shot(page, '80-feel-kill', 'Kill: death pop along the blow, sparks and soul motes (4 steps in)', 'feel');
+    await stage(page, 'seconds', 1.2);
+    await stage(page, 'feel', 'eliteKill');
+    await shot(page, '81-feel-elite-kill', 'Elite kill: bigger pop, ground ring, camera kick (4 steps in)', 'feel');
+    await stage(page, 'seconds', 1.2);
+    await stage(page, 'feel', 'rewards');
+    await shot(page, '82-feel-rewards', 'Reward pillars by rarity, left to right: common, uncommon, rare, epic, legendary', 'feel');
+    await page.close();
+    page = await feelPage();
+    await stage(page, 'feel', 'cleared');
+    await shot(page, '83-feel-cleared', 'Room cleared: relief motes and door puffs (0.35 s after the clear)', 'feel');
+    await page.close();
+    page = await feelPage();
+    await stage(page, 'feel', 'intro');
+    await shot(page, '84-feel-boss-intro', 'Boss intro card, 0.6 s in (the camera eases toward the boss room)', 'feel');
+    await page.close();
+    page = await feelPage();
+    await stage(page, 'feel', 'phase');
+    await shot(page, '85-feel-boss-phase', 'Boss phase card (phase II, 0.5 s in)', 'feel');
+    await page.close();
+  }
 
   // ---------------------------------------------------------------- run screens
-  // A one-floor run (debug floors=1): the boss portal then wins the run (since C1 a normal run has six floors).
-  page = await openGame(browser, '&floors=1');
-  await stage(page, 'start');
-  await stage(page, 'freeze', true);
-  await stage(page, 'loom', ['sigil.twin_cast', 'sigil.element.fire', 'sigil.spark_bolt', 'sigil.homing', 'sigil.element.ice', 'sigil.prism_lance']);
-  await stage(page, 'teleport', 'combat', { quiet: true });
-  await stage(page, 'open', 'loom');
-  await page.waitForTimeout(900);
-  await shot(page, '70-loom', 'Loom (spell crafting)', 'ui');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(700);
-  await stage(page, 'open', 'map');
-  await page.waitForTimeout(900);
-  await shot(page, '71-map', 'Floor map', 'ui');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(700);
-  await stage(page, 'open', 'pause');
-  await page.waitForTimeout(900);
-  await shot(page, '72-pause', 'Pause', 'ui');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(700);
-  await stage(page, 'freeze', false);
-  await stage(page, 'finish', true);
-  await page.waitForFunction(() => window.__kzs.state().state === 'results', null, { timeout: RESULTS_TIMEOUT_MS });
-  await page.waitForTimeout(2600);
-  await shot(page, '73-victory', 'Victory screen', 'ui');
-  await page.close();
+  if (wants('70', '71', '72', '73', '74')) {
+    // A one-floor run (debug floors=1): the boss portal then wins the run (since C1 a normal run has six floors).
+    page = await openGame(browser, '&floors=1');
+    await stage(page, 'start');
+    await stage(page, 'freeze', true);
+    await stage(page, 'loom', ['sigil.twin_cast', 'sigil.element.fire', 'sigil.spark_bolt', 'sigil.homing', 'sigil.element.ice', 'sigil.prism_lance']);
+    await stage(page, 'teleport', 'combat', { quiet: true });
+    await stage(page, 'open', 'loom');
+    await page.waitForTimeout(900);
+    await shot(page, '70-loom', 'Loom (spell crafting)', 'ui');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(700);
+    await stage(page, 'open', 'map');
+    await page.waitForTimeout(900);
+    await shot(page, '71-map', 'Floor map', 'ui');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(700);
+    await stage(page, 'open', 'pause');
+    await page.waitForTimeout(900);
+    await shot(page, '72-pause', 'Pause', 'ui');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(700);
+    await stage(page, 'freeze', false);
+    await stage(page, 'finish', true);
+    await page.waitForFunction(() => window.__kzs.state().state === 'results', null, { timeout: RESULTS_TIMEOUT_MS });
+    await page.waitForTimeout(2600);
+    await shot(page, '73-victory', 'Victory screen', 'ui');
+    await page.close();
 
-  page = await openGame(browser);
-  await stage(page, 'start');
-  await stage(page, 'teleport', 'combat', { quiet: true });
-  await stage(page, 'finish', false);
-  await page.waitForFunction(() => window.__kzs.state().state === 'results', null, { timeout: RESULTS_TIMEOUT_MS });
-  await page.waitForTimeout(2600);
-  await shot(page, '74-defeat', 'Defeat screen', 'ui');
-  await page.close();
+    page = await openGame(browser);
+    await stage(page, 'start');
+    await stage(page, 'teleport', 'combat', { quiet: true });
+    await stage(page, 'finish', false);
+    await page.waitForFunction(() => window.__kzs.state().state === 'results', null, { timeout: RESULTS_TIMEOUT_MS });
+    await page.waitForTimeout(2600);
+    await shot(page, '74-defeat', 'Defeat screen', 'ui');
+    await page.close();
+  }
 }
 
 // ---------------------------------------------------------------- contact sheets
@@ -468,7 +494,7 @@ async function sheets(browser) {
   const t0 = Date.now();
   try {
     await scenes(browser);
-    await sheets(browser);
+    if (!process.argv.includes('--no-sheets')) await sheets(browser);
   } finally {
     await browser.close();
     cleanup();

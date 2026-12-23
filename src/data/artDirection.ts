@@ -258,7 +258,7 @@ export interface EnvironmentKit {
   /** Silhouettes on the wall cells around the rooms. */
   ring: 'trees' | 'pillars' | 'spires' | 'shards' | 'shelves' | 'spools';
   /**
-   * Share of the ring cells that get a silhouette (seeded per cell). Default 0.5. The Hearth keeps 0.2: one walled
+   * Share of the ring cells that get a silhouette (seeded per cell). Default 0.5. The Hearth keeps 0.35: one walled
    * room seen whole, where a dense ring would read as clutter around the stations (world rule "no visual pollution").
    */
   ringDensity?: number;
@@ -689,7 +689,7 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       boss: NEUTRAL_MOOD,
       bossPhase3: NEUTRAL_MOOD,
     },
-    kit: { ring: 'pillars', ringDensity: 0.2, scatter: 'grass', glow: 'candles', obstacle: 'block', hazard: 'pool' },
+    kit: { ring: 'pillars', ringDensity: 0.35, scatter: 'grass', glow: 'candles', obstacle: 'block', hazard: 'pool' },
   },
 };
 
@@ -734,7 +734,13 @@ export const HEARTH_LOOK = {
   props: { wood: 0x5a4030, woodDark: 0x3a2a22, iron: 0x2e2a2c, stone: 0x5e544a, cloth: 0x5a3a48, canvas: 0x6a5040, brass: 0x6a5440 },
   fire: { stone: 0x4a4038, ember: 0xff7a2e, emberIntensity: 0.5, flame: 0xffa05a, flameIntensity: 0.72 },
   /** A seam is a cut in the Weave: a dark lens edged in the color of the layer it opens (`seamVeilColor`). */
-  veil: { core: 0x0a0810, edgeIntensity: 0.62, traversal: 0xd8ccff },
+  veil: {
+    core: 0x0a0810, edgeIntensity: 0.62, traversal: 0xd8ccff,
+    /** Nested lenses from the rim inward: half-width, half-height, light (0 = the dark core). */
+    wells: [[0.27, 0.98, 0.36], [0.215, 0.86, 0.2], [0.155, 0.7, 0.09], [0.09, 0.5, 0]],
+    /** Loose threads: x and length. */
+    threads: [[-0.16, 0.7], [-0.05, 1.15], [0.07, 0.9], [0.17, 0.5]],
+  },
   /** Garrow Vane, the Threadsmith: soot-dark leathers, heavy forearms, a lilac coil of prison thread on the anvil. */
   garrow: { skin: 0x8a6a56, apron: 0x3a2a22, shirt: 0x8a7c6a, hair: 0x2a2020, hammer: 0x3a3438, thread: 0xb49cff, threadIntensity: 0.48 },
   /** Sel Marrow, the Echo Peddler: layered plum robes, a wide hat hung with small jars of echoes. */
@@ -749,7 +755,11 @@ export const HEARTH_LOOK = {
    * into view. `startAngle` (radians, in the floor plane) points the first view toward screen up-right, where the seams
    * arc; the loop then turns toward the stall. With reduced motion the view holds that first framing.
    */
-  backdrop: { radius: 6, period: 60, startAngle: -Math.PI / 2 },
+  backdrop: {
+    radius: 3, period: 60, startAngle: -Math.PI / 2,
+    /** The chosen hero waits by the fire (floor tiles, radians), and the camera comes this much closer than in play. */
+    hero: { x: 17.6, y: 14.9, facing: Math.PI * 0.3 }, zoom: 1.25,
+  },
 } as const;
 
 /** The veil color of a seam: the look accent of the biome it opens, or the Traversal's pale veil. */
@@ -768,7 +778,9 @@ export const ACTOR_LOOK = {
    */
   ramp: { mix: 0.55, shadowLevel: 0.32, threshold: 0.28, softness: 0.1 },
   /** bossScale: bosses take continuous hits from held casts; a full white flash would wash the boss out and blink at the cast rate. */
-  hitFlash: { duration: 0.1, intensity: 1.6, bossScale: 0.12 },
+  hitFlash: { duration: 0.1, intensity: 0.9, bossScale: 0.25 },
+  /** Painted (sculpted) creatures multiply hit flash and status tint by their own colors times this. */
+  paintedFlash: 1.8,
   /** Status shows as a rim tint plus a moving band pattern; the base albedo stays visible. */
   status: { rimStrength: 0.9, bodyTint: 0.06, patternScale: 6, bandStrength: 0.22 },
   dissolve: { spawnTime: 0.8, deathTime: 0.45, edgeWidth: 0.08, edgeHdr: 2.4, noiseScale: 3.2, deathSink: 0.35 },
@@ -865,14 +877,12 @@ export const ENVIRONMENT = {
    */
   culling: { chunkSize: 8, margin: 2, minInstances: 48 },
   /**
-   * Dressing of the obstacles a room shape places (World Evolution W3b, src/world/roomShapes.ts). Grove pillars are
-   * old trunk stubs with a flared foot and a moss crown; ridge cells are roots lying along the ridge. Both stay at or
-   * below 1.6 m so they never hide an actor behind them for long in the iso view (walls are the only taller blockers).
-   * Colors come from each biome's `trunk` and `moss` tokens.
+   * Dressing of the obstacles a room shape places (World Evolution W3b, src/world/roomShapes.ts). Forest groves
+   * and ridges are sculpted (render/kits/forestKit.ts). Every piece stays at or below 1.6 m so it never hides an actor
+   * behind it for long in the iso view (walls are the only taller blockers).
    */
   shapeProps: {
-    pillar: { height: 1.45, radiusTop: 0.3, radiusFoot: 0.4, flare: 0.62, flareHeight: 0.32, crown: 0.36, sides: 7, scaleJitter: 0.16 },
-    root: { radius: 0.3, length: 1.15, height: 0.34, knots: 0.22, mossShare: 0.35, yawJitter: 0.35 },
+    root: { yawJitter: 0.12 },
     /** Catacombs: nave and drowned columns, and the blocks of tomb walls and altars. */
     column: { radius: 0.27, sides: 8, height: 1.25, foot: 0.78, footHeight: 0.2, capital: 0.8, lighten: 3, lean: 0.07, heightJitter: 0.12 },
     tomb: { height: 0.72, thickness: 0.62, lighten: 2.5 },
@@ -1074,20 +1084,20 @@ export const HERO_LINEUP = {
   /** Meters between pedestals along screen-right, and how far each step from the middle pushes a pedestal back. */
   spacing: 2.7,
   arc: 0.32,
-  pedestal: { radiusTop: 0.95, radiusBottom: 1.12, height: 0.45, sides: 6, color: 0x2b2f3a, ringIntensity: 1.2, lockedRing: 0x3a3f4c },
+  pedestal: { radiusTop: 0.95, radiusBottom: 1.12, height: 0.45, sides: 6, color: 0x4a4c56, mottle: 0x2c2d38, dust: 0x6e675c, ringIntensity: 0.85, ringWidth: 0.016, lockedRing: 0x3a3f4c },
   /** Statue look of a locked hero: stone body and a pale inverted-hull outline. */
   statue: { stone: 0x464a55, outline: 0x9aa4b8 },
-  floor: { radius: 18, color: 0x0d1017, thread: 0x7cf3ff, threadOpacity: 0.22, threadRadii: [4.2, 9.5] as readonly number[] },
+  floor: { radius: 18, color: 0x0d1017, thread: 0x7cf3ff, threadOpacity: 0.1, threadRadii: [4.2, 9.5] as readonly number[] },
   /**
    * The light beam over the focused hero: additive, fading out toward its top, below the bloom threshold, eased
    * in (never a flash). Kept faint: at 0.14 it washed the hero out in front of it (H2 review).
    */
-  beam: { height: 7, radiusTop: 0.35, radiusBottom: 1.15, opacity: 0.07, fadePerSecond: 3 },
+  beam: { height: 7, radiusTop: 0.7, radiusBottom: 1.7, behind: 0.45, opacity: 0.2, fadePerSecond: 3 },
   contactShadowOpacity: 0.38,
-  zoom: 2.8,
+  zoom: 3.7,
   framing: UI_TOKENS.framing.chars,
   /** Meters the camera focus sits past the focused hero along the camera's forward axis: the hero stands lower on screen, above the card row. */
-  drop: 0.65,
+  drop: 0.5,
   /** Camera ease toward the focused hero (exponential, per second); cut instantly with reduced motion. */
   sharpness: 4.2,
   /** Models are authored facing +z; this yaw faces them to the isometric camera. */

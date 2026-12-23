@@ -13,6 +13,28 @@ import { planComposition, type CompositionPlan } from './composition';
 import { ChunkCuller, type CullStats } from './chunkCuller';
 import { applyWind, buildDecalAtlas, decalMaterial, setWindTime } from './envShaders';
 import { ISO } from './isoCamera';
+import { HEARTH_PROPS } from '../data/hearth';
+import { HEARTH_GROUND_LIGHT, SURFACE_LOOK, type SurfaceLook } from '../data/surfaces';
+import { bakeGroundMap, type GroundLight } from './groundMap';
+import { LEVEL_KITS, type LevelKit } from './kits';
+import { landmarkPoint, planLandmarks, underLandmark, type Landmark } from './landmarks';
+import { buildShafts } from './lightShafts';
+import { brambleMaterial } from './bramble';
+import { applySurface, surfaceShared, type SurfaceShared } from './surfaceShader';
+
+/** Sculpted ring pieces are bigger, so only this share of the ring's cells carry one; and their height at scale 1 (m). */
+const RING_TREE_SHARE = 0.4;
+const RING_TREE_HEIGHT = 3.9;
+
+/** What a sculpted biome adds to the level: its kit, its surface shader inputs and the floor's focal pieces. */
+interface Sculpted {
+  kit: LevelKit;
+  look: SurfaceLook;
+  shared: SurfaceShared;
+  /** Painted pieces share one material. */
+  solid: THREE.MeshStandardMaterial;
+  fine: boolean;
+}
 
 /** Arena-warning overlay base opacity; it pulses slowly around this value (PULSES.arenaWarning). */
 const WARN_OPACITY = 0.42;
@@ -40,27 +62,6 @@ function riseCurve(k: number): number {
   const c = 1.6;
   const t = k - 1;
   return 1 + (c + 1) * t * t * t + c * t * t;
-}
-
-/**
- * Thornveil's Rootwall block (raised kit 'roots'): three twisted root strands around a core, a knotted crown and a few
- * thorns, about 1.5 m tall and inside one tile (so a run of blocks reads as one gnarled wall). Flat-shaded, non-indexed.
- */
-function rootColumnGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(0.22, 0.4, 1.45, 6).translate(0, 0.72, 0)];
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + 0.4;
-    const strand = new THREE.CylinderGeometry(0.08, 0.17, 1.55, 5).translate(0, 0.77, 0);
-    strand.rotateZ(0.22).rotateY(-a).translate(Math.cos(a) * 0.24, 0, Math.sin(a) * 0.24);
-    parts.push(strand);
-    // A splayed foot where the strand meets the floor.
-    parts.push(new THREE.ConeGeometry(0.13, 0.5, 4).rotateZ(Math.PI / 2 - 0.35).rotateY(-a).translate(Math.cos(a) * 0.36, 0.1, Math.sin(a) * 0.36));
-  }
-  parts.push(new THREE.DodecahedronGeometry(0.24, 0).scale(1, 0.8, 1).translate(0.04, 1.5, -0.02));
-  for (const [y, a] of [[0.55, 0.9], [0.95, 3.1], [1.25, 5.0]] as const) {
-    parts.push(new THREE.ConeGeometry(0.045, 0.26, 4).rotateZ(-Math.PI / 2).rotateY(-a).translate(Math.cos(a) * 0.3, y, Math.sin(a) * 0.3));
-  }
-  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
 /** Unit vector from the ground toward the isometric camera. Its yaw and pitch never change (the shake only rolls). */
@@ -261,6 +262,9 @@ export class LevelView {
   /** The world boundary of this floor (docs/world/WORLD_BOUNDARY_SYSTEM.md): distance field and pieces. */
   readonly boundary: BoundaryPlan;
   private readonly boundaryKit: BiomeBoundary;
+  /** Set for biomes with a sculpted kit (docs/visual-overhaul); null keeps the older pieces. */
+  private readonly sculpted: Sculpted | null;
+  readonly landmarks: readonly Landmark[];
 
   /** `quality`: the render preset at floor load; it sets the boundary's density (a preset change applies next floor). */
   constructor(readonly floor: Floor, readonly biome: BiomeDef, quality: QualityPreset = 'medium') {
@@ -278,8 +282,9 @@ export class LevelView {
     this.doorFrameMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(mats.doorGlow), emissiveIntensity: mats.doorGlowIntensity, roughness: 0.5 });
     this.hazardEdgeMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: ENVIRONMENT.hazardEdge.intensity, roughness: 0.6 });
     if (this.look.kit.hazard === 'spikes') {
-      this.spikeGeo = new THREE.ConeGeometry(0.09, 0.55, 4).translate(0, 0.27, 0);
-      this.spikeMat = new THREE.MeshStandardMaterial({ color: mats.hazardSpike, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.35, roughness: 0.7, flatShading: true });
+      const sculpted = floor.kind === 'hub' ? undefined : LEVEL_KITS[biome.id];
+      this.spikeGeo = sculpted ? sculpted.hazard(quality === 'high' || quality === 'ultra') : new THREE.ConeGeometry(0.09, 0.55, 4).translate(0, 0.27, 0);
+      this.spikeMat = sculpted ? brambleMaterial(this.look) : new THREE.MeshStandardMaterial({ color: mats.hazardSpike, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.35, roughness: 0.7, flatShading: true });
     } else {
       this.spikeGeo = new THREE.PlaneGeometry(this.look.kit.hazard === 'pool' ? 1 : 0.98, this.look.kit.hazard === 'pool' ? 1 : 0.98).rotateX(-Math.PI / 2);
       this.spikeMat = new THREE.MeshStandardMaterial({ color: mats.hazardTile, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.06, roughness: 0.12, metalness: 0.25 });
@@ -290,17 +295,72 @@ export class LevelView {
     this.mushroomMat = new THREE.MeshStandardMaterial({ color: 0x1b3b37, emissive: new THREE.Color(mats.decorGlow), emissiveIntensity: mats.decorGlowIntensity, roughness: 0.6 });
     this.boundaryKit = boundaryKit(biome.id);
     this.boundary = planBoundary(floor, this.boundaryKit, { preset: quality, pitchDeg: ISO.pitchDeg, groundY: this.look.terrain.groundY });
+    this.landmarks = planLandmarks(floor, ISO.pitchDeg);
+    this.sculpted = this.prepareSculpted(quality);
     this.buildFloor();
     this.buildTerrain();
     this.buildWalls();
     this.buildObstacles();
     this.buildDecor();
     this.buildComposition();
-    this.buildDecals();
+    if (this.sculpted) this.buildLandmarks(this.sculpted);
+    else this.buildDecals();
     // Low draws the light geometry (MOBILE_BOUNDARY_OPTIMIZATION.md §3): same pieces, fewer faces.
-    for (const m of buildBoundaryMeshes(this.boundary, this.boundaryKit, quality === 'low' ? 1 : 0)) this.group.add(m);
+    for (const m of buildBoundaryMeshes(this.boundary, this.boundaryKit, quality === 'low' ? 1 : 0, this.sculpted?.kit.boundary, this.sculpted?.look.air)) this.group.add(m);
     this.registerStatic();
     this.refreshDynamic();
+  }
+
+  private prepareSculpted(quality: QualityPreset): Sculpted | null {
+    const look = SURFACE_LOOK[this.biome.id];
+    const kit = LEVEL_KITS[this.biome.id];
+    if (!look || !kit) return null;
+    const lights: GroundLight[] = this.glowCells().map(([x, y]) => ({ ...this.glowSpot(x, y), radius: look.decorLight.radius, strength: look.decorLight.strength, warm: false }));
+    for (const m of this.landmarks) for (const l of m.spec.lights) lights.push({ ...landmarkPoint(m, l.x, l.z), radius: l.radius * m.s, strength: l.strength, warm: l.warm });
+    if (this.floor.kind === 'hub') {
+      for (const p of HEARTH_PROPS) if (p.kind in HEARTH_GROUND_LIGHT) lights.push({ x: p.x + p.w / 2, y: p.y + p.h / 2, ...HEARTH_GROUND_LIGHT[p.kind as keyof typeof HEARTH_GROUND_LIGHT] });
+    }
+    const shared = surfaceShared(bakeGroundMap(this.floor, this.plan, look, lights, this.landmarks), this.map.width, this.map.height, look);
+    const solid = applySurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), shared, look, 'solid');
+    return { kit, look, shared, solid, fine: quality !== 'low' };
+  }
+
+  /** Focal pieces behind the rooms, one draw each and only when in view, and the light that falls on them. */
+  private buildLandmarks(sc: Sculpted): void {
+    for (const m of this.landmarks) {
+      const build = sc.kit.landmarks[m.spec.id];
+      if (!build) continue;
+      const mesh = new THREE.Mesh(build(), sc.solid);
+      mesh.name = `level.landmark.${m.spec.id}`;
+      mesh.position.set(m.x, 0, m.y);
+      mesh.rotation.y = m.rot;
+      mesh.scale.setScalar(m.s);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
+    const shafts = sc.fine ? buildShafts(this.landmarks, sc.look.shaft.color, sc.look.shaft.opacity) : null;
+    if (shafts) this.group.add(shafts);
+  }
+
+  /** One instanced draw of a kit piece. `write` sets `dummy` for each cell; `tone` may tint it. */
+  private placeKit(name: string, geo: THREE.BufferGeometry, mat: THREE.Material, cells: ReadonlyArray<readonly [number, number, ...unknown[]]>, shadow: boolean, write: (x: number, y: number, i: number) => void, tone?: (x: number, y: number) => number): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, cells.length));
+    mesh.name = name;
+    mesh.count = cells.length;
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    cells.forEach(([x, y], i) => {
+      this.dummy.position.set(x + 0.5, 0, y + 0.5);
+      this.dummy.rotation.set(0, 0, 0);
+      this.dummy.scale.set(1, 1, 1);
+      write(x, y, i);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(i, this.dummy.matrix);
+      if (tone) mesh.setColorAt(i, this.tmpColor.setScalar(tone(x, y)));
+    });
+    this.group.add(mesh);
+    return mesh;
   }
 
   /**
@@ -338,6 +398,8 @@ export class LevelView {
    */
   private buildComposition(): void {
     const { stones, pebbles } = this.plan;
+    // A sculpted floor draws its paving in the surface shader (groundMap.ts reads the same plan).
+    const sc = this.sculpted;
     const stoneGeo = new THREE.BoxGeometry(1, 0.03, 1);
     stoneGeo.translate(0, -0.003, 0);
     const stoneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
@@ -367,7 +429,7 @@ export class LevelView {
       this.dummy.updateMatrix();
       pebbleMesh.setMatrixAt(i, this.dummy.matrix);
     });
-    this.group.add(stoneMesh, pebbleMesh);
+    if (sc) { stoneGeo.dispose(); stoneMat.dispose(); stoneMesh.dispose(); this.group.add(pebbleMesh); } else this.group.add(stoneMesh, pebbleMesh);
   }
 
   private paletteColor(hex: number): THREE.Color {
@@ -389,7 +451,9 @@ export class LevelView {
     }
     // Slab top and its two camera-side edges (the tiny height jitter shows as ledges); the hidden faces are not built.
     const geo = cameraFacing(new THREE.BoxGeometry(1, 0.3, 1));
+    const sc = this.sculpted;
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0 });
+    if (sc) applySurface(mat, sc.shared, sc.look, 'ground', sc.fine);
     const mesh = new THREE.InstancedMesh(geo, mat, tiles.length);
     mesh.name = 'level.floor';
     mesh.receiveShadow = true;
@@ -399,11 +463,13 @@ export class LevelView {
       const x = idx % map.width;
       const y = (idx / map.width) | 0;
       this.floorIndex[idx] = i;
-      this.dummy.position.set(x + 0.5, -0.15 - hash2(x, y, 3) * 0.04, y + 0.5);
+      this.dummy.position.set(x + 0.5, -0.15 - (sc ? 0 : hash2(x, y, 3) * 0.04), y + 0.5);
       this.dummy.updateMatrix();
       mesh.setMatrixAt(i, this.dummy.matrix);
       const n = hash2(x >> 1, y >> 1, 1) * 0.6 + hash2(x, y, 2) * 0.4;
       this.tmpColor.copy(a).lerp(b, n).multiplyScalar(1 - this.wallNeighborCount(x, y) * this.look.terrain.wallOcclusion);
+      // One continuous ground: the shader makes the color, white marks a plain tile.
+      if (sc) this.tmpColor.setRGB(1, 1, 1);
       this.floorBase.set([this.tmpColor.r, this.tmpColor.g, this.tmpColor.b], idx * 3);
       mesh.setColorAt(i, this.tmpColor);
     });
@@ -436,6 +502,7 @@ export class LevelView {
         } else if (ring && hash2(x, y, 9) < ringDensity) trees.push([x, y]);
       }
     }
+    if (this.sculpted) { this.buildSculptedWalls(this.sculpted, high, low, trees); return; }
     const top = this.paletteColor(this.biome.palette.wallTop);
     const side = this.paletteColor(this.biome.palette.wall);
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
@@ -458,12 +525,54 @@ export class LevelView {
     mk(high, WALL_HIGH);
     mk(low, WALL_LOW);
     this.buildCliffs([...high, ...low]);
-    if (this.look.kit.ring === 'trees') this.buildTrees(trees);
-    else if (this.look.kit.ring === 'spires') this.buildSpires(trees);
+    if (this.look.kit.ring === 'spires') this.buildSpires(trees);
     else if (this.look.kit.ring === 'shelves') this.buildShelves(trees);
     else if (this.look.kit.ring === 'shards') this.buildShards(trees);
     else if (this.look.kit.ring === 'spools') this.buildSpools(trees);
     else this.buildPillars(trees);
+  }
+
+  private buildSculptedWalls(sc: Sculpted, high: Array<[number, number]>, low: Array<[number, number]>, ring: Array<[number, number]>): void {
+    const { kit, solid, fine } = sc;
+    const turn = (x: number, y: number) => { this.dummy.rotation.y = Math.floor(hash2(x, y, 14) * 4) * (Math.PI / 2); };
+    const tone = (x: number, y: number) => 0.88 + hash2(x, y, 5) * 0.2;
+    const standing = high.filter(([x, y]) => !this.landmarks.some((m) => m.spec.opens && underLandmark(m, x, y, 0)));
+    const broken = standing.filter(([x, y]) => hash2(x, y, 17) < 0.3);
+    const whole = standing.filter(([x, y]) => hash2(x, y, 17) >= 0.3);
+    this.placeKit('level.wallsHigh', kit.wallHigh(false, fine), solid, whole, true, (x, y) => { turn(x, y); this.dummy.scale.y = 0.95 + hash2(x, y, 4) * 0.1; }, tone);
+    this.placeKit('level.wallsBroken', kit.wallHigh(true, fine), solid, broken, true, turn, tone);
+    this.placeKit('level.wallsLow', kit.wallLow(fine), solid, low, true, (x, y) => { turn(x, y); this.dummy.scale.y = 0.85 + hash2(x, y, 4) * 0.35; }, tone);
+    const T = this.look.terrain;
+    // Only the skirts the camera can see: those with nothing in front of them.
+    const front = [...high, ...low].filter(([x, y]) => !isWalkable(this.map.get(x + 1, y)) || !isWalkable(this.map.get(x, y + 1)));
+    this.placeKit('level.cliffs', cameraFacing(kit.cliff(-T.groundY, fine)), solid, front, false, () => {}, tone);
+    const wind = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
+    applyWind(wind, ENVIRONMENT.wind.canopyAmplitude, 3.6);
+    applySurface(wind, sc.shared, sc.look, 'solid');
+    // Old trees stand apart (their crowns are wide), and one in front of a floor stays low enough not to hide it.
+    const free: Array<[number, number, number]> = [];
+    for (const [x, y] of ring) {
+      if (hash2(x, y, 9) > RING_TREE_SHARE * (this.look.kit.ringDensity ?? 0.5) || this.landmarks.some((m) => underLandmark(m, x, y, 2.4))) continue;
+      const s = Math.min((0.7 + hash2(x, y, 6) * 0.55) * T.treeScale, (this.clearHeight(x, y) - T.groundY) / RING_TREE_HEIGHT);
+      if (s >= 0.45) free.push([x, y, s]);
+    }
+    const kinds = [0, 1].map((kind) => free.filter(([x, y]) => (hash2(x >> 1, y >> 1, 11) < 0.55 ? 0 : 1) === kind));
+    for (const kind of [0, 1] as const) {
+      this.placeKit(`level.ring.${kind}`, kit.ring(kind, fine), wind, kinds[kind], false, (x, y, i) => {
+        this.dummy.position.set(x + 0.3 + hash2(x, y, 7) * 0.4, T.groundY, y + 0.3 + hash2(x, y, 8) * 0.4);
+        this.dummy.rotation.y = hash2(x, y, 10) * Math.PI * 2;
+        this.dummy.scale.setScalar(kinds[kind][i][2]);
+      }, (x, y) => 0.8 + hash2(x, y, 12) * 0.4);
+    }
+  }
+
+  /** How tall (above the floor) scenery on a tile may be before it hides walkable ground from the camera. */
+  private clearHeight(x: number, y: number): number {
+    const perTile = Math.SQRT2 * Math.tan((ISO.pitchDeg * Math.PI) / 180);
+    for (let k = 1; k <= 5; k++) {
+      for (let side = -1; side <= 1; side++) if (isWalkable(this.map.get(x - k + side, y - k - side))) return perTile * (k - 0.8);
+    }
+    return Infinity;
   }
 
   /**
@@ -501,7 +610,9 @@ export class LevelView {
     }
     geo.computeVertexNormals();
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+    if (this.sculpted) applySurface(mat, this.sculpted.shared, this.sculpted.look, 'solid');
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.name = 'level.terrain';
     mesh.receiveShadow = true;
     this.group.add(mesh);
@@ -525,37 +636,6 @@ export class LevelView {
       mesh.setMatrixAt(i, this.dummy.matrix);
     });
     this.group.add(mesh);
-  }
-
-  private buildTrees(cells: Array<[number, number]>): void {
-    // Open tube and open cone (W3a): the trunk's foot is in the ground and its top inside the canopy; the canopy's
-    // underside faces down. None of those caps is ever seen from the camera above.
-    const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1.2, 6, 1, true);
-    trunkGeo.translate(0, 0.6, 0);
-    const canopyGeo = new THREE.ConeGeometry(0.85, 1.9, 7, 1, true);
-    canopyGeo.translate(0, 2.0, 0);
-    const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: this.look.materials.trunk, roughness: 1 }), Math.max(1, cells.length));
-    const canopyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
-    applyWind(canopyMat, ENVIRONMENT.wind.canopyAmplitude, 2.95);
-    const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, Math.max(1, cells.length));
-    trunks.name = 'level.trunks';
-    canopies.name = 'level.canopies';
-    trunks.count = canopies.count = cells.length;
-    const terrain = this.look.terrain;
-    cells.forEach(([x, y], i) => {
-      const s = (0.7 + hash2(x, y, 6) * 0.6) * terrain.treeScale;
-      // Trees grow from the forest floor below the plateau, so their trunks sink into the mist.
-      this.dummy.position.set(x + 0.2 + hash2(x, y, 7) * 0.6, terrain.groundY, y + 0.2 + hash2(x, y, 8) * 0.6);
-      this.dummy.rotation.set(0, hash2(x, y, 10) * Math.PI * 2, 0);
-      this.dummy.scale.setScalar(s);
-      this.dummy.updateMatrix();
-      trunks.setMatrixAt(i, this.dummy.matrix);
-      canopies.setMatrixAt(i, this.dummy.matrix);
-      // Canopy albedo comes straight from the biome tokens (the material base color is white).
-      const c = this.look.materials.canopy;
-      canopies.setColorAt(i, this.tmpColor.setHSL(c.hue[0] + hash2(x, y, 11) * (c.hue[1] - c.hue[0]), c.sat, c.light[0] + hash2(x, y, 12) * (c.light[1] - c.light[0])));
-    });
-    this.group.add(trunks, canopies);
   }
 
   /**
@@ -780,6 +860,18 @@ export class LevelView {
       const y = (i / map.width) | 0;
       (hash2(x, y, 13) < 0.6 ? rocks : stumps).push([x, y]);
     }
+    if (this.sculpted) {
+      const { kit, solid, fine } = this.sculpted;
+      const free = (x: number, y: number) => { this.dummy.rotation.y = hash2(x, y, 14) * Math.PI * 2; this.dummy.scale.setScalar(0.88 + hash2(x, y, 15) * 0.24); };
+      this.placeKit('level.obstacles.a', kit.obstacle(0, fine), solid, rocks, true, free);
+      this.placeKit('level.obstacles.b', kit.obstacle(1, fine), solid, stumps, true, free);
+      if (pillars.length) this.placeKit('level.shapePillars', kit.pillar(fine), solid, pillars, true, (x, y) => { this.dummy.rotation.y = hash2(x, y, 31) * Math.PI * 2; this.dummy.scale.set(1, 0.9 + hash2(x, y, 33) * 0.2, 1); });
+      if (roots.length) this.placeKit('level.shapeRoots', kit.run(fine), solid, roots, true, (x, y, i) => {
+        this.dummy.rotation.y = (roots[i][2] ? 0 : Math.PI / 2) + (hash2(x, y, 35) < 0.5 ? Math.PI : 0) + (hash2(x, y, 38) - 0.5) * ENVIRONMENT.shapeProps.root.yawJitter;
+        this.dummy.scale.set(1, 0.9 + hash2(x, y, 36) * 0.3, 0.95 + hash2(x, y, 37) * 0.2);
+      });
+      return;
+    }
     const crystal = this.look.kit.obstacle === 'crystal';
     // In the Ruins every obstacle is a crystal (the prism beam reflects off them): a cluster instead of a rock.
     const rockGeo = crystal
@@ -814,34 +906,8 @@ export class LevelView {
       ? new THREE.MeshStandardMaterial({ color: this.look.materials.stump, roughness: 0.25, metalness: 0.1, emissive: glow, emissiveIntensity: 0.16, flatShading: true })
       : new THREE.MeshStandardMaterial({ color: this.look.materials.stump, roughness: 1, flatShading: true }));
     const crypt = this.look.kit.obstacle === 'coffin';
-    if (pillars.length) { if (crypt) this.buildCryptColumns(pillars); else this.buildShapePillars(pillars); }
-    if (roots.length) { if (crypt) this.buildTombWalls(roots); else this.buildShapeRoots(roots); }
-  }
-
-  /** Grove colonnades (W3b): old trunk stubs with a flared foot and a moss crown, one draw call. */
-  private buildShapePillars(cells: Array<[number, number]>): void {
-    const P = ENVIRONMENT.shapeProps.pillar;
-    const bark = new THREE.Color(this.look.materials.trunk);
-    const moss = new THREE.Color(this.look.materials.moss);
-    const geo = mergeGeometries([
-      tinted(new THREE.CylinderGeometry(P.radiusTop, P.radiusFoot, P.height, P.sides, 1, true).translate(0, P.height / 2, 0), bark),
-      tinted(new THREE.ConeGeometry(P.flare, P.flareHeight, P.sides, 1, true).translate(0, P.flareHeight / 2, 0), bark.clone().multiplyScalar(0.8)),
-      tinted(new THREE.DodecahedronGeometry(P.crown, 0).scale(1, 0.55, 1).translate(0, P.height, 0), moss),
-    ]);
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), cells.length);
-    mesh.name = 'level.shapePillars';
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    cells.forEach(([x, y], i) => {
-      this.dummy.position.set(x + 0.5, 0, y + 0.5);
-      this.dummy.rotation.set(0, hash2(x, y, 31) * Math.PI * 2, 0);
-      const s = 1 + (hash2(x, y, 32) - 0.5) * 2 * P.scaleJitter;
-      this.dummy.scale.set(s, s * (0.9 + hash2(x, y, 33) * 0.2), s);
-      this.dummy.updateMatrix();
-      mesh.setMatrixAt(i, this.dummy.matrix);
-      mesh.setColorAt(i, this.tmpColor.setScalar(0.85 + hash2(x, y, 34) * 0.3));
-    });
-    this.group.add(mesh);
+    if (crypt && pillars.length) this.buildCryptColumns(pillars);
+    if (crypt && roots.length) this.buildTombWalls(roots);
   }
 
   /** Catacomb columns (nave rows, drowned columns): a square foot, a banded shaft and a capital, one draw call. */
@@ -904,35 +970,6 @@ export class LevelView {
     return mesh;
   }
 
-  /** Ridge roots (W3b): a root lying along the ridge in each cell, with a knot and moss on some, one draw call. */
-  private buildShapeRoots(cells: Array<[number, number, boolean]>): void {
-    const R = ENVIRONMENT.shapeProps.root;
-    const bark = new THREE.Color(this.look.materials.trunk);
-    const geo = mergeGeometries([
-      tinted(new THREE.CylinderGeometry(R.radius, R.radius * 1.15, R.length, 6, 1, true).rotateZ(Math.PI / 2).scale(1, R.height / (R.radius * 2), 1).translate(0, R.height / 2, 0), bark),
-      tinted(new THREE.DodecahedronGeometry(R.knots, 0).translate(0.18, R.height * 0.8, 0.06), bark.clone().multiplyScalar(1.15)),
-    ]);
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), cells.length);
-    mesh.name = 'level.shapeRoots';
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    // Instance colors multiply the bark's vertex color: this tint turns a root moss-colored.
-    const moss = new THREE.Color(this.look.materials.moss);
-    const mossTint = new THREE.Color(Math.min(3, moss.r / Math.max(0.02, bark.r)), Math.min(3, moss.g / Math.max(0.02, bark.g)), Math.min(3, moss.b / Math.max(0.02, bark.b)));
-    cells.forEach(([x, y, horizontal], i) => {
-      this.dummy.position.set(x + 0.5, 0, y + 0.5);
-      // The root's long axis (local x) follows the ridge: along x for a ridge running along x, along z otherwise.
-      this.dummy.rotation.set(0, (horizontal ? 0 : Math.PI / 2) + (hash2(x, y, 35) - 0.5) * 2 * R.yawJitter, 0);
-      this.dummy.scale.setScalar(0.9 + hash2(x, y, 36) * 0.25);
-      this.dummy.updateMatrix();
-      mesh.setMatrixAt(i, this.dummy.matrix);
-      if (hash2(x, y, 37) < R.mossShare) this.tmpColor.copy(mossTint);
-      else this.tmpColor.setScalar(0.85 + hash2(x, y, 38) * 0.3);
-      mesh.setColorAt(i, this.tmpColor);
-    });
-    this.group.add(mesh);
-  }
-
   /** Second obstacle of the kit: tree stump, stone coffin or masonry block (origin at floor level). */
   private obstacleGeometry(): THREE.BufferGeometry {
     switch (this.look.kit.obstacle) {
@@ -959,10 +996,28 @@ export class LevelView {
     }
   }
 
+  /** Floor tiles along the walls that carry a glowing plant or candle. */
+  private glowCells(): Array<[number, number]> {
+    const { map } = this;
+    const out: Array<[number, number]> = [];
+    for (let i = 0; i < map.tiles.length; i++) {
+      if (map.tiles[i] !== Tile.Floor || this.plan.decorKeepout[i]) continue;
+      const x = i % map.width;
+      const y = (i / map.width) | 0;
+      if (hash2(x, y, 16) < 0.12 && this.wallNeighborCount(x, y) > 0) out.push([x, y]);
+    }
+    return out;
+  }
+
+  /** Where the glowing decor of a tile stands. */
+  private glowSpot(x: number, y: number): { x: number; y: number } {
+    return { x: x + 0.25 + hash2(x, y, 70) * 0.5, y: y + 0.25 + hash2(x, y, 71) * 0.5 };
+  }
+
   private buildDecor(): void {
     const { map } = this;
     const grass: Array<[number, number]> = [];
-    const shrooms: Array<[number, number]> = [];
+    const shrooms = this.glowCells();
     for (let i = 0; i < map.tiles.length; i++) {
       if (map.tiles[i] !== Tile.Floor) continue;
       const x = i % map.width;
@@ -970,10 +1025,10 @@ export class LevelView {
       // Composition rules: no decor in door approaches; grass thins toward the fight area.
       if (this.plan.decorKeepout[i]) continue;
       const r = hash2(x, y, 16);
-      const walls = this.wallNeighborCount(x, y);
-      if (walls > 0 && r < 0.12) shrooms.push([x, y]);
-      else if (r < 0.16 * this.plan.grassScale[i]) grass.push([x, y]);
+      if (r < 0.12 && this.wallNeighborCount(x, y) > 0) continue;
+      if (r < 0.16 * this.plan.grassScale[i]) grass.push([x, y]);
     }
+    if (this.sculpted) { this.buildSculptedDecor(this.sculpted, grass, shrooms); return; }
     const kit = this.look.kit;
     // Floor scatter: wind-bent grass in the forest, bones in the catacombs, rubble elsewhere.
     let grassGeo: THREE.BufferGeometry;
@@ -1048,6 +1103,33 @@ export class LevelView {
     if (candleMesh) this.group.add(candleMesh);
   }
 
+  private buildSculptedDecor(sc: Sculpted, grass: Array<[number, number]>, glow: Array<[number, number]>): void {
+    const { kit, fine } = sc;
+    const blades = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
+    applyWind(blades, ENVIRONMENT.wind.grassAmplitude, 0.42);
+    applySurface(blades, sc.shared, sc.look, 'solid');
+    // Grass gathers at the foot of the walls and thins out to nothing where the fight is.
+    const tufts: Array<[number, number, number]> = [];
+    for (const [x, y] of grass) if (hash2(x, y, 19) < 0.4) for (let k = 0; k < 2; k++) tufts.push([x, y, k]);
+    for (let i = 0; i < this.map.tiles.length; i++) {
+      if (this.map.tiles[i] !== Tile.Floor || this.plan.decorKeepout[i]) continue;
+      const x = i % this.map.width;
+      const y = (i / this.map.width) | 0;
+      if (hash2(x, y, 18) < 0.55 && this.wallNeighborCount(x, y) > 0) for (let k = 0; k < 3; k++) tufts.push([x, y, 3 + k]);
+    }
+    this.placeKit('level.scatter', kit.scatter(fine), blades, tufts, false, (x, y, i) => {
+      const k = tufts[i][2];
+      this.dummy.position.set(x + 0.1 + hash2(x, y, 20 + k) * 0.8, 0, y + 0.1 + hash2(x, y, 30 + k) * 0.8);
+      this.dummy.scale.setScalar(0.75 + hash2(x, y, 60 + k) * 0.75);
+    }, (x, y) => 0.85 + hash2(x, y, 61) * 0.3);
+    this.placeKit('level.glowDecor', kit.glowDecor(fine), sc.solid, glow, false, (x, y) => {
+      const p = this.glowSpot(x, y);
+      this.dummy.position.set(p.x, 0, p.y);
+      this.dummy.rotation.y = hash2(x, y, 73) * Math.PI * 2;
+      this.dummy.scale.setScalar(0.8 + hash2(x, y, 72) * 0.8);
+    });
+  }
+
   /**
    * Procedural floor decals (moss, dirt, leaf litter, cracks) from a code-generated atlas: one
    * instanced draw call, seeded by tile position so a floor always looks the same.
@@ -1092,6 +1174,15 @@ export class LevelView {
     this.group.add(mesh);
   }
 
+  /** Sculpted pieces of the tiles that change during play: made once per floor, because doors shut mid-fight. */
+  private readonly changingPieces = new Map<string, THREE.BufferGeometry>();
+  private changing(name: string, cells: readonly number[], make: (fine: boolean) => THREE.BufferGeometry): THREE.BufferGeometry {
+    if (!cells.length) return new THREE.PlaneGeometry(0, 0);
+    let kept = this.changingPieces.get(name);
+    if (!kept) this.changingPieces.set(name, (kept = make(this.sculpted!.fine)));
+    return kept.clone();
+  }
+
   /** Rebuilds doors, secret walls and hazards from the current tile state. */
   refreshDynamic(): void {
     const { map } = this;
@@ -1105,11 +1196,21 @@ export class LevelView {
       else if (t === Tile.Hazard) hazards.push(i);
     }
     const D = ENVIRONMENT.door;
-    this.doorMesh = this.replace(this.doorMesh, doors, new THREE.BoxGeometry(1, D.height, 1), this.doorMat, D.height / 2);
-    this.doorFrameMesh = this.replace(this.doorFrameMesh, doors, doorFrameGeometry(D.height, D.frameWidth), this.doorFrameMat, 0);
+    const sc = this.sculpted;
+    if (sc) {
+      // A briar grown across the opening, held shut by taut threads; each tile runs along its door.
+      const turn = (idx: number) => (map.tiles[idx - map.width] === Tile.DoorClosed || map.tiles[idx + map.width] === Tile.DoorClosed ? Math.PI / 2 : 0);
+      this.doorMesh = this.replace(this.doorMesh, doors, this.changing('door', doors, sc.kit.door), sc.solid, 0, turn);
+      this.doorFrameMesh = this.replace(this.doorFrameMesh, doors, this.changing('threads', doors, sc.kit.doorThreads), this.doorFrameMat, 0, turn);
+    } else {
+      this.doorMesh = this.replace(this.doorMesh, doors, new THREE.BoxGeometry(1, D.height, 1), this.doorMat, D.height / 2);
+      this.doorFrameMesh = this.replace(this.doorFrameMesh, doors, doorFrameGeometry(D.height, D.frameWidth), this.doorFrameMat, 0);
+    }
     const top = this.paletteColor(this.biome.palette.wallTop).multiplyScalar(1.15);
     const side = this.paletteColor(this.biome.palette.wall).multiplyScalar(1.2);
-    this.secretMesh = this.replace(this.secretMesh, secrets, colorBoxGeometry(1, WALL_HIGH, 1, top, side, 0.7), this.secretMat, WALL_HIGH / 2);
+    this.secretMesh = sc
+      ? this.replace(this.secretMesh, secrets, this.changing('secret', secrets, (fine) => sc.kit.wallHigh(false, fine)), this.secretMat, 0)
+      : this.replace(this.secretMesh, secrets, colorBoxGeometry(1, WALL_HIGH, 1, top, side, 0.7), this.secretMat, WALL_HIGH / 2);
     if (this.riftSeamMesh) { this.group.remove(this.riftSeamMesh); this.riftSeamMesh.geometry.dispose(); this.riftSeamMesh.dispose(); this.riftSeamMesh = null; }
     // One tear per rift wall, on the middle block of its run (a seam on every block reads as a fence).
     const seams = this.floor.rift ? secrets.filter((i) => this.midSecret(i)) : [];
@@ -1128,14 +1229,20 @@ export class LevelView {
     this.culler.flush();
     if (this.spikeMesh) { this.group.remove(this.spikeMesh); this.spikeMesh.dispose(); }
     const spikes = this.look.kit.hazard === 'spikes';
-    const perTile = spikes ? 3 : 1;
+    const bramble = spikes && !!this.sculpted;
+    const perTile = spikes && !bramble ? 3 : 1;
     this.spikeMesh = new THREE.InstancedMesh(this.spikeGeo, this.spikeMat, Math.max(1, hazards.length * perTile));
     let n = 0;
     for (const idx of hazards) {
       const x = idx % map.width;
       const y = (idx / map.width) | 0;
       for (let k = 0; k < perTile; k++) {
-        if (spikes) {
+        if (bramble) {
+          // Quarter turns keep the canes meeting at the tile borders.
+          this.dummy.position.set(x + 0.5, 0, y + 0.5);
+          this.dummy.rotation.set(0, Math.floor(hash2(x, y, 130) * 4) * (Math.PI / 2), 0);
+          this.dummy.scale.set(1, 0.85 + hash2(x, y, 120) * 0.45, 1);
+        } else if (spikes) {
           this.dummy.position.set(x + 0.2 + hash2(x, y, 80 + k) * 0.6, 0, y + 0.2 + hash2(x, y, 90 + k) * 0.6);
           this.dummy.rotation.set((hash2(x, y, 100 + k) - 0.5) * 0.8, 0, (hash2(x, y, 110 + k) - 0.5) * 0.8);
           this.dummy.scale.setScalar(0.7 + hash2(x, y, 120 + k) * 0.7);
@@ -1201,7 +1308,7 @@ export class LevelView {
     const cells: number[] = [];
     for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === Tile.Wax) cells.push(i);
     if (this.waxMesh) { this.group.remove(this.waxMesh); this.waxMesh.dispose(); this.waxMesh = null; }
-    const roots = this.look.kit.raised === 'roots';
+    const roots = this.look.kit.raised === 'roots' && !!this.sculpted;
     // Roots rise and sink (spec C8): remember when each tile rose; tiles that went away keep sinking for a moment.
     if (roots) this.trackRoots(cells);
     this.waxCells = cells;
@@ -1216,7 +1323,7 @@ export class LevelView {
     this.waxGeo ??= roots
       // Thornveil's Rootwall: a gnarled column of three twisted roots with a knotted crown and a few thorns, as dark
       // as the room walls (bark) so a closed line reads as wall; 1.5 m tall like the room walls so the camera sees it.
-      ? rootColumnGeometry()
+      ? this.sculpted!.kit.raised()
       : threads
       // The Sovereign's closing hand: woven blocks bound by three bands of thread with a knot on top, dark like the
       // room walls so the shrinking ring reads as wall, not as hazard.
@@ -1245,8 +1352,8 @@ export class LevelView {
         new THREE.CylinderGeometry(0.12, 0.09, 0.4, 5).translate(0.3, 0.9, 0.2),
       ].map((g) => g.toNonIndexed()));
     this.waxMat ??= roots
-      // Dark bark with only a breath of the forest's green accent (the boss's lit veins), well under telegraphs.
-      ? new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.92, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.02, flatShading: true })
+      // Painted bark with a breath of the forest's accent, so the wall reads as Thornveil's.
+      ? applySurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.02 }), this.sculpted!.shared, this.sculpted!.look, 'solid')
       : threads
       ? new THREE.MeshStandardMaterial({ color: 0x2e2030, roughness: 0.9, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.012, flatShading: true })
       : shelf
@@ -1357,13 +1464,13 @@ export class LevelView {
     return (s(x - 1, y) && s(x + 1, y)) || (s(x, y - 1) && s(x, y + 1));
   }
 
-  private replace(old: THREE.InstancedMesh | null, cells: number[], geo: THREE.BufferGeometry, mat: THREE.Material, y: number): THREE.InstancedMesh {
+  private replace(old: THREE.InstancedMesh | null, cells: number[], geo: THREE.BufferGeometry, mat: THREE.Material, y: number, turn?: (idx: number) => number): THREE.InstancedMesh {
     if (old) { this.group.remove(old); old.geometry.dispose(); old.dispose(); }
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, cells.length));
     mesh.count = cells.length;
     cells.forEach((idx, i) => {
       this.dummy.position.set((idx % this.map.width) + 0.5, y, ((idx / this.map.width) | 0) + 0.5);
-      this.dummy.rotation.set(0, 0, 0);
+      this.dummy.rotation.set(0, turn ? turn(idx) : 0, 0);
       this.dummy.scale.set(1, 1, 1);
       this.dummy.updateMatrix();
       mesh.setMatrixAt(i, this.dummy.matrix);
@@ -1423,6 +1530,7 @@ export class LevelView {
     setWindTime(this.time);
     this.warnMat.opacity = WARN_OPACITY * (1 + pulse(this.time, 'arenaWarning', rf));
     this.mushroomMat.emissiveIntensity = m.decorGlowIntensity * (1 + pulse(this.time, 'decorGlow', rf));
+    if (this.sculpted) this.sculpted.shared.kzsPulse.value = 1 + pulse(this.time, 'decorGlow', rf);
     if (this.waxAnimating) this.writeWax();
   }
 
@@ -1439,6 +1547,7 @@ export class LevelView {
       (m as THREE.MeshStandardMaterial).map?.dispose();
       m.dispose();
     }
+    if (this.sculpted) { this.sculpted.shared.kzsGround.value.dispose(); this.sculpted.solid.dispose(); }
     this.spikeGeo.dispose();
     this.spikeMat.dispose();
     this.waxGeo?.dispose();

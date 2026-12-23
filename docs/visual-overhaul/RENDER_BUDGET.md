@@ -1,0 +1,41 @@
+# Render Budget
+
+> Counts of submitted work per frame, all passes. They do not depend on the GPU. **No frame rate was measured: there is no real GPU here.**
+
+## 1. Limits (`src/data/quality.ts`, checked by `renderstats --check`)
+
+| Preset | Draw calls | Triangles | Aim |
+|---|---|---|---|
+| Low | 180 | 220,000 | Stability and reading; same gameplay detail |
+| Medium | 195 | 340,000 | Balance |
+| High, Ultra | 280 | 500,000 | Richness |
+
+The triangle limit is new. When the thornbramble passed it on Medium (383,961), the piece was made lighter; the limit did not move.
+
+## 2. Forest, before → after
+
+| Preset | Scene | Draws | Triangles |
+|---|---|---|---|
+| Low | Empty room | 29 → 29 | 47,885 → 119,333 |
+| Low | 10 enemies | 94 → 85 | 57,557 → 139,921 |
+| Low | Boss, phase 3 | 62 → 62 | 58,549 → 197,075 |
+| Medium | Empty room | 45 → 47 | 65,767 → 257,809 |
+| Medium | 10 enemies | 110 → 103 | 74,107 → 276,813 |
+| Medium | Boss, phase 3 | 78 → 80 | 72,192 → 303,321 |
+| High, Ultra | Empty room | 57 → 66 | 80,789 → 391,261 |
+| High, Ultra | 10 enemies | 157 → 147 | 92,467 → 411,786 |
+| High, Ultra | Boss, phase 3 | 95 → 101 | 88,060 → 494,460 |
+
+Draw calls stayed level. Triangles rose 2.5 to 5.6 times: this is the price of the new look, and the first thing to check on a Steam Deck. The boss on High is 1 % under its limit, so nothing more fits there.
+
+## 3. Where the cost goes
+
+- **One material per surface.** Kit pieces are merged per chunk and share one program. Small lights are baked into the ground map, not drawn as real lights.
+- **Fetches per pixel:** ground 3 (5 with relief, off on Low), painted pieces 2.
+- **Textures added:** one 512×512 grain texture for the session and one small ground map per floor.
+- **Program pins** (`src/render/programPins.ts`): programs live as long as the session. Without them, entering the Hearth compiled 12 programs; now none. Live programs on Low: 50 → 65.
+- **Low and Medium** use lighter thorns; Low also uses lighter leaves, rocks and scenery with the same silhouettes.
+
+## 4. Not measured
+
+Frame time, GPU time, memory and loading on a real GPU or Steam Deck.

@@ -15,10 +15,11 @@ import { ENEMY_BY_ID } from '../data/enemies';
 import { clear, confirmDialog, focusFirst, focusQuietly, h, navButton, type Screen } from './dom';
 import { contentDescription, contentName, contentTitle, formatNumber, formatTime, t, type StringKey } from './i18n';
 import { keyArt } from './art';
-import { icon } from './icons';
+import { heroIcon, icon } from './icons';
 import type { UiContext } from './context';
 import { seamTargetName } from './hearthText';
 import { heroStatRows } from './heroStats';
+import { cordSegment, dropSpindle, tornCloth, wordmark } from './weave';
 import { kbd, rarityClass, relicCardArt, relicDesc, relicName, setName, sigilCardArt, sigilChip, sigilDesc, sigilName } from './widgets';
 
 /** Menu screens: main menu, character select, pause, settings, run results, choices and shrine. */
@@ -29,24 +30,27 @@ export class MainMenu implements Screen {
 
   constructor(ctx: UiContext) {
     const p = ctx.profile;
+    const item = (key: StringKey, run: () => void, attrs: Record<string, unknown> = {}) =>
+      navButton([cordSegment(), h('span', { class: 'menu-label', text: t(key) })], run, 'btn menu-item', attrs);
     const list = h('div', { class: 'menu-list' },
-      navButton(t('menu.play'), () => ctx.enterHearth(), 'btn menu-item', { 'data-autofocus': true, id: 'btn-new-run' }),
-      navButton(t('menu.sanctum'), () => ctx.openSanctum('constellation'), 'btn menu-item'),
-      navButton(t('menu.collection'), () => ctx.openSanctum('collection'), 'btn menu-item'),
-      navButton(t('menu.settings'), () => ctx.openSettings(), 'btn menu-item'),
-      ctx.quit ? navButton(t('menu.quit'), () => ctx.quit?.(), 'btn menu-item') : null,
+      item('menu.play', () => ctx.enterHearth(), { 'data-autofocus': true, id: 'btn-new-run' }),
+      item('menu.sanctum', () => ctx.openSanctum('constellation')),
+      item('menu.collection', () => ctx.openSanctum('collection')),
+      item('menu.settings', () => ctx.openSettings()),
+      ctx.quit ? item('menu.quit', () => ctx.quit?.()) : null,
+      dropSpindle(),
     );
+    // The prison is a sheet of cloth, torn open on the world behind it; the thread of the name leads out of it.
     this.root = h('div', { class: 'menu-screen' },
-      h('div', null,
-        h('div', { class: 'menu-brand' },
-          h('h1', { class: 'logo', text: 'KAIZZESCAPE' }),
-          h('div', { class: 'logo-thread' }),
-          h('p', { class: 'tagline', text: t('app.tagline') }),
-        ),
+      tornCloth('menu'),
+      h('div', { class: 'menu-column' },
+        h('div', { class: 'menu-brand' }, wordmark('KAIZZESCAPE'), h('p', { class: 'tagline', text: t('app.tagline') })),
         list,
       ),
-      h('div', { class: 'menu-footer' }, h('span', { text: t('menu.version', { v: ctx.version }) })),
-      h('div', { class: 'menu-profile' }, icon('echoes'), t('menu.profile', { runs: p.runs, seams: p.biomesCleared.length, total: SEAMS.length, wins: p.wins, echoes: formatNumber(p.echoes) })),
+      h('div', { class: 'menu-footer' },
+        h('div', { class: 'menu-profile' }, t('menu.profile', { runs: p.runs, seams: p.biomesCleared.length, total: SEAMS.length, wins: p.wins, echoes: formatNumber(p.echoes) })),
+        h('span', { text: t('menu.version', { v: ctx.version }) }),
+      ),
     );
   }
 
@@ -85,6 +89,7 @@ export class CharacterSelect implements Screen {
     const last = p.lastCharacter ?? p.history[p.history.length - 1]?.character;
     this.selected = CHARACTER_BY_ID.get(last && characterUnlocked(p, last) ? last : 'char.kaizz')!;
     this.root = h('div', { class: 'char-screen' },
+      tornCloth('hero'),
       h('div', { class: 'char-top' },
         navButton(['‹ ', t('common.back')], () => this.onBack(), 'btn ghost'),
         h('h2', { class: 'title-l', text: t('char.title') }),
@@ -110,11 +115,14 @@ export class CharacterSelect implements Screen {
     for (const c of CHARACTERS) {
       const unlocked = characterUnlocked(this.ctx.profile, c.id);
       const card = h('button', { class: `char-card${c === this.selected ? ' selected' : ''}${unlocked ? '' : ' locked'}`, type: 'button', role: 'option', 'aria-selected': c === this.selected ? 'true' : 'false', 'data-nav': true, 'data-char': c.id, 'data-autofocus': c === this.selected ? true : undefined },
-        h('div', { class: 'char-swatch', style: { background: `linear-gradient(90deg, ${hex(c.color)}, ${hex(c.accent)})` } }),
-        h('span', { class: 'char-name', text: contentName(c.id, c.name) }),
-        h('span', { class: 'small muted char-card-title', text: contentTitle(c.id, c.title) }),
-        unlocked ? null : h('span', { class: 'char-lock small' }, icon('lock'), t('common.locked')),
+        heroIcon(c.id, c.accent, 'icon char-sign'),
+        h('span', { class: 'char-tag' },
+          h('span', { class: 'char-name', text: contentName(c.id, c.name) }),
+          h('span', { class: 'small muted char-card-title', text: contentTitle(c.id, c.title) }),
+          unlocked ? null : h('span', { class: 'char-lock small' }, icon('lock'), t('common.locked')),
+        ),
       );
+      card.style.setProperty('--hero', hex(c.accent));
       card.addEventListener('focus', () => {
         if (this.selected === c) return;
         this.selected = c;
@@ -159,11 +167,12 @@ export class CharacterSelect implements Screen {
     const p = this.ctx.profile;
     const unlocked = characterUnlocked(p, c.id);
     clear(this.detail);
+    this.detail.style.setProperty('--hero', hex(c.accent));
     const stats = h('div', { class: 'stat-bars' });
     for (const r of heroStatRows(c)) {
       stats.append(
         h('span', { class: 'stat-label', text: t(r.label) }),
-        h('span', { class: 'stat-bar', 'aria-hidden': 'true' }, h('i', { style: { transform: `scaleX(${r.fill.toFixed(3)})` } })),
+        h('span', { class: 'stat-bar', 'aria-hidden': 'true' }, h('i', { style: { transform: `translateX(${((r.fill - 1) * 100).toFixed(1)}%)` } })),
         h('span', { class: 'stat-value', text: r.text }),
       );
     }
@@ -198,16 +207,16 @@ export class CharacterSelect implements Screen {
       action = h('span');
     }
     this.detail.append(
-      h('h2', { class: 'title-l', text: contentName(c.id, c.name) }),
+      h('h2', { class: 'char-title', text: contentName(c.id, c.name) }),
       h('div', { class: 'muted char-epithet', text: contentTitle(c.id, c.title) }),
       ...(lock ? [lock] : []),
-      h('div', { class: 'section-title', text: t('char.stats') }),
-      stats,
-      complexity,
       h('div', { class: 'char-trait' },
-        h('div', { class: 'section-title', text: `${t('char.trait')} · ${contentName(c.traitText.id, c.traitText.name)}` }),
+        h('div', { class: 'section-title', text: `${t('char.trait')}: ${contentName(c.traitText.id, c.traitText.name)}` }),
         h('p', { class: 'small', text: contentDescription(c.traitText.id, c.traitText.description) }),
       ),
+      complexity,
+      h('div', { class: 'section-title', text: t('char.stats') }),
+      stats,
       h('div', { class: 'char-kit' },
         h('div', null, h('div', { class: 'section-title', text: t('char.startingLoom') }), loom),
         h('div', null, h('div', { class: 'section-title', text: t('char.startingBag') }), bag),
@@ -317,7 +326,7 @@ export class SettingsScreen implements Screen {
   private render(focusId?: string): void {
     clear(this.tabs);
     const tabs: Array<[SettingsTab, StringKey]> = [['audio', 'settings.audio'], ['gameplay', 'settings.gameplay'], ['video', 'settings.video'], ['accessibility', 'settings.accessibility'], ['controls', 'settings.controls']];
-    for (const [id, key] of tabs) this.tabs.append(navButton(t(key), () => { this.tab = id; this.render(); }, `tab${this.tab === id ? ' active' : ''}`, { role: 'tab', 'aria-selected': String(this.tab === id) }));
+    for (const [id, key] of tabs) this.tabs.append(navButton(t(key), () => { this.tab = id; this.render(); this.tabs.querySelector<HTMLElement>('.tab.active')?.focus({ preventScroll: true }); }, `tab${this.tab === id ? ' active' : ''}`, { role: 'tab', 'aria-selected': String(this.tab === id) }));
     clear(this.body);
     const s = this.s;
     const pct = (v: number) => `${Math.round(v * 100)}%`;

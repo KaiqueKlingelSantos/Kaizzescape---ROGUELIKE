@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyAir } from './surfaceShader';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BiomeBoundary, BoundaryKind, BoundaryPart } from '../data/boundary';
 import type { BoundaryPlan } from './boundary';
@@ -47,21 +48,23 @@ export function kindGeometry(kind: BoundaryKind, lod: BoundaryLod = 0): THREE.Bu
   return merged;
 }
 
-/** One InstancedMesh per kind that has pieces, named `level.boundary.<kind id>`. */
-export function buildBoundaryMeshes(plan: BoundaryPlan, kit: BiomeBoundary, lod: BoundaryLod = 0): THREE.InstancedMesh[] {
+/** One InstancedMesh per kind that has pieces, named `level.boundary.<kind id>`. `sculpted`: a kit's own geometry by kind id (render/kits), lit on its shaded side by `air` (SurfaceLook.air). */
+export function buildBoundaryMeshes(plan: BoundaryPlan, kit: BiomeBoundary, lod: BoundaryLod = 0, sculpted: Record<string, (fine: boolean) => THREE.BufferGeometry> = {}, air = 0): THREE.InstancedMesh[] {
   const out: THREE.InstancedMesh[] = [];
   const base = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, flatShading: true });
   let baseUsed = false;
+  let smooth: THREE.MeshStandardMaterial | null = null;
   const dummy = new THREE.Object3D();
   const shade = new THREE.Color();
   kit.kinds.forEach((kind, k) => {
     const list = plan.pieces[k];
     if (list.length === 0) return;
+    const own = sculpted[kind.id] as ((fine: boolean) => THREE.BufferGeometry) | undefined;
     const mat = kind.glow
       ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, flatShading: true, emissive: new THREE.Color(kind.glow.color), emissiveIntensity: kind.glow.intensity })
-      : base;
-    if (!kind.glow) baseUsed = true;
-    const mesh = new THREE.InstancedMesh(kindGeometry(kind, lod), mat, list.length);
+      : own ? (smooth ??= applyAir(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), air)) : base;
+    if (mat === base) baseUsed = true;
+    const mesh = new THREE.InstancedMesh(own ? own(lod === 0) : kindGeometry(kind, lod), mat, list.length);
     mesh.name = `level.boundary.${kind.id}`;
     mesh.castShadow = false;
     mesh.receiveShadow = false;

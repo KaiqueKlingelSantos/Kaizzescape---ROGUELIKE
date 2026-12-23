@@ -30,7 +30,7 @@ const outDir = path.join(root, 'e2e', 'artifacts', 'uimatrix', LABEL);
 const sheetDir = path.join(root, 'docs', 'visual', LABEL);
 mkdirSync(outDir, { recursive: true });
 mkdirSync(sheetDir, { recursive: true });
-const PORT = 4183;
+const PORT = Number(arg('port', '4183'));
 const BASE = `http://localhost:${PORT}/`;
 /** Smallest acceptable rendered text, in CSS px (Steam Deck legibility guideline: 9 px at 1280×800). */
 const MIN_FONT_PX = 9;

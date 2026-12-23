@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { biomeLook, FLASH_LIMITS, POST, type BiomeLook, type MoodShift, type RoomMood } from '../data/artDirection';
 import { RENDER_PRESETS } from '../data/quality';
+import { ProgramPins } from './programPins';
 import { FinalPass } from './finalPass';
 import { installHeightFog, setHeightFog } from './heightFog';
 import { IsoCamera } from './isoCamera';
@@ -230,7 +231,11 @@ export class GameRenderer {
     this.renderer.compile(holder, this.iso.camera, this.scene);
     this.renderer.setRenderTarget(previous);
     for (const o of samples) holder.remove(o);
+    this.pins.keep(this.renderer.info.programs);
   }
+
+  /** Programs outlive the floor that compiled them: no floor change recompiles one. */
+  private readonly pins = new ProgramPins();
 
   /** Counters of the frame just drawn, without `frameStats`'s program keys (debug perf overlay). */
   counters(): { calls: number; triangles: number; points: number; programs: number; geometries: number; textures: number } {

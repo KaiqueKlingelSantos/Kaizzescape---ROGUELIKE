@@ -88,7 +88,9 @@ function showTip(el: HTMLElement): void {
   const tr = tipEl.getBoundingClientRect();
   const margin = 10;
   let x = r.left + r.width / 2 - tr.width / 2;
-  let y = r.top - tr.height - margin;
+  // A Loom peg asks for its tooltip underneath, so the threads above it stay in view.
+  const below = r.bottom + margin * 3;
+  let y = el.dataset.tip === 'below' && below + tr.height + margin < window.innerHeight ? below : r.top - tr.height - margin;
   if (y < margin) y = r.bottom + margin;
   x = Math.max(margin, Math.min(window.innerWidth - tr.width - margin, x));
   y = Math.max(margin, Math.min(window.innerHeight - tr.height - margin, y));

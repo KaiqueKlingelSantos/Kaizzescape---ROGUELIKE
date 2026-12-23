@@ -275,7 +275,7 @@ export class HearthView {
 
   // ------------------------------------------------------------------ props
 
-  /** A seam: a dark lens cut into the air between two thread-wrapped posts, edged in its layer's color. */
+  /** A seam: a cut in the air between two thread-wrapped posts, lit from within by the layer it opens. */
   private veil(f: Frame, p: HearthPropDef, x: number, z: number, yaw: number): void {
     const color = seamVeilColor(HEARTH_STATION_BY_ID.get(p.station!)!.target!);
     this.veils.push({ station: p.station!, x, z, yaw, color });
@@ -283,7 +283,13 @@ export class HearthView {
     lens(edge, 0.4, 1.1);
     edge.holes.push(lens(new THREE.Path(), 0.27, 0.98));
     f.put(this.veilBatch, this.g(new THREE.ShapeGeometry(edge)), color, 0, 1.32, 0, { glow: L.veil.edgeIntensity });
-    f.put(this.veilBatch, this.g(new THREE.ShapeGeometry(lens(new THREE.Shape(), 0.27, 0.98) as THREE.Shape)), L.veil.core, 0, 1.32, 0);
+    // Light wells up toward the cut and dies in its dark heart; both faces, a hair apart so they never fight.
+    L.veil.wells.forEach(([w, h, k], i) => {
+      const well = this.g(new THREE.ShapeGeometry(lens(new THREE.Shape(), w, h) as THREE.Shape));
+      for (const face of [-1, 1]) f.put(this.veilBatch, well, k > 0 ? color : L.veil.core, 0, 1.32, face * i * 0.004, { glow: k || 1 });
+    });
+    // The Weave's cut threads still hang in it.
+    for (const [tx, len] of L.veil.threads) for (const face of [-1, 1]) f.put(this.veilBatch, this.g(new THREE.PlaneGeometry(0.014, len)), color, tx, 1.32 + 0.9 * (1 - Math.abs(tx) * 2.4) - len / 2, face * 0.02, { glow: L.veil.edgeIntensity });
     f.put(this.props, this.g(new THREE.BoxGeometry(1.0, 0.14, 0.5)), P.stone, 0, 0.07, 0);
     for (const s of [-1, 1]) {
       f.put(this.props, this.g(new THREE.CylinderGeometry(0.055, 0.07, 2.6, 6)), P.woodDark, 0.47 * s, 1.37, 0);

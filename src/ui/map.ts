@@ -14,7 +14,7 @@ const TYPE_ICON: Partial<Record<RoomType, string>> = {
   start: 'door', elite: 'skull', treasure: 'chest', shop: 'shop', event: 'shrine', secret: 'star', boss: 'crown',
 };
 const TYPE_COLOR: Record<RoomType, string> = {
-  start: '#7cf3ff', combat: '#a3acc6', elite: '#ff8a5b', treasure: '#ffd36b', shop: '#ffd36b', event: '#ff4d6d', secret: '#c77dff', boss: '#ff3d62',
+  start: '#d9d0bd', combat: '#a3acc6', elite: '#ff8a5b', treasure: '#ffd36b', shop: '#ffd36b', event: '#ff4d6d', secret: '#c77dff', boss: '#ff3d62',
 };
 
 const pathCache = new Map<string, Path2D>();
@@ -92,7 +92,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, world: World, view: MapVi
   const rooms = world.floor.rooms;
   // Corridors between known rooms.
   ctx.lineWidth = Math.max(1.5, view.scale * 0.9);
-  ctx.strokeStyle = 'rgba(124, 243, 255, 0.22)';
+  ctx.strokeStyle = 'rgba(217, 208, 189, 0.26)';
   for (const r of rooms) {
     if (known(world, r) !== 'visited') continue;
     for (const n of r.neighbors) {
@@ -112,12 +112,12 @@ export function drawMap(ctx: CanvasRenderingContext2D, world: World, view: MapVi
     const st = world.rooms.state[r.index];
     const color = TYPE_COLOR[r.type];
     quad(ctx, proj, r.x, r.y, r.w, r.h);
-    ctx.fillStyle = k === 'visited' ? (st.phase === 'cleared' ? 'rgba(30, 36, 64, 0.95)' : 'rgba(60, 22, 34, 0.95)') : 'rgba(12, 14, 26, 0.8)';
+    ctx.fillStyle = k === 'visited' ? (st.phase === 'cleared' ? 'rgba(48, 44, 64, 0.95)' : 'rgba(60, 22, 34, 0.95)') : 'rgba(19, 18, 27, 0.8)';
     ctx.fill();
     if (k === 'visited' && detailed) drawTiles(ctx, world, r, proj);
     quad(ctx, proj, r.x, r.y, r.w, r.h);
     ctx.lineWidth = r.index === world.rooms.current ? 2.5 : 1.2;
-    ctx.strokeStyle = r.index === world.rooms.current ? '#7cf3ff' : k === 'visited' ? color : 'rgba(163, 172, 198, 0.35)';
+    ctx.strokeStyle = r.index === world.rooms.current ? '#7cf3ff' : k === 'visited' ? color : 'rgba(217, 208, 189, 0.4)';
     ctx.setLineDash(k === 'adjacent' ? [4, 4] : []);
     ctx.stroke();
     ctx.setLineDash([]);
@@ -200,7 +200,7 @@ export class MapScreen implements Screen {
     this.canvas = h('canvas', { class: 'map-canvas' });
     const legend = h('div', { class: 'legend' },
       h('span', null, h('i', { style: { background: '#7cf3ff', borderRadius: '50%' } }), t('map.legend.current')),
-      h('span', null, h('i', { style: { background: 'rgba(30,36,64,1)', border: '1px solid #a3acc6' } }), t('map.legend.cleared')),
+      h('span', null, h('i', { style: { background: 'rgb(48, 44, 64)', border: '1px solid #a3acc6' } }), t('map.legend.cleared')),
       h('span', null, h('i', { style: { border: '1px dashed #a3acc6' } }), t('map.legend.uncleared')),
       ...(['elite', 'treasure', 'shop', 'event', 'boss'] as RoomType[]).map((rt) => h('span', { style: { color: TYPE_COLOR[rt] } }, t(`room.${rt}` as StringKey))),
     );

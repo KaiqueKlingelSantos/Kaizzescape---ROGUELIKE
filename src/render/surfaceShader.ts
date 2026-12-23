@@ -1,0 +1,220 @@
+import * as THREE from 'three';
+import type { SurfaceLook } from '../data/surfaces';
+import type { GroundMap } from './groundMap';
+
+/**
+ * The environment surface shader (docs/visual-overhaul/ART_DIRECTION_2.md §3, RENDER_BUDGET.md §3): turns flat pieces
+ * into weathered ones without authored textures. `ground` draws earth, growth and broken paving over the whole floor
+ * as one surface; `solid` adds grain and localized light to painted pieces. Both read the floor's ground map.
+ * Fetches per pixel: ground 3 (5 with relief), solid 2.
+ */
+export interface SurfaceShared {
+  kzsGrain: { value: THREE.Texture };
+  kzsGround: { value: THREE.DataTexture };
+  kzsMapSize: { value: THREE.Vector2 };
+  kzsCool: { value: THREE.Color };
+  kzsWarm: { value: THREE.Color };
+  /** Light of the air on painted pieces (SurfaceLook.air). */
+  kzsAir: { value: THREE.Color };
+  /** Brightness of the pieces that glow (steady under "Reduce flashing"). */
+  kzsPulse: { value: number };
+}
+
+/** Meters one repeat of the grain texture covers. */
+const GRAIN_SPAN = 8;
+const GRAIN_SIZE = 512;
+/** Slabs along one repeat. */
+const SLABS = 7;
+
+function hash(x: number, y: number, s: number): number {
+  let h = Math.imul(x * 374761393 + y * 668265263 + s * 982451653, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1103515245);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+const wrap = (v: number, n: number) => ((v % n) + n) % n;
+
+/** Value noise that repeats every `period` cells. */
+function tileNoise(x: number, y: number, period: number, s: number): number {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const u = (x - xi) ** 2 * (3 - 2 * (x - xi)), v = (y - yi) ** 2 * (3 - 2 * (y - yi));
+  const at = (dx: number, dy: number) => hash(wrap(xi + dx, period), wrap(yi + dy, period), s);
+  const a = at(0, 0), b = at(1, 0), c = at(0, 1), d = at(1, 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+/** The grain pixels, repeating on both axes. R: slab identity, G: height across a slab, B: fine grain, A: broad drift. */
+export function grainPixels(size = GRAIN_SIZE): Uint8Array {
+  const out = new Uint8Array(size * size * 4);
+  for (let py = 0; py < size; py++) for (let px = 0; px < size; px++) {
+    const x = px / size, y = py / size;
+    const fine = tileNoise(x * 24, y * 24, 24, 3) * 0.45 + tileNoise(x * 56, y * 56, 56, 4) * 0.33 + tileNoise(x * 128, y * 128, 128, 5) * 0.22;
+    const broad = tileNoise(x * 4, y * 4, 4, 6) * 0.6 + tileNoise(x * 10, y * 10, 10, 7) * 0.4;
+    // Irregular slabs: cells of a jittered lattice, with ragged borders.
+    const wx = x * SLABS + (fine - 0.5) * 0.16, wy = y * SLABS + (tileNoise(x * 30, y * 30, 30, 8) - 0.5) * 0.12;
+    const cx = Math.floor(wx), cy = Math.floor(wy);
+    let d1 = 9, d2 = 9, id = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const gx = cx + i, gy = cy + j;
+      const kx = wrap(gx, SLABS), ky = wrap(gy, SLABS);
+      const ox = gx + 0.5 + (hash(kx, ky, 11) - 0.5) * 0.62 - wx;
+      const oy = gy + 0.5 + (hash(kx, ky, 12) - 0.5) * 0.62 - wy;
+      // A squarish metric reads as cut stone, a round one as cobbles.
+      const d = Math.max(Math.abs(ox), Math.abs(oy)) * 0.5 + Math.hypot(ox, oy) * 0.5;
+      if (d < d1) { d2 = d1; d1 = d; id = hash(kx, ky, 13); } else if (d < d2) d2 = d;
+    }
+    const o = (py * size + px) * 4;
+    out[o] = id * 255;
+    out[o + 1] = Math.min(1, Math.max(0, (d2 - d1) * 2.6)) * 255;
+    out[o + 2] = fine * 255;
+    out[o + 3] = broad * 255;
+  }
+  return out;
+}
+
+let grain: THREE.DataTexture | null = null;
+/** One grain texture for the whole session (1 MB plus mipmaps). */
+function grainTexture(): THREE.DataTexture {
+  if (grain) return grain;
+  grain = new THREE.DataTexture(grainPixels(), GRAIN_SIZE, GRAIN_SIZE, THREE.RGBAFormat);
+  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
+  grain.magFilter = THREE.LinearFilter;
+  grain.minFilter = THREE.LinearMipmapLinearFilter;
+  grain.generateMipmaps = true;
+  grain.anisotropy = 4;
+  grain.needsUpdate = true;
+  return grain;
+}
+
+export function surfaceShared(map: GroundMap, tilesW: number, tilesH: number, look: SurfaceLook): SurfaceShared {
+  const ground = new THREE.DataTexture(map.data, map.width, map.height, THREE.RGBAFormat);
+  ground.magFilter = ground.minFilter = THREE.LinearFilter;
+  ground.needsUpdate = true;
+  return {
+    kzsGrain: { value: grainTexture() },
+    kzsGround: { value: ground },
+    kzsMapSize: { value: new THREE.Vector2(tilesW, tilesH) },
+    kzsCool: { value: new THREE.Color(look.cool.color).multiplyScalar(look.cool.strength) },
+    kzsWarm: { value: new THREE.Color(look.warm.color).multiplyScalar(look.warm.strength) },
+    kzsAir: { value: new THREE.Color(look.air) },
+    kzsPulse: { value: 1 },
+  };
+}
+
+const vec = (hex: number): string => { const c = new THREE.Color(hex); return `vec3( ${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)} )`; };
+
+const PARS = /* glsl */ `
+uniform sampler2D kzsGrain;
+uniform sampler2D kzsGround;
+uniform vec2 kzsMapSize;
+uniform vec3 kzsCool;
+uniform vec3 kzsWarm;
+uniform float kzsPulse;
+varying vec3 vKzsW;
+varying vec3 vKzsN;
+`;
+
+/** Earth, growth and broken paving. The vertex color stays white on plain floor and carries the tint of a hazard tile. */
+const groundColor = (look: SurfaceLook) => /* glsl */ `
+vec2 kUv = vKzsW.xz * ${(1 / GRAIN_SPAN).toFixed(5)};
+vec4 kA = texture2D( kzsGrain, kUv );
+vec4 kB = texture2D( kzsGrain, kUv * 0.29 + 0.37 );
+vec4 kG = texture2D( kzsGround, vKzsW.xz / kzsMapSize );
+float kCover = smoothstep( -0.05, 0.05, kG.b + ( kB.a - 0.5 ) * 0.7 - kA.r * 0.94 - 0.03 );
+float kSlab = kCover * smoothstep( 0.10, 0.24, kA.g );
+vec3 kEarth = mix( ${vec(look.earth[0])}, ${vec(look.earth[1])}, smoothstep( 0.3, 0.7, kB.a * 0.7 + kA.a * 0.3 ) );
+float kGrow = smoothstep( 0.44, 0.62, kA.a * 0.55 + kB.b * 0.45 + ( 0.5 - kG.a ) * 0.22 );
+kEarth = mix( kEarth, ${vec(look.growth)}, kGrow * 0.85 ) * ( 0.62 + 0.76 * kA.b );
+kEarth *= 1.0 - kCover * 0.42 * ( 1.0 - kSlab );
+vec3 kStone = mix( ${vec(look.slab[0])}, ${vec(look.slab[1])}, fract( kA.r * 7.31 ) ) * ( 0.74 + 0.52 * kA.b );
+kStone *= 0.82 + 0.18 * smoothstep( 0.24, 0.55, kA.g );
+kStone = mix( kStone, ${vec(look.growth)} * ( 0.7 + 0.6 * kA.b ), smoothstep( 0.52, 0.72, kB.a * 0.5 + kA.b * 0.5 ) * 0.75 );
+float kHazard = step( diffuseColor.g, 0.9 );
+diffuseColor.rgb = mix( mix( kEarth, kStone, kSlab ), diffuseColor.rgb * ( 0.3 + 0.9 * kA.b ), kHazard );
+diffuseColor.rgb *= mix( ${look.contact.toFixed(3)}, 1.0, kG.a );
+vec3 kLight = kzsCool * kG.r + kzsWarm * kG.g;
+vec3 kOwn = ${vec(look.hazardVein.color)} * ( kHazard * ${look.hazardVein.strength.toFixed(3)} * smoothstep( 0.2, 0.02, kA.g ) * smoothstep( 0.3, 0.65, kB.b ) );
+`;
+
+/** Grain and localized light on painted pieces. Light reaches a wall from the ground in front of it and fades upward. */
+const SOLID_COLOR = /* glsl */ `
+// Channels above 2 are light, not paint (kits: glowing).
+float kGlow = step( 1.9, diffuseColor.r );
+vec3 kOwn = ( diffuseColor.rgb - 2.0 ) * kGlow * kzsPulse;
+diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.02 ), kGlow );
+vec3 kAbs = abs( vKzsN );
+vec2 kUv = kAbs.y > 0.6 ? vKzsW.xz : ( kAbs.x > kAbs.z ? vKzsW.zy : vKzsW.xy );
+vec4 kA = texture2D( kzsGrain, kUv * 0.19 );
+diffuseColor.rgb *= 0.66 + 0.5 * kA.b + 0.18 * kA.a;
+vec4 kG = texture2D( kzsGround, ( vKzsW.xz + vKzsN.xz * 0.7 ) / kzsMapSize );
+vec3 kLight = ( kzsCool * kG.r + kzsWarm * kG.g ) * clamp( 0.85 - vKzsW.y * 0.22, 0.0, 1.0 ) * step( -0.4, vKzsW.y );
+`;
+
+/** Slab edges and grit tilt the normal, so the key light draws them. */
+const RELIEF = /* glsl */ `
+{
+  float kE = 0.0035;
+  float kH = kSlab * 0.6 + kA.b * 0.35;
+  vec4 kX = texture2D( kzsGrain, kUv + vec2( kE, 0.0 ) );
+  vec4 kZ = texture2D( kzsGrain, kUv + vec2( 0.0, kE ) );
+  float kHx = kCover * smoothstep( 0.10, 0.24, kX.g ) * 0.6 + kX.b * 0.35;
+  float kHz = kCover * smoothstep( 0.10, 0.24, kZ.g ) * 0.6 + kZ.b * 0.35;
+  vec3 kN = normalize( vec3( ( kH - kHx ) * 1.5, 1.0, ( kH - kHz ) * 1.5 ) );
+  normal = normalize( ( viewMatrix * vec4( kN, 0.0 ) ).xyz );
+}
+`;
+
+/**
+ * The light of the air (SurfaceLook.air) fills only what lighting left darker than about itself, so shaded sides
+ * keep their forms and everything already lit keeps its value and its contrast with the floor.
+ */
+const AIR = /* glsl */ `
+outgoingLight += kzsAir * clamp( 1.0 - max( outgoingLight.g, outgoingLight.b ) / max( 1.5 * kzsAir.g, 1e-4 ), 0.0, 1.0 );
+#include <opaque_fragment>`;
+
+/** Gives a plain painted material (the woods beyond the rooms) the same air light as the kit's pieces. */
+export function applyAir(m: THREE.MeshStandardMaterial, air: number): THREE.MeshStandardMaterial {
+  const kzsAir = { value: new THREE.Color(air) };
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.kzsAir = kzsAir;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 kzsAir;').replace('#include <opaque_fragment>', AIR);
+  };
+  m.customProgramCacheKey = () => 'kzs-air';
+  return m;
+}
+
+/**
+ * Patches a standard material. Chains after an earlier patch (wind). `relief`: per-pixel slab normals on the ground
+ * (off on the Low preset).
+ */
+export function applySurface(m: THREE.MeshStandardMaterial, shared: SurfaceShared, look: SurfaceLook, kind: 'ground' | 'solid', relief = false): THREE.MeshStandardMaterial {
+  const before = m.onBeforeCompile;
+  const key = m.customProgramCacheKey();
+  const color = kind === 'ground' ? groundColor(look) : SOLID_COLOR;
+  m.onBeforeCompile = (shader, renderer) => {
+    before.call(m, shader, renderer);
+    Object.assign(shader.uniforms, shared);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vKzsW;\nvarying vec3 vKzsN;')
+      .replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
+{
+  vec4 kW = vec4( transformed, 1.0 );
+  vec3 kN = objectNormal;
+  #ifdef USE_INSTANCING
+    kW = instanceMatrix * kW;
+    kN = mat3( instanceMatrix ) * kN;
+  #endif
+  vKzsW = ( modelMatrix * kW ).xyz;
+  vKzsN = normalize( mat3( modelMatrix ) * kN );
+}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>${PARS}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * kLight + kOwn;');
+    if (kind === 'solid') shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 kzsAir;').replace('#include <opaque_fragment>', AIR);
+    if (kind === 'ground' && relief) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${RELIEF}`);
+  };
+  // The look's colors are constants in the ground code, so the code itself tells one biome's program from another's.
+  const program = `${key}|kzs-surface-${kind}-${relief}${kind === 'ground' ? color : ''}`;
+  m.customProgramCacheKey = () => program;
+  return m;
+}

@@ -38,3 +38,9 @@ export const RENDER_PRESETS: Record<QualityPreset, RenderPreset> = {
  * draw every shadow caster a second time, hence their higher ceiling.
  */
 export const DRAW_BUDGET: Record<QualityPreset, number> = { low: 180, medium: 195, high: 280, ultra: 280 };
+
+/**
+ * Triangle ceiling per frame, shadow pass included (docs/visual-overhaul/RENDER_BUDGET.md). Also a regression ceiling:
+ * the sculpted Forest's worst measured scene plus about 20 %, enforced by the same `--check`.
+ */
+export const TRIANGLE_BUDGET: Record<QualityPreset, number> = { low: 220_000, medium: 340_000, high: 500_000, ultra: 500_000 };

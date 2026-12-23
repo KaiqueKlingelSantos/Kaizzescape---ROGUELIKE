@@ -112,6 +112,7 @@ for (const s of samples.filter((x) => x.run === RUNS)) {
   if (!first) continue;
   const label = s.floor === 'hearth' ? 'Hearth' : `floor ${s.floor + 1}`;
   if (s.geometries > first.geometries) failures.push(`${label}: geometries ${first.geometries} → ${s.geometries}`);
+  if (s.programs > first.programs) failures.push(`${label}: programs ${first.programs} → ${s.programs}`);
   if (s.textures > first.textures) failures.push(`${label}: textures ${first.textures} → ${s.textures}`);
   if (s.heapMb != null && first.heapMb != null && s.heapMb - first.heapMb > HEAP_TOLERANCE_MB) failures.push(`${label}: heap ${first.heapMb.toFixed(1)} → ${s.heapMb.toFixed(1)} MB`);
 }

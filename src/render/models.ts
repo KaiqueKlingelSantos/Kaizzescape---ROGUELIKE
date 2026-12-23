@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { EnemyShape } from '../data/enemies';
+import { barkhide, sporecaster, thornling, warden } from './creatures/forest';
 import { mergeStaticOutlined } from './meshMerge';
 
 /**
@@ -132,96 +133,6 @@ function flatten(r: ModelRig, group: THREE.Group): void {
   group.removeFromParent();
 }
 
-/** Thornling (C8 model pass): a seed pod on root legs with a crown of thorns, two leaf ears and a lit eye slit. */
-function thornling(color: number, accent: number): ModelRig {
-  const r = rig(1.15);
-  const skin = std(color);
-  const spike = std(0x2b3d1f);
-  const leaf = std(0x7aa548, { roughness: 0.7 });
-  const glow = glowMat(accent);
-  track(r, skin, spike, leaf, glow);
-  r.glow.push(glow);
-  const pod = mesh(new THREE.SphereGeometry(0.36, 9, 7), skin, 0, 0.56, 0);
-  pod.scale.set(1, 1.2, 0.95);
-  r.body.add(pod);
-  // Pod seams: two darker ridges from crown to base.
-  for (const s of [-1, 1]) {
-    const seam = mesh(new THREE.TorusGeometry(0.37, 0.025, 3, 10, Math.PI), spike, 0.12 * s, 0.56, 0);
-    seam.rotation.set(0, Math.PI / 2 + 0.35 * s, Math.PI / 2);
-    seam.scale.set(1.2, 1, 1);
-    r.body.add(seam);
-  }
-  // The lit eye slit, across the front of the pod.
-  r.body.add(mesh(new THREE.BoxGeometry(0.28, 0.045, 0.03), glow, 0, 0.62, 0.34));
-  // Crown of thorns: a ring of cones tipped up and out.
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2;
-    const t = mesh(new THREE.ConeGeometry(0.06, 0.32 + (i % 2) * 0.1, 4), spike, Math.cos(a) * 0.2, 0.96, Math.sin(a) * 0.2);
-    t.rotation.set(Math.sin(a) * 0.55, 0, -Math.cos(a) * 0.55);
-    r.body.add(t);
-  }
-  // Leaf ears: flattened cones swept out to the sides.
-  for (const s of [-1, 1]) {
-    const ear = mesh(new THREE.ConeGeometry(0.11, 0.36, 5), leaf, 0.36 * s, 0.82, -0.02);
-    ear.scale.set(1, 1, 0.3);
-    ear.rotation.z = -1.05 * s;
-    r.body.add(ear);
-  }
-  // Root legs: four bent roots splayed under the pod.
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const leg = mesh(new THREE.CylinderGeometry(0.055, 0.025, 0.4, 5), spike, Math.cos(a) * 0.2, 0.16, Math.sin(a) * 0.2);
-    leg.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5);
-    r.body.add(leg);
-  }
-  return r;
-}
-
-/** Sporecaster (C8 model pass): a spotted cap with gills underneath and glowing spots, a stalk veil and root feet. */
-function sporecaster(color: number, accent: number): ModelRig {
-  const r = rig(1.5);
-  const stem = std(0xcdbfa3);
-  const cap = std(color);
-  const gill = std(0x8c6f86, { roughness: 0.9 });
-  const glow = glowMat(accent, 2.2);
-  track(r, stem, cap, gill, glow);
-  r.glow.push(glow);
-  r.body.add(mesh(new THREE.CylinderGeometry(0.15, 0.22, 0.8, 8), stem, 0, 0.42, 0));
-  // The veil: a skirt ring around the upper stalk.
-  r.body.add(mesh(new THREE.CylinderGeometry(0.18, 0.3, 0.1, 10), stem, 0, 0.62, 0));
-  const capMesh = mesh(new THREE.SphereGeometry(0.55, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), cap, 0, 0.8, 0);
-  capMesh.scale.y = 0.75;
-  r.body.add(capMesh);
-  r.parts.cap = capMesh;
-  // Gills: a dark disc under the cap with radial ridges.
-  r.body.add(mesh(new THREE.CylinderGeometry(0.5, 0.42, 0.05, 14), gill, 0, 0.79, 0));
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2;
-    const ridge = mesh(new THREE.BoxGeometry(0.34, 0.035, 0.025), gill, Math.cos(a) * 0.3, 0.765, Math.sin(a) * 0.3);
-    ridge.rotation.y = -a;
-    r.body.add(ridge);
-  }
-  // Glowing spots over the cap (on the squashed hemisphere: r 0.55, height 0.41).
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + (i % 2) * 0.3;
-    const polar = i % 2 ? 0.95 : 0.55;
-    const x = Math.sin(polar) * Math.cos(a) * 0.55;
-    const z = Math.sin(polar) * Math.sin(a) * 0.55;
-    const y = 0.8 + Math.cos(polar) * 0.41;
-    r.body.add(mesh(new THREE.SphereGeometry(0.055 + (i % 3) * 0.012, 6, 4), glow, x, y, z));
-  }
-  r.body.add(mesh(new THREE.SphereGeometry(0.075, 6, 4), glow, 0, 1.21, 0));
-  eyes(r, glow, 0.5, 0.2, 0.07, 0.04);
-  // Root feet: four short splayed roots.
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2;
-    const foot = mesh(new THREE.ConeGeometry(0.06, 0.32, 4), gill, Math.cos(a) * 0.2, 0.06, Math.sin(a) * 0.2);
-    foot.rotation.set(Math.sin(a) * 1.25, 0, -Math.cos(a) * 1.25);
-    r.body.add(foot);
-  }
-  return r;
-}
-
 /** Duskstalker (C8 model pass): digitigrade legs, a spine ridge and two scarf strips added to its mask and blades. */
 function duskstalker(color: number, accent: number): ModelRig {
   const r = rig(1.2);
@@ -277,66 +188,6 @@ function duskstalker(color: number, accent: number): ModelRig {
   }
   r.body.add(scarf);
   r.parts.cape = scarf;
-  return r;
-}
-
-/**
- * Barkhide Brute (C8 model pass): a stump golem. A tapered trunk with bark plates and lit cracks, mossy shoulders,
- * shelf fungus, a stump head under a moss cap, and stone fists on root arms.
- */
-function barkhide(color: number, accent: number): ModelRig {
-  const r = rig(2.05);
-  const bark = std(color);
-  const moss = std(0x3f6b2e);
-  const fungus = std(0xd8c595, { roughness: 0.7 });
-  const stone = std(0x6c6f68, { roughness: 0.9 });
-  const glow = glowMat(accent, 1.8);
-  track(r, bark, moss, fungus, stone, glow);
-  r.glow.push(glow);
-  r.body.add(mesh(new THREE.CylinderGeometry(0.52, 0.7, 1.3, 8), bark, 0, 0.85, 0));
-  // Bark plates standing off the trunk.
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.3;
-    const plate = mesh(new THREE.BoxGeometry(0.34, 0.5, 0.08), bark, Math.sin(a) * 0.62, 0.7 + (i % 2) * 0.35, Math.cos(a) * 0.62);
-    plate.rotation.set(-0.12, a, (i % 2 ? 0.1 : -0.1));
-    r.body.add(plate);
-  }
-  // Lit cracks: a zigzag down the front of the trunk.
-  const crack: Array<[number, number, number, number]> = [[0.05, 1.32, -0.1, 1.05], [-0.1, 1.05, 0.08, 0.78], [0.08, 0.78, -0.04, 0.5]];
-  for (const [x0, y0, x1, y1] of crack) {
-    const len = Math.hypot(x1 - x0, y1 - y0);
-    const seg = mesh(new THREE.BoxGeometry(0.045, len, 0.02), glow, (x0 + x1) / 2, (y0 + y1) / 2, 0.62 - ((y0 + y1) / 2 - 0.5) * 0.12);
-    seg.rotation.set(-0.12, 0, Math.atan2(x1 - x0, y0 - y1) * -1);
-    r.body.add(seg);
-  }
-  // Mossy shoulders and the stump head under a moss cap.
-  for (const s of [-1, 1]) {
-    const sh = mesh(new THREE.SphereGeometry(0.34, 7, 5), moss, 0.56 * s, 1.5, 0);
-    sh.scale.set(1.1, 0.6, 1);
-    r.body.add(sh);
-  }
-  r.body.add(mesh(new THREE.CylinderGeometry(0.4, 0.48, 0.36, 8), bark, 0, 1.68, 0.06));
-  const cap = mesh(new THREE.SphereGeometry(0.42, 8, 5), moss, 0, 1.86, 0.06);
-  cap.scale.set(1, 0.45, 1);
-  r.body.add(cap);
-  eyes(r, glow, 1.7, 0.47, 0.13, 0.05);
-  // Shelf fungus on the trunk's sides: light half-discs for the grayscale read.
-  for (const [x, y, z, a] of [[-0.5, 1.0, 0.25, -0.8], [0.55, 0.62, 0.2, 0.9], [-0.42, 0.55, -0.4, -2.2]] as const) {
-    const f = mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.05, 8, 1, false, 0, Math.PI), fungus, x, y, z);
-    f.rotation.y = a;
-    r.body.add(f);
-  }
-  // Root arms ending in stone fists (pivots at the shoulders for the swing).
-  for (const s of [-1, 1]) {
-    const arm = new THREE.Group();
-    arm.position.set(0.8 * s, 1.42, 0.06);
-    const upper = mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.85, 6), bark, 0.05 * s, -0.4, 0);
-    upper.rotation.z = 0.12 * s;
-    arm.add(upper);
-    arm.add(mesh(new THREE.DodecahedronGeometry(0.3, 0), stone, 0.1 * s, -0.92, 0.04));
-    r.body.add(arm);
-    r.parts[s < 0 ? 'armL' : 'armR'] = arm;
-  }
   return r;
 }
 
@@ -514,102 +365,6 @@ function bramblebomb(color: number, accent: number): ModelRig {
 }
 
 /**
- * Thornveil (C8 model pass): a trunk of twisted root ribs around its glowing heart (the cage: two rib halves on hinges
- * that swing open while it casts), an antler-branch crown, long root arms ending in claws, and root tendrils spread
- * from its base that pull up when it uproots in phase 3. Parts: cageL/cageR, armL/armR, tendrils, core.
- */
-function warden(color: number, accent: number): ModelRig {
-  const r = rig(4.9);
-  const bark = std(color);
-  const moss = std(0x355e2a);
-  const glow = glowMat(accent, 2.2);
-  const core = glowMat(accent, 3.5);
-  track(r, bark, moss, glow, core);
-  r.glow.push(glow);
-  // Root mass at the base and the trunk behind the cage.
-  r.body.add(mesh(new THREE.CylinderGeometry(1.25, 1.6, 0.6, 9), bark, 0, 0.3, 0));
-  r.body.add(mesh(new THREE.CylinderGeometry(0.72, 1.1, 2.5, 9), bark, 0, 1.75, -0.55));
-  // Twisted root strands up the trunk's back and sides.
-  for (let i = 0; i < 5; i++) {
-    const a = Math.PI * 0.55 + (i / 4) * Math.PI * 0.9;
-    const strand = mesh(new THREE.CylinderGeometry(0.14, 0.2, 2.7, 5), bark, Math.cos(a) * 0.95, 1.6, Math.sin(a) * 0.75 - 0.5);
-    strand.rotation.set(Math.sin(a) * 0.12, 0, (i % 2 ? 0.16 : -0.16));
-    r.body.add(strand);
-  }
-  // Mossy shoulders, the head and lit eyes.
-  r.body.add(mesh(new THREE.CylinderGeometry(1.2, 0.95, 0.9, 9), moss, 0, 3.2, -0.25));
-  r.body.add(mesh(new THREE.DodecahedronGeometry(0.72, 0), bark, 0, 3.85, 0.05));
-  eyes(r, glow, 3.9, 0.68, 0.28, 0.1);
-  // Antler-branch crown: two great branches with tines, and a few leaf tufts.
-  for (const s of [-1, 1]) {
-    const main = mesh(new THREE.CylinderGeometry(0.07, 0.14, 1.5, 5), bark, 0.55 * s, 4.75, -0.05);
-    main.rotation.z = -0.62 * s;
-    r.body.add(main);
-    for (let k = 0; k < 3; k++) {
-      const tine = mesh(new THREE.ConeGeometry(0.06, 0.6 - k * 0.1, 4), bark, (0.42 + k * 0.28) * s, 4.7 + k * 0.28, (k % 2 ? 0.18 : -0.12));
-      tine.rotation.set(k % 2 ? 0.3 : -0.25, 0, (0.25 - k * 0.15) * s);
-      r.body.add(tine);
-    }
-    const tuft = mesh(new THREE.DodecahedronGeometry(0.22, 0), moss, 1.05 * s, 5.05, 0);
-    r.body.add(tuft);
-  }
-  // The heart, hanging inside the cage (its glow and scale follow the shared core exposure in the view).
-  const C = { y: 1.95, z: 0.45 };
-  const coreMesh = mesh(new THREE.IcosahedronGeometry(0.4, 1), core, 0, C.y, C.z);
-  r.body.add(coreMesh);
-  r.parts.core = coreMesh;
-  r.parts.coreMat = coreMesh;
-  r.glow.push(core);
-  // The cage: two halves of curved root ribs, each on a hinge at its side. Closed, they meet at the front.
-  for (const s of [-1, 1]) {
-    const half = new THREE.Group();
-    half.position.set(0.62 * s, C.y, C.z);
-    for (let k = 0; k < 5; k++) {
-      const y = (k - 2) * 0.36;
-      const rad = 0.62 - Math.abs(k - 2) * 0.06;
-      const geo = new THREE.TorusGeometry(rad, 0.08, 5, 7, Math.PI / 2).rotateX(Math.PI / 2);
-      if (s < 0) geo.rotateY(-Math.PI / 2);
-      const rib = mesh(geo, bark, -0.62 * s, y, 0);
-      rib.rotation.z = (k % 2 ? 0.06 : -0.06) * s;
-      half.add(rib);
-    }
-    // The front strand where the halves meet.
-    half.add(mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.6, 5), bark, -0.62 * s + 0.05 * s, 0, 0.6));
-    r.body.add(half);
-    r.parts[s < 0 ? 'cageL' : 'cageR'] = half;
-  }
-  // Long root arms ending in three claws.
-  for (const s of [-1, 1]) {
-    const arm = new THREE.Group();
-    arm.position.set(1.32 * s, 2.95, -0.1);
-    arm.add(mesh(new THREE.CylinderGeometry(0.26, 0.36, 1.5, 6), bark, 0.08 * s, -0.7, 0.1));
-    const fore = mesh(new THREE.CylinderGeometry(0.18, 0.26, 1.3, 6), bark, 0.12 * s, -1.75, 0.45);
-    fore.rotation.x = 0.55;
-    arm.add(fore);
-    for (let k = 0; k < 3; k++) {
-      const claw = mesh(new THREE.ConeGeometry(0.09, 0.55, 4), bark, (0.12 + (k - 1) * 0.16) * s, -2.35, 0.82);
-      claw.rotation.set(1.9, 0, (k - 1) * 0.3);
-      arm.add(claw);
-    }
-    r.body.add(arm);
-    r.parts[s < 0 ? 'armL' : 'armR'] = arm;
-  }
-  // Root tendrils spreading from the base along the ground (they pull up in phase 3: the view scales them in).
-  const tendrils = new THREE.Group();
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + 0.2;
-    const len = 1.2 + (i % 3) * 0.25;
-    const t = mesh(new THREE.ConeGeometry(0.16, len, 5), bark, Math.cos(a) * (1.35 + len / 2), 0.1, Math.sin(a) * (1.35 + len / 2));
-    t.rotation.set(0, -a, -Math.PI / 2);
-    t.rotateX(i % 2 ? 0.25 : -0.25);
-    tendrils.add(t);
-  }
-  r.body.add(tendrils);
-  r.parts.tendrils = tendrils;
-  return r;
-}
-
-/**
  * Lantern Stag (spec C8): a tall stag of bark and moss on thin legs, branching pale antlers, and a lantern hanging from
  * a crossbar between them. The lantern is its own part: it sways as it walks and brightens through a Mend's windup.
  */
@@ -685,82 +440,8 @@ function lanternStag(color: number, accent: number): ModelRig {
   return r;
 }
 
-/** Interactable props. */
-export function buildProp(kind: string, color: number): ModelRig {
-  const r = rig(1.4);
-  const stone = std(0x4b5552);
-  const gold = std(0xc9a24a, { metalness: 0.7, roughness: 0.35 });
-  const glow = glowMat(color, 2.6);
-  track(r, stone, gold, glow);
-  r.glow.push(glow);
-  switch (kind) {
-    case 'chest': {
-      const wood = std(0x5a3a22);
-      track(r, wood);
-      r.body.add(mesh(new THREE.BoxGeometry(0.9, 0.5, 0.6), wood, 0, 0.25, 0));
-      const lid = new THREE.Group();
-      lid.position.set(0, 0.5, -0.3);
-      lid.add(mesh(new THREE.BoxGeometry(0.92, 0.18, 0.62), wood, 0, 0.09, 0.3));
-      lid.add(mesh(new THREE.BoxGeometry(0.94, 0.06, 0.08), gold, 0, 0.1, 0.6));
-      r.body.add(lid);
-      r.parts.lid = lid;
-      r.body.add(mesh(new THREE.BoxGeometry(0.16, 0.18, 0.04), glow, 0, 0.42, 0.31));
-      break;
-    }
-    case 'shrine': {
-      const blood = glowMat(0xff2a55, 2.4);
-      track(r, blood);
-      r.glow.push(blood);
-      r.body.add(mesh(new THREE.CylinderGeometry(0.55, 0.7, 0.5, 6), stone, 0, 0.25, 0));
-      r.body.add(mesh(new THREE.CylinderGeometry(0.4, 0.45, 0.25, 6), stone, 0, 0.62, 0));
-      const flame = mesh(new THREE.OctahedronGeometry(0.22, 0), blood, 0, 1.05, 0);
-      r.body.add(flame);
-      r.parts.float = flame;
-      break;
-    }
-    case 'exitPortal': {
-      const ring = mesh(new THREE.TorusGeometry(1.0, 0.08, 8, 40), glow, 0, 1.3, 0);
-      r.body.add(ring);
-      const inner = mesh(new THREE.CircleGeometry(0.92, 32), std(0x050812, { emissive: new THREE.Color(color), emissiveIntensity: 0.6, side: THREE.DoubleSide }), 0, 1.3, 0);
-      r.body.add(inner);
-      r.parts.float = ring;
-      r.parts.spin = inner;
-      r.top = 2.5;
-      break;
-    }
-    case 'fusionLoom': {
-      // Fusion Loom: an upright frame of two posts and a beam; two thread spools feed a floating knot,
-      // read as "two threads become one". The knot hangs at the shared float height of 1.0 m.
-      const thread = glowMat(0xffffff, 1.6);
-      track(r, thread);
-      r.glow.push(thread);
-      r.body.add(mesh(new THREE.CylinderGeometry(0.62, 0.72, 0.2, 8), stone, 0, 0.1, 0));
-      for (const s of [-1, 1]) {
-        r.body.add(mesh(new THREE.BoxGeometry(0.14, 1.5, 0.14), stone, 0.5 * s, 0.9, 0));
-        r.body.add(mesh(new THREE.TorusGeometry(0.12, 0.045, 6, 16), gold, 0.5 * s, 1.3, 0.1));
-        const strand = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.5, 4), thread, 0.25 * s, 1.18, 0.06);
-        strand.rotation.z = s * 1.05;
-        r.body.add(strand);
-      }
-      r.body.add(mesh(new THREE.BoxGeometry(1.2, 0.12, 0.16), gold, 0, 1.68, 0));
-      const knot = mesh(new THREE.TorusKnotGeometry(0.16, 0.05, 48, 6, 2, 3), glow, 0, 1.0, 0);
-      r.body.add(knot);
-      r.parts.float = knot;
-      r.top = 2.0;
-      break;
-    }
-    default: {
-      // Pedestal with a floating crystal (sigil/relic choices, shop items).
-      r.body.add(mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.55, 8), stone, 0, 0.27, 0));
-      r.body.add(mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.06, 8), gold, 0, 0.57, 0));
-      const crystal = mesh(kind === 'relicChoice' || kind === 'shopRelic' ? new THREE.IcosahedronGeometry(0.2, 0) : kind === 'shopHeal' ? new THREE.SphereGeometry(0.18, 10, 8) : new THREE.OctahedronGeometry(0.22, 0), glow, 0, 1.0, 0);
-      r.body.add(crystal);
-      r.parts.float = crystal;
-    }
-  }
-  return r;
-}
-
+/** Interactable props: render/interactables.ts. */
+export { buildProp } from './interactables';
 
 // ---------------------------------------------------------------- Abyssal Catacombs (content step C4)
 

@@ -41,11 +41,11 @@ import { seamTargetName } from '../ui/hearthText';
 import { SanctumScreen, type SanctumTab } from '../ui/sanctum';
 import type { UiContext } from '../ui/context';
 import { uiRootPx } from '../ui/scale';
-import { UI_TOKENS } from '../data/artDirection';
+import { HEARTH_LOOK, UI_TOKENS } from '../data/artDirection';
 import { AudioBinder } from './audioBinder';
 import { RunTracker } from './runTracker';
 import { PerfOverlay } from '../dev/perfOverlay';
-import { DRAW_BUDGET } from '../data/quality';
+import { DRAW_BUDGET, TRIANGLE_BUDGET } from '../data/quality';
 
 /**
  * Composition root and game-flow state machine (menu → Hearth → expedition → results → Hearth). Owns the fixed-step loop:
@@ -445,6 +445,10 @@ class App implements UiContext {
     this.backdropStill = prefersReducedMotion();
     this.backdropStart = this.time;
     this.beginSession(run, true);
+    // The hero is part of the picture: by the fire, turned to the player.
+    const { hero } = HEARTH_LOOK.backdrop;
+    const p = this.session!.world.player;
+    p.x = hero.x; p.y = hero.y; p.facing = hero.facing;
   }
 
   /**
@@ -463,6 +467,7 @@ class App implements UiContext {
     // Leaving the hero select: the lineup goes once the new view holds the shared programs, like a view.
     this.lineup?.dispose();
     this.lineup = null;
+    this.renderer.iso.setZoom(demo && world.hub ? HEARTH_LOOK.backdrop.zoom : 1);
     const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, floorTimer: -1, ended: false, unsubs: [] };
     if (demo) {
       view.framing = this.backdropFraming();
@@ -951,7 +956,7 @@ function boot(): void {
     return;
   }
   if (DEBUG) {
-    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: () => app.debugClear(), profile: () => structuredClone(app.profile), relicIds: () => RELICS.map((r) => r.id) };
+    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET, triangles: { ...TRIANGLE_BUDGET } }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: () => app.debugClear(), profile: () => structuredClone(app.profile), relicIds: () => RELICS.map((r) => r.id) };
   }
   if (loading) {
     loading.classList.add('hide');

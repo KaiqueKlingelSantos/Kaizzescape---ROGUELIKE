@@ -1,9 +1,10 @@
 // KAIZZESCAPE render workload: draw calls, triangles, particles (points), shader programs and memory
 // objects per frame, for each quality preset, in fixed scenes driven by the debug capture stage.
 // Usage: npm run build && node e2e/renderstats.mjs [--out path.json] [--biome biome.abyssal_catacombs] [--rift] [--feel] [--check]
+//   [--dist folder] (measure another build) [--port n]
 //   [--query 'heroAsset=off'] (extra URL parameters for the main page, e.g. to compare the procedural hero)
 //   [--hero char.brann] (the hero in the run; default char.kaizz)
-// `--check` (Phase 8) fails (exit 1) when a scene draws more than its preset's budget (`DRAW_BUDGET` in
+// `--check` (Phase 8) fails (exit 1) when a scene draws more than its preset's budget (`DRAW_BUDGET` and `TRIANGLE_BUDGET` in
 // src/data/quality.ts, read from the build) or when the debug perf overlay disagrees with the renderer's count.
 // `--rift` (with --biome biome.void_dimension) opens the Void rift and adds a Your Echo scene on its own page.
 // `--feel` adds the Phase 6 reward scene on its own page: an empty combat room, then the five reward pillars.
@@ -41,11 +42,15 @@ const CHAOS = {
   'biome.arcane_ruins': ['enemy.wandering_glyph', 'enemy.prism_sentinel', 'enemy.bibliophage', 'enemy.scribe', 'enemy.wandering_glyph', 'enemy.paper_bird', 'enemy.paper_bird', 'enemy.prism_sentinel', 'enemy.scribe', 'enemy.paper_bird'],
   'biome.void_dimension': ['enemy.inverse_shard', 'enemy.light_devourer', 'enemy.unthreaded_weaver', 'enemy.broken_hourglass', 'enemy.inverse_shard', 'enemy.inverse_shard', 'enemy.unthreaded_weaver', 'enemy.light_devourer', 'enemy.broken_hourglass', 'enemy.inverse_shard'],
 };
-const PORT = 4182;
+const portArg = process.argv.indexOf('--port');
+const PORT = portArg >= 0 ? Number(process.argv[portArg + 1]) : 4182;
+/** `--dist <folder>`: measure another build (a before/after comparison). */
+const distArg = process.argv.indexOf('--dist');
+const DIST = distArg >= 0 ? ['--outDir', path.resolve(process.argv[distArg + 1])] : [];
 const BASE = `http://localhost:${PORT}/`;
 const PRESETS = ['low', 'medium', 'high', 'ultra'];
 
-const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
+const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock', ...DIST], { cwd: root, stdio: 'ignore' });
 process.on('exit', () => { try { server.kill(); } catch { /* gone */ } });
 // Vite 8 refuses a second preview server per project unless --bypass-lock is given (KZS-042).
 let up = false;
@@ -181,6 +186,7 @@ for (const o of overlay) console.log(`overlay ${o.preset}: ${(o.text ?? '(none)'
 if (CHECK) {
   const failures = [];
   for (const r of results) if (budget && r.calls > budget[r.preset]) failures.push(`${r.preset} · ${r.scene}: ${r.calls} draw calls > budget ${budget[r.preset]}`);
+  for (const r of results) if (budget?.triangles && r.triangles > budget.triangles[r.preset]) failures.push(`${r.preset} · ${r.scene}: ${r.triangles} triangles > budget ${budget.triangles[r.preset]}`);
   for (const r of results) if (r.heroModel !== EXPECTED_MODEL) failures.push(`${r.preset} · ${r.scene}: measured the ${r.heroModel} hero, expected ${EXPECTED_MODEL}`);
   for (const o of overlay) {
     if (o.draws !== o.calls) failures.push(`${o.preset}: overlay shows ${o.draws} draws, renderer counted ${o.calls}`);

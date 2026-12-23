@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VFX } from '../src/data/artDirection';
-import { DRAW_BUDGET, QUALITY_PRESETS, RENDER_PRESETS } from '../src/data/quality';
+import { DRAW_BUDGET, QUALITY_PRESETS, RENDER_PRESETS, TRIANGLE_BUDGET } from '../src/data/quality';
 import { defaultProfile, MemoryStore, SaveStore } from '../src/save/save';
 import { STRING_TABLES as STRINGS } from '../src/ui/i18n';
 
@@ -14,6 +14,7 @@ describe('quality presets (Phase 8)', () => {
       expect(VFX.particleCap[q], q).toBeGreaterThan(0);
       expect(VFX.density[q], q).toBeGreaterThan(0);
       expect(DRAW_BUDGET[q], q).toBeGreaterThan(0);
+      expect(TRIANGLE_BUDGET[q], q).toBeGreaterThan(0);
     }
   });
 
@@ -26,6 +27,7 @@ describe('quality presets (Phase 8)', () => {
       expect(b.bloomResolution).toBeGreaterThanOrEqual(a.bloomResolution);
       expect(b.shadowMapSize).toBeGreaterThanOrEqual(a.shadowMapSize);
       expect(DRAW_BUDGET[QUALITY_PRESETS[i]]).toBeGreaterThanOrEqual(DRAW_BUDGET[QUALITY_PRESETS[i - 1]]);
+      expect(TRIANGLE_BUDGET[QUALITY_PRESETS[i]]).toBeGreaterThanOrEqual(TRIANGLE_BUDGET[QUALITY_PRESETS[i - 1]]);
     }
   });
 

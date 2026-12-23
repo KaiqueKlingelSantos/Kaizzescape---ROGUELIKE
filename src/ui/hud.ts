@@ -16,6 +16,7 @@ import { contentDescription, contentName, formatNumber, t, type StringKey } from
 import { stationName } from './hearthText';
 import { icon } from './icons';
 import { Minimap } from './map';
+import { castSpans } from './weave';
 import { kbd, relicChip, relicName, sigilChip, sigilName } from './widgets';
 
 /**
@@ -28,21 +29,25 @@ STATUS_COLOR.frozen = 0x9fe8ff;
 STATUS_COLOR.vulnerable = 0xff8a5b;
 STATUS_COLOR.stunned = 0xfff1c1;
 
+/** A spindle: thread wound on a rod. The winding slides off its end as the value falls, and the numbers stand beside it. */
 class ResourceBar {
   readonly root: HTMLElement;
+  readonly track: HTMLElement;
   private readonly fill: HTMLElement;
   private readonly trail: HTMLElement | null;
-  private readonly label: HTMLElement;
+  private readonly now = h('b');
+  private readonly of = h('span');
   private shown = -1;
   private trailValue = 1;
   private trailDelay = 0;
-  private lastText = '';
+  private lastNow = -1;
+  private lastMax = -1;
 
   constructor(cls: string, withTrail: boolean) {
     this.fill = h('div', { class: 'fill' });
     this.trail = withTrail ? h('div', { class: 'trail' }) : null;
-    this.label = h('div', { class: 'label' });
-    this.root = h('div', { class: `bar ${cls}` }, this.trail, this.fill, this.label);
+    this.track = h('div', { class: 'track' }, this.trail, this.fill);
+    this.root = h('div', { class: `bar ${cls}` }, this.track, h('div', { class: 'label' }, this.now, this.of));
   }
 
   set(value: number, max: number, dt: number): void {
@@ -51,17 +56,19 @@ class ResourceBar {
       if (pct < this.shown) this.trailDelay = 0.4;
       else if (pct > this.trailValue) this.trailValue = pct;
       this.shown = pct;
-      this.fill.style.transform = `scaleX(${pct.toFixed(4)})`;
+      this.fill.style.transform = `translateX(${((pct - 1) * 100).toFixed(2)}%)`;
     }
     if (this.trail) {
       if (this.trailDelay > 0) this.trailDelay -= dt;
       else if (this.trailValue > pct) {
         this.trailValue = Math.max(pct, this.trailValue - dt * 1.2);
-        this.trail.style.transform = `scaleX(${this.trailValue.toFixed(4)})`;
+        this.trail.style.transform = `translateX(${((this.trailValue - 1) * 100).toFixed(2)}%)`;
       }
     }
-    const text = `${Math.ceil(value)} / ${Math.round(max)}`;
-    if (text !== this.lastText) { this.lastText = text; this.label.textContent = text; }
+    const now = Math.ceil(value);
+    const of = Math.round(max);
+    if (now !== this.lastNow) { this.lastNow = now; this.now.textContent = String(now); }
+    if (of !== this.lastMax) { this.lastMax = of; this.of.textContent = ` / ${of}`; }
   }
 
   pulse(cls: string): void {
@@ -103,6 +110,7 @@ export class Hud {
   private readonly relicRow = h('div', { class: 'relic-row' });
   private readonly loomBar = h('div', { class: 'loom-bar' });
   private readonly rechargeOverlay = h('div', { class: 'recharge' });
+  private readonly rechargeLabel = h('div', { class: 'recharge-label' });
   private readonly boss = h('div', { class: 'boss' });
   private readonly bossName = h('div', { class: 'boss-name' });
   private readonly bossBar = new ResourceBar('boss-hp', true);
@@ -124,6 +132,7 @@ export class Hud {
   private compiledRef: CompileResult | null = null;
   private groupEls: Array<{ el: HTMLElement; cast: number }> = [];
   private lastCast = -1;
+  private lastRecharge = -1;
   private lastAfford = '';
   private lastGold = -1;
   private relicCount = -1;
@@ -143,14 +152,13 @@ export class Hud {
     this.gold.append(icon('gold'), this.goldText);
     for (const id of STATUS_IDS) {
       const color = `#${(STATUS_COLOR[id] ?? 0xffffff).toString(16).padStart(6, '0')}`;
-      const el = h('div', { class: 'status-chip', style: { color, display: 'none' } }, t(`status.${id}` as StringKey));
+      const el = h('div', { class: 'status-chip', style: { color, display: 'none' } });
       this.statusEls.push(el);
       this.statuses.append(el);
     }
-    this.loomBar.append(this.rechargeOverlay, h('div', { class: 'recharge-label', text: t('hud.recharging') }));
-    const bossBarWrap = this.bossBar.root;
-    for (const f of [0.66, 0.33]) bossBarWrap.append(h('div', { class: 'notch', style: { left: `${f * 100}%` } }));
-    this.boss.append(this.bossName, bossBarWrap, this.bossPhase);
+    this.loomBar.append(this.rechargeOverlay, this.rechargeLabel);
+    for (const f of [0.66, 0.33]) this.bossBar.track.append(h('div', { class: 'notch', style: { left: `${f * 100}%` } }));
+    this.boss.append(this.bossName, this.bossBar.root, this.bossPhase);
     this.top.append(this.boss, this.toasts);
     this.root = h('div', { id: 'hud' },
       this.vignette,
@@ -190,6 +198,12 @@ export class Hud {
     // The Weavers' Hearth: no fight, no build, one room. CSS (#hud.hub) hides health, mana, gold, the minimap, the
     // relics, the Loom bar and the Loom and map hints; the prompts, toasts and the pause hint stay.
     this.root.classList.toggle('hub', world.hub);
+    // The HUD is built before the saved language is applied, so its fixed words are written here.
+    this.rechargeLabel.textContent = t('hud.recharging');
+    STATUS_IDS.forEach((id, i) => { this.statusEls[i].textContent = t(`status.${id}` as StringKey); });
+    // In a fight only health, mana, spells and danger stay on screen (#hud.fight hides the rest).
+    const at = world.rooms.current;
+    this.root.classList.toggle('fight', at >= 0 && world.rooms.state[at].phase === 'active');
     this.shieldHinted = false;
     this.adoptHinted = false;
     this.readHinted = false;
@@ -215,8 +229,14 @@ export class Hud {
         this.hurt.classList.add('on');
       }),
       ev.on('heal', (e) => { if (e.amount >= 1) this.hp.pulse('heal'); }),
-      ev.on('roomLocked', () => this.toast(t('toast.roomSealed'), 'warn')),
-      ev.on('roomCleared', () => this.toast(t('toast.roomCleared'), 'good big')),
+      ev.on('roomLocked', () => {
+        this.root.classList.add('fight');
+        this.toast(t('toast.roomSealed'), 'warn');
+      }),
+      ev.on('roomCleared', () => {
+        this.root.classList.remove('fight');
+        this.toast(t('toast.roomCleared'), 'good big');
+      }),
       // The Void rift is the floor's secret wall once the rift is open (spec C7c).
       ev.on('secretRevealed', () => this.toast(t(world.floor.rift ? 'toast.riftOpen' : 'toast.secret'), world.floor.rift ? 'warn big' : 'good')),
       ev.on('noMana', () => {
@@ -406,8 +426,7 @@ export class Hud {
     this.groupEls = [];
     this.slotEls = [];
     this.lastSeverCode = -2;
-    const castOfSlot = new Map<number, number>();
-    compiled.casts.forEach((c, i) => c.slots.forEach((s) => castOfSlot.set(s, i)));
+    const castOfSlot = castSpans(compiled);
     let current: { el: HTMLElement; cast: number } | null = null;
     for (let s = 0; s < run.loom.length; s++) {
       const cast = castOfSlot.get(s) ?? -1;
@@ -567,9 +586,13 @@ export class Hud {
       this.lastAfford = afford;
       for (const g of this.groupEls) g.el.classList.toggle('unaffordable', g.cast >= 0 && afford[g.cast] === '0');
     }
-    const recharging = ps.recharge > 0;
-    this.loomBar.classList.toggle('recharging', recharging);
-    this.rechargeOverlay.style.setProperty('--p', recharging ? (ps.recharge / Math.max(0.01, ps.rechargeTotal)).toFixed(3) : '0');
+    // The recharge winds a thread under the slots; nothing is written while the Loom is ready.
+    const recharge = ps.recharge > 0 ? Math.round((ps.recharge / Math.max(0.01, ps.rechargeTotal)) * 1000) : 0;
+    if (recharge !== this.lastRecharge) {
+      this.lastRecharge = recharge;
+      this.loomBar.classList.toggle('recharging', recharge > 0);
+      this.rechargeOverlay.style.setProperty('--p', String(recharge / 1000));
+    }
 
     // Boss bar.
     if (this.boss.classList.contains('visible')) {

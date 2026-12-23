@@ -1,6 +1,6 @@
 # KAIZZESCAPE — Implementation Status
 
-As of 2026-12-22. Status words are defined in `QUALITY_GATES.md` §1.
+As of 2026-12-23. Status words are defined in `QUALITY_GATES.md` §1.
 
 | Phase | Item | Status | Evidence or what is missing |
 |---|---|---|---|
@@ -19,6 +19,8 @@ As of 2026-12-22. Status words are defined in `QUALITY_GATES.md` §1.
 | 4 | Reaction scaling, new synergies, sigil paths, hero changes | NÃO INICIADA | |
 | 5 | Painted sigils, seams and results | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual/art80/`; owner's review |
 | 5 | Painted relics (42) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual/relics/`; owner's review |
+| 5 | Visual overhaul, first slice (Forest, Hearth, four creatures, interface) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/`; owner's review |
+| 5 | Visual overhaul, other five biomes and their creatures | NÃO INICIADA | `docs/visual-overhaul/IMPLEMENTATION_ROADMAP.md` |
 | 5 | Onboarding, accessibility gaps | NÃO INICIADA | |
 | 6 | Measurements on a real GPU and a Steam Deck | BLOQUEADA | Needs the hardware |
 | 7 | CI, error handling, final QA | NÃO INICIADA | |

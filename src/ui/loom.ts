@@ -8,12 +8,14 @@ import type { RunState } from '../sim/run';
 import { clear, focusFirst, h, navButton, setTip, type Screen, type UiSound } from './dom';
 import { contentDescription, contentName, t, type StringKey } from './i18n';
 import { icon } from './icons';
+import { castSpans, castThreads, threadPlan } from './weave';
 import { relicChip, relicDesc, relicName, setBonusText, setName, sigilChip, sigilName } from './widgets';
 
 /**
- * The Loom: spell crafting + inventory. Slots in cast order grouped by compiled cast (with per-cast
- * mana and delay), the sigil bag, compiler diagnostics and active synergies — all read from the real
- * compiler output, so what the screen shows is exactly what the player will cast.
+ * The Loom: spell crafting + inventory. The slots are pegs on an open warp, in cast order and grouped by compiled
+ * cast (with per-cast mana and delay); threads run from each modifier, element and multicast into the payloads it
+ * feeds. Under the warp, on the finished cloth: the sigil bag, compiler diagnostics and active synergies. All of it
+ * is read from the real compiler output, so what the screen shows is exactly what the player will cast.
  * Input: HTML drag-and-drop with the mouse, or select-then-place with mouse/keyboard/gamepad.
  * Commands go through RunState (placeInSlot / swapSlots / removeFromSlot); the UI holds no rules.
  */
@@ -23,7 +25,7 @@ const KIND_ORDER: SigilKind[] = ['delivery', 'multicast', 'modifier', 'element']
 
 export class LoomScreen implements Screen {
   readonly root: HTMLElement;
-  private readonly body = h('div', { class: 'col' });
+  private readonly body = h('div', { class: 'loom-body' });
   private readonly tabs = h('div', { class: 'tabs', role: 'tablist' });
   private tab: 'loom' | 'relics' = 'loom';
   private held: Held = null;
@@ -38,9 +40,10 @@ export class LoomScreen implements Screen {
           h('h2', { class: 'title-l', text: t('loom.title') }),
           h('span', { class: 'small muted', text: t('loom.paused') }),
           h('div', { class: 'spacer' }),
+          this.tabs,
           navButton(t('common.close'), () => this.close(), 'btn ghost'),
         ),
-        this.tabs,
+        h('div', { class: 'loom-beam', 'aria-hidden': 'true' }),
         this.body,
       ),
     );
@@ -76,7 +79,7 @@ export class LoomScreen implements Screen {
   private renderTabs(): void {
     clear(this.tabs);
     const mk = (id: 'loom' | 'relics', key: StringKey) => {
-      const b = navButton(t(key), () => { this.tab = id; this.held = null; this.render(); }, `tab${this.tab === id ? ' active' : ''}`, { role: 'tab', 'aria-selected': String(this.tab === id) });
+      const b = navButton(t(key), () => { this.tab = id; this.held = null; this.render('.loom-head .tab.active'); }, `tab${this.tab === id ? ' active' : ''}`, { role: 'tab', 'aria-selected': String(this.tab === id) });
       this.tabs.append(b);
     };
     mk('loom', 'loom.tabLoom');
@@ -170,12 +173,16 @@ export class LoomScreen implements Screen {
   private renderLoom(): void {
     const run = this.run;
     const compiled = run.compiled;
-    const castOfSlot = new Map<number, number>();
-    compiled.casts.forEach((c, i) => c.slots.forEach((s) => castOfSlot.set(s, i)));
+    const castOfSlot = castSpans(compiled);
     const diagSlots = new Set(compiled.diagnostics.filter((d) => d.slot >= 0).map((d) => d.slot));
 
     // Slots grouped by cast.
+    const sigilAt = (s: number) => (run.loom[s] ? getSigil(run.loom[s]!) : null);
+    const threads = compiled.casts.map((c) => castThreads(c, sigilAt, compiled.diagnostics));
+    const payloads = new Set(compiled.casts.flatMap((c) => c.nodes.map((n) => n.slot)));
+    const feeds = new Map(threads.flat().map((th) => [th.from, th.to]));
     const slotsRow = h('div', { class: 'loom-slots' });
+    slotsRow.style.setProperty('--n', String(run.loom.length));
     let group: { el: HTMLElement; inner: HTMLElement; cast: number } | null = null;
     for (let s = 0; s < run.loom.length; s++) {
       const cast = castOfSlot.get(s) ?? -1;
@@ -183,16 +190,18 @@ export class LoomScreen implements Screen {
         const inner = h('div', { class: 'slots-inner' });
         const c: CompiledCast | null = cast >= 0 ? compiled.casts[cast] : null;
         const label: HTMLElement = c
-          ? h('div', { class: 'group-label' }, h('b', { text: t('loom.cast', { n: cast + 1 }) }), h('span', { text: `${t('loom.mana', { n: Math.round(c.mana) })} · ${t('loom.delay', { n: (LOOM.baseCastDelay + c.castDelay).toFixed(2) })}` }))
+          ? h('div', { class: 'group-label' }, h('b', { text: t('loom.cast', { n: cast + 1 }) }), h('span', { text: t('loom.mana', { n: Math.round(c.mana) }) }), h('span', { text: t('loom.delay', { n: (LOOM.baseCastDelay + c.castDelay).toFixed(2) }) }))
           : h('div', { class: 'group-label', style: { visibility: run.loom[s] ? 'visible' : 'hidden' } }, h('span', { text: '—' }));
-        group = { el: h('div', { class: `group-wrap${c ? '' : ' wasted'}` }, inner, label), inner, cast };
+        const plan: Element = c ? threadPlan([...castOfSlot.keys()].filter((x) => castOfSlot.get(x) === cast), threads[cast]) : h('div', { class: 'peg-threads' });
+        group = { el: h('div', { class: `group-wrap${c ? '' : ' wasted'}` }, plan, inner, label), inner, cast };
         slotsRow.append(group.el);
       }
       const id = run.loom[s];
       const held = this.held?.from === 'slot' && this.held.index === s;
+      const into = feeds.get(s);
       let el: HTMLElement;
       if (id) {
-        el = sigilChip(id, `slot${held ? ' held' : ''}${diagSlots.has(s) ? ' diag' : ''}`, 'button', { type: 'button', 'data-nav': true, 'data-slot': s, 'aria-label': `${s + 1}: ${sigilName(id)}`, 'data-autofocus': s === 0 && !this.held ? true : undefined });
+        el = sigilChip(id, `slot${payloads.has(s) ? ' payload' : ''}${held ? ' held' : ''}${diagSlots.has(s) ? ' diag' : ''}`, 'button', { type: 'button', 'data-nav': true, 'data-slot': s, 'aria-label': `${s + 1}: ${sigilName(id)}${into?.length ? `, ${t('loom.feeds', { list: into.map((x) => x + 1).join(', ') })}` : ''}`, 'data-autofocus': s === 0 && !this.held ? true : undefined });
         this.draggable(el, { from: 'slot', index: s });
       } else {
         el = h('button', { class: 'slot empty', type: 'button', 'data-nav': true, 'data-slot': s, 'aria-label': `${s + 1}: ${t('loom.empty')}`, 'data-autofocus': s === 0 && !this.held ? true : undefined }, icon('mana'));
@@ -205,15 +214,16 @@ export class LoomScreen implements Screen {
         el.append(icon('scissors', 'sever-scissors'));
         setTip(el, () => t('loom.severed'));
       }
+      el.dataset.tip = 'below';
       el.addEventListener('click', () => this.clickSlot(s));
       this.dropTarget(el, { to: 'slot', index: s });
-      group.inner.append(el);
+      group.inner.append(h('div', { class: 'peg' }, el));
     }
 
     // Bag with kind filter.
     const filters = h('div', { class: 'row wrap' });
     for (const f of ['all', ...KIND_ORDER] as Filter[]) {
-      filters.append(navButton(f === 'all' ? t('loom.filterAll') : t(`kind.${f}` as StringKey), () => { this.filter = f; this.render(); }, `tab${this.filter === f ? ' active' : ''}`));
+      filters.append(navButton(f === 'all' ? t('loom.filterAll') : t(`kind.${f}` as StringKey), () => { this.filter = f; this.render('.loom-pouch .tab.active'); }, `tab${this.filter === f ? ' active' : ''}`));
     }
     const bag = h('div', { class: 'bag', 'data-bag-zone': true });
     const entries = run.bag.map((id, index) => ({ id, index, def: getSigil(id) }))
@@ -225,7 +235,7 @@ export class LoomScreen implements Screen {
       const el = sigilChip(e.id, `slot${held ? ' held' : ''}`, 'button', { type: 'button', 'data-nav': true, 'data-bag': e.index, 'aria-label': sigilName(e.id) });
       el.addEventListener('click', () => this.clickBag(e.index));
       this.draggable(el, { from: 'bag', index: e.index });
-      bag.append(el);
+      bag.append(h('div', { class: 'peg' }, el));
     }
     if (this.held?.from === 'slot') {
       const back = navButton([icon('conversion'), t('loom.toBag')], () => { this.apply({ to: 'bag' }, this.held); this.held = null; this.render(); }, 'btn', { 'data-autofocus': true });
@@ -252,22 +262,32 @@ export class LoomScreen implements Screen {
       : '';
 
     this.body.append(
-      h('div', { class: 'section-title', text: t('loom.slots') }),
-      slotsRow,
-      h('div', { class: 'row' },
-        h('span', { class: 'small muted', text: t('loom.cycle', { mana: Math.round(compiled.cycleMana), recharge: recharge.toFixed(2) }) }),
-        h('div', { class: 'spacer' }),
-        h('span', { class: 'holding', text: holding }),
+      h('div', { class: 'loom-warp' },
+        h('div', { class: 'row loom-order' },
+          h('div', { class: 'section-title', text: t('loom.slots') }),
+          h('div', { class: 'spacer' }),
+          h('span', { class: 'small muted', text: t('loom.cycle', { mana: Math.round(compiled.cycleMana), recharge: recharge.toFixed(2) }) }),
+        ),
+        slotsRow,
       ),
-      h('div', { class: 'row' }, h('div', { class: 'section-title', text: t('loom.bag') }), h('div', { class: 'spacer' }), filters),
-      bag,
-      h('div', { class: 'loom-cols' }, diag, syn),
-      h('p', { class: 'loom-help', text: `${t('loom.help')} ${this.padHint()}` }),
+      h('div', { class: 'loom-cloth' },
+        h('div', { class: 'loom-pouch' },
+          h('div', { class: 'pouch-head' },
+            h('div', { class: 'section-title', text: t('loom.bag') }),
+            h('p', { class: `loom-help${holding ? ' holding' : ''}`, 'aria-live': 'polite', text: holding || `${t('loom.help')} ${this.padHint()}` }),
+          ),
+          bag,
+          filters, // under the bag, so "down" from the pegs above it lands on a sigil
+        ),
+        h('div', { class: 'loom-notes' }, diag, syn),
+      ),
     );
   }
 
   // ---------------------------------------------------------------- relics tab
   private renderRelics(): void {
+    const cloth = h('div', { class: 'loom-cloth relics' });
+    this.body.append(cloth);
     const grid = h('div', { class: 'relic-grid' });
     if (this.run.relics.length === 0) grid.append(h('p', { class: 'muted', text: t('loom.noRelics') }));
     for (const id of this.run.relics) {
@@ -282,10 +302,10 @@ export class LoomScreen implements Screen {
         ),
       ));
     }
-    this.body.append(grid);
+    cloth.append(grid);
     // Relic sets: pieces owned and which bonuses are active.
     for (const p of setProgress(this.run.relics)) {
-      this.body.append(h('div', { class: 'set-card', 'data-set': p.set.id, tabindex: 0, 'data-nav': true },
+      cloth.append(h('div', { class: 'set-card', 'data-set': p.set.id, tabindex: 0, 'data-nav': true },
         h('b', { text: t('relic.set', { name: setName(p.set.id), n: p.owned }), style: { color: p.set.color } }),
         h('span', { class: `small ${p.owned >= 2 ? 'set-on' : 'muted'}`, text: t('relic.setBonus2', { text: setBonusText(p.set.id, 2) }) }),
         h('span', { class: `small ${p.owned >= 3 ? 'set-on' : 'muted'}`, text: t('relic.setBonus3', { text: setBonusText(p.set.id, 3) }) }),

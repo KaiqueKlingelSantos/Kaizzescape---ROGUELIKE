@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-23 — Visual overhaul, first slice: the Forest, the Hearth and the interface
+
+**Status: Implemented, awaiting the owner's review. The other five biomes are not started.**
+
+**Built** (`docs/visual-overhaul/`): a sculpting kit and painted surfaces in place of raw primitives; ground, masonry, trees and eleven focal pieces for the Forest; the Hearth in the same style; new Thornling, Sporecaster, Barkhide and Thornveil; new objects, sealed doors and thornbramble; magic made of thread; new menu, HUD, Loom and hero select. No external asset. Collision, generation, combat rules, rewards and saves did not change.
+
+**Verified:** typecheck clean; `npm test` 806 passed, 2 opt-in skipped; `npm run bench` 12/12; browser flows 78/78; `renderstats --check --hearth`, `soak --hearth` and `boundary-probe --check` OK; 160 screens in the interface matrix, 0 failing; 42 captures reviewed. Triangles rose 2.5 to 5.6 times with level draw calls. No real GPU or device was measured, and no person has played it.
+
 ## 2026-12-23 — Catacomb objects
 
 **Status: Implemented, awaiting the owner's review.**

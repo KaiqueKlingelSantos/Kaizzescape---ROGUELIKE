@@ -1,0 +1,69 @@
+import type * as THREE from 'three';
+import type { LandmarkId } from '../../data/surfaces';
+import * as forest from './forestKit';
+import * as hearth from './hearthKit';
+
+/**
+ * A sculpted building kit: the pieces render/level.ts places when a biome has a row in `SURFACE_LOOK`. Each call
+ * builds a new geometry (load time only). `fine` false is the lighter Low version.
+ */
+export interface LevelKit {
+  wallHigh(broken: boolean, fine: boolean): THREE.BufferGeometry;
+  wallLow(fine: boolean): THREE.BufferGeometry;
+  cliff(depth: number, fine: boolean): THREE.BufferGeometry;
+  /** Two silhouettes for the ring around the rooms. */
+  ring(kind: 0 | 1, fine: boolean): THREE.BufferGeometry;
+  obstacle(kind: 0 | 1, fine: boolean): THREE.BufferGeometry;
+  pillar(fine: boolean): THREE.BufferGeometry;
+  run(fine: boolean): THREE.BufferGeometry;
+  glowDecor(fine: boolean): THREE.BufferGeometry;
+  scatter(fine: boolean): THREE.BufferGeometry;
+  door(fine: boolean): THREE.BufferGeometry;
+  doorThreads(fine: boolean): THREE.BufferGeometry;
+  /** One hazard tile, origin at its center. */
+  hazard(fine: boolean): THREE.BufferGeometry;
+  raised(): THREE.BufferGeometry;
+  /** Pieces of the world beyond the rooms, by boundary kind id; kinds without one keep their data parts. */
+  boundary: Record<string, (fine: boolean) => THREE.BufferGeometry>;
+  landmarks: Partial<Record<LandmarkId, () => THREE.BufferGeometry>>;
+}
+
+/** The Hearth is one court without doors, hazards or fights; its obstacles are props (render/hearthView.ts). */
+const noRooms = (): never => { throw new Error('The Hearth has no room pieces'); };
+
+export const LEVEL_KITS: Record<string, LevelKit> = {
+  'biome.forgotten_forest': {
+    wallHigh: forest.wallHigh,
+    wallLow: forest.wallLow,
+    cliff: forest.cliff,
+    ring: forest.tree,
+    obstacle: (kind, fine) => (kind ? forest.stump(fine) : forest.boulder(fine)),
+    pillar: forest.grovePillar,
+    run: forest.ridgeRoot,
+    glowDecor: forest.glowCaps,
+    scatter: forest.tuft,
+    door: forest.doorBriar,
+    doorThreads: forest.doorThreads,
+    hazard: forest.bramble,
+    raised: forest.rootWall,
+    boundary: forest.FOREST_BOUNDARY,
+    landmarks: forest.FOREST_LANDMARKS,
+  },
+  'biome.hearth': {
+    wallHigh: hearth.wallHigh,
+    wallLow: hearth.wallLow,
+    cliff: hearth.cliff,
+    ring: hearth.colonnade,
+    obstacle: noRooms,
+    pillar: noRooms,
+    run: noRooms,
+    glowDecor: hearth.candles,
+    scatter: hearth.straw,
+    door: noRooms,
+    doorThreads: noRooms,
+    hazard: noRooms,
+    raised: noRooms,
+    boundary: hearth.HEARTH_BOUNDARY,
+    landmarks: {},
+  },
+};

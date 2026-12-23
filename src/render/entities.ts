@@ -603,7 +603,7 @@ export class EntityView {
       const s = exposed ? 1.35 * (1 + pulse(this.time, 'bossCoreExposed', this.reduceFlashing)) : 1;
       rig.parts.core.scale.setScalar(s);
       const coreMat = (rig.parts.core as THREE.Mesh).material as THREE.MeshStandardMaterial;
-      if (flash <= 0) coreMat.emissiveIntensity = exposed ? 7 : 2.5 + a.phase;
+      if (flash <= 0) coreMat.emissiveIntensity = exposed ? 3 : 1.8 + a.phase * 0.3;
     }
     if (a.phase !== v.phase) {
       v.phase = a.phase;

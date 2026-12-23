@@ -41,31 +41,22 @@ function named(view: LevelView, name: string): THREE.Mesh {
 }
 
 describe('Level geometry trims (W3a): no face the iso camera can never see', () => {
-  const forest = BIOMES.find((b) => b.id === 'biome.forgotten_forest')!;
-  const floor = generateFloor(8919, forest);
-  const view = new LevelView(floor, forest);
+  const build = (id: string) => { const b = BIOMES.find((x) => x.id === id)!; return new LevelView(generateFloor(8919, b), b); };
+  const forest = build('biome.forgotten_forest');
+  const catacombs = build('biome.abyssal_catacombs');
 
-  it('floor slabs and cliff skirts keep only their camera-facing faces (top, +x, +z): 6 triangles, not 12', () => {
-    for (const name of ['level.floor', 'level.cliffs']) {
+  it('floor slabs and box cliff skirts keep only their camera-facing faces (top, +x, +z): 6 triangles, not 12', () => {
+    for (const [view, name] of [[forest, 'level.floor'], [catacombs, 'level.floor'], [catacombs, 'level.cliffs']] as const) {
       const normals = faceNormals(named(view, name).geometry);
       expect(normals.length, name).toBe(6);
       for (const n of normals) expect(n.dot(toCamera), `${name} face ${n.toArray()}`).toBeGreaterThan(0.3);
     }
   });
 
-  it('tree trunks are open tubes (both caps are hidden: in the ground and inside the canopy)', () => {
-    const normals = faceNormals(named(view, 'level.trunks').geometry);
-    expect(normals.length).toBe(12);
-    for (const n of normals) expect(Math.abs(n.y)).toBeLessThan(0.9);
-  });
-
-  it('canopy and grass cones have no underside (never seen from above)', () => {
-    for (const name of ['level.canopies', 'level.scatter']) {
-      const normals = faceNormals(named(view, name).geometry);
-      for (const n of normals) expect(n.y, name).toBeGreaterThan(-0.9);
-    }
-    expect(faceNormals(named(view, 'level.canopies').geometry).length).toBe(7);
-    expect(faceNormals(named(view, 'level.scatter').geometry).length).toBe(4);
+  it('sculpted cliff skirts (visual overhaul) keep no face that points away from the camera or down', () => {
+    const normals = faceNormals(named(forest, 'level.cliffs').geometry);
+    expect(normals.length).toBeLessThanOrEqual(100);
+    for (const n of normals) expect(n.dot(toCamera)).toBeGreaterThan(-0.01);
   });
 
   it('the camera really never sees those faces: its yaw and pitch are fixed and it looks down', () => {

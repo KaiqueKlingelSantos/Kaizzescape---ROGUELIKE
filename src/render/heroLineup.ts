@@ -9,6 +9,7 @@ import { buildHero } from './heroes';
 import type { IsoCamera } from './isoCamera';
 import { ENEMY_OUTLINE, type ModelRig } from './models';
 import { breath, volumeScale, type SquashScale } from './procAnim';
+import { paint, surface, turned } from './sculpt';
 
 /**
  * What the lineup needs from the renderer (GameRenderer satisfies it structurally): the scene it stands in,
@@ -79,9 +80,13 @@ export class HeroLineupView {
     this.root.add(this.stage);
     this.buildFloor();
     const p = L.pedestal;
-    const pedestalGeo = new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, p.sides);
-    const pedestalMat = new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.85, flatShading: true });
-    const ringGeo = new THREE.TorusGeometry(p.radiusTop * 0.86, 0.035, 4, p.sides * 4);
+    // A worn drum of the Hearth's stone, centered like the plain cylinder it replaces.
+    const pedestalGeo = paint(turned([
+      [0, 0], [p.radiusBottom, 0], [p.radiusBottom * 1.02, p.height * 0.3], [p.radiusTop * 1.0, p.height * 0.42],
+      [p.radiusTop * 0.97, p.height * 0.8], [p.radiusTop * 1.05, p.height * 0.9], [p.radiusTop * 1.02, p.height], [0, p.height],
+    ], 16, { wobble: 0.035, seed: 4 }), surface({ base: p.color, mottle: p.mottle, moss: p.dust, mossCover: 0.35, edge: 0.6, foot: 0x0d1017, footHeight: p.height * 0.5, seed: 4 })).translate(0, -p.height / 2, 0);
+    const pedestalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+    const ringGeo = new THREE.TorusGeometry(p.radiusTop * 0.86, p.ringWidth, 4, 48);
     const blobGeo = new THREE.CircleGeometry(1, 20);
     const blobMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: L.contactShadowOpacity, depthWrite: false });
     const n = this.heroIds.length;
@@ -114,17 +119,21 @@ export class HeroLineupView {
       this.slots.set(id, slot);
     });
     const b = L.beam;
-    const beamGeo = new THREE.CylinderGeometry(b.radiusTop, b.radiusBottom, b.height, 24, 1, true);
-    // Vertex alpha: full at the pedestal, none at the top, so the beam dissolves upward instead of ending in an edge.
+    // One sheet facing the camera, behind the hero: a cylinder's outline would draw a hard-edged cone.
+    const beamGeo = new THREE.PlaneGeometry(2, b.height, 12, 16);
+    // Vertex alpha: brightest along the middle just above the pedestal, nothing at every edge.
     const pos = beamGeo.attributes.position;
     const fade = new Float32Array(pos.count * 4);
     for (let i = 0; i < pos.count; i++) {
       const k = 0.5 - pos.getY(i) / b.height;
-      fade.set([1, 1, 1, k * k], i * 4);
+      const u = pos.getX(i);
+      pos.setX(i, u * (b.radiusTop + (b.radiusBottom - b.radiusTop) * k));
+      fade.set([1, 1, 1, 6.75 * k * k * (1 - k) * (1 - u * u) ** 2], i * 4);
     }
     beamGeo.setAttribute('color', new THREE.BufferAttribute(fade, 4));
     this.beamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
     this.beam = new THREE.Mesh(beamGeo, this.beamMat);
+    this.beam.rotation.y = L.facingYaw;
     this.beam.visible = false;
     this.stage.add(this.beam);
     host.scene.add(this.root);
@@ -173,7 +182,8 @@ export class HeroLineupView {
       this.host.iso.snap(t.x, t.y);
     }
     this.host.followLight(s.x, s.y);
-    this.beam.position.set(s.x, L.pedestal.height + L.beam.height / 2, s.y);
+    const { forward } = this.host.iso;
+    this.beam.position.set(s.x + forward.x * L.beam.behind, L.pedestal.height + L.beam.height / 2, s.y + forward.y * L.beam.behind);
     this.beamMat.color.setHex(CHARACTER_BY_ID.get(id)!.accent);
     this.beam.visible = true;
     this.beamFade = cut ? 1 : 0;

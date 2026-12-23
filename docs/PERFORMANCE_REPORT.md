@@ -755,3 +755,7 @@ Per-biome instanced scenery past the map edges. Full tables, method and limits: 
 - **Chunk cull:** about 0.03 → 0.06 ms per frame. No new allocation.
 - **Soak:** OK, 21 floor visits, no growth in geometries or textures.
 - **Not measured:** frame time, GPU time and memory on the Steam Deck or any real GPU.
+
+### 7.29 Visual overhaul, first slice — measured
+
+Draw calls stayed level; triangles rose 2.5 to 5.6 times in the Forest. New triangle limits per preset are checked by `renderstats --check`. Tables and limits: `docs/visual-overhaul/RENDER_BUDGET.md`. **Not measured:** frame time and memory on any real GPU.

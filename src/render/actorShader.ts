@@ -92,11 +92,19 @@ if ( uKzsDissolve > 0.0 && kzsN < uKzsDissolve ) discard;`;
 const EMISSIVE_ADD = /* glsl */ `
 {
   vec3 kzsView = isOrthographic ? vec3( 0.0, 0.0, 1.0 ) : normalize( vViewPosition );
+  // A painted creature flashes and takes a status through its paint, so its forms survive a hit; a plain material
+  // (glows, older models) keeps the full light.
+  float kzsPaint = 1.0;
+  #ifdef USE_COLOR
+    vec3 kzsTone = clamp( vColor.rgb * ${f(ACTOR_LOOK.paintedFlash)}, 0.12, 1.2 );
+    kzsPaint = max( kzsTone.r, max( kzsTone.g, kzsTone.b ) );
+    totalEmissiveRadiance *= kzsTone;
+  #endif
   float kzsFres = smoothstep( ${f(ACTOR_LOOK.rim.start)}, 1.0, 1.0 - saturate( dot( normal, kzsView ) ) );
   totalEmissiveRadiance += uKzsRimColor * ( uKzsRimStrength * kzsFres );
   if ( uKzsStatusAmount > 0.0 ) {
     float kzsBand = step( 0.62, fract( vKzsWorld.y * ${f(S.patternScale * 0.5)} + ( vKzsWorld.x + vKzsWorld.z ) * 0.35 - uKzsTime * uKzsStatusSpeed ) );
-    totalEmissiveRadiance += uKzsStatusColor * uKzsStatusAmount * ( ${f(S.rimStrength)} * kzsFres + ${f(S.bodyTint)} + ${f(S.bandStrength)} * kzsBand );
+    totalEmissiveRadiance += uKzsStatusColor * uKzsStatusAmount * ( ${f(S.rimStrength)} * kzsFres + ( ${f(S.bodyTint)} + ${f(S.bandStrength)} * kzsBand ) * kzsPaint );
   }
   if ( uKzsDissolve > 0.0 ) {
     float kzsEdge = 1.0 - smoothstep( uKzsDissolve, uKzsDissolve + ${f(D.edgeWidth)}, kzsN );

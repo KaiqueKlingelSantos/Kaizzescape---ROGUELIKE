@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ModelRig } from './models';
+import { outlineShell } from './sculpt';
+
+/** Outline thickness (meters) of sculpted pieces, whose shell is pushed along the normals instead of scaled. */
+const SCULPTED_OUTLINE = 0.035;
 
 /**
  * Draw-call budget for procedural models (docs/PERFORMANCE_REPORT.md §7.6, §7.7). The static pieces of a
@@ -21,10 +25,10 @@ function isStatic(o: THREE.Object3D, animated: ReadonlySet<THREE.Object3D>): o i
   return !!m.isMesh && !animated.has(m) && m.children.length === 0 && !Array.isArray(m.material);
 }
 
-/** A copy of `geo` with only position and normal, baked by `matrix` (non-indexed, so every part merges). */
-function baked(geo: THREE.BufferGeometry, matrix: THREE.Matrix4): THREE.BufferGeometry {
+/** A copy of `geo` with only position, normal and (`colors`) its painted colors, baked by `matrix` (non-indexed, so every part merges). */
+function baked(geo: THREE.BufferGeometry, matrix: THREE.Matrix4, colors = false): THREE.BufferGeometry {
   const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(matrix);
-  for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+  for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && !(colors && name === 'color')) g.deleteAttribute(name);
   return g;
 }
 
@@ -50,7 +54,8 @@ function mergeChildren(container: THREE.Object3D, animated: ReadonlySet<THREE.Ob
   }
   for (const list of buckets.values()) {
     if (list.length < 2) continue;
-    const geos = list.map((m) => { m.updateMatrix(); return baked(m.geometry, m.matrix); });
+    const colors = (list[0].material as THREE.MeshStandardMaterial).vertexColors;
+    const geos = list.map((m) => { m.updateMatrix(); return baked(m.geometry, m.matrix, colors); });
     if (!mergeInto(container, geos, list[0].material as THREE.Material, list[0].castShadow)) continue;
     for (const m of list) {
       container.remove(m);
@@ -85,6 +90,12 @@ export function mergeStaticOutlined(
       const s = shellScale(child);
       if (s <= 0) continue;
       child.updateMatrix();
+      if (child.geometry.userData.sculpted) {
+        const pushed = outlineShell(child.geometry, SCULPTED_OUTLINE);
+        shells.push(baked(pushed, child.matrix));
+        pushed.dispose();
+        continue;
+      }
       world.multiplyMatrices(child.matrix, scale.makeScale(s, s, s));
       shells.push(baked(child.geometry, world));
     }
@@ -105,8 +116,9 @@ export function mergeStaticOutlined(
   for (const m of rest) {
     const s = shellScale(m);
     if (s <= 0) continue;
-    const shell = new THREE.Mesh(m.geometry, outline);
-    shell.scale.setScalar(s);
+    const sculpted = !!m.geometry.userData.sculpted;
+    const shell = new THREE.Mesh(sculpted ? outlineShell(m.geometry, SCULPTED_OUTLINE) : m.geometry, outline);
+    if (!sculpted) shell.scale.setScalar(s);
     shell.castShadow = false;
     m.add(shell);
     r.outlines.push(shell);
