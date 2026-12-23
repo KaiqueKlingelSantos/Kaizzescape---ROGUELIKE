@@ -33,7 +33,7 @@ const mul = (hex: number, k: number): number => {
   return (c(hex >> 16) << 16) | (c((hex >> 8) & 255) << 8) | c(hex & 255);
 };
 const dark = (g: Geo): Geo => paint(g, DEEP);
-const stone = (g: Geo, seed: number, o: { tone?: number; dust?: number; foot?: number; crease?: number } = {}): Geo => paint(g, surface({
+export const stone = (g: Geo, seed: number, o: { tone?: number; dust?: number; foot?: number; crease?: number } = {}): Geo => paint(g, surface({
   base: mul(STONE, o.tone ?? 1), mottle: mul(STONE_DARK, o.tone ?? 1), mottleSize: 2.6, moss: DUST, mossCover: o.dust ?? 0.3, edge: 0.4, foot: FOOT, footHeight: o.foot ?? 0, seed,
 }), o.crease);
 const bone = (g: Geo, seed: number, tone = 1): Geo => paint(g, surface({ base: mul(BONE, tone), mottle: mul(BONE_DARK, tone), mottleSize: 4.5, seed }), 60);
@@ -55,7 +55,7 @@ function hole(w: number, h: number, at: Vec3, rot: Vec3 = [0, 0, 0], arched = fa
 }
 
 /** A skull of radius `r` looking toward +z. `fine` adds the jaw and rounds the crown. */
-function skull(at: Vec3, r: number, rot: Vec3, seed: number, fine = false): Geo {
+export function skull(at: Vec3, r: number, rot: Vec3, seed: number, fine = false): Geo {
   const crown = turned([[0, -0.52], [0.36, -0.44], [0.52, -0.1], [0.47, 0.24], [0.27, 0.44], [0, 0.46]].map(([a, b]) => [a * 2 * r, b * 2 * r] as const), fine ? 9 : 6, { wobble: 0.08, seed });
   // The turned axis is the head's length; the face is pressed flatter toward the teeth.
   crown.rotateX(Math.PI / 2);
@@ -67,14 +67,14 @@ function skull(at: Vec3, r: number, rot: Vec3, seed: number, fine = false): Geo 
 }
 
 /** A long bone along local x, knuckled at both ends. */
-const femur = (len: number, r: number, seed: number, fine = true): Geo =>
+export const femur = (len: number, r: number, seed: number, fine = true): Geo =>
   bone(limb([[-len / 2, 0, 0], [-len * 0.32, 0, 0], [len * 0.32, r * 0.4, 0], [len / 2, 0, 0]], [r * 1.7, r * 0.8, r * 0.8, r * 1.7], { sides: fine ? 5 : 4, rings: fine ? 4 : 3, seed }), seed);
 
 const flame = (x: number, y: number, z: number, r: number): Geo =>
   put(paint(turned([[0, 0], [r * 0.52, r * 0.7], [r * 0.34, r * 1.5], [0, r * 2.7]], 5), glowing(FLAME, 1.15)), [x, y, z]);
 
 /** A votive candle that has run down over itself. `h` is its height; `fine` adds the run of wax at its foot. */
-function candle(x: number, y: number, z: number, r: number, h: number, seed: number, fine = true): Geo[] {
+export function candle(x: number, y: number, z: number, r: number, h: number, seed: number, fine = true): Geo[] {
   const p: Array<readonly [number, number]> = fine
     ? [[0, 0], [r * 1.9, 0], [r * 1.25, r * 0.7], [r * 0.92, h * 0.45], [r * 0.86, h * 0.9], [r, h], [0, h - r * 0.35]]
     : [[0, 0], [r * 1.4, 0], [r * 0.95, h * 0.9], [0, h]];
@@ -94,7 +94,7 @@ function vigil(x: number, y: number, z: number, w: number, d: number, n: number,
 }
 
 /** Wax that ran over an edge at (x, y) and down a face: tongues of uneven length joined at the lip. */
-function run(x: number, y: number, z: number, w: number, len: number, n: number, seed: number): Geo[] {
+export function run(x: number, y: number, z: number, w: number, len: number, n: number, seed: number): Geo[] {
   const hand = new Hand(seed);
   return Array.from({ length: n }, (_, i) => {
     const px = x + ((i + 0.5) / n - 0.5) * w + hand.off(0.03);
@@ -105,7 +105,7 @@ function run(x: number, y: number, z: number, w: number, len: number, n: number,
 }
 
 /** A hanging chain: links alternate their plane. */
-function chain(from: Vec3, to: Vec3, r = 0.05): Geo[] {
+export function chain(from: Vec3, to: Vec3, r = 0.05): Geo[] {
   const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
   const n = Math.max(2, Math.round(a.distanceTo(b) / (r * 3.4)));
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
@@ -118,7 +118,7 @@ function chain(from: Vec3, to: Vec3, r = 0.05): Geo[] {
 }
 
 /** A clustered pier: a core with four shafts bound by rings, on a stepped foot. */
-function pier(x: number, z: number, h: number, w: number, seed: number, o: { capital?: boolean; y?: number; shafts?: boolean; sides?: number } = {}): Geo[] {
+export function pier(x: number, z: number, h: number, w: number, seed: number, o: { capital?: boolean; y?: number; shafts?: boolean; sides?: number } = {}): Geo[] {
   const y = o.y ?? 0;
   const { sides = 8 } = o;
   const out: Geo[] = [
@@ -195,7 +195,7 @@ function veil(at: Vec3, s: number, seed: number, tilt = 0.25): Geo {
 }
 
 /** A bronze bell, mouth down, its rim at y = 0. `cracked` cuts a lit wound up one side. */
-function bell(at: Vec3, r: number, rot: Vec3, seed: number, cracked = false, sides = 14): Geo[] {
+export function bell(at: Vec3, r: number, rot: Vec3, seed: number, cracked = false, sides = 14): Geo[] {
   const h = r * 1.75;
   const p: Geo[] = [
     metal(turned([[r * 0.86, 0.02 * r], [r, 0], [r * 1.02, r * 0.12], [r * 0.9, r * 0.24], [r * 0.93, r * 0.3], [r * 0.78, r * 0.52], [r * 0.66, r * 1.0], [r * 0.69, r * 1.06], [r * 0.6, r * 1.14], [r * 0.5, r * 1.46], [r * 0.26, r * 1.62], [0, r * 1.66]], sides, { wobble: 0.03, seed }), seed, 34),

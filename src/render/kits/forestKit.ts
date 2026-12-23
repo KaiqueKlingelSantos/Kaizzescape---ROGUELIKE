@@ -26,7 +26,7 @@ export function glowing(hex: number, strength: number): (p: THREE.Vector3, n: TH
 const TEAL = 0x59ffc0;
 const AMBER = 0xffa64d;
 
-const stone = (g: Geo, seed: number, o: { moss?: number; tone?: number; foot?: number; crease?: number } = {}): Geo => {
+export const stone = (g: Geo, seed: number, o: { moss?: number; tone?: number; foot?: number; crease?: number } = {}): Geo => {
   const t = o.tone ?? 1;
   const base = new THREE.Color(STONE).multiplyScalar(t).getHex();
   const mottle = new THREE.Color(STONE_DARK).multiplyScalar(t).getHex();
@@ -35,7 +35,7 @@ const stone = (g: Geo, seed: number, o: { moss?: number; tone?: number; foot?: n
 const bark = (g: Geo, seed: number, o: { moss?: number; foot?: number; pale?: number } = {}): Geo => paint(g, surface({
   base: new THREE.Color(BARK).lerp(new THREE.Color(0xa49272), o.pale ?? 0).getHex(), mottle: BARK_DARK, mottleSize: 3.4, moss: MOSS, mossCover: o.moss ?? 0.35, foot: 0x1c211a, footHeight: o.foot ?? 0, seed,
 }), 50);
-const wood = (path: Vec3[], radii: number[], seed: number, o: LimbOptions & { moss?: number; foot?: number; pale?: number } = {}): Geo =>
+export const wood = (path: Vec3[], radii: number[], seed: number, o: LimbOptions & { moss?: number; foot?: number; pale?: number } = {}): Geo =>
   bark(limb(path, radii, { ridge: 0.13, ridges: 3, twist: 0.7, knots: 0.16, seed, ...o }), seed, o);
 const dark = (g: Geo): Geo => paint(g, DEEP);
 
@@ -77,7 +77,7 @@ function arch(cx: number, y: number, z: number, r: number, seed: number, from = 
 }
 
 /** An iron-caged lamp hanging at (x, y, z). */
-function lantern(x: number, y: number, z: number, s = 1): Geo[] {
+export function lantern(x: number, y: number, z: number, s = 1): Geo[] {
   const out: Geo[] = [
     put(paint(turned([[0, 0], [0.1, 0.02], [0.13, 0.14], [0.09, 0.27], [0, 0.29]], 7, { wobble: 0.05 }), glowing(AMBER, 1.25)), [x, y, z], [0, 0, 0], s),
     put(paint(turned([[0, 0.28], [0.17, 0.27], [0.06, 0.4], [0, 0.46]], 6), IRON), [x, y, z], [0, 0, 0], s),
@@ -102,7 +102,7 @@ function brazier(x: number, z: number, seed: number, y = 0): Geo[] {
 }
 
 /** A leaf crown in clumps: dark inside, lit on top. */
-function crown(at: Vec3, size: Vec3, clumps: number, count: number, leaf: number, seed: number, tint = { light: 0x6f9a45, dark: 0x17291c }): Geo[] {
+export function crown(at: Vec3, size: Vec3, clumps: number, count: number, leaf: number, seed: number, tint = { light: 0x6f9a45, dark: 0x17291c }): Geo[] {
   const hand = new Hand(seed);
   const out: Geo[] = [];
   for (let i = 0; i < clumps; i++) {
@@ -122,7 +122,7 @@ function cap(x: number, y: number, z: number, r: number, seed: number, glow = 0.
   ];
 }
 
-const caps = (list: ReadonlyArray<readonly [number, number, number, number]>, seed: number): Geo[] => list.flatMap(([x, y, z, r], i) => cap(x, y, z, r, seed + i));
+export const caps = (list: ReadonlyArray<readonly [number, number, number, number]>, seed: number): Geo[] => list.flatMap(([x, y, z, r], i) => cap(x, y, z, r, seed + i));
 
 // ---------------------------------------------------------------- repeated pieces
 

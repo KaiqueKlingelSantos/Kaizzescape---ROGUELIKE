@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BIOME_LOOK, biomeLook, FLASH_LIMITS, HEARTH_LOOK, PULSES, pulse, relativeLuminance, seamVeilColor, VALUE_BANDS } from '../src/data/artDirection';
+import { BIOME_LOOK, biomeLook, FLASH_LIMITS, HEARTH_LOOK, SEAM_GATES, SEAM_WINDOW, PULSES, pulse, relativeLuminance, seamVeilColor, VALUE_BANDS } from '../src/data/artDirection';
 import { ROOMS } from '../src/data/balance';
 import { BIOME_BY_ID } from '../src/data/biomes';
 import { CHARACTERS } from '../src/data/characters';
@@ -320,8 +320,7 @@ describe('Hearth look (spec H3b: biome look biome.hearth; ART_BIBLE value bands;
     const door = VALUE_BANDS.emissiveMax.door;
     const decor = VALUE_BANDS.emissiveMax.decor;
     expect(HEARTH_LOOK.fire.flameIntensity * (1 + PULSES.hearthFire.amplitude)).toBeLessThanOrEqual(door);
-    expect(HEARTH_LOOK.fire.emberIntensity * (1 + PULSES.hearthFire.amplitude)).toBeLessThanOrEqual(decor);
-    expect(HEARTH_LOOK.veil.edgeIntensity * (1 + PULSES.seamVeil.amplitude)).toBeLessThanOrEqual(door);
+    expect(SEAM_WINDOW.rim * (1 + PULSES.seamVeil.amplitude)).toBeLessThanOrEqual(door);
     expect(HEARTH_LOOK.garrow.threadIntensity * (1 + PULSES.decorGlow.amplitude)).toBeLessThanOrEqual(decor);
     expect(HEARTH_LOOK.sel.jarIntensity * (1 + PULSES.decorGlow.amplitude)).toBeLessThanOrEqual(decor);
     for (const id of ['hearthFire', 'seamVeil'] as const) {
@@ -331,12 +330,21 @@ describe('Hearth look (spec H3b: biome look biome.hearth; ART_BIBLE value bands;
     }
   });
 
-  it('every seam veil takes the look accent of the layer it opens (the Traversal its own pale veil)', () => {
-    for (const s of HEARTH_STATIONS.filter((x) => x.kind === 'seam')) {
-      const color = seamVeilColor(s.target!);
-      if (s.target === TRAVERSAL.id) expect(color).toBe(HEARTH_LOOK.veil.traversal);
-      else expect(color, s.id).toBe(biomeLook(s.target!).scheme.accent);
+  it('every seam has its own light, told apart by eye from the other six (HUB_REDESIGN.md §2)', () => {
+    const gates = HEARTH_STATIONS.filter((x) => x.kind === 'seam').map((s) => SEAM_GATES[s.target as keyof typeof SEAM_GATES]);
+    expect(gates).toHaveLength(7);
+    expect(gates.map((g) => g.cell).sort()).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    const lab = (hex: number) => {
+      const [r, g, b] = [16, 8, 0].map((k) => { const v = ((hex >> k) & 255) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+      const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+      const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505), y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089);
+      return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+    };
+    for (let i = 0; i < 7; i++) for (let j = i + 1; j < 7; j++) {
+      const [a, b] = [lab(gates[i].color), lab(gates[j].color)];
+      expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), `${i} and ${j}`).toBeGreaterThan(30);
     }
+    for (const s of HEARTH_STATIONS) if (s.kind === 'seam') expect(seamVeilColor(s.target!)).toBe(SEAM_GATES[s.target as keyof typeof SEAM_GATES].color);
   });
 });
 

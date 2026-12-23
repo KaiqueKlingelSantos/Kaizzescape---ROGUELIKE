@@ -605,7 +605,7 @@ export class Hud {
       }
     }
 
-    // Interact prompt (anchored above the interactable).
+    // Interact prompt, above the interactable. A seam's sits at the hero's feet: above, it would cover the gate.
     const it = this.promptId !== null ? world.rooms.interactableById(this.promptId) : undefined;
     if (it && !it.used) {
       const text = this.promptText(it, world);
@@ -615,9 +615,10 @@ export class Hud {
         this.prompt.append(kbd(this.input.glyph('interact')), text);
       }
       this.prompt.classList.toggle('cant', it.price > 0 && run.gold < it.price);
-      if (cam.toScreen(it.x, it.y, 2.4, width, height, this.screenPos)) {
+      const below = it.kind === 'station' && it.itemId!.startsWith('station.seam.');
+      if (cam.toScreen(it.x, it.y, below ? -0.9 : 2.4, width, height, this.screenPos)) {
         this.prompt.classList.add('visible');
-        this.prompt.style.transform = `translate(${Math.round(this.screenPos.x)}px, ${Math.round(this.screenPos.y)}px) translate(-50%, -100%)`;
+        this.prompt.style.transform = `translate(${Math.round(this.screenPos.x)}px, ${Math.round(this.screenPos.y)}px) translate(-50%, ${below ? 0 : -100}%)`;
       } else this.prompt.classList.remove('visible');
     } else this.prompt.classList.remove('visible');
 

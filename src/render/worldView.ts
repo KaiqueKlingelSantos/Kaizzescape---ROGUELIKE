@@ -83,7 +83,7 @@ export class WorldView {
     this.traits = new TraitView(world, this.particles, this.fx);
     this.rootPatches = new RootPatchView(this.look);
     this.props = new PropView(world, this.particles);
-    this.hearth = world.hub ? new HearthView(world.floor) : null;
+    this.hearth = world.hub ? new HearthView(world.floor, { surface: this.level.surface, fine: q !== 'low' }) : null;
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate);
     r.setBiomeLook(this.look);

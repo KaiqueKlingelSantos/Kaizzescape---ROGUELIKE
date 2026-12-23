@@ -26,6 +26,8 @@ The triangle limit is new. When the thornbramble passed it on Medium (383,961), 
 | High, Ultra | 10 enemies | 157 → 147 | 92,467 → 411,786 |
 | High, Ultra | Boss, phase 3 | 95 → 101 | 88,060 → 494,460 |
 
+The Hearth after its gates and plaza (four views): Low 27–36 draws and 101,895–107,271 triangles; Medium 42–51 and 177,887–189,190; High and Ultra 56–65 and 264,209–280,612.
+
 Draw calls stayed level. Triangles rose 2.5 to 5.6 times: this is the price of the new look, and the first thing to check on a Steam Deck. The boss on High is 1 % under its limit, so nothing more fits there.
 
 ### 2.1 Catacombs, after

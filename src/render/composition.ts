@@ -1,6 +1,7 @@
 import { COMPOSITION } from '../data/artDirection';
 import type { Floor, Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
+import { hubInlay, threadCurve } from './hubInlay';
 
 /**
  * Level composition planner (art bible §6.4): readable flagstone paths from each room's center to its
@@ -135,6 +136,19 @@ export function planComposition(floor: Floor): CompositionPlan {
           if (Math.hypot(dx, dy) <= r && x >= 0 && y >= 0 && x < W && y < map.height) decorKeepout[y * W + x] = 1;
         }
       }
+    }
+  }
+
+  // Nor on its inlay: the wheel around the fire and the threads to the seams.
+  const inlay = hubInlay(floor);
+  if (inlay) {
+    const clear = (px: number, py: number, r: number) => {
+      for (let y = Math.floor(py - r); y <= py + r; y++) for (let x = Math.floor(px - r); x <= px + r; x++) if (isFloor(x, y)) decorKeepout[y * W + x] = 1;
+    };
+    clear(inlay.center[0], inlay.center[1], inlay.radius);
+    for (const t of inlay.threads) {
+      const curve = threadCurve(t);
+      for (const p of curve.getSpacedPoints(Math.ceil(curve.getLength() / 0.4))) clear(p.x, p.z, C.hub.inlay);
     }
   }
 

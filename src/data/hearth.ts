@@ -187,26 +187,26 @@ export const HEARTH_LAYOUT: readonly string[] = [
   '#####################################',
   '#####################################',
   '###############......################',
-  '############....o....o...############',
+  '############o..ooo..ooo..############',
   '###########o....6....T....###########',
-  '########....5.............###########',
-  '########..................###########',
+  '########..o.5.............###########',
+  '########o.................###########',
   '#######o.....................########',
-  '#####...4....................o#######',
+  '#####.o.4....................o#######',
   '#####.......................oo#######',
-  '#####.....................P....######',
+  '#####o....................P....######',
   '####o..........................o#####',
-  '###..3........................#######',
+  '###o.3........................#######',
   '###........................##########',
   '###.........................#########',
-  '##..........................#########',
-  '##.o2.......................#....####',
-  '##...............oo..............####',
+  '###o........................#########',
+  '###o2.......................#....####',
+  '###o.............oo..............####',
   '##...............oo..............####',
   '##...........................H..ooo##',
-  '##..............................ooo##',
+  '##.o............................ooo##',
   '###o1...........................ooo##',
-  '###...................@....##########',
+  '###o..................@....##########',
   '###........................##########',
   '###.......................###########',
   '####..o..................############',
@@ -222,7 +222,7 @@ export const HEARTH_LAYOUT: readonly string[] = [
 ];
 
 export type HearthPropKind =
-  | 'seamVeil' | 'forge' | 'anvil' | 'cabin' | 'stall' | 'crate' | 'hallFacade' | 'starTable' | 'hearthFire' | 'threadsmith' | 'peddler';
+  | 'seamVeil' | 'forge' | 'anvil' | 'cabin' | 'stall' | 'crate' | 'hallFacade' | 'starTable' | 'hearthFire' | 'threadsmith' | 'peddler' | 'gateFoot';
 
 /** What stands on a block of `o` tiles in `HEARTH_LAYOUT` (presentation: render/hearthView.ts builds it). */
 export interface HearthPropDef {
@@ -241,6 +241,17 @@ const VEIL_TILES: Readonly<Record<string, readonly [number, number]>> = {
   '1': [3, 21], '2': [3, 16], '3': [4, 11], '4': [7, 7], '5': [11, 4], '6': [16, 3], T: [21, 3],
 };
 
+/** The tiles the two feet of each gate stand on, beside its opening. */
+const GATE_FEET: Readonly<Record<string, ReadonlyArray<readonly [number, number]>>> = {
+  '1': [[3, 22], [3, 20]],
+  '2': [[3, 17], [3, 15]],
+  '3': [[3, 12], [5, 10]],
+  '4': [[6, 8], [8, 6]],
+  '5': [[10, 5], [12, 3]],
+  '6': [[15, 3], [17, 3]],
+  T: [[20, 3], [22, 3]],
+};
+
 /**
  * The props on the Hearth's `o` tiles: every `o` tile belongs to exactly one prop (tests/hub.test.ts). Garrow Vane
  * (the Threadsmith) works the anvil beside the forge's prompt and Sel Marrow (the Peddler) stands at the stall's
@@ -251,6 +262,7 @@ export const HEARTH_PROPS: readonly HearthPropDef[] = [
     const [x, y] = VEIL_TILES[s.glyph];
     return { kind: 'seamVeil' as const, x, y, w: 1, h: 1, station: s.id };
   }),
+  ...HEARTH_STATIONS.filter((s) => s.kind === 'seam').flatMap((s) => GATE_FEET[s.glyph].map(([x, y]) => ({ kind: 'gateFoot' as const, x, y, w: 1, h: 1, station: s.id }))),
   { kind: 'forge', x: 6, y: 25, w: 1, h: 1, station: 'station.forge' },
   { kind: 'anvil', x: 11, y: 28, w: 1, h: 1, station: 'station.forge' },
   { kind: 'cabin', x: 8, y: 29, w: 3, h: 3, station: 'station.forge' },

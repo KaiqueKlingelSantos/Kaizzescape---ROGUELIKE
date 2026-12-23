@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-23 — The Hearth: seam gates and plaza
+
+**Status: Implemented, awaiting the owner's review.**
+
+**Built** (`docs/visual-overhaul/HUB_REDESIGN.md`): seven gates, each in the material and light of the world behind it, with that world's painted scene moving inside; sealed seams woven shut; braided threads of light from the fire to each gate; new forge, cabin, stall, Star Table, Hall and hearth fire; lantern lines. The two tiles beside each seam now block, because the gates stand on them. No external asset, no save change.
+
+**Verified:** typecheck clean; `npm test` 882 passed, 2 opt-in skipped; `npm run bench` 12/12; `renderstats --check --hearth` OK on the four presets; map edges OK in 16:9; browser flows 78/78; `soak --hearth` OK. No real GPU or device was measured.
+
 ## 2026-12-23 — Visual overhaul, second slice: the Abyssal Catacombs
 
 **Status: Implemented, awaiting the owner's review. Four biomes keep the old look.**

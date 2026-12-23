@@ -3,6 +3,7 @@ import { BIOME_BY_ID } from '../src/data/biomes';
 import { biomeLook } from '../src/data/artDirection';
 import type { QualityPreset } from '../src/data/quality';
 import { HearthView } from '../src/render/hearthView';
+import { loadSeamArt } from '../src/render/seamWindow';
 import { LevelView } from '../src/render/level';
 import { GameRenderer } from '../src/render/renderer';
 import { generateFloor } from '../src/world/dungeon';
@@ -25,7 +26,14 @@ const t0 = performance.now();
 const view = new LevelView(floor, biome, quality);
 const buildMs = Math.round(performance.now() - t0);
 r.scene.add(view.group);
-if (biome.hub) r.scene.add(new HearthView(floor).group);
+const hearth = biome.hub ? new HearthView(floor, { surface: view.surface, fine: quality !== 'low' }) : null;
+if (hearth) {
+  r.scene.add(hearth.group);
+  const sealed = (q.get('sealed') ?? '').split(',');
+  hearth.showSeams((id) => !sealed.some((s) => s && id.includes(s)));
+  hearth.update(Number(q.get('t') ?? 3));
+  await loadSeamArt();
+}
 const wanted = (q.get('rooms') ?? 'start,combat,treasure,boss').split(',');
 const list = wanted.flatMap((w) => (/^\d+$/.test(w) ? [floor.rooms[Number(w)]] : w === 'all' ? floor.rooms : floor.rooms.filter((o) => o.type === w).slice(0, 1))).filter(Boolean);
 const up = Number(q.get('up') ?? 0);

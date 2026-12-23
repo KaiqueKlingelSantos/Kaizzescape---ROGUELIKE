@@ -1,7 +1,7 @@
 // KAIZZESCAPE render workload: draw calls, triangles, particles (points), shader programs and memory
 // objects per frame, for each quality preset, in fixed scenes driven by the debug capture stage.
 // Usage: npm run build && node e2e/renderstats.mjs [--out path.json] [--biome biome.abyssal_catacombs] [--rift] [--feel] [--check]
-//   [--dist folder] (measure another build) [--port n]
+//   [--dist folder] (measure another build) [--port n] [--presets low,medium] (parts can run side by side)
 //   [--query 'heroAsset=off'] (extra URL parameters for the main page, e.g. to compare the procedural hero)
 //   [--hero char.brann] (the hero in the run; default char.kaizz)
 // `--check` (Phase 8) fails (exit 1) when a scene draws more than its preset's budget (`DRAW_BUDGET` and `TRIANGLE_BUDGET` in
@@ -48,7 +48,10 @@ const PORT = portArg >= 0 ? Number(process.argv[portArg + 1]) : 4182;
 const distArg = process.argv.indexOf('--dist');
 const DIST = distArg >= 0 ? ['--outDir', path.resolve(process.argv[distArg + 1])] : [];
 const BASE = `http://localhost:${PORT}/`;
-const PRESETS = ['low', 'medium', 'high', 'ultra'];
+/** `--presets low,medium`: only these presets, so parts can run side by side. */
+const presetArg = process.argv.indexOf('--presets');
+const PRESETS = ['low', 'medium', 'high', 'ultra'].filter((q) => presetArg < 0 || process.argv[presetArg + 1].split(',').includes(q));
+if (!PRESETS.length) throw new Error('--presets: name at least one of low, medium, high, ultra');
 
 const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock', ...DIST], { cwd: root, stdio: 'ignore' });
 process.on('exit', () => { try { server.kill(); } catch { /* gone */ } });

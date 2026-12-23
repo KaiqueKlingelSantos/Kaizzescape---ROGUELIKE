@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ANIMATION, HEARTH_LOOK, pulse, seamVeilColor } from '../data/artDirection';
+import { ANIMATION, HEARTH_LOOK, pulse, SEAM_GATES, SEAM_WINDOW } from '../data/artDirection';
 import { HEARTH_PROPS, HEARTH_STATION_BY_ID, type HearthPropDef, type HearthPropKind } from '../data/hearth';
 import type { Floor } from '../world/dungeon';
 import { applyActorShader, createActorUniforms } from './actorShader';
 import { disposeTree } from './dispose';
+import { GATE_STRETCH, gatePieces, windowPane, type GateId } from './kits/hearthGates';
+import { anvil, armillary, cabin, crates, festoon, fireWheel, flames, forge, hall, hearthFire, stall, starTable } from './kits/hearthStations';
 import { breath, hammerCycle } from './procAnim';
+import { hubInlay } from './hubInlay';
+import { join } from './sculpt';
+import { loadSeamArt, seamLights, threadInlay, threadMaterial, windowMaterial } from './seamWindow';
 
 /**
  * The Weavers' Hearth set pieces (spec HUB_AND_PROGRESSION H3, step H3b): the cabin, forge, anvil, stall, crates,
@@ -24,7 +29,7 @@ const A = ANIMATION.hearth;
 
 /** One placed prop: its kind, the footprint center (three.js x, z) and the yaw its front (+z) was turned to. */
 export interface PlacedProp { kind: HearthPropKind; x: number; z: number; yaw: number }
-export interface PlacedVeil { station: string; x: number; z: number; yaw: number; color: number }
+export interface PlacedVeil { station: string; x: number; z: number; yaw: number; color: number; cell: number; target: GateId }
 export interface NpcView {
   kind: 'threadsmith' | 'peddler';
   root: THREE.Group;
@@ -95,21 +100,6 @@ interface PieceOpts { rx?: number; ry?: number; rz?: number; sx?: number; sy?: n
 
 const yawToward = (dx: number, dz: number) => Math.atan2(dx, dz);
 
-/** A lens (a cut in the Weave): `w` half-width, `h` half-height, tapering to points at the top and the bottom. */
-function lens(target: THREE.Path, w: number, h: number, steps = 14): THREE.Path {
-  for (let i = 0; i <= steps; i++) {
-    const t = -1 + (2 * i) / steps;
-    const x = w * Math.pow(1 - t * t, 0.7);
-    if (i === 0) target.moveTo(x, h * t);
-    else target.lineTo(x, h * t);
-  }
-  for (let i = steps - 1; i > 0; i--) {
-    const t = -1 + (2 * i) / steps;
-    target.lineTo(-w * Math.pow(1 - t * t, 0.7), h * t);
-  }
-  return target;
-}
-
 export class HearthView {
   readonly group = new THREE.Group();
   readonly placed: PlacedProp[] = [];
@@ -117,44 +107,60 @@ export class HearthView {
   readonly npcs: NpcView[] = [];
   /** Unlit glow materials (vertex colors carry each piece's color and intensity); their color is the shared pulse. */
   readonly fireMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
-  readonly veilMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   readonly glowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
+  readonly lights = seamLights();
+  readonly veilMaterial = windowMaterial(this.lights);
+  readonly threadMaterial = threadMaterial(this.lights);
   reduceFlashing = false;
 
-  private readonly propMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
   private readonly npcMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, flatShading: true });
-  private readonly props = new Batch();
-  private readonly glows = new Batch();
-  private readonly fire = new Batch();
-  private readonly flameBatch = new Batch();
-  private readonly veilBatch = new Batch();
-  private readonly frame = new Frame();
+  private readonly solid: THREE.BufferGeometry[] = [];
+  private readonly panes: THREE.BufferGeometry[] = [];
   /** Primitives built once and copied into batches; released when the view is built. */
   private readonly temp: THREE.BufferGeometry[] = [];
   private flames: THREE.Mesh | null = null;
+  private wheel: THREE.Mesh | null = null;
+  private rings: THREE.Mesh | null = null;
+  private readonly fine: boolean;
   private time = 0;
   /** The middle of the stations (sim tiles): the center of the menu backdrop's camera loop. */
   private readonly plaza = { x: 0, y: 0 };
 
-  constructor(private readonly floor: Floor) {
+  /** `surface`: the floor's painted-piece material (LevelView.surface), so the furniture takes the plaza's light. */
+  constructor(private readonly floor: Floor, opts: { surface?: THREE.Material | null; fine?: boolean } = {}) {
     this.group.name = 'hearth';
+    this.fine = opts.fine ?? true;
+    const surface = opts.surface ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
     applyActorShader(this.npcMaterial, createActorUniforms(L.npcRim.color, L.npcRim.strength));
     for (const p of HEARTH_PROPS) this.placeProp(p);
-    this.props.build(this.group, this.propMaterial, 'hearth.props', true);
-    this.glows.build(this.group, this.glowMaterial, 'hearth.glows', false);
-    this.fire.build(this.group, this.fireMaterial, 'hearth.embers', false);
-    this.flames = this.flameBatch.build(this.group, this.fireMaterial, 'hearth.flames', false);
-    if (this.flames) {
-      // The flames scale about the fire's center: their mesh is built around the origin and moved there.
-      const fire = this.placed.find((p) => p.kind === 'hearthFire')!;
-      this.flames.position.set(fire.x, 0, fire.z);
-    }
-    this.veilBatch.build(this.group, this.veilMaterial, 'hearth.veils', false);
+    this.lanterns();
+    this.mesh(this.solid, surface, 'hearth.furniture', true);
+    this.solid.length = 0;
+    this.mesh(this.panes, this.veilMaterial, 'hearth.windows', false);
+    this.panes.length = 0;
+    const threads = new THREE.Mesh(this.inlay(), this.threadMaterial);
+    threads.name = 'hearth.threads';
+    threads.renderOrder = 1;
+    this.group.add(threads);
+    const fire = this.placed.find((p) => p.kind === 'hearthFire')!;
+    this.flames = this.mesh(flames(this.fine), this.fireMaterial, 'hearth.flames', false);
+    this.flames.position.set(fire.x, 0.5, fire.z);
+    this.wheel = this.mesh(fireWheel(this.fine), surface, 'hearth.wheel', true);
+    this.wheel.position.set(fire.x, 2.5, fire.z);
+    const table = this.placed.find((p) => p.kind === 'starTable')!;
+    this.rings = this.mesh(armillary(), surface, 'hearth.armillary', true);
+    this.rings.position.set(table.x, 1.98, table.z);
     for (const g of this.temp) g.dispose();
     this.temp.length = 0;
     const stations = floor.stations ?? [];
     for (const s of stations) { this.plaza.x += s.x + 0.5; this.plaza.y += s.y + 0.5; }
     if (stations.length) { this.plaza.x /= stations.length; this.plaza.y /= stations.length; }
+    void loadSeamArt();
+  }
+
+  /** Which seams are open: a sealed one is woven shut, its thread in the plaza dark. All are open until told. */
+  showSeams(open: (target: string) => boolean): void {
+    for (const v of this.veils) this.lights.open.value[v.cell] = open(v.target) ? 1 : 0;
   }
 
   /**
@@ -183,8 +189,15 @@ export class HearthView {
     this.fireMaterial.color.setScalar(1 + pulse(t, 'hearthFire', rf));
     this.veilMaterial.color.setScalar(1 + pulse(t, 'seamVeil', rf));
     this.glowMaterial.color.setScalar(1 + pulse(t, 'decorGlow', rf));
+    this.lights.time.value = t;
+    if (!rf) this.lights.flow.value = t * SEAM_WINDOW.flow;
     // The flames lick upward (shape, not brightness): two slow sines under 1.5 Hz.
-    if (this.flames) this.flames.scale.y = 1 + 0.08 * Math.sin(t * 5.3) + 0.05 * Math.sin(t * 8.1 + 1.3);
+    if (this.flames) {
+      this.flames.scale.y = 1 + 0.08 * Math.sin(t * 5.3) + 0.05 * Math.sin(t * 8.1 + 1.3);
+      this.flames.rotation.y = 0.35 * Math.sin(t * 0.9);
+    }
+    if (this.wheel) this.wheel.rotation.y = t * A.wheelTurn;
+    if (this.rings) { this.rings.rotation.y = t * A.armillaryTurn; this.rings.rotation.x = 0.35 + 0.12 * Math.sin(t * 0.23); }
     for (const n of this.npcs) {
       if (n.kind === 'threadsmith') {
         n.parts.hammerArm.rotation.x = A.armRest + (A.armRaised - A.armRest) * hammerCycle(t);
@@ -206,7 +219,7 @@ export class HearthView {
     disposeTree(this.group);
     this.group.clear();
     this.npcs.length = 0;
-    this.flames = null;
+    this.flames = this.wheel = this.rings = null;
   }
 
   // ------------------------------------------------------------------ placement
@@ -242,6 +255,7 @@ export class HearthView {
       case 'cabin':
       case 'starTable':
       case 'hearthFire':
+      case 'gateFoot':
         return 0;
       case 'crate':
         return 0.35;
@@ -257,180 +271,61 @@ export class HearthView {
     const z = p.y + p.h / 2;
     const yaw = this.yawFor(p, x, z);
     this.placed.push({ kind: p.kind, x, z, yaw });
-    const f = this.frame.at(x, z, yaw);
     switch (p.kind) {
-      case 'seamVeil': return this.veil(f, p, x, z, yaw);
-      case 'forge': return this.forge(f);
-      case 'anvil': return this.anvil(f);
-      case 'cabin': return this.cabin(f);
-      case 'stall': return this.stall(f);
-      case 'crate': return this.crates(f);
-      case 'hallFacade': return this.hall(f);
-      case 'starTable': return this.starTable(f);
-      case 'hearthFire': return this.hearthFire(f);
+      case 'seamVeil': return this.gate(p, x, z, yaw);
+      case 'forge': return this.place(forge(this.fine), x, z, yaw);
+      case 'anvil': return this.place(anvil(), x, z, yaw);
+      case 'cabin': return this.place(cabin(this.fine), x, z, yaw);
+      case 'stall': return this.place(stall(this.fine), x, z, yaw);
+      case 'crate': return this.place(crates(), x, z, yaw);
+      case 'hallFacade': return this.place(hall(this.fine), x, z, yaw);
+      case 'starTable': return this.place(starTable(this.fine), x, z, yaw);
+      case 'hearthFire': return this.place(hearthFire(this.fine), x, z, yaw);
       case 'threadsmith': return this.garrow(x, z, yaw);
       case 'peddler': return this.sel(x, z, yaw);
+      case 'gateFoot': return; // Its gate stands on it.
     }
   }
 
   // ------------------------------------------------------------------ props
 
-  /** A seam: a cut in the air between two thread-wrapped posts, lit from within by the layer it opens. */
-  private veil(f: Frame, p: HearthPropDef, x: number, z: number, yaw: number): void {
-    const color = seamVeilColor(HEARTH_STATION_BY_ID.get(p.station!)!.target!);
-    this.veils.push({ station: p.station!, x, z, yaw, color });
-    const edge = new THREE.Shape();
-    lens(edge, 0.4, 1.1);
-    edge.holes.push(lens(new THREE.Path(), 0.27, 0.98));
-    f.put(this.veilBatch, this.g(new THREE.ShapeGeometry(edge)), color, 0, 1.32, 0, { glow: L.veil.edgeIntensity });
-    // Light wells up toward the cut and dies in its dark heart; both faces, a hair apart so they never fight.
-    L.veil.wells.forEach(([w, h, k], i) => {
-      const well = this.g(new THREE.ShapeGeometry(lens(new THREE.Shape(), w, h) as THREE.Shape));
-      for (const face of [-1, 1]) f.put(this.veilBatch, well, k > 0 ? color : L.veil.core, 0, 1.32, face * i * 0.004, { glow: k || 1 });
-    });
-    // The Weave's cut threads still hang in it.
-    for (const [tx, len] of L.veil.threads) for (const face of [-1, 1]) f.put(this.veilBatch, this.g(new THREE.PlaneGeometry(0.014, len)), color, tx, 1.32 + 0.9 * (1 - Math.abs(tx) * 2.4) - len / 2, face * 0.02, { glow: L.veil.edgeIntensity });
-    f.put(this.props, this.g(new THREE.BoxGeometry(1.0, 0.14, 0.5)), P.stone, 0, 0.07, 0);
-    for (const s of [-1, 1]) {
-      f.put(this.props, this.g(new THREE.CylinderGeometry(0.055, 0.07, 2.6, 6)), P.woodDark, 0.47 * s, 1.37, 0);
-      for (const y of [0.55, 1.25, 1.95]) f.put(this.props, this.g(new THREE.TorusGeometry(0.075, 0.025, 4, 8)), P.cloth, 0.47 * s, y, 0, { rx: Math.PI / 2 });
-      f.put(this.props, this.g(new THREE.ConeGeometry(0.08, 0.16, 6)), P.brass, 0.47 * s, 2.74, 0);
-    }
-    // A slack thread between the post tops.
-    f.put(this.props, this.g(new THREE.CylinderGeometry(0.018, 0.018, 0.94, 4)), P.cloth, 0, 2.5, 0, { rz: Math.PI / 2 });
+  /** A seam's gate, its window, the pool of light at its foot and its thread from the fire. */
+  private gate(p: HearthPropDef, x: number, z: number, yaw: number): void {
+    const id = HEARTH_STATION_BY_ID.get(p.station!)!.target! as GateId;
+    const { color, cell } = SEAM_GATES[id];
+    this.veils.push({ station: p.station!, x, z, yaw, color, cell, target: id });
+    this.place(gatePieces(id, this.fine), x, z, yaw);
+    this.panes.push(windowPane(id).rotateY(yaw).translate(x, 0, z));
   }
 
-  /** The forge: a stone hearth with glowing coals in its mouth, a tapering chimney and a bellows. */
-  private forge(f: Frame): void {
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.95, 0.95, 0.9)), P.stone, 0, 0.475, -0.02);
-    f.put(this.props, this.g(new THREE.BoxGeometry(1.02, 0.1, 0.96)), P.iron, 0, 0.98, -0.02);
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.55, 0.36, 0.1)), P.iron, 0, 0.55, 0.42);
-    f.put(this.fire, this.g(new THREE.DodecahedronGeometry(0.13, 0)), L.fire.ember, -0.12, 0.47, 0.4, { sy: 0.6, glow: L.fire.emberIntensity });
-    f.put(this.fire, this.g(new THREE.DodecahedronGeometry(0.11, 0)), L.fire.ember, 0.12, 0.46, 0.4, { sy: 0.6, glow: L.fire.emberIntensity });
-    f.put(this.props, this.g(new THREE.CylinderGeometry(0.2, 0.32, 1.5, 4)), P.stone, 0, 1.75, -0.18, { ry: Math.PI / 4 });
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.42, 0.1, 0.42)), P.iron, 0, 2.52, -0.18);
-    // Bellows on the side, pointing at the coals.
-    f.put(this.props, this.g(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 3)), P.canvas, 0.62, 0.62, 0.12, { rz: Math.PI / 2, sy: 1.6 });
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.06, 0.06, 0.4)), P.wood, 0.62, 0.62, 0.42);
+  /** Moves finished pieces from their own frame to the floor and keeps them for the shared mesh. */
+  private place(pieces: THREE.BufferGeometry[], x: number, z: number, yaw: number): void {
+    for (const g of pieces) this.solid.push(g.rotateY(yaw).translate(x, 0, z));
   }
 
-  /** The anvil on a stump, a coil of prison thread glowing on its face, a quench bucket beside it. */
-  private anvil(f: Frame): void {
-    f.put(this.props, this.g(new THREE.CylinderGeometry(0.3, 0.34, 0.45, 8)), P.woodDark, 0, 0.225, 0);
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.22, 0.16, 0.2)), P.iron, 0, 0.53, 0);
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.56, 0.12, 0.26)), P.iron, 0, 0.66, 0);
-    f.put(this.props, this.g(new THREE.ConeGeometry(0.1, 0.32, 6)), P.iron, 0.42, 0.67, 0, { rz: -Math.PI / 2 });
-    f.put(this.glows, this.g(new THREE.TorusGeometry(0.09, 0.022, 4, 12)), L.garrow.thread, -0.06, 0.735, 0, { rx: Math.PI / 2, glow: L.garrow.threadIntensity });
-    f.put(this.glows, this.g(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 4)), L.garrow.thread, 0.12, 0.74, 0.04, { rz: Math.PI / 2, ry: 0.4, glow: L.garrow.threadIntensity });
-    f.put(this.props, this.g(new THREE.CylinderGeometry(0.17, 0.14, 0.34, 8)), P.wood, 0.36, 0.17, 0.32);
+  private mesh(parts: THREE.BufferGeometry[], material: THREE.Material, name: string, shadow: boolean): THREE.Mesh {
+    const m = new THREE.Mesh(join(parts), material);
+    m.name = name;
+    m.castShadow = shadow;
+    m.receiveShadow = shadow;
+    this.group.add(m);
+    return m;
   }
 
-  /** Garrow Vane's cabin: plank walls, a gabled roof, a stone chimney, a door and a warm window toward the camera. */
-  private cabin(f: Frame): void {
-    f.put(this.props, this.g(new THREE.BoxGeometry(2.6, 1.8, 2.5)), P.wood, 0, 0.9, -0.05);
-    for (const y of [0.45, 0.9, 1.35]) {
-      f.put(this.props, this.g(new THREE.BoxGeometry(2.64, 0.06, 0.04)), P.woodDark, 0, y, 1.22);
-      f.put(this.props, this.g(new THREE.BoxGeometry(0.04, 0.06, 2.54)), P.woodDark, 1.32, y, -0.05);
-    }
-    for (const s of [-1, 1]) {
-      f.put(this.props, this.g(new THREE.BoxGeometry(1.62, 0.1, 2.9)), P.woodDark, 0.68 * s, 2.25, -0.05, { rz: -0.62 * s });
-    }
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.4, 1.3, 0.4)), P.stone, -0.75, 2.45, -0.75);
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.66, 1.3, 0.06)), P.woodDark, 0.45, 0.65, 1.22);
-    f.put(this.props, this.g(new THREE.SphereGeometry(0.035, 4, 3)), P.brass, 0.68, 0.66, 1.26);
-    f.put(this.fire, this.g(new THREE.BoxGeometry(0.04, 0.4, 0.5)), L.fire.flame, 1.31, 1.05, 0.1, { glow: L.fire.emberIntensity });
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.06, 0.5, 0.62)), P.woodDark, 1.33, 1.05, 0.1);
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.9, 0.12, 0.5)), P.stone, 0.45, 0.06, 1.48);
+  /** The plaza's inlay, with a pool of each gate's light at its foot. */
+  private inlay(): THREE.BufferGeometry {
+    const { center, radius, threads } = hubInlay(this.floor)!;
+    return threadInlay(center, radius, threads, this.veils.map((v) => ({ cell: v.cell, x: v.x + Math.sin(v.yaw) * 1.2, z: v.z + Math.cos(v.yaw) * 1.2, r: 2.6 })));
   }
 
-  /** Sel Marrow's stall: a counter under a striped awning, jars of echoes and bundles for sale, a brass scale. */
-  private stall(f: Frame): void {
-    f.put(this.props, this.g(new THREE.BoxGeometry(1.8, 0.85, 0.6)), P.wood, 0, 0.425, 0.05);
-    f.put(this.props, this.g(new THREE.BoxGeometry(1.9, 0.06, 0.7)), P.woodDark, 0, 0.88, 0.05);
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) f.put(this.props, this.g(new THREE.CylinderGeometry(0.04, 0.05, 2.1, 5)), P.woodDark, 0.88 * sx, 1.05, 0.3 * sz - 0.05);
+  /** Lantern lines from gate to gate, over the wall. */
+  private lanterns(): void {
+    // Cells follow the arc, from the Forest's gate to the Traversal's.
+    const line = [...this.veils].sort((a, b) => a.cell - b.cell);
+    for (let i = 0; i < line.length - 1; i++) {
+      const [a, b] = [line[i], line[i + 1]];
+      this.place(festoon([a.x, SEAM_GATES[a.target].top * GATE_STRETCH, a.z], [b.x, SEAM_GATES[b.target].top * GATE_STRETCH, b.z], [a.color, b.color]), 0, 0, 0);
     }
-    for (let i = 0; i < 5; i++) {
-      f.put(this.props, this.g(new THREE.BoxGeometry(0.38, 0.04, 1.1)), i % 2 ? P.canvas : P.cloth, -0.76 + i * 0.38, 2.12, 0.15, { rx: 0.32 });
-    }
-    for (const [jx, h] of [[-0.6, 0.16], [-0.42, 0.12], [-0.26, 0.18], [0.5, 0.13]] as const) {
-      f.put(this.glows, this.g(new THREE.CylinderGeometry(0.05, 0.05, h, 6)), L.sel.jar, jx, 0.91 + h / 2, 0.12, { glow: L.sel.jarIntensity });
-    }
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.3, 0.16, 0.22)), P.canvas, 0.1, 0.99, 0.05, { ry: 0.3 });
-    f.put(this.props, this.g(new THREE.CylinderGeometry(0.015, 0.015, 0.4, 4)), P.brass, 0.72, 1.1, 0.0);
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.34, 0.02, 0.02)), P.brass, 0.72, 1.3, 0.0);
-    for (const s of [-1, 1]) f.put(this.props, this.g(new THREE.CylinderGeometry(0.07, 0.05, 0.03, 8)), P.brass, 0.72 + 0.16 * s, 1.16, 0.0);
-  }
-
-  /** Two stacked crates and a sack. */
-  private crates(f: Frame): void {
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.7, 0.6, 0.7)), P.wood, 0, 0.3, 0);
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.72, 0.08, 0.08)), P.woodDark, 0, 0.3, 0.33);
-    f.put(this.props, this.g(new THREE.BoxGeometry(0.5, 0.45, 0.5)), P.wood, 0.05, 0.83, -0.02, { ry: 0.4 });
-    f.put(this.props, this.g(new THREE.SphereGeometry(0.26, 7, 5)), P.canvas, 0.45, 0.22, 0.3, { sy: 0.85 });
-  }
-
-  /** The Hall of Weavers: a tall stone arch with a woven banner and a lilac sigil, on two steps. */
-  private hall(f: Frame): void {
-    for (let i = 0; i < 2; i++) f.put(this.props, this.g(new THREE.BoxGeometry(2.9 - i * 0.4, 0.14, 1.6 - i * 0.4)), P.stone, 0, 0.07 + i * 0.14, 0);
-    for (const s of [-1, 1]) {
-      f.put(this.props, this.g(new THREE.BoxGeometry(0.55, 3.6, 0.6)), P.stone, 1.1 * s, 2.08, 0);
-      f.put(this.props, this.g(new THREE.BoxGeometry(0.7, 0.2, 0.74)), P.iron, 1.1 * s, 0.38, 0);
-      f.put(this.props, this.g(new THREE.BoxGeometry(0.7, 0.2, 0.74)), P.iron, 1.1 * s, 3.82, 0);
-    }
-    f.put(this.props, this.g(new THREE.BoxGeometry(3.0, 0.5, 0.8)), P.stone, 0, 4.15, 0);
-    f.put(this.props, this.g(new THREE.CylinderGeometry(0.95, 0.95, 0.7, 3)), P.stone, 0, 4.62, 0, { rz: Math.PI / 2, ry: Math.PI / 2, sx: 0.55, sz: 1.5 });
-    // The banner hangs in the arch; both faces read (the camera sees the arch from behind its plaza side).
-    f.put(this.props, this.g(new THREE.BoxGeometry(1.3, 2.7, 0.05)), P.cloth, 0, 2.5, 0);
-    f.put(this.props, this.g(new THREE.BoxGeometry(1.36, 0.08, 0.1)), P.brass, 0, 3.86, 0);
-    for (const s of [-1, 1]) {
-      f.put(this.glows, this.g(new THREE.OctahedronGeometry(0.2, 0)), L.garrow.thread, 0, 2.7, 0.06 * s, { sz: 0.15, glow: L.garrow.threadIntensity });
-      f.put(this.glows, this.g(new THREE.TorusGeometry(0.34, 0.025, 4, 18)), L.garrow.thread, 0, 2.7, 0.05 * s, { glow: L.garrow.threadIntensity });
-    }
-  }
-
-  /** The Star Table: a round stone table inlaid with a star map, under a brass ring. */
-  private starTable(f: Frame): void {
-    f.put(this.props, this.g(new THREE.CylinderGeometry(0.28, 0.42, 0.8, 8)), P.stone, 0, 0.4, 0);
-    f.put(this.props, this.g(new THREE.CylinderGeometry(0.88, 0.82, 0.14, 12)), P.stone, 0, 0.87, 0);
-    f.put(this.props, this.g(new THREE.CylinderGeometry(0.74, 0.74, 0.02, 12)), P.iron, 0, 0.95, 0);
-    const stars: Array<[number, number]> = [[-0.42, -0.2], [-0.2, -0.38], [0.05, -0.22], [0.3, -0.35], [0.46, -0.05], [0.22, 0.12], [-0.05, 0.3], [-0.35, 0.22], [0.12, 0.48], [-0.52, 0.02]];
-    stars.forEach(([sx, sz], i) => {
-      f.put(this.glows, this.g(new THREE.OctahedronGeometry(i % 3 === 0 ? 0.05 : 0.032, 0)), L.sel.jar, sx, 0.98, sz, { sy: 0.5, glow: L.sel.jarIntensity });
-    });
-    for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 4], [2, 5], [5, 6], [6, 7], [6, 8]] as const) {
-      const [ax, az] = stars[a];
-      const [bx, bz] = stars[b];
-      const len = Math.hypot(bx - ax, bz - az);
-      f.put(this.glows, this.g(new THREE.BoxGeometry(0.008, 0.004, len)), L.sel.jar, (ax + bx) / 2, 0.966, (az + bz) / 2, { ry: Math.atan2(bx - ax, bz - az), glow: L.sel.jarIntensity * 0.6 });
-    }
-    f.put(this.props, this.g(new THREE.TorusGeometry(0.62, 0.022, 4, 28)), P.brass, 0, 1.45, 0, { rx: 1.15, rz: 0.3 });
-    for (const s of [-1, 1]) f.put(this.props, this.g(new THREE.CylinderGeometry(0.018, 0.018, 0.55, 4)), P.brass, 0.55 * s, 1.2, 0.1, { rz: -0.35 * s });
-  }
-
-  /** The hearth fire at the plaza's heart: a stone ring, crossed logs, an ember bed, flames and a pot on a tripod. */
-  private hearthFire(f: Frame): void {
-    for (let i = 0; i < 11; i++) {
-      const a = (i / 11) * Math.PI * 2;
-      f.put(this.props, this.g(new THREE.DodecahedronGeometry(0.2, 0)), L.fire.stone, Math.sin(a) * 0.82, 0.12, Math.cos(a) * 0.82, { ry: a, sy: 0.7 });
-    }
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI + 0.4;
-      f.put(this.props, this.g(new THREE.CylinderGeometry(0.07, 0.08, 1.0, 6)), P.woodDark, 0, 0.16, 0, { rz: Math.PI / 2 - 0.18, ry: a });
-    }
-    f.put(this.fire, this.g(new THREE.SphereGeometry(0.5, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2)), L.fire.ember, 0, 0.02, 0, { sy: 0.24, glow: L.fire.emberIntensity });
-    // Flame tongues, built around the origin: the flames mesh is moved to the fire and scaled by `update`.
-    const flame = new Frame().at(0, 0, 0);
-    const tongues: Array<[number, number, number, number]> = [[0, 0, 0.26, 0.95], [0.18, 0.08, 0.16, 0.62], [-0.16, 0.1, 0.17, 0.7], [0.05, -0.18, 0.15, 0.58], [-0.08, -0.12, 0.12, 0.5]];
-    for (const [tx, tz, r, h] of tongues) {
-      flame.put(this.flameBatch, this.g(new THREE.ConeGeometry(r, h, 6)), L.fire.flame, tx, 0.1 + h / 2, tz, { glow: L.fire.flameIntensity });
-    }
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + 0.5;
-      f.put(this.props, this.g(new THREE.CylinderGeometry(0.025, 0.03, 1.9, 4)), P.iron, Math.sin(a) * 0.5, 0.88, Math.cos(a) * 0.5, { rx: Math.cos(a) * -0.26, rz: Math.sin(a) * 0.26 });
-    }
-    f.put(this.props, this.g(new THREE.CylinderGeometry(0.008, 0.008, 0.3, 3)), P.iron, 0, 1.55, 0);
-    f.put(this.props, this.g(new THREE.SphereGeometry(0.2, 8, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), P.iron, 0, 1.42, 0);
   }
 
   // ------------------------------------------------------------------ NPCs

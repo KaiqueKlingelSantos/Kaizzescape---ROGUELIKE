@@ -725,6 +725,25 @@ export const SELECT_STAGE_LOOK: BiomeLook = {
 
 // ------------------------------------------------------------------ the Weavers' Hearth (spec H3b)
 /**
+ * The seams' gates (docs/visual-overhaul/HUB_REDESIGN.md §2), by target. `color`: the gate's light, its window's rim
+ * and its thread on the plaza; seven hues that stay apart from each other. `cell`: its picture in the window atlas.
+ * `art`: the part of the biome's painted scene seen through it (center and width, share of the picture's width).
+ * `top`: where the lantern lines are tied (m).
+ */
+export const SEAM_GATES = {
+  'biome.forgotten_forest': { color: 0x9dff5c, cell: 0, art: { x: 0.695, w: 0.31 }, top: 3.5 },
+  'biome.abyssal_catacombs': { color: 0x58d8e8, cell: 1, art: { x: 0.672, w: 0.31 }, top: 3.7 },
+  'biome.crimson_citadel': { color: 0xff3a4a, cell: 2, art: { x: 0.675, w: 0.31 }, top: 3.9 },
+  'biome.arcane_ruins': { color: 0xffd27a, cell: 3, art: { x: 0.675, w: 0.31 }, top: 3.6 },
+  'biome.void_dimension': { color: 0xb468ff, cell: 4, art: { x: 0.71, w: 0.31 }, top: 3.7 },
+  'biome.prison_heart': { color: 0x3cffae, cell: 5, art: { x: 0.675, w: 0.31 }, top: 3.9 },
+  'seam.traversal': { color: 0xe6dcff, cell: 6, art: null, top: 3.7 },
+} as const satisfies Record<string, { color: Hex; cell: number; art: { x: number; w: number } | null; top: number }>;
+
+/** Light of the windows and of the threads in the plaza. `sealed`: what is left of it while a seam is shut. */
+export const SEAM_WINDOW = { rim: 0.78, world: 0.62, sealed: 0.3, flow: 0.2, thread: 0.75, threadSealed: 0.16, pool: 0.34 } as const;
+
+/**
  * Set pieces of the Weavers' Hearth (render/hearthView.ts). Prop albedos sit in the environment props band, so the
  * hero and the two NPCs read above them; the hearth fire and the seam veils glow under the door cap and the NPCs'
  * small glows under the decor cap, all below the bloom threshold that magic reaches, and they breathe through the
@@ -732,23 +751,16 @@ export const SELECT_STAGE_LOOK: BiomeLook = {
  */
 export const HEARTH_LOOK = {
   props: { wood: 0x5a4030, woodDark: 0x3a2a22, iron: 0x2e2a2c, stone: 0x5e544a, cloth: 0x5a3a48, canvas: 0x6a5040, brass: 0x6a5440 },
-  fire: { stone: 0x4a4038, ember: 0xff7a2e, emberIntensity: 0.5, flame: 0xffa05a, flameIntensity: 0.72 },
-  /** A seam is a cut in the Weave: a dark lens edged in the color of the layer it opens (`seamVeilColor`). */
-  veil: {
-    core: 0x0a0810, edgeIntensity: 0.62, traversal: 0xd8ccff,
-    /** Nested lenses from the rim inward: half-width, half-height, light (0 = the dark core). */
-    wells: [[0.27, 0.98, 0.36], [0.215, 0.86, 0.2], [0.155, 0.7, 0.09], [0.09, 0.5, 0]],
-    /** Loose threads: x and length. */
-    threads: [[-0.16, 0.7], [-0.05, 1.15], [0.07, 0.9], [0.17, 0.5]],
-  },
+  /** The hearth fire's flames: their brightness at the foot. */
+  fire: { flameIntensity: 0.78 },
   /** Garrow Vane, the Threadsmith: soot-dark leathers, heavy forearms, a lilac coil of prison thread on the anvil. */
   garrow: { skin: 0x8a6a56, apron: 0x3a2a22, shirt: 0x8a7c6a, hair: 0x2a2020, hammer: 0x3a3438, thread: 0xb49cff, threadIntensity: 0.48 },
   /** Sel Marrow, the Echo Peddler: layered plum robes, a wide hat hung with small jars of echoes. */
   sel: { robe: 0x4a3a52, robeInner: 0x7e6e58, hat: 0x2c2430, skin: 0x9a7a66, jar: 0xd8ccff, jarIntensity: 0.45 },
   /** The NPCs' rim (actor shader): a warm, friendly rim, apart from the enemies' blue and the hostile magenta. */
   npcRim: { color: 0xffd8a8, strength: 0.5 },
-  /** Draw calls the Hearth's set pieces may add to a frame (props, veils, fire, both NPCs): 13 measured in H3b. */
-  maxDraws: 16,
+  /** Draw calls the Hearth's set pieces may add to a frame (furniture and gates, windows, threads, flames, two turning pieces, both NPCs). */
+  maxDraws: 18,
   /**
    * The menu backdrop (spec D14): the camera leaves the hero at the arrival and slowly loops around the middle of the
    * stations, `radius` tiles out, once per `period` seconds, so the seams, the forge, the stall and the Hall each come
@@ -762,9 +774,9 @@ export const HEARTH_LOOK = {
   },
 } as const;
 
-/** The veil color of a seam: the look accent of the biome it opens, or the Traversal's pale veil. */
+/** The light of a seam's gate (SEAM_GATES), or the Traversal's pale one. */
 export function seamVeilColor(target: string): Hex {
-  return BIOME_LOOK[target]?.scheme.accent ?? HEARTH_LOOK.veil.traversal;
+  return SEAM_GATES[target as keyof typeof SEAM_GATES]?.color ?? 0xe6dcff;
 }
 
 // ------------------------------------------------------------------ actors
@@ -811,6 +823,8 @@ export const ANIMATION = {
   hearth: {
     lift: 1.35, hold: 0.25, strike: 0.15, rest: 0.65, armRest: -0.75, armRaised: -2.6,
     swayHz: 0.16, swayAngle: 0.045, jarHz: 0.42, jarAngle: 0.16, gestureHz: 0.11, gestureAngle: 0.55,
+    /** Turns of the wheel over the fire and of the rings over the Star Table (rad/s). */
+    wheelTurn: 0.22, armillaryTurn: 0.3,
   },
 } as const;
 
@@ -827,7 +841,7 @@ export const COMPOSITION = {
   /** Grass thins toward the room center so the fight area stays clean (multiplier at the center). */
   centerClear: { radius: 3.5, grassAtCenter: 0.3 },
   /** The Weavers' Hearth: no decor this close to a station's prompt or the arrival (worn paths lead to each station). */
-  hub: { keepout: 1.5 },
+  hub: { keepout: 1.5, /** Half width kept clear along the inlaid threads. */ inlay: 0.35 },
 } as const;
 
 /**

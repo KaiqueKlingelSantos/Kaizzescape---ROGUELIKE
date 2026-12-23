@@ -11,7 +11,7 @@ import { bossTitleOf, getEnemy } from '../data/enemies';
 import { Autopilot } from '../dev/autopilot';
 import { Stage } from '../dev/stage';
 import { cloneBindings, InputManager } from '../input/input';
-import { enterSeam } from '../meta/hearth';
+import { enterSeam, seamOpen, traversalOpen } from '../meta/hearth';
 import { characterUnlocked, metaModifiers, metaUnlockedSigils } from '../meta/progression';
 import { makeExpeditionRun, makeTraversalRun, settleRun } from '../meta/runSetup';
 import { NullPlatform, type PlatformServices } from '../platform/platform';
@@ -469,6 +469,7 @@ class App implements UiContext {
     this.lineup = null;
     this.renderer.iso.setZoom(demo && world.hub ? HEARTH_LOOK.backdrop.zoom : 1);
     const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, floorTimer: -1, ended: false, unsubs: [] };
+    view.hearth?.showSeams((target) => (target === TRAVERSAL.id ? traversalOpen(this.profile) : seamOpen(this.profile, target)));
     if (demo) {
       view.framing = this.backdropFraming();
     } else {

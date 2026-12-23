@@ -2,7 +2,24 @@
 
 > A change is approved after its captures were looked at and the checks below pass.
 
-## 0. Catacombs (2026-12-23)
+## 0. The Hearth's gates and plaza (2026-12-23)
+
+| Check | Result |
+|---|---|
+| Types, build | Clean |
+| Unit tests | 882 passed, 2 opt-in skipped |
+| Benchmark | 12/12 |
+| Browser flows | 78/78 |
+| Render budget | OK, 40 scenes on four presets (`--presets` now splits the run) |
+| Map edges, 16:9 | OK: near-black 9.4 % (limit 15 %), largest region 4.1 % (limit 10 %) |
+| Stability | `soak --hearth` OK, 21 floor visits |
+| Captures | Plaza, gates and stations looked at in the viewer and in the real build with a new save (`captures/hub.jpg`) |
+
+Keyboard, Hearth and autopilot flows and the unit tests ran on the final build; the other flows, the budgets, the edges and the soak ran just before the seam prompt moved below the hero.
+
+Not checked: other aspect ratios for the edges, the gates in motion on a real GPU, "Reduce flashing" watched by eye.
+
+## 0b. Catacombs (2026-12-23)
 
 | Check | Result |
 |---|---|

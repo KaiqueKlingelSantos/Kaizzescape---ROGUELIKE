@@ -5,6 +5,7 @@
 | 1 | Audit, art direction, before captures | Done |
 | 2 | Slice: Forest, Hearth, objects, three enemies, Thornveil, effects, HUD, menu, Loom, hero select | Implemented; the owner asked for step 3 after seeing it |
 | 3 | Catacombs: kit, eleven focal pieces, Black Water, three objects, four enemies, Morvane and the Wax Twins | Implemented, awaiting the owner's review |
+| 3b | Hearth: seven seam gates, plaza inlay, furniture (`HUB_REDESIGN.md`) | Implemented, awaiting the owner's review |
 | 4 | Rest of the Forest roster, second and third variations per room type | Not started |
 | 5 | Citadel, Ruins, Void, Prison Heart, in that order | Not started |
 | 6 | Remaining screens: shop, map, results, settings | Restyled by shared styles only |

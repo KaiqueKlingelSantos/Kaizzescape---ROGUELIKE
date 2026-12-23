@@ -303,6 +303,9 @@ export class LevelView {
     this.refreshDynamic();
   }
 
+  /** The painted pieces' material, lit by the floor's ground map (null in a biome without the sculpted look). */
+  get surface(): THREE.Material | null { return this.sculpted?.solid ?? null; }
+
   private prepareSculpted(quality: QualityPreset): Sculpted | null {
     const look = SURFACE_LOOK[this.biome.id];
     const kit = LEVEL_KITS[this.biome.id];
