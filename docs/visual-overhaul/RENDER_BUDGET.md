@@ -40,6 +40,16 @@ Draw calls stayed level. Triangles rose 2.5 to 5.6 times: this is the price of t
 
 Draw calls / triangles. All 12 scenes are within the limits of §1.
 
+### 2.2 Citadel, after
+
+| Preset | Empty room | 10 enemies | Boss, phase 3 |
+|---|---|---|---|
+| Low | 27 / 129,166 | 110 / 163,168 | 65 / 182,746 |
+| Medium | 44 / 226,921 | 127 / 260,138 | 82 / 269,728 |
+| High, Ultra | 61 / 340,450 | 178 / 388,983 | 109 / 420,368 |
+
+All 12 scenes are within the limits of §1. The paving and pool code is shared, so the Forest and the Catacombs were measured again on Low and Medium: within the limits.
+
 ## 3. Where the cost goes
 
 - **One material per surface.** Kit pieces are merged per chunk and share one program. Small lights are baked into the ground map, not drawn as real lights.

@@ -113,11 +113,30 @@ varying vec3 vKzsW;
 varying vec3 vKzsN;
 `;
 
+/**
+ * Which slab a point is on (x, 0–1) and how far in from its joints (y), from the grain texture or, for dressed stone,
+ * drawn in rows along the walls: slabs of two lengths, every row shifted, joints nicked by the grain.
+ */
+const SLAB_OF = {
+  field: 'vec2 kzsSlabAt( vec4 a, vec2 p ) { return a.rg; }',
+  dressed: /* glsl */ `vec2 kzsSlabAt( vec4 a, vec2 p ) {
+  float row = floor( p.y / 1.15 );
+  float shift = fract( sin( row * 12.99 + 4.1 ) * 437.58 );
+  float len = 1.35 + 0.75 * step( 0.5, fract( shift * 7.3 ) );
+  float x = p.x / len + shift;
+  float col = floor( x );
+  vec2 f = vec2( ( x - col ) * len, p.y - row * 1.15 );
+  vec2 e = min( f, vec2( len, 1.15 ) - f );
+  return vec2( fract( sin( dot( vec2( col, row ), vec2( 12.99, 78.23 ) ) ) * 437.58 ), clamp( ( min( e.x, e.y ) + ( a.b - 0.5 ) * 0.07 ) * 3.2, 0.0, 1.0 ) );
+}`,
+} as const;
+
 /** Earth, growth and broken paving. The vertex color stays white on plain floor and carries the tint of a hazard tile. */
 const groundColor = (look: SurfaceLook) => /* glsl */ `
 vec2 kUv = vKzsW.xz * ${(1 / GRAIN_SPAN).toFixed(5)};
 vec4 kA = texture2D( kzsGrain, kUv );
 vec4 kB = texture2D( kzsGrain, kUv * 0.29 + 0.37 );
+kA.rg = kzsSlabAt( kA, vKzsW.xz );
 vec4 kG = texture2D( kzsGround, vKzsW.xz / kzsMapSize );
 float kCover = smoothstep( -0.05, 0.05, kG.b + ( kB.a - 0.5 ) * 0.7 - kA.r * 0.94 - 0.03 );
 float kSlab = kCover * smoothstep( 0.10, 0.24, kA.g );
@@ -156,6 +175,8 @@ const RELIEF = /* glsl */ `
   float kH = kSlab * 0.6 + kA.b * 0.35;
   vec4 kX = texture2D( kzsGrain, kUv + vec2( kE, 0.0 ) );
   vec4 kZ = texture2D( kzsGrain, kUv + vec2( 0.0, kE ) );
+  kX.g = kzsSlabAt( kX, vKzsW.xz + vec2( kE * ${GRAIN_SPAN.toFixed(1)}, 0.0 ) ).y;
+  kZ.g = kzsSlabAt( kZ, vKzsW.xz + vec2( 0.0, kE * ${GRAIN_SPAN.toFixed(1)} ) ).y;
   float kHx = kCover * smoothstep( 0.10, 0.24, kX.g ) * 0.6 + kX.b * 0.35;
   float kHz = kCover * smoothstep( 0.10, 0.24, kZ.g ) * 0.6 + kZ.b * 0.35;
   vec3 kN = normalize( vec3( ( kH - kHx ) * 1.5, 1.0, ( kH - kHz ) * 1.5 ) );
@@ -207,14 +228,14 @@ export function applySurface(m: THREE.MeshStandardMaterial, shared: SurfaceShare
   vKzsN = normalize( mat3( modelMatrix ) * kN );
 }`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>${PARS}`)
+      .replace('#include <common>', `#include <common>${PARS}${kind === 'ground' ? SLAB_OF[look.laid ?? 'field'] : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * kLight + kOwn;');
     if (kind === 'solid') shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 kzsAir;').replace('#include <opaque_fragment>', AIR);
     if (kind === 'ground' && relief) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${RELIEF}`);
   };
   // The look's colors are constants in the ground code, so the code itself tells one biome's program from another's.
-  const program = `${key}|kzs-surface-${kind}-${relief}${kind === 'ground' ? color : ''}`;
+  const program = `${key}|kzs-surface-${kind}-${relief}${kind === 'ground' ? (look.laid ?? 'field') + color : ''}`;
   m.customProgramCacheKey = () => program;
   return m;
 }

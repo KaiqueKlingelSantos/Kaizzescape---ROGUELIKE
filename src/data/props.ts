@@ -9,10 +9,11 @@ import type { StatModifier } from './relics';
  */
 export type PropKindId =
   | 'prop.forest.cocoon' | 'prop.forest.sap_bloom' | 'prop.forest.sporeswell'
-  | 'prop.catacombs.votive_jar' | 'prop.catacombs.candle_shrine' | 'prop.catacombs.cracked_bell';
+  | 'prop.catacombs.votive_jar' | 'prop.catacombs.candle_shrine' | 'prop.catacombs.cracked_bell'
+  | 'prop.citadel.war_trunk' | 'prop.citadel.surgeon_basin' | 'prop.citadel.blood_cask';
 
 /** Drives the break sound and the debris. */
-export type PropMaterial = 'silk' | 'sap' | 'spore' | 'clay' | 'wax' | 'bronze';
+export type PropMaterial = 'silk' | 'sap' | 'spore' | 'clay' | 'wax' | 'bronze' | 'wood' | 'silver' | 'cask';
 
 export type PropRewardType = 'none' | 'gold' | 'heal' | 'mana' | 'boon' | 'sigil';
 
@@ -125,6 +126,35 @@ export const PROPS: readonly PropDef[] = [
     ],
     blast: { fuse: 0.65, radius: 3.4, effect: { kind: 'shove', speed: 26 } },
   },
+  {
+    // Plain: a soldier's locker, packed for a war that never came. Sturdier than the others, with a soldier's pay.
+    id: 'prop.citadel.war_trunk', name: 'War Trunk', biome: 'biome.crimson_citadel',
+    hp: 20, radius: 0.45, material: 'wood', resist: { fire: -0.5, blood: 0.5 }, accent: 0xd8a24a,
+    rewards: [
+      { type: 'none', weight: 34 },
+      { type: 'gold', weight: 40, min: 3, max: 6 },
+      { type: 'mana', weight: 15, min: 30, max: 30 },
+      { type: 'heal', weight: 4, min: 0.06, max: 0.06 },
+      { type: 'boon', weight: 6 },
+      { type: 'sigil', weight: 1, min: 2, max: 2 },
+    ],
+  },
+  {
+    // Heals, always: the only clean water in the fortress, and the only pale light.
+    id: 'prop.citadel.surgeon_basin', name: "Surgeon's Basin", biome: 'biome.crimson_citadel',
+    hp: 12, radius: 0.42, material: 'silver', resist: { lightning: -0.5, light: 0.5 }, accent: 0x9fe8ff,
+    rewards: [{ type: 'heal', weight: 100, min: 0.12, max: 0.12 }],
+  },
+  {
+    // Explosive: the Bloodfont, casked under pressure. Foes caught in it are left bleeding.
+    id: 'prop.citadel.blood_cask', name: 'Blood Cask', biome: 'biome.crimson_citadel',
+    hp: 1, radius: 0.45, material: 'cask', resist: {}, accent: 0xff2a3c,
+    rewards: [
+      { type: 'none', weight: 60 },
+      { type: 'gold', weight: 40, min: 3, max: 6 },
+    ],
+    blast: { fuse: 0.75, radius: 2.8, effect: { kind: 'explosion', enemyDamage: 42, playerDamage: 15, element: 'blood' } },
+  },
 ];
 
 const PROP_BY_ID = new Map<string, PropDef>(PROPS.map((p) => [p.id, p]));
@@ -165,6 +195,12 @@ export const PROP_TABLES: Readonly<Record<string, PropTable>> = {
     plainId: 'prop.catacombs.votive_jar',
     healId: 'prop.catacombs.candle_shrine', healPerFloor: [1, 2],
     blastId: 'prop.catacombs.cracked_bell', blastChance: 0.4,
+  },
+  'biome.crimson_citadel': {
+    plain: { start: [2, 2], combat: [1, 2], elite: [2, 3], treasure: [2, 2], event: [1, 1] },
+    plainId: 'prop.citadel.war_trunk',
+    healId: 'prop.citadel.surgeon_basin', healPerFloor: [1, 2],
+    blastId: 'prop.citadel.blood_cask', blastChance: 0.4,
   },
 };
 

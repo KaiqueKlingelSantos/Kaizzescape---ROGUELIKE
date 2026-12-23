@@ -10,6 +10,8 @@ export interface SurfaceLook {
   growth: number;
   /** Paving slabs: two tones, one per slab. */
   slab: readonly [number, number];
+  /** `field`: irregular stones (default). `dressed`: rows of cut slabs along the walls. */
+  laid?: 'field' | 'dressed';
   /** Share of stray slabs away from any path (0–1). */
   strayPaving: number;
   /** Paving at the heart of each room type (0–1): the worked floor tells a shrine from a wild clearing. */
@@ -62,6 +64,22 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     air: 0x2a2334,
     shaft: { color: 0xc9b4ff, opacity: 0.08 },
   },
+  // A swept parade ground: dressed granite almost everywhere. Ward-fire is blue; torches and blood give the warm light.
+  'biome.crimson_citadel': {
+    earth: [0x4a4247, 0x5e545a],
+    growth: 0x675c60,
+    slab: [0x716a70, 0x918a8e],
+    laid: 'dressed',
+    strayPaving: 0.8,
+    paving: { start: 0.98, combat: 0.92, elite: 0.96, treasure: 0.98, shop: 0.94, event: 0.96, secret: 0.6, boss: 0.98 },
+    hazardVein: { color: 0xff5a4a, strength: 0 },
+    contact: 0.38,
+    cool: { color: 0x86a8ff, strength: 1.05 },
+    warm: { color: 0xff8a50, strength: 1.75 },
+    decorLight: { radius: 2.5, strength: 0.85 },
+    air: 0x2e2731,
+    shaft: { color: 0xffc8a8, opacity: 0.08 },
+  },
   // The Hearth is one swept court: paved almost everywhere, warm from the fire, lilac where the Weave is thin.
   'biome.hearth': {
     earth: [0x3c322c, 0x55463a],
@@ -93,7 +111,9 @@ export type LandmarkId =
   | 'forest.gate' | 'forest.watcher' | 'forest.arcade' | 'forest.elder' | 'forest.antlerStele'
   | 'forest.waystone' | 'forest.reliquary' | 'forest.menhirs' | 'forest.hollowTree' | 'forest.springhead' | 'forest.heartTree'
   | 'cata.stair' | 'cata.ossuary' | 'cata.mourner' | 'cata.chainedBell' | 'cata.candleNiche' | 'cata.choirStalls'
-  | 'cata.reliquaryTomb' | 'cata.waxAltar' | 'cata.chandlery' | 'cata.boneWell' | 'cata.bellFrame';
+  | 'cata.reliquaryTomb' | 'cata.waxAltar' | 'cata.chandlery' | 'cata.boneWell' | 'cata.bellFrame'
+  | 'cit.gatehouse' | 'cit.bannerWall' | 'cit.siegeBow' | 'cit.colossus' | 'cit.watchPost' | 'cit.winch'
+  | 'cit.armory' | 'cit.bloodAltar' | 'cit.quartermaster' | 'cit.oubliette' | 'cit.regentSeat';
 
 export interface LandmarkLight { x: number; z: number; radius: number; strength: number; warm: boolean }
 
@@ -144,5 +164,18 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: 'cata.chandlery', rooms: ['shop'], opens: true, halfWidth: 2.4, depth: 1.7, height: 3.7, lights: [lamp(0.9, 1.2, 5, 0.95), glow(-1.2, 1.1, 4, 0.9)], shafts: [] },
     { id: 'cata.boneWell', rooms: ['secret'], opens: true, halfWidth: 1.8, depth: 1.7, height: 2.9, lights: [glow(0, 1.2, 5.5, 1.3)], shafts: [] },
     { id: 'cata.bellFrame', rooms: ['boss'], opens: true, halfWidth: 4.5, depth: 2.6, height: 6.6, lights: [glow(-3.7, 1.4, 5, 1.1), glow(3.7, 1.4, 5, 1.1), glow(0, 1.4, 6, 1)], shafts: [-1.2, 1.4] },
+  ],
+  'biome.crimson_citadel': [
+    { id: 'cit.gatehouse', rooms: ['start'], opens: true, halfWidth: 2.7, depth: 1.6, height: 4.0, lights: [lamp(-1.0, 1.1, 4.4, 1), lamp(1.0, 1.1, 4.4, 1)], shafts: [] },
+    { id: 'cit.bannerWall', rooms: ['combat'], opens: true, halfWidth: 2.9, depth: 1.2, height: 3.7, lights: [lamp(-1, 1.1, 4.2, 1), lamp(1, 1.1, 4.2, 1)], shafts: [] },
+    { id: 'cit.siegeBow', rooms: ['combat'], opens: true, halfWidth: 2.6, depth: 2.0, height: 2.7, lights: [lamp(-1.2, 1.3, 4.8, 1.05)], shafts: [0.9] },
+    { id: 'cit.colossus', rooms: ['combat', 'event'], opens: true, halfWidth: 1.9, depth: 1.8, height: 4.2, lights: [lamp(-1.4, 1.1, 4, 0.95), lamp(1.4, 1.1, 4, 0.95)], shafts: [0.1] },
+    { id: 'cit.watchPost', rooms: ['combat', 'elite', 'boss'], opens: true, fallback: true, halfWidth: 1.1, depth: 1.1, height: 2.5, lights: [lamp(0.7, 1.1, 4, 1)], shafts: [] },
+    { id: 'cit.winch', rooms: ['elite'], opens: true, halfWidth: 2.9, depth: 1.6, height: 3.6, lights: [lamp(-2.0, 1.1, 4.2, 1), lamp(0.7, 1.1, 4.2, 1)], shafts: [] },
+    { id: 'cit.armory', rooms: ['treasure'], opens: true, halfWidth: 2.2, depth: 1.8, height: 3.6, lights: [lamp(0, 1.3, 5.5, 1.15)], shafts: [0] },
+    { id: 'cit.bloodAltar', rooms: ['event'], opens: true, halfWidth: 2.4, depth: 1.7, height: 3.4, lights: [lamp(0, 1.2, 5, 1.1), lamp(-1.9, 1.1, 3.4, 0.8), lamp(1.9, 1.1, 3.4, 0.8)], shafts: [] },
+    { id: 'cit.quartermaster', rooms: ['shop'], opens: true, halfWidth: 2.4, depth: 1.7, height: 3.5, lights: [lamp(0, 1.3, 5.8, 1.1)], shafts: [] },
+    { id: 'cit.oubliette', rooms: ['secret'], opens: true, halfWidth: 1.8, depth: 1.7, height: 2.7, lights: [glow(0, 1.2, 5.2, 1.3)], shafts: [] },
+    { id: 'cit.regentSeat', rooms: ['boss'], opens: true, halfWidth: 4.5, depth: 2.6, height: 6.6, lights: [lamp(-2.5, 1.3, 5, 1.1), lamp(2.5, 1.3, 5, 1.1), lamp(0, 1.5, 6.5, 1)], shafts: [-1.4, 1.4] },
   ],
 };

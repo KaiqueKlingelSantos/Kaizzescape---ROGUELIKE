@@ -28,7 +28,7 @@ const DEEP = 0x0b0810;
 const VIOLET = 0xa684ff;
 const FLAME = 0xd9c4ff;
 
-const mul = (hex: number, k: number): number => {
+export const mul = (hex: number, k: number): number => {
   const c = (n: number) => Math.min(255, Math.round(n * k));
   return (c(hex >> 16) << 16) | (c((hex >> 8) & 255) << 8) | c(hex & 255);
 };
@@ -46,7 +46,7 @@ const gold = (g: Geo, seed = 1): Geo => paint(g, surface({ base: GOLD, mottle: 0
 // ---------------------------------------------------------------- the vocabulary of the crypt
 
 /** Two dark triangles facing +z: a socket, a mouth, the back of a niche. */
-function hole(w: number, h: number, at: Vec3, rot: Vec3 = [0, 0, 0], arched = false): Geo {
+export function hole(w: number, h: number, at: Vec3, rot: Vec3 = [0, 0, 0], arched = false): Geo {
   const pts = arched ? [[-0.5, 0], [0.5, 0], [0.5, 0.62], [0.28, 0.92], [0, 1], [-0.28, 0.92], [-0.5, 0.62]] : [[0, -0.5], [0.5, 0], [0, 0.5], [-0.5, 0]];
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flatMap(([x, y]) => [x * w, y * h, 0]), 3));

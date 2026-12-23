@@ -16,7 +16,7 @@ const forest = BIOME_BY_ID.get('biome.forgotten_forest')!;
 const floorsOf = (b: typeof forest) => Array.from({ length: 40 }, (_, i) => generateFloor(i * 977 + 1, b));
 const plan = (f: ReturnType<typeof generateFloor>) => planLandmarks(f, ISO.pitchDeg);
 
-describe.each(['biome.forgotten_forest', 'biome.abyssal_catacombs'])('landmarks of %s', (id) => {
+describe.each(['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel'])('landmarks of %s', (id) => {
   const biome = BIOME_BY_ID.get(id)!;
   const floors = floorsOf(biome);
 

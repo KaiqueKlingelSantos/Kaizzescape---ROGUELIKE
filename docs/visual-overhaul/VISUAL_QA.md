@@ -2,6 +2,25 @@
 
 > A change is approved after its captures were looked at and the checks below pass.
 
+## 00. Crimson Citadel (2026-12-23)
+
+| Check | Result |
+|---|---|
+| Types, build | Clean |
+| Unit tests | 942 passed, 2 opt-in skipped, in two halves (see below) |
+| Benchmark | 12/12 |
+| Browser flows | 78/78 |
+| Render budget | OK, 12 Citadel scenes; 6 Forest and 6 Catacomb scenes (Low, Medium) |
+| Map edges, 16:9, 21:9 and Low | OK: near-black mean at most 2.8 % (limit 15 %), largest region 0.6 % (limit 10 %), contrast at least 3.18 (limit 1.5) |
+| Stability | `soak --hearth` OK, 21 floor visits |
+| Captures | Focal pieces, rooms, objects, enemies and the boss looked at in the viewers; fights and the three boss phases in the real build (`captures/citadel.jpg`, `captures/citadel-rooms.jpg`, `docs/visual/vo-citadel/`) |
+
+**A slow test.** The 500-floor check in `tests/dungeon.test.ts` stopped at its 5 s time limit in two of three full runs, both with other heavy jobs on the same machine. Alone it takes 3.3 to 3.8 s, and the code from before this work takes 3.3 to 4.6 s, so this work did not slow it. The final run passed. Its margin is small and the test was not changed.
+
+**Tests that changed subject.** The Citadel's own checks now read the new models. The checks on dark blood walls skip lit veins, because light is not paint; the limit is the same.
+
+Still open: the boss floor is plain, corridors have no focal piece, and the creature flaws are listed in `CREATURE_REDESIGN.md` §3.
+
 ## 0. The Hearth's gates and plaza (2026-12-23)
 
 | Check | Result |
@@ -68,7 +87,7 @@ Before and after: `captures/interface.jpg`, `captures/combat.jpg`, `captures/bos
 - The treasure chest is the plainest of the new objects.
 - A sigil's tooltip in the Loom covers part of the bag. Reaction names can cover the hero.
 - "Reduce flashing" was checked by tests, not by watching the running game.
-- Citadel, Ruins, Void and Prison Heart keep the old look.
+- Ruins, Void and Prison Heart keep the old look.
 - No person has played it, no sound was heard, no real device was used.
 
 ## 4. Test expectations that changed, and why

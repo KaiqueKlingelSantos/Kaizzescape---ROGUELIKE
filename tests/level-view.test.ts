@@ -83,9 +83,13 @@ describe('Citadel presentation pieces', () => {
     floor.map.tiles[idx] = Tile.Wax;
     view.refreshDynamic();
     expect(count()).toBe(1);
-    // A value step below the granite floor (C5 capture review), not a saturated crimson.
+    // A value step below the granite floor (C5 capture review), not a saturated crimson: material color times paint
+    // (channels above 2 are light, not paint).
     const c = mat()!.color;
-    expect(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b).toBeLessThan(0.03);
+    const paint = (view as unknown as { waxMesh: THREE.InstancedMesh }).waxMesh.geometry.getAttribute('color');
+    let sum = 0, painted = 0;
+    for (let i = 0; i < paint.count; i++) if (paint.getX(i) < 1.9) painted++, sum += 0.2126 * c.r * paint.getX(i) + 0.7152 * c.g * paint.getY(i) + 0.0722 * c.b * paint.getZ(i);
+    expect(sum / painted).toBeLessThan(0.03);
     floor.map.tiles[idx] = Tile.Floor;
     view.refreshDynamic();
     expect(count()).toBe(0);

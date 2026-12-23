@@ -28,6 +28,9 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'prop.catacombs.votive_jar': { name: 'Jarro Votivo' },
   'prop.catacombs.candle_shrine': { name: 'Altar de Velas' },
   'prop.catacombs.cracked_bell': { name: 'Sino Rachado' },
+  'prop.citadel.war_trunk': { name: 'Baú de Campanha' },
+  'prop.citadel.surgeon_basin': { name: 'Bacia do Cirurgião' },
+  'prop.citadel.blood_cask': { name: 'Barril de Sangue' },
   'boon.quick_sap': { name: 'Seiva Ágil', description: 'Você se move 12% mais rápido.' },
   'boon.deep_thread': { name: 'Fio Profundo', description: 'A mana volta 35% mais rápido.' },
 

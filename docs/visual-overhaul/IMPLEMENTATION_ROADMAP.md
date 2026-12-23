@@ -7,11 +7,19 @@
 | 3 | Catacombs: kit, eleven focal pieces, Black Water, three objects, four enemies, Morvane and the Wax Twins | Implemented, awaiting the owner's review |
 | 3b | Hearth: seven seam gates, plaza inlay, furniture (`HUB_REDESIGN.md`) | Implemented, awaiting the owner's review |
 | 4 | Rest of the Forest roster, second and third variations per room type | Not started |
-| 5 | Citadel, Ruins, Void, Prison Heart, in that order | Not started |
+| 5a | Citadel: kit, nine focal pieces, cut-stone paving, Bloodfont, blood maze, three objects, five enemies, Lady Hemora | Implemented, awaiting the owner's review |
+| 5b | Ruins, Void, Prison Heart, in that order | Not started |
 | 6 | Remaining screens: shop, map, results, settings | Restyled by shared styles only |
 | 7 | Measurement on a real GPU and a Steam Deck | Blocked: needs the hardware |
 
 A step is done when its captures were looked at, its budgets hold (`RENDER_BUDGET.md`) and every check in `VISUAL_QA.md` passes.
+
+## What the Citadel added
+
+- **Files:** `render/kits/citadelKit.ts`, `render/creatures/citadel.ts`, `citadelBoss.ts`; the `laid` option of `data/surfaces.ts`; the Bloodfont in `render/blackWater.ts`.
+- **New in play:** the three objects of `docs/world/DESTRUCTIBLE_OBJECTS.md` §1.2, with their rewards and break sounds.
+- **Removed:** the primitive towers, braziers, maze pillars and creature models they replace.
+- **Unchanged:** room layouts, collision of the rooms, hazards' damage, enemy and boss rules, saves.
 
 ## What the Catacombs added
 

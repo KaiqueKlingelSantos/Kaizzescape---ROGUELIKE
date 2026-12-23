@@ -314,6 +314,21 @@ export class AudioEngine {
       this.hiss(bus, 0.28, { gain: 0.08, type: 'highpass', freq: 1800, endFreq: 3600 });
       this.tone(bus, 180, 0.14, { wave: 'triangle', gain: 0.08, endFreq: 90 });
       this.tone(bus, 659, 0.35, { wave: 'sine', gain: 0.04, delay: 0.06 });
+    } else if (material === 'wood') {
+      // Boards giving way, then the lid's iron landing.
+      for (let i = 0; i < 3; i++) this.hiss(bus, 0.06, { gain: 0.1 - i * 0.02, type: 'bandpass', freq: 900 - i * 180, q: 2, delay: i * 0.05 });
+      this.tone(bus, 160, 0.16, { wave: 'triangle', gain: 0.1, endFreq: 70 });
+      this.tone(bus, 1180, 0.12, { wave: 'triangle', gain: 0.025, delay: 0.16 });
+    } else if (material === 'silver') {
+      // A bowl knocked over: a thin ring and its water.
+      this.tone(bus, 1396, 0.5, { wave: 'sine', gain: 0.045 });
+      this.tone(bus, 2217, 0.35, { wave: 'sine', gain: 0.022, delay: 0.02 });
+      this.hiss(bus, 0.3, { gain: 0.07, type: 'bandpass', freq: 1700, endFreq: 600, q: 0.8, delay: 0.04 });
+    } else if (material === 'cask') {
+      // Hoops snapping under a wet burst.
+      this.tone(bus, 740, 0.08, { wave: 'square', gain: 0.03, filter: 1600 });
+      this.tone(bus, 95, 0.3, { wave: 'triangle', gain: 0.12, endFreq: 42 });
+      this.hiss(bus, 0.35, { gain: 0.11, type: 'lowpass', freq: 1300, endFreq: 220 });
     } else if (material === 'bronze') {
       this.tone(bus, 120, 0.2, { wave: 'square', gain: 0.05, filter: 600, endFreq: 70 });
     } else this.hiss(bus, 0.3, { gain: 0.1, type: 'lowpass', freq: 1100, endFreq: 250 });

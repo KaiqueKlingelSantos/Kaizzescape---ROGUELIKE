@@ -24,6 +24,9 @@ const CHIP_COLORS: Readonly<Record<PropMaterial, readonly number[]>> = {
   clay: [0xb87f66, 0x8f5f4c, 0xd8b06a],
   wax: [0xe6d8b4, 0xb9a47c, 0x5b5674],
   bronze: [0x6fb0a2, 0xc09a52, 0x8a6c58],
+  wood: [0x8a5c38, 0x5a3a26, 0x9a94a0],
+  silver: [0xc4cedb, 0xe9e2d2, 0x8fd8f0],
+  cask: [0x6b3a2a, 0x8a8490, 0xd01c34],
 };
 
 // ---------------------------------------------------------------- models
@@ -286,6 +289,127 @@ function crackedBellGeometry(): THREE.BufferGeometry {
   ]);
 }
 
+const OAK_BOARD: SurfacePaint = { base: 0x9a6640, mottle: 0x54331f, mottleSize: 7, edge: 0.4, foot: 0x2a1a16, footHeight: 0.1 };
+const FORGED: SurfacePaint = { base: 0x7f7a88, mottle: 0x4a4550, mottleSize: 8, edge: 0.7 };
+/** Turns a form modelled toward +z so that its face looks at the camera's side. */
+const faced = (g: THREE.BufferGeometry) => g.rotateY(toward(0));
+
+/**
+ * A soldier's locker, packed for a war that never came: a coffered oak trunk in iron, the owner's crimson cloak
+ * caught in the lid, a helm left on top and a short sword strapped to the side.
+ */
+function warTrunkGeometry(): THREE.BufferGeometry {
+  const oak = surface({ ...OAK_BOARD, seed: 3 }), iron = surface({ ...FORGED, seed: 4 });
+  const cloth: Paint = (p, n, c) => c.set(0xb02438).lerp(tone(0x4a0c1a), 0.75 * noise3(p.x * 9, p.y * 3, p.z * 9, 6)).lerp(tone(0xff8a7a), 0.12 * smooth(n.y));
+  const lid = warp(block(0.92, 0.2, 0.58, { chamfer: 0.05, wear: 0.012, seed: 6 }), (p) => { if (p.y > 0.1) { p.z *= 0.74; p.y += 0.03; } });
+  const strapAt = (x: number) => [
+    piece(new THREE.BoxGeometry(0.09, 0.49, 0.62).translate(0, 0.245, 0), iron).translate(x, 0.03, 0),
+    piece(warp(block(0.095, 0.255, 0.63, { chamfer: 0.012 }), (p) => { if (p.y > 0.12) p.z *= 0.74; }), iron).translate(x, 0.46, 0),
+  ];
+  const boards = [0.05, 0.19, 0.33].map((y, i) => piece(block(0.86, 0.132, 0.54, { chamfer: 0.014, wear: 0.01, seed: 10 + i }), oak).translate(0, y, 0));
+  const helm = [
+    piece(turned([[0.17, 0], [0.18, 0.05], [0.165, 0.15], [0.11, 0.24], [0.03, 0.29], [0, 0.29]], 9), iron, 0, 40),
+    // The slit, the nose guard and the crest.
+    piece(new THREE.BoxGeometry(0.24, 0.035, 0.05).translate(0, 0.017, 0), 0x120c10).translate(0, 0.09, 0.145),
+    piece(new THREE.BoxGeometry(0.035, 0.2, 0.04).translate(0, 0.1, 0), surface({ base: 0xd09a48, mottle: 0x7a5428, edge: 0.5 })).translate(0, 0.02, 0.172),
+    piece(plate(0.12, [0.02, 0.17, 0.12, 0.02], 0.045, { cols: 2 }), cloth).rotateY(Math.PI / 2).translate(0, 0.25, -0.02),
+  ].map((g) => put(g, [-0.2, 0.71, 0], [0.02, 0.35, 0.05]));
+  return merged([
+    ...boards,
+    piece(lid, oak, 0, 36).translate(0, 0.475, 0),
+    ...strapAt(-0.27), ...strapAt(0.27),
+    ...[-1, 1].flatMap((x) => [-1, 1].map((z) => piece(new THREE.BoxGeometry(0.1, 0.09, 0.1).translate(0, 0.045, 0), iron).translate(0.4 * x, 0, 0.24 * z))),
+    // Lock and hasp, the one bright thing on it.
+    piece(plate(0.2, [0.05, 0.08, 0.085, 0.07], 0.04, { cols: 1 }), surface({ base: 0xe0a94e, mottle: 0x8a5c28, mottleSize: 8, edge: 0.5 }), 0.55).translate(-0.09, 0.32, 0.3),
+    piece(new THREE.BoxGeometry(0.024, 0.07, 0.02), 0x1a0f0c).translate(-0.09, 0.41, 0.325),
+    // The cloak caught in the lid.
+    piece(warp(plate(0.42, [0.07, 0.15, 0.13, 0.11], 0.03, { bow: 0.05, cols: 4 }), (p) => { p.z += 0.03 * Math.sin(p.x * 40) * (1 - p.y / 0.42); if (p.y < 0.05) p.y += 0.05 * Math.abs(Math.sin(p.x * 22)); }), cloth, 0.05, 60).translate(0.12, 0.07, 0.33),
+    piece(warp(plate(0.3, [0.05, 0.1, 0.12, 0.13], 0.03, { bow: 0.04, cols: 2 }), (p) => { p.z += 0.025 * Math.sin(p.x * 36) * (1 - p.y / 0.3); }), cloth, 0.05, 60).rotateY(Math.PI / 2).translate(0.47, 0.19, 0.04),
+    ...helm,
+    // The short sword across the lid.
+    ...[piece(plate(0.52, [0.035, 0.04, 0.036, 0.004], 0.022, { cols: 2 }), surface({ base: 0xd6dae6, mottle: 0x8890a4, mottleSize: 9, edge: 0.6 })), piece(new THREE.BoxGeometry(0.2, 0.035, 0.04), surface({ base: 0xc08c40, mottle: 0x6e4a24 })).translate(0, -0.012, 0), piece(turned([[0.02, -0.17], [0.024, -0.1], [0.018, -0.03]], 5), 0x5a2028), piece(turned([[0, -0.22], [0.034, -0.195], [0, -0.165]], 5), 0xc08c40)]
+      .map((g) => put(g, [0.13, 0.725, 0.12], [Math.PI / 2, 2.0, 0])),
+  ].map(faced));
+}
+
+/**
+ * A field surgeon's stand: a silver bowl of clean water on an iron tripod, white linen over its rim and a flask of the
+ * same water below. The one pale, cool light among all the red.
+ */
+function surgeonBasinGeometry(): THREE.BufferGeometry {
+  const iron = surface({ ...FORGED, seed: 7 });
+  const silver = surface({ base: 0xc9d2de, mottle: 0x7f8a9c, mottleSize: 6, edge: 0.6, seed: 2 });
+  const linen: Paint = (p, n, c) => c.set(0xf0e8d8).lerp(tone(0xa79c96), 0.55 * noise3(p.x * 10, p.y * 5, p.z * 10, 9)).lerp(tone(0x8f1c2c), 0.7 * smooth((0.18 - Math.hypot(p.x * 0.9 + 0.02, p.y - 0.12)) * 9)).multiplyScalar(0.86 + 0.14 * n.y);
+  const deep = tone(0x1c7f9c), clear = tone(0x8feaff), pale = tone(0xeaffff);
+  const water: Paint = (p, _n, c) => { const r = Math.hypot(p.x, p.z); const ripple = 0.5 + 0.5 * Math.sin(r * 34); c.copy(deep).lerp(clear, 0.35 + 0.5 * ripple).lerp(pale, 0.65 * smooth((0.1 - r) * 12)); };
+  const leg = (a: number) => [
+    piece(limb([polar(a, 0.3, 0.62), polar(a, 0.16, 0.36), polar(a, 0.38, 0.05), polar(a, 0.45, 0.02)], [0.032, 0.034, 0.03, 0.045], { sides: 4, rings: 6 }), iron, 0, 60),
+  ];
+  const cloth = warp(plate(0.62, [0.11, 0.15, 0.14, 0.15], 0.028, { bow: 0.03, cols: 4 }), (p) => {
+    p.z += 0.025 * Math.sin(p.x * 34);
+    // Over the rim: the top third falls back into the bowl.
+    if (p.y > 0.42) { const k = p.y - 0.42; p.z -= k * 0.9; p.y = 0.42 + 0.05 * Math.sin(k * 9) - k * 0.1; }
+  });
+  return merged([
+    piece(turned([[0.1, 0.52], [0.24, 0.56], [0.36, 0.66], [0.41, 0.78], [0.45, 0.8], [0.45, 0.835], [0.4, 0.835], [0.36, 0.77]], 14), silver, 0, 44),
+    piece(turned([[0.385, 0.785], [0.25, 0.79], [0.12, 0.795], [0, 0.8]], 14), water, 0.75, 80),
+    // The ring of the stand and a band of old gold under the lip.
+    piece(new THREE.TorusGeometry(0.3, 0.026, 4, 14).rotateX(Math.PI / 2).translate(0, 0.62, 0), iron),
+    piece(new THREE.TorusGeometry(0.4, 0.017, 3, 14).rotateX(Math.PI / 2).translate(0, 0.752, 0), surface({ base: 0xe0b04e, mottle: 0x8a6430 })),
+    ...leg(0.5), ...leg(0.5 + (Math.PI * 2) / 3), ...leg(0.5 - (Math.PI * 2) / 3),
+    piece(new THREE.TorusGeometry(0.17, 0.02, 3, 10).rotateX(Math.PI / 2).translate(0, 0.36, 0), iron),
+    piece(cloth, linen, 0.06, 60).translate(0, 0.42, 0.45).rotateY(toward(-0.35)),
+    // Flask, scissors-case and rolled bandages at its foot.
+    piece(turned([[0.06, 0], [0.13, 0.05], [0.13, 0.14], [0.045, 0.22], [0.04, 0.3], [0.055, 0.32], [0, 0.32]], 8), (p, _n, c) => c.copy(deep).lerp(clear, smooth(0.9 - p.y * 4)).lerp(tone(0xd9c7a0), p.y > 0.27 ? 1 : 0), (p) => (p.y < 0.2 ? 0.55 : 0), 60).translate(0, 0, 0),
+    ...[[0.95, 0.38, 0.075], [1.3, 0.34, 0.06]].flatMap(([a, r, w]) => [piece(turned([[w, 0], [w, 0.17], [w * 0.4, 0.175], [0, 0.16]], 8), (_p, n, c) => c.set(n.y > 0.5 ? 0xb8a894 : 0xe9dfcc), 0.04, 50).rotateZ(Math.PI / 2).rotateY(a).translate(...polar(a, r, w))]),
+  ]);
+}
+
+/**
+ * The Bloodfont, casked: a swollen barrel on a cradle, hoops straining and every seam lit from within. Its bung has
+ * already blown, and what is inside is on its way out.
+ */
+function bloodCaskGeometry(): THREE.BufferGeometry {
+  const STAVES = 12;
+  const iron = surface({ ...FORGED, seed: 9 });
+  const wood = surface({ base: 0x7c4430, mottle: 0x3a1c18, mottleSize: 5, edge: 0.35, foot: 0x1e1010, footHeight: 0.14, seed: 8 });
+  const low = tone(0x6a0410), blood = tone(0xd8102a), hot = tone(0xff6a4a);
+  const rad = (y: number) => 0.31 + 0.115 * Math.sin(Math.PI * smooth((y - 0.02) / 0.96)) ** 0.8;
+  const lit: Paint = (p, _n, c) => c.copy(low).lerp(blood, smooth(0.3 + p.y)).lerp(hot, 0.5 * smooth((p.y - 0.8) * 3));
+  /** Light between two staves, widest at the belly. */
+  const seam = (i: number, y0: number, y1: number, w: number) => {
+    const a = ((i + 0.5) / STAVES) * Math.PI * 2 - FRONT;
+    const ys = [0, 0.33, 0.66, 1].map((t) => y0 + (y1 - y0) * t);
+    return piece(limb(ys.map((y) => polar(a, rad(y) + 0.002, y)), [0.006, w, w, 0.006], { sides: 3, rings: 3 }), lit, 1, 70);
+  };
+  const hoop = (y: number, tilt: number) => piece(new THREE.TorusGeometry(rad(y) + 0.008, 0.03, 4, 13).rotateX(Math.PI / 2).rotateZ(tilt).translate(0, y, 0), iron, 0, 60);
+  const body = warp(turned([[0.3, 0.03], [rad(0.16), 0.16], [rad(0.32), 0.32], [rad(0.5), 0.5], [rad(0.68), 0.68], [rad(0.84), 0.84], [0.315, 0.97], [0.27, 0.97], [0.265, 0.91], [0, 0.91]], STAVES), (p) => {
+    // Staves stand a little apart: every other one sits proud.
+    const j = Math.round((Math.atan2(p.z, p.x) / (Math.PI * 2)) * STAVES + STAVES);
+    const k = j % 2 ? 1.02 : 0.985;
+    if (p.y > 0.95) p.y += (j % 3) * 0.018;
+    p.x *= k; p.z *= k;
+  });
+  const boss = polar(0, 0.4, 0.5);
+  return merged([
+    piece(body, (p, n, c) => { wood(p, n, c); if (n.y > 0.7 && p.y > 0.85 && p.y < 0.94) c.lerp(tone(0x2a0a10), 0.5); }, 0, 30),
+    hoop(0.17, 0.02), hoop(0.36, -0.03), hoop(0.68, 0.04), hoop(0.86, -0.02),
+    ...[0, 1, 2, 3, 5, 7, 8, 10, 11].map((i, k) => seam(i, 0.1 + (k % 3) * 0.05, 0.9 - (k % 2) * 0.12, 0.016 + (k % 3) * 0.006)),
+    // The mark that says what it holds, in iron: a drop inside a ring.
+    piece(put(new THREE.TorusGeometry(0.135, 0.024, 4, 12), polar(0, 0.432, 0.52), [0, toward(0), 0]), iron, 0, 60),
+    piece(put(turned([[0, -0.09], [0.065, -0.045], [0.07, 0], [0.035, 0.055], [0, 0.11]], 7).scale(1, 1, 0.45), [boss[0] * 1.06, 0.515, boss[2] * 1.06], [0, toward(0), 0]), lit, 0.8, 80),
+    // The blown bung: a small crown of blood standing over the lid.
+    piece(turned([[0.17, 0.915], [0.12, 0.935], [0.05, 1.0], [0.055, 1.06], [0, 1.13]], 8, { wobble: 0.2, seed: 5 }), lit, 0.6, 70),
+    ...[0.4, 2.3, 4.2].map((a) => piece(limb([polar(a, 0.06, 0.95), polar(a, 0.14, 1.06), polar(a, 0.21, 1.02)], [0.035, 0.022, 0.03], { sides: 4, rings: 3 }), lit, 0.6, 70)),
+    // What runs down the staves, and the pool it makes.
+    piece(limb([polar(0.62, 0.2, 0.93), polar(0.62, 0.34, 0.97), polar(0.6, rad(0.7) + 0.02, 0.7), polar(0.64, rad(0.4) + 0.02, 0.36)], [0.04, 0.04, 0.03, 0.045], { sides: 4, rings: 5 }), lit, 0.4, 70),
+    piece(limb([polar(-0.7, 0.2, 0.93), polar(-0.7, 0.34, 0.97), polar(-0.72, rad(0.7) + 0.02, 0.76), polar(-0.7, rad(0.6) + 0.02, 0.58)], [0.035, 0.035, 0.026, 0.038], { sides: 4, rings: 4 }), lit, 0.4, 70),
+    piece(turned([[0.5, 0.012], [0.3, 0.02], [0, 0.022]], 11, { wobble: 0.22, seed: 6 }), (_p, _n, c) => c.set(0x4a0610), 0.12, 80),
+    // The cradle.
+    ...[-1, 1].map((s) => piece(block(0.86, 0.11, 0.13, { chamfer: 0.025, wear: 0.015, seed: 12 + s }), surface({ ...OAK_BOARD, base: 0x6a4630 })).translate(0, 0, 0.2 * s).rotateY(toward(0) + 0.12 * s)),
+  ]);
+}
+
 const MODELS: Readonly<Record<PropKindId, () => THREE.BufferGeometry>> = {
   'prop.forest.cocoon': cocoonGeometry,
   'prop.forest.sap_bloom': sapBloomGeometry,
@@ -293,6 +417,9 @@ const MODELS: Readonly<Record<PropKindId, () => THREE.BufferGeometry>> = {
   'prop.catacombs.votive_jar': votiveJarGeometry,
   'prop.catacombs.candle_shrine': candleShrineGeometry,
   'prop.catacombs.cracked_bell': crackedBellGeometry,
+  'prop.citadel.war_trunk': warTrunkGeometry,
+  'prop.citadel.surgeon_basin': surgeonBasinGeometry,
+  'prop.citadel.blood_cask': bloodCaskGeometry,
 };
 
 /** One object on its own, for the model gallery (tools/gallery.ts). */

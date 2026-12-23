@@ -30,6 +30,17 @@
 | Temporary boon | 6 % | — | — |
 | Rare sigil, choice of 2 | 1 % | — | — |
 
+### 1.2 Citadel odds
+
+| Reward | War Trunk | Surgeon's Basin | Blood Cask |
+|---|---|---|---|
+| Nothing | 34 % | — | 60 % |
+| Gold, 3–6 | 40 % | — | 40 % |
+| Mana, 30 | 15 % | — | — |
+| Heal | 4 % (6 % of max HP) | 100 % (12 %) | — |
+| Temporary boon | 6 % | — | — |
+| Rare sigil, choice of 2 | 1 % | — | — |
+
 ## 2. Budget per Forest floor
 
 Average of 2,000 generated floors, breaking everything:
@@ -47,5 +58,9 @@ A full Forest floor paid 407 gold before this (1,000 seeds), so objects add **7.
 ### 2.1 Budget per Catacomb floor
 
 Average of 1,000 generated floors, breaking everything: 21.5 objects (17.2 jars, 1.5 shrines, 2.8 bells), 34.5 gold before the floor multiplier (test limit 38), healing 21.8 % of max HP, 1.01 boons and 0.174 rare sigil choices (limit 0.2).
+
+### 2.2 Budget per Citadel floor
+
+Average of 1,000 generated floors, breaking everything: 21.4 objects (17.2 trunks, 1.5 basins, 2.8 casks), 35.8 gold before the floor multiplier (test limit 38), healing 22.0 % of max HP, 1.01 boons and 0.167 rare sigil choices (limit 0.2).
 
 Gold and healing here are the run's own currencies. Objects never pay Echoes.

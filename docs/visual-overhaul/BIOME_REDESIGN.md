@@ -20,7 +20,8 @@ Collision, generation, seeds, doors and room shapes do not change: the kit only 
 | Forgotten Forest | Implemented, awaiting the owner's review |
 | Weavers' Hearth | Implemented, awaiting the owner's review |
 | Abyssal Catacombs | Implemented, awaiting the owner's review; design in §6 |
-| Citadel, Ruins, Void, Prison Heart | Not started; proposals in §7 |
+| Crimson Citadel | Implemented, awaiting the owner's review; design in §7 |
+| Ruins, Void, Prison Heart | Not started; proposals in §8 |
 
 ## 3. Masonry and focal pieces
 
@@ -76,13 +77,49 @@ Warm stone, one fire, lilac light where the Weave is thin. Seams are lit lenses 
 
 **Not changed.** Room shapes, columns, tomb walls, the water's tiles and every collision.
 
-## 7. Proposals for the other biomes
+## 7. The Crimson Citadel: a fortress that watches itself
+
+| | |
+|---|---|
+| Story | The Blood Regents paid for an eternal watch with their own veins. The garrison died at its posts; the blood still walks its rounds |
+| Forms | Battlements, buttresses, military arches, great iron machines, empty armor |
+| Materials | Rose-grey granite, black iron with worn bright edges, dark oak, heavy crimson cloth |
+| Light | Blue ward-fire along the walls, ember torches at the focal pieces. **Red light belongs to blood**: altars, channels and the Regents' window, one per room at most |
+| Accent | Crimson `0xff3a55`. The danger border keeps its own orange-red and stays the brightest line on the floor |
+
+**Why granite and iron.** Before, floor, walls and towers were one dark red-brown, and the scenery was a field of identical boxes. Ash-grey stone lets the red of cloth and blood be seen, and it leaves the strongest reds to telegraphs and enemy projectiles.
+
+| Room | Focal piece |
+|---|---|
+| Start | Gatehouse: the portcullis that closed behind the hero |
+| Combat | Banner wall, siege ballista, the kneeling colossus, or a small watch post |
+| Elite | The gate winch: two great gears and their chains, or the watch post |
+| Treasure | The Regents' armory |
+| Shop | Quartermaster's store |
+| Event | Blood altar, or the kneeling colossus |
+| Secret | Oubliette |
+| Boss | The Regents' seat under a round window of red glass, between two sworn giants |
+
+**Floor.** The only biome paved in cut stone: rows of rectangular slabs along the walls (`laid: 'dressed'` in `src/data/surfaces.ts`), where the Forest and the Catacombs use rough field stones.
+
+**Around the rooms.** Square keeps with merlons and banners, and round watchtowers, open at the top, each with a pennant on its deck. Beyond them, ramparts, towers, tumbled blocks and stairs that end in the air.
+
+**Walls.** Battlements: every tile of high wall ends in a merlon. About a third carry a buttress and an arrow slit. Drains in the cliffs run with blood.
+
+**Bloodfont (hazard).** Thick, glossy, dark blood that turns slowly, with paler threads drawn through it and a wet shine. The border does not change.
+
+**Blood maze (Lady Hemora, phase 3).** Clotted blood that joins into walls, dark, with a hooked crest and lit veins, as tall as before.
+
+**Not changed.** Room shapes, hazard tiles, the maze's tiles and timing, and every collision.
+
+**Acceptance.** Recognizable without the name on screen; the limits of `RENDER_BUDGET.md`, never raised; a focal piece in at least 75 % of combat rooms and 95 % of the others; telegraphs clearly readable over the new floor in captures; boundary limits of `WORLD_BOUNDARY_SYSTEM.md` still met.
+
+## 8. Proposals for the other biomes
 
 | Biome | Dominant form | Material | Light | Focal pieces |
 |---|---|---|---|---|
-| Citadel | Buttresses, military arches | Black iron, red-brown brick, cloth | Red, only from braziers and blood channels | Portcullis, blood altar, banner wall, siege rack |
 | Ruins | Broken circles, shelves | Blue-grey marble, brass, paper | Cool, from crystals and runes | Orrery, collapsed library, floating lectern |
 | Void | Shards that do not touch | Obsidian, glass | Violet, from below | Inverted stair, split arch, a room seen from outside |
 | Prison Heart | Looms at the scale of a building | Dark metal, taut thread | Magenta along the threads | Great wheel, spindle core, thread wall |
 
-Order: Citadel, Ruins, Void, Prison Heart.
+Order: Ruins, Void, Prison Heart.

@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-23 — Visual overhaul, third slice: the Crimson Citadel
+
+**Status: Implemented, awaiting the owner's review. Three biomes keep the old look.**
+
+**Built** (`docs/visual-overhaul/BIOME_REDESIGN.md` §7): battlements, open towers and nine focal pieces; cut-stone paving; the Bloodfont and the blood maze redrawn; Bolt Shieldbearer, Bloodletter Gargoyle, Standard-Bearer, Gear Executioner, Blood Hound and Lady Hemora as new models; three breakable objects (War Trunk, Surgeon's Basin, Blood Cask). No external asset. Room layouts, enemy and boss rules and saves did not change.
+
+**Verified:** typecheck clean; 942 unit tests passed, 2 opt-in skipped; `npm run bench` 12/12; browser flows 78/78; `renderstats --check` OK on four presets; map edges OK in 16:9, 21:9 and on Low; `soak --hearth` OK. One generation test hit its 5 s limit when the machine was overloaded (`VISUAL_QA.md` §00). No real GPU or device was measured, no sound was heard, and no person has played it.
+
 ## 2026-12-23 — The Hearth: seam gates and plaza
 
 **Status: Implemented, awaiting the owner's review.**

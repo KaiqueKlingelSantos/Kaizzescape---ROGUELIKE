@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { LandmarkId } from '../../data/surfaces';
 import * as crypt from './catacombKit';
+import * as citadel from './citadelKit';
 import * as forest from './forestKit';
 import * as hearth from './hearthKit';
 import { waterTile } from '../blackWater';
@@ -70,6 +71,24 @@ export const LEVEL_KITS: Record<string, LevelKit> = {
     raised: crypt.waxWall,
     boundary: crypt.CATACOMB_BOUNDARY,
     landmarks: crypt.CATACOMB_LANDMARKS,
+  },
+  'biome.crimson_citadel': {
+    square: true,
+    wallHigh: citadel.wallHigh,
+    wallLow: citadel.wallLow,
+    cliff: citadel.cliff,
+    ring: citadel.ring,
+    obstacle: (kind, fine) => (kind ? citadel.stores(fine) : citadel.rubble(fine)),
+    pillar: citadel.post,
+    run: citadel.parapet,
+    glowDecor: citadel.wardFire,
+    scatter: citadel.bolt,
+    door: citadel.portcullis,
+    doorThreads: forest.doorThreads,
+    hazard: waterTile,
+    raised: citadel.clotBlock,
+    boundary: citadel.CITADEL_BOUNDARY,
+    landmarks: citadel.CITADEL_LANDMARKS,
   },
   'biome.hearth': {
     wallHigh: hearth.wallHigh,

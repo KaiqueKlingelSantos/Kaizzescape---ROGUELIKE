@@ -1,7 +1,7 @@
 # KAIZZESCAPE — Destructible Objects
 
-> **Status:** Forest and Catacombs implemented, awaiting the owner's review. Other biomes: not started.
-> Rewards and odds: `REWARD_TABLES.md`. Captures: `captures/destructibles/forest-objects.jpg` and `abyssal_catacombs-objects.jpg` (`node e2e/objects.mjs`).
+> **Status:** Forest, Catacombs and Citadel implemented, awaiting the owner's review. Other biomes: not started.
+> Rewards and odds: `REWARD_TABLES.md`. Captures: `captures/destructibles/forest-objects.jpg`, `abyssal_catacombs-objects.jpg` and `crimson_citadel-objects.jpg` (`node e2e/objects.mjs`).
 
 ## 1. The three Forest objects
 
@@ -23,6 +23,16 @@ The Sporeswell deals 40 poison damage to enemies and 14 to the hero, before floo
 
 The bell **shoves everyone outward and hurts nobody**: about 2.6 tiles at the center and 1.6 at the edge, less for heavy enemies. It uses the same external velocity as any knockback, so walls stop it. A dashing hero is not moved. The ring also shatters the objects it reaches.
 
+### 1.2 The three Citadel objects
+
+| Object | HP | Role | Reads as |
+|---|---|---|---|
+| **War Trunk** (Baú de Campanha) | 20 | Plain: any reward, or nothing. Fire deals 50 % more, blood half | Iron-bound oak trunk with a faintly lit lock |
+| **Surgeon's Basin** (Bacia do Cirurgião) | 12 | Always heals 12 % of max HP. Lightning deals 50 % more, light half | Silver basin of clean water, the only pale light in the fortress |
+| **Blood Cask** (Barril de Sangue) | 1 | Explosive: 0.75 s fuse, radius 2.8 | Swollen barrel leaking red light between its staves |
+
+The cask deals 42 blood damage to enemies, which leaves them bleeding, and 15 to the hero, before floor scaling. It uses the game's normal danger marking and can set off others.
+
 ## 2. Rules
 
 - **No second combat system.** Objects take hits from the existing spells, Weave Strike, dash and enemy attacks. They are not actors: never targeted by homing or summons, and they do not use up pierce or bounces.
@@ -33,7 +43,7 @@ The bell **shoves everyone outward and hurts nobody**: about 2.6 tiles at the ce
 
 ## 3. Placement
 
-Seed streams `props` and `props.rewards`, after room shapes, so layouts and other loot do not change. Objects stay at room edges: 3.5 tiles from doors, 2.5 from the fight center, 1.2 from spawn points, 1.3 apart, never in narrow passages. Measured average: 20.1 objects per Forest floor (2,000 floors) and 21.5 per Catacomb floor (1,000 floors), at most five in a room. Catacomb objects always stand on dry floor.
+Seed streams `props` and `props.rewards`, after room shapes, so layouts and other loot do not change. Objects stay at room edges: 3.5 tiles from doors, 2.5 from the fight center, 1.2 from spawn points, 1.3 apart, never in narrow passages. Measured average: 20.1 objects per Forest floor (2,000 floors), 21.5 per Catacomb floor and 21.4 per Citadel floor (1,000 floors each), at most five in a room. Catacomb objects always stand on dry floor.
 
 ## 4. Code
 
@@ -44,7 +54,7 @@ Seed streams `props` and `props.rewards`, after room shapes, so layouts and othe
 | Hits, fuse, break, reward | `src/sim/props.ts` |
 | Models, husks, chips | `src/render/propView.ts` |
 | Sound | `AudioEngine.prop` |
-| Tests | `tests/props.test.ts`, `tests/catacomb-props.test.ts`, `tests/prop-view.test.ts` |
+| Tests | `tests/props.test.ts`, `tests/catacomb-props.test.ts`, `tests/citadel-props.test.ts`, `tests/prop-view.test.ts` |
 
 To add an object: a row in `PROPS`, a model in `MODELS`, the biome's row in `PROP_TABLES`, and the Portuguese name in `src/data/contentText.ts`. The models are built in code by this project; no external asset is used.
 

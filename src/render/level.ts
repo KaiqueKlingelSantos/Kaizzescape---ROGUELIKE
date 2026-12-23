@@ -19,7 +19,7 @@ import { bakeGroundMap, type GroundLight } from './groundMap';
 import { LEVEL_KITS, type LevelKit } from './kits';
 import { landmarkPoint, planLandmarks, underLandmark, type Landmark } from './landmarks';
 import { buildShafts } from './lightShafts';
-import { blackWater, type BlackWater } from './blackWater';
+import { hazardPool, type Pool } from './blackWater';
 import { brambleMaterial } from './bramble';
 import { applySurface, surfaceShared, type SurfaceShared } from './surfaceShader';
 
@@ -255,7 +255,7 @@ export class LevelView {
   /** Set for biomes with a sculpted kit (docs/visual-overhaul); null keeps the older pieces. */
   private readonly sculpted: Sculpted | null;
   readonly landmarks: readonly Landmark[];
-  private water: BlackWater | null = null;
+  private water: Pool | null = null;
 
   /** `quality`: the render preset at floor load; it sets the boundary's density (a preset change applies next floor). */
   constructor(readonly floor: Floor, readonly biome: BiomeDef, quality: QualityPreset = 'medium') {
@@ -278,7 +278,7 @@ export class LevelView {
       this.spikeMat = sculpted ? brambleMaterial(this.look) : new THREE.MeshStandardMaterial({ color: mats.hazardSpike, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.35, roughness: 0.7, flatShading: true });
     } else {
       this.spikeGeo = new THREE.PlaneGeometry(this.look.kit.hazard === 'pool' ? 1 : 0.98, this.look.kit.hazard === 'pool' ? 1 : 0.98).rotateX(-Math.PI / 2);
-      if (this.look.kit.hazard === 'pool' && floor.kind !== 'hub' && LEVEL_KITS[biome.id]) this.water = blackWater(this.look, quality === 'low');
+      if (this.look.kit.hazard === 'pool' && floor.kind !== 'hub' && LEVEL_KITS[biome.id]) this.water = hazardPool(biome.id, this.look, quality === 'low');
       this.spikeMat = this.water?.material ?? new THREE.MeshStandardMaterial({ color: mats.hazardTile, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.06, roughness: 0.12, metalness: 0.25 });
     }
     const warn = ROLE_COLORS.arenaWarning;
@@ -1254,7 +1254,8 @@ export class LevelView {
     const blood = this.look.kit.raised === 'blood';
     const shelf = this.look.kit.raised === 'shelf';
     const threads = this.look.kit.raised === 'threads';
-    const poured = !this.look.kit.raised && !!this.sculpted;
+    // Wax and clotted blood come from the biome's kit when it has one.
+    const poured = (blood || !this.look.kit.raised) && !!this.sculpted;
     // Wax: pale pillars with a drip. Blood (Hemora's maze): glossy coagulated blocks with a crusted lip. They are
     // dark like the room walls (a clear value step below the granite floor, also for colorblind players) and only
     // faintly crimson, so telegraphs and hostile projectiles stay the strongest reds on screen (C5 capture review).
@@ -1293,7 +1294,7 @@ export class LevelView {
       // Painted bark with a breath of the forest's accent, so the wall reads as Thornveil's.
       ? applySurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.02 }), this.sculpted!.shared, this.sculpted!.look, 'solid')
       : poured
-      ? applySurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), this.sculpted!.shared, this.sculpted!.look, 'solid')
+      ? applySurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: blood ? 0.3 : 0.5 }), this.sculpted!.shared, this.sculpted!.look, 'solid')
       : threads
       ? new THREE.MeshStandardMaterial({ color: 0x2e2030, roughness: 0.9, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.012, flatShading: true })
       : shelf
@@ -1331,6 +1332,8 @@ export class LevelView {
     const roots = this.look.kit.raised === 'roots';
     // Square blocks (shelves, woven blocks) stay grid-aligned so a closed ring reads as one wall.
     const square = this.look.kit.raised === 'shelf' || this.look.kit.raised === 'threads';
+    // Clotted blood runs on from tile to tile as well, at uneven heights; its drips face the camera.
+    const aligned = square || (this.look.kit.raised === 'blood' && !!this.sculpted);
     let animating = false;
     let n = 0;
     for (const idx of this.waxCells) {
@@ -1339,24 +1342,24 @@ export class LevelView {
         const k = (this.time - (this.waxRose.get(idx) ?? -1e9)) / ROOT_RISE;
         if (k < 1) { animating = true; grow = riseCurve(Math.max(0, k)); }
       }
-      this.placeWax(mesh, n++, idx, grow, square);
+      this.placeWax(mesh, n++, idx, grow, square, aligned);
     }
     for (const s of this.waxSinking) {
       const k = (this.time - s.t) / ROOT_SINK;
       if (k < 1) animating = true;
       const left = Math.max(0, 1 - k);
-      this.placeWax(mesh, n++, s.idx, left * left, square);
+      this.placeWax(mesh, n++, s.idx, left * left, square, aligned);
     }
     mesh.instanceMatrix.needsUpdate = true;
     this.waxAnimating = animating;
   }
 
   /** One wall block: grown (0..1, may overshoot) from the floor; footprint narrows a little while small. */
-  private placeWax(mesh: THREE.InstancedMesh, i: number, idx: number, grow: number, square: boolean): void {
+  private placeWax(mesh: THREE.InstancedMesh, i: number, idx: number, grow: number, square: boolean, aligned: boolean): void {
     const x = idx % this.map.width;
     const y = (idx / this.map.width) | 0;
     this.dummy.position.set(x + 0.5, 0, y + 0.5);
-    this.dummy.rotation.set(0, square ? 0 : hash2(x, y, 150) * Math.PI * 2, 0);
+    this.dummy.rotation.set(0, aligned ? 0 : hash2(x, y, 150) * Math.PI * 2, 0);
     const h = square ? 1 : 0.85 + hash2(x, y, 151) * 0.3;
     const g = Math.max(0.0001, grow);
     const w = 0.6 + 0.4 * Math.min(1, g);
