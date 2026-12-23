@@ -18,7 +18,7 @@
 | 9 | Obstacles, chests and altars are boxes; sealed doors are green wire cages | `captures/combat.jpg` | Solved |
 | 10 | The interface is generic: menu over a dim floor, plain bars, template panels | `captures/interface.jpg` | Menu, HUD, Loom, hero select |
 
-Since then the Catacombs, the Citadel, the Ruins and the Void got the same treatment (`BIOME_REDESIGN.md` §2). The Prison Heart still has problems 1 to 9, except the interactables and the interface, which are shared. Next to the new Forest they look older than before. That is the reason to expand soon.
+Since then the Catacombs, the Citadel, the Ruins, the Void and the Prison Heart got the same treatment (`BIOME_REDESIGN.md` §2).
 
 ## 2. What was already good and stays
 

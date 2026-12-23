@@ -3,7 +3,8 @@ import type { Floor, Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
 
 /**
- * Focal pieces of a floor (docs/visual-overhaul/BIOME_REDESIGN.md §3): one per room when it fits, against a far wall,
+ * Focal pieces of a floor (docs/visual-overhaul/BIOME_REDESIGN.md §3): one per room when it fits (a very wide room
+ * may take a second), against a far wall,
  * so the camera sees its face and the fight never happens behind it. Pure and seeded by the floor: it reads the map
  * and changes nothing in it.
  */
@@ -64,20 +65,25 @@ export function planLandmarks(floor: Floor, pitchDeg: number): Landmark[] {
     const options = specs.filter((sp) => sp.rooms.includes(room.type))
       .map((sp, i) => ({ sp, key: (used.get(sp.id) ?? 0) + hash(room.index, i, floor.seed) * 0.9 + (sp.fallback ? 1000 : 0) }))
       .sort((a, b) => a.key - b.key).map((o) => o.sp);
-    const found = place(floor, room, options, tanPitch);
+    const found = place(floor, room, options, tanPitch, [true, false]);
     if (!found) continue;
-    used.set(found.spec.id, (used.get(found.spec.id) ?? 0) + 1);
-    out.push(found);
+    const beside = options.filter((o) => found.spec.second && o.second && o.id !== found.spec.id);
+    const second = beside.length ? place(floor, room, beside, tanPitch, [found.rot !== 0]) : null;
+    for (const m of second ? [found, second] : [found]) {
+      used.set(m.spec.id, (used.get(m.spec.id) ?? 0) + 1);
+      out.push(m);
+    }
   }
   return out;
 }
 
-function place(floor: Floor, room: Room, options: readonly LandmarkSpec[], tanPitch: number): Landmark | null {
+/** The best fit on one of `walls` (true: the room's top wall, false: its left one). */
+function place(floor: Floor, room: Room, options: readonly LandmarkSpec[], tanPitch: number, walls: readonly boolean[]): Landmark | null {
   const tries = [false, true].flatMap((small) => SCALES.flatMap((s) => options.filter((o) => !!o.fallback === small).map((spec) => ({ s, spec }))));
   for (const { s, spec } of tries) {
     let best: Landmark | null = null;
     let bestScore = Infinity;
-    for (const top of [true, false]) {
+    for (const top of walls) {
       const from = top ? room.x : room.y;
       const size = top ? room.w : room.h;
       for (let i = 1; i < size * 2; i++) {

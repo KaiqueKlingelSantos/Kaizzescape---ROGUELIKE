@@ -4,6 +4,8 @@ import * as crypt from './catacombKit';
 import * as citadel from './citadelKit';
 import * as forest from './forestKit';
 import * as hearth from './hearthKit';
+import * as prison from './prisonKit';
+import { PRISON_LANDMARKS } from './prisonLandmarks';
 import * as ruins from './ruinsKit';
 import { RUINS_LANDMARKS } from './ruinsLandmarks';
 import * as nothing from './voidKit';
@@ -138,6 +140,25 @@ export const LEVEL_KITS: Record<string, LevelKit> = {
     raised: () => nothing.pillar(true),
     boundary: nothing.VOID_BOUNDARY,
     landmarks: VOID_LANDMARKS,
+  },
+  'biome.prison_heart': {
+    square: true,
+    wallHigh: prison.wallHigh,
+    wallLow: prison.wallLow,
+    cliff: prison.cliff,
+    ring: prison.ring,
+    obstacle: (kind, fine) => (kind ? prison.capstan(fine) : prison.reel(fine)),
+    pillar: prison.pillar,
+    run: prison.drumRun,
+    glowDecor: prison.needles,
+    scatter: prison.snippet,
+    door: prison.reedGate,
+    doorThreads: forest.doorThreads,
+    // Its two rooms are authored without hazard tiles.
+    hazard: waterTile,
+    raised: prison.handBlock,
+    boundary: prison.PRISON_BOUNDARY,
+    landmarks: PRISON_LANDMARKS,
   },
   'biome.hearth': {
     wallHigh: hearth.wallHigh,

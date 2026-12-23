@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { throneModel } from './kits/prisonKit';
 import { hdrFor, ROLE_COLORS } from '../data/artDirection';
 import { BOSS_RULES, COMBAT, ENEMY_RULES } from '../data/balance';
 import { ISO } from './isoCamera';
@@ -111,7 +112,7 @@ export class FxView {
   /** Weaver links: one sagging thread line per linked enemy. */
   private readonly threadPool: THREE.Line[] = [];
   /**
-   * The Hollow Sovereign's throne (phase 2+): a dark seat hung on four glowing strands, built once and shown while
+   * The Hollow Sovereign's throne (phase 2+): an empty seat of bound cable hung on four strands, built once and shown while
    * `world.heart` has an owner; the reel ring and absorb ring are additive floor rings around its foot.
    */
   private throne: THREE.Group | null = null;
@@ -157,9 +158,9 @@ export class FxView {
   shaderSamples(): THREE.Object3D[] {
     const g = new THREE.PlaneGeometry(0.01, 0.01);
     const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0.01, 0, 0)]);
-    // The throne's plain flat-shaded standard material (built lazily at the Sovereign's phase 2).
-    const throne = new THREE.MeshStandardMaterial({ flatShading: true });
-    return [new THREE.Mesh(g, additiveMaterial()), new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide)), ...(['wave', 'field', 'glyph'] as const).map((k) => new THREE.Mesh(g, fxMaterial(k))), new THREE.Mesh(g, hostileCoreMaterial()), new THREE.Line(lineGeo, arcMaterial()), new THREE.Mesh(g, throne)];
+    // The throne's two materials (built lazily at the Sovereign's phase 2).
+    const throne = new THREE.MeshStandardMaterial({ vertexColors: true }), throneLight = new THREE.MeshBasicMaterial({ vertexColors: true });
+    return [new THREE.Mesh(g, additiveMaterial()), new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide)), ...(['wave', 'field', 'glyph'] as const).map((k) => new THREE.Mesh(g, fxMaterial(k))), new THREE.Mesh(g, hostileCoreMaterial()), new THREE.Line(lineGeo, arcMaterial()), new THREE.Mesh(g, throne), new THREE.Mesh(g, throneLight)];
   }
 
   // ------------------------------------------------------------------ transients
@@ -508,26 +509,16 @@ export class FxView {
 
   private buildThrone(accent: number): void {
     const T = BOSS_RULES.sovereign.throne;
-    const wood = new THREE.MeshStandardMaterial({ color: 0x2a1e2c, roughness: 0.7, flatShading: true });
+    const model = throneModel(accent);
+    // Painted, and faintly lit from within: it hangs in the dark above the room's lamps.
+    const seat = new THREE.Mesh(model.seat, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
     // The strands stay dim (C7b capture review: at full glow they cut bright vertical lines across the arena and
-    // competed with telegraphs); the crest is the throne's one bright point.
-    const strandMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(accent), emissiveIntensity: 0.55, roughness: 0.4, flatShading: true });
-    const glow = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(accent), emissiveIntensity: 1.8, roughness: 0.4, flatShading: true });
+    // competed with telegraphs); the crest is the throne's one bright point. Both levels are painted on the form.
+    const light = new THREE.Mesh(model.light, new THREE.MeshBasicMaterial({ vertexColors: true }));
     const g = new THREE.Group();
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.22, 1.1), wood);
-    seat.position.y = T.height;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.5, 0.16), wood);
-    back.position.set(0, T.height + 0.85, -0.5);
-    const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), glow);
-    crest.position.set(0, T.height + 1.75, -0.5);
-    g.add(seat, back, crest);
-    // Four strands rise from the seat's corners out of view: it hangs from the dark above the arena.
-    for (const [x, z] of [[-0.6, -0.5], [0.6, -0.5], [-0.6, 0.5], [0.6, 0.5]]) {
-      const strand = new THREE.Mesh(new THREE.BoxGeometry(0.03, 6, 0.03), strandMat);
-      strand.position.set(x, T.height + 3, z);
-      g.add(strand);
-    }
-    for (const c of g.children) c.castShadow = true;
+    seat.position.y = light.position.y = T.height;
+    seat.castShadow = true;
+    g.add(seat, light);
     this.throne = g;
     const ring = (inner: number) => {
       const rg = new THREE.RingGeometry(inner, 1, 64);

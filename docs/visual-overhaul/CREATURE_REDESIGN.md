@@ -102,11 +102,28 @@ Changed after the first captures: the pin of the Unraveler's shears hid behind t
 
 Known flaws: bodies are dark, and at play distance the Weaver reads mostly by its thread and its crown of needles.
 
-## 6. Next
+## 6. The Prison Heart
+
+One king in two halves, and nobody in either. Put together, the Crown would sit exactly where the Mantle's head is missing. No face, no eyes, no hands of flesh: the outline of a person drawn in thread and iron.
+
+| Creature | Form | Material and light | Movement |
+|---|---|---|---|
+| The Hollow Crown (3.4 m, flies) | A broad crown of loom iron with tall uneven tines, open at the front; threads hang from it and draw the head, neck and shoulders of someone who is not there. Two empty gauntlets of needles float at its sides | Iron, bone needles, thread of the five worlds. The knot of light in the empty middle is its weak point | The ring of bobbins above it turns; the gauntlets drift, and close on the knot before an attack |
+| The Hollow Mantle (3.8 m, walks) | A state robe that stands by itself: a high fan collar with nothing in it, wide shoulders, a heavy hem of cable, sleeves that end in loose thread | Plum brocade over iron ribs, a green lacing down the front | The sleeves throw the sweep. When it falls open the halves swing out like doors and show the loom frame inside, with the light in it |
+| Your Echo | Drawn from the hero, whose model is approved | Unchanged: its difference is the treatment (dark body, violet rim) | Unchanged |
+
+**Contract kept.** Parts and pivots the view turns: Crown `core`, `halo`; Mantle `robeL`, `robeR`, `armL`, `armR`, `hollow` (seen only while open). Heights 3.4 and 3.8 m. `drift` is new on the Crown (the gauntlets): drawn only, no collider and no rule reads it.
+
+**Budget.** At most 14,000 triangles with outlines each, and no more draws than the models they replace.
+
+**As built.** `render/creatures/prison.ts`; checked by `tests/prison-boss.test.ts`. The Crown is 9,000 to 10,000 triangles in 9 meshes (as many as before), the Mantle about 12,600 in 13 (14 before). The Mantle keeps a train behind it when the halves swing out, so it does not lose its shape while open.
+
+**Open flaws.** While it lies open, the Mantle's light is partly covered by its shoulders when it faces away from the camera. The threads that draw the absent head read as a cage from far away. The knot's glow hides the thread wound around it.
+
+## 7. Next
 
 | Family | Creatures | Direction |
 |---|---|---|
 | Forest | Duskstalker, shaman, Gloomwing, Bramblebomb, Lantern Stag | Same wood, spores and antlers; the Stag carries the shrine lamp |
-| Prison Heart | The Hollow Sovereign, Your Echo | Crown, mantle and thread; no face |
 
 The six heroes keep their approved models. No replacement is proposed.

@@ -10,10 +10,12 @@ export interface SurfaceLook {
   growth: number;
   /** Paving slabs: two tones, one per slab. */
   slab: readonly [number, number];
-  /** `field`: irregular stones (default). `dressed`: rows of cut slabs along the walls. `inlaid`: octagons with a dark stone (`slab[0]`) at each corner. `shattered`: large angular shards. */
-  laid?: 'field' | 'dressed' | 'inlaid' | 'shattered';
+  /** `field`: irregular stones (default). `dressed`: rows of cut slabs along the walls. `inlaid`: octagons with a dark stone (`slab[0]`) at each corner. `shattered`: large angular shards. `woven`: broad strips over and under one another. */
+  laid?: 'field' | 'dressed' | 'inlaid' | 'shattered' | 'woven';
   /** Light from under the floor, in patches of its joints. */
   seam?: { color: number; strength: number };
+  /** A great reel set into the boss room's floor: rings of plates (outer radii, m; plates per ring; which rings are wound with cable) and thin threads of light drawn to its middle. */
+  dais?: { rings: readonly number[]; plates: readonly number[]; wound: readonly number[]; inlay: { color: number; strength: number } };
   /** There is no ground beyond the rooms: a slow sky of clouds and stars lies there instead, unlit and without shadows. */
   abyss?: { deep: number; cloud: number; flare: number; star: number };
   /** Share of stray slabs away from any path (0–1). */
@@ -118,6 +120,23 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     air: 0x2b2248,
     shaft: { color: 0xc4a4ff, opacity: 0.09 },
   },
+  // A floor woven of iron and dark timber, without a light of its own: green falls on it from live threads, amber from the lamps.
+  'biome.prison_heart': {
+    earth: [0x3a313c, 0x494049],
+    growth: 0x575059,
+    slab: [0x424a5e, 0x645d6e],
+    laid: 'woven',
+    dais: { rings: [1.25, 2.7, 4.3, 5.9, 8.0, 9.4], plates: [6, 12, 12, 24, 24, 48], wound: [1, 3], inlay: { color: 0x7fe0a0, strength: 0.34 } },
+    strayPaving: 0.9,
+    paving: { start: 0.98, combat: 0.94, elite: 0.96, treasure: 0.97, shop: 0.95, event: 0.97, secret: 0.9, boss: 0.99 },
+    hazardVein: { color: 0xff5a4a, strength: 0 },
+    contact: 0.38,
+    cool: { color: 0x7fe0a4, strength: 0.8 },
+    warm: { color: 0xffb478, strength: 1.6 },
+    decorLight: { radius: 2.4, strength: 0.7 },
+    air: 0x2a2432,
+    shaft: { color: 0xd8f0dc, opacity: 0.08 },
+  },
   // The Hearth is one swept court: paved almost everywhere, warm from the fire, lilac where the Weave is thin.
   'biome.hearth': {
     earth: [0x3c322c, 0x55463a],
@@ -155,7 +174,8 @@ export type LandmarkId =
   | 'arc.academyGate' | 'arc.orrery' | 'arc.fallenLibrary' | 'arc.scholar' | 'arc.lectern' | 'arc.telescope'
   | 'arc.cabinet' | 'arc.runeCircle' | 'arc.bindery' | 'arc.weaverCage' | 'arc.greatIndex'
   | 'void.tornDoor' | 'void.invertedStair' | 'void.splitArch' | 'void.outsideRoom' | 'void.splitSphere' | 'void.brokenHour'
-  | 'void.partedVault' | 'void.mirror' | 'void.raft' | 'void.twoChairs' | 'void.worldTapestry';
+  | 'void.partedVault' | 'void.mirror' | 'void.raft' | 'void.twoChairs' | 'void.worldTapestry'
+  | 'heart.spindleCore' | 'heart.greatWheel' | 'heart.threadWall' | 'heart.bobbinStand';
 
 export interface LandmarkLight { x: number; z: number; radius: number; strength: number; warm: boolean }
 
@@ -170,6 +190,8 @@ export interface LandmarkSpec {
   opens?: boolean;
   /** A small piece for rooms where no other fits. */
   fallback?: boolean;
+  /** May also stand on the room's other far wall, beside a first piece: the room is too wide for one. */
+  second?: boolean;
   halfWidth: number;
   depth: number;
   height: number;
@@ -245,5 +267,11 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: 'void.raft', rooms: ['shop'], opens: true, halfWidth: 2.5, depth: 1.8, height: 4.0, lights: [lamp(-1.4, 1.2, 4.6, 1.0), lamp(1.5, 1.2, 4.4, 1.0)], shafts: [] },
     { id: 'void.twoChairs', rooms: ['secret'], opens: true, halfWidth: 1.8, depth: 1.6, height: 4.0, lights: [glow(0, 1.2, 5, 1.15)], shafts: [0] },
     { id: 'void.worldTapestry', rooms: ['boss'], opens: true, halfWidth: 4.5, depth: 2.6, height: 6.6, lights: [glow(-1.8, 1.4, 5.6, 1.05), glow(1.8, 1.4, 5.6, 1.05), lamp(-3.6, 1.2, 4, 0.8), lamp(3.6, 1.2, 4, 0.8)], shafts: [-1.6, 1.4] },
+  ],
+  'biome.prison_heart': [
+    { id: 'heart.spindleCore', rooms: ['start'], opens: true, halfWidth: 2.5, depth: 1.8, height: 4.5, lights: [glow(0, 1.2, 5, 1.15), lamp(-2.0, 1.1, 3.8, 0.95), lamp(2.0, 1.1, 3.8, 0.95)], shafts: [] },
+    { id: 'heart.greatWheel', rooms: ['boss'], opens: true, second: true, halfWidth: 4.5, depth: 2.6, height: 6.6, lights: [lamp(-3.7, 1.3, 5, 1.05), lamp(3.7, 1.3, 5, 1.05), glow(0, 1.4, 5, 0.8)], shafts: [-1.8] },
+    { id: 'heart.threadWall', rooms: ['boss'], opens: true, second: true, halfWidth: 4.5, depth: 2.2, height: 6.4, lights: [glow(0, 1.4, 6.5, 1.1), lamp(-4.0, 1.2, 4.4, 0.95), lamp(4.0, 1.2, 4.4, 0.95)], shafts: [] },
+    { id: 'heart.bobbinStand', rooms: ['start', 'boss'], opens: true, second: true, fallback: true, halfWidth: 1.1, depth: 1.1, height: 2.5, lights: [lamp(0.6, 1.1, 3.8, 0.95)], shafts: [] },
   ],
 };

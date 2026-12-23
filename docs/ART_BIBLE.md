@@ -30,7 +30,7 @@ Each biome has **one dominant color, one supporting color and one accent** (`BIO
 | Crimson Citadel | `#544648` dusk masonry | `#7a1e2c` oxblood | `#ff3a55` crimson | Art-directed (C5) |
 | Arcane Ruins | `#434860` blue-violet slate | `#6a5a3a` old walnut (shelves) | `#8fa8ff` periwinkle glyph light | Art-directed (C6). The accent is periwinkle, not cyan: decor stays ≥ 25° of hue from the hero's cyan (`tests/art-direction.test.ts`) |
 | Void Dimension | `#3e3c4c` dusky violet slate | `#020104` chasm black (open rifts) and `#3a3650` shard stone | `#c8b0ff` pale violet | Art-directed (C7a). The floor is not near-black: the chasm owns the darkest value, so the floor stays in its band and the pit reads at a glance. C7c: on a rift floor, the rift's secret wall carries one jagged `#c8b0ff` seam on its middle block (`ENVIRONMENT.riftSeam`, steady) |
-| Prison Heart | `#4a3a46` warm plum weave | `#1c141c` walls with `#3a2a38` tops; violet-plum spools (hue 0.76–0.84) | `#b8ffc8` weave green | Art-directed (C7b). The accent was planned as pale rose and moved to green: rose sat on the hostile magenta. Thread walls are dark like the room walls and 1.9 m tall, so a closed ring reads as wall |
+| Prison Heart | `#4a3a46` warm plum weave | `#1c141c` walls with `#3a2a38` tops; iron, timber and undyed thread since the visual overhaul (`BIOME_REDESIGN.md` §10); violet-plum pieces beyond (hue 0.76–0.84) | `#b8ffc8` weave green | Art-directed (C7b). The accent was planned as pale rose and moved to green: rose sat on the hostile magenta. Thread walls are dark like the room walls and 1.9 m tall, so a closed ring reads as wall |
 
 **Room moods** (`BiomeLook.moods`) shift the grade without changing gameplay colors:
 

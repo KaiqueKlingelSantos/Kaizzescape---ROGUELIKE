@@ -18,6 +18,8 @@ export interface SurfaceShared {
   kzsAir: { value: THREE.Color };
   /** Brightness of the pieces that glow (steady under "Reduce flashing"). */
   kzsPulse: { value: number };
+  /** Middle of the reel in the boss room's floor (SurfaceLook.dais); only in a biome that has one. */
+  kzsDais?: { value: THREE.Vector2 };
 }
 
 /** Meters one repeat of the grain texture covers. */
@@ -85,7 +87,7 @@ function grainTexture(): THREE.DataTexture {
   return grain;
 }
 
-export function surfaceShared(map: GroundMap, tilesW: number, tilesH: number, look: SurfaceLook): SurfaceShared {
+export function surfaceShared(map: GroundMap, tilesW: number, tilesH: number, look: SurfaceLook, dais?: { x: number; y: number }): SurfaceShared {
   const ground = new THREE.DataTexture(map.data, map.width, map.height, THREE.RGBAFormat);
   ground.magFilter = ground.minFilter = THREE.LinearFilter;
   ground.needsUpdate = true;
@@ -97,6 +99,7 @@ export function surfaceShared(map: GroundMap, tilesW: number, tilesH: number, lo
     kzsWarm: { value: new THREE.Color(look.warm.color).multiplyScalar(look.warm.strength) },
     kzsAir: { value: new THREE.Color(look.air) },
     kzsPulse: { value: 1 },
+    ...(look.dais ? { kzsDais: { value: new THREE.Vector2(dais?.x ?? -1e3, dais?.y ?? -1e3) } } : {}),
   };
 }
 
@@ -153,7 +156,65 @@ const SLAB_OF = {
   }
   return vec2( id, clamp( ( sqrt( d2 ) - sqrt( d1 ) + ( a.b - 0.5 ) * 0.05 ) * 2.1, 0.0, 1.0 ) );
 }`,
+  // Three strips a cell, turned a quarter from one cell to the next, each a flat bundle of four cords, rounded off where it dives under its neighbor.
+  woven: /* glsl */ `vec2 kzsSlabAt( vec4 a, vec2 p ) {
+  vec2 c = floor( p / 1.5 ), f = p - c * 1.5;
+  if ( mod( c.x + c.y, 2.0 ) > 0.5 ) f = f.yx;
+  float s = floor( f.x * 2.0 ), across = f.x - s * 0.5;
+  float e = min( min( across, 0.5 - across ) * 4.6 + 0.02, min( f.y, 1.5 - f.y ) * 1.0 + 0.13 );
+  float h = fract( sin( dot( vec3( c, s ), vec3( 12.99, 78.23, 39.35 ) ) ) * 437.58 );
+  // Iron one way, timber the other: the id's fraction after the tone scale of groundColor picks the material.
+  float tone = ( mod( c.x + c.y, 2.0 ) > 0.5 ? 0.16 : 0.7 ) + 0.28 * ( h - 0.5 );
+  return vec2( ( 1.0 + floor( h * 3.99 ) + tone ) / 7.31, clamp( min( e, 0.42 + 0.17 * cos( across * 50.2655 ) ) + ( a.b - 0.5 ) * 0.08, 0.0, 1.0 ) );
+}`,
 } as const;
+
+const f1 = (v: number): string => v.toFixed(3);
+
+/**
+ * The reel in a boss room's floor (SurfaceLook.dais): rings of curved plates, iron and timber by turns, and the threads
+ * of light drawn over them in long spirals. Wraps the biome's own paving, which goes on outside it.
+ */
+function daisCode(d: NonNullable<SurfaceLook['dais']>): string {
+  const last = d.rings.length - 1;
+  return d.rings.map((r, i) => {
+    const from = i ? d.rings[i - 1] : 0;
+    return `  if ( d < ${f1(r)} ) return kzsRing( a, d, t, ${f1(from)}, ${f1(r)}, ${f1(d.plates[i])}, ${f1(i % 2 ? 0.62 : 0.14)}, ${f1(d.wound.includes(i) ? 1 : 0)} );`;
+  }).reduce((s, line) => `${s}${line}\n`, `uniform vec2 kzsDais;
+vec2 kzsRing( vec4 a, float d, float t, float r0, float r1, float n, float tone, float wound ) {
+  float q = t * n, k = fract( q );
+  float e = min( min( k, 1.0 - k ) * 6.2832 * d / n, min( r0 > 0.0 ? d - r0 : 9.0, r1 - d ) );
+  float h = fract( sin( floor( q ) * 12.99 + r1 * 7.7 ) * 437.58 );
+  e = ( e + ( a.b - 0.5 ) * 0.04 ) * 4.2;
+  // Cable wound round the hub: seven turns to the meter.
+  e = mix( e, min( e, 0.42 + 0.2 * cos( ( d - r0 ) * 43.98 ) ), wound );
+  // The id's fraction after the tone scale of groundColor picks the metal.
+  return vec2( ( 1.0 + clamp( tone + 0.24 * ( h - 0.5 ), 0.02, 0.98 ) ) / 7.31, clamp( e, 0.0, 1.0 ) );
+}
+vec2 kzsSlabAt( vec4 a, vec2 p ) {
+  vec2 v = p - kzsDais;
+  float d = length( v );
+  if ( d > ${f1(d.rings[last])} ) return kzsFieldAt( a, p );
+  float t = atan( v.y, v.x ) / 6.2832 + 0.5;
+`) + `  return kzsFieldAt( a, p );
+}
+float kzsInlay( vec2 p ) {
+  vec2 v = p - kzsDais;
+  float d = length( v );
+  if ( d > ${f1(d.rings[last])} || d < 0.5 ) return 0.0;
+  float t = atan( v.y, v.x ) / 6.2832;
+  float k = abs( fract( 12.0 * ( t + 0.075 * log( d ) ) ) - 0.5 ) * 6.2832 * d / 12.0;
+  float line = 1.0 - smoothstep( 0.012, 0.045, k );
+  float hub = 1.0 - smoothstep( 0.015, 0.05, abs( d - ${f1(d.rings[0])} ) );
+  return max( line * smoothstep( ${f1(d.rings[last])}, ${f1(d.rings[last - 2])}, d ), hub );
+}`;
+}
+
+/** The ground's paving function, with the reel laid over it where the biome has one. */
+const paving = (look: SurfaceLook): string => {
+  const field = SLAB_OF[look.laid ?? 'field'];
+  return look.dais ? `${field.replace('kzsSlabAt', 'kzsFieldAt')}\n${daisCode(look.dais)}` : field;
+};
 
 /** Earth, growth and broken paving. The vertex color stays white on plain floor and carries the tint of a hazard tile. */
 const groundColor = (look: SurfaceLook) => /* glsl */ `
@@ -176,7 +237,8 @@ diffuseColor.rgb = mix( mix( kEarth, kStone, kSlab ), diffuseColor.rgb * ( 0.3 +
 diffuseColor.rgb *= mix( ${look.contact.toFixed(3)}, 1.0, kG.a );
 vec3 kLight = kzsCool * kG.r + kzsWarm * kG.g;
 vec3 kOwn = ${vec(look.hazardVein.color)} * ( kHazard * ${look.hazardVein.strength.toFixed(3)} * smoothstep( 0.2, 0.02, kA.g ) * smoothstep( 0.3, 0.65, kB.b ) );
-${look.seam ? `kOwn += ${vec(look.seam.color)} * ( ${look.seam.strength.toFixed(3)} * ( 1.0 - kHazard ) * kCover * smoothstep( 0.17, 0.03, kA.g ) * smoothstep( 0.46, 0.66, kB.a * 0.75 + kG.r * 0.3 ) );` : ''}`;
+${look.seam ? `kOwn += ${vec(look.seam.color)} * ( ${look.seam.strength.toFixed(3)} * ( 1.0 - kHazard ) * kCover * smoothstep( 0.17, 0.03, kA.g ) * smoothstep( 0.46, 0.66, kB.a * 0.75 + kG.r * 0.3 ) );` : ''}
+${look.dais ? `kOwn += ${vec(look.dais.inlay.color)} * ( ${look.dais.inlay.strength.toFixed(3)} * ( 1.0 - kHazard ) * kzsInlay( vKzsW.xz ) * ( 0.55 + 0.9 * kA.b ) );` : ''}`;
 
 /** Grain and localized light on painted pieces. Light reaches a wall from the ground in front of it and fades upward. */
 const SOLID_COLOR = /* glsl */ `
@@ -278,14 +340,14 @@ export function applySurface(m: THREE.MeshStandardMaterial, shared: SurfaceShare
   vKzsN = normalize( mat3( modelMatrix ) * kN );
 }`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>${PARS}${kind === 'ground' ? SLAB_OF[look.laid ?? 'field'] : ''}`)
+      .replace('#include <common>', `#include <common>${PARS}${kind === 'ground' ? paving(look) : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${color}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * kLight + kOwn;');
     if (kind === 'solid') shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 kzsAir;').replace('#include <opaque_fragment>', AIR);
     if (kind === 'ground' && relief) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${RELIEF}`);
   };
   // The look's colors are constants in the ground code, so the code itself tells one biome's program from another's.
-  const program = `${key}|kzs-surface-${kind}-${relief}${kind === 'ground' ? (look.laid ?? 'field') + color : ''}`;
+  const program = `${key}|kzs-surface-${kind}-${relief}${kind === 'ground' ? paving(look) + color : ''}`;
   m.customProgramCacheKey = () => program;
   return m;
 }

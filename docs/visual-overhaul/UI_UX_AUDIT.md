@@ -23,10 +23,23 @@ Cyan now means one thing: the live thread (focus, the next cast, "ready"). Frame
 |---|---|---|
 | Too many boxes for a fight | Bars, trait, minimap, gold, relics, key hints and a framed Loom bar, all at full strength | Gold, minimap, relics and hints fade out while a room is locked and return when it is clear. The map key still works |
 | Numbers are hard to read | Small text printed on top of the colored bar | Numbers stand beside the bar. The current value is large and the maximum is small |
-| Bars look generic | Two gradient strips | Two bone spindles with wound thread that unwinds |
+| Bars look generic | Two gradient strips | Two bone spindles with wound thread that unwinds (replaced, see "Bars") |
 | The Loom bar does not look like the Loom | Square icons in a dark box | Eyelets on one thread, grouped by cast. A needle marks the next cast and recharge winds a new thread |
 | Trait name with nothing to say | "Threads" is always on screen | The trait line shows only while it has a state |
 | "Recharging" and status names stayed in English with a Portuguese save | Portuguese screenshot | The words are written when the run starts, after the language is known |
+
+## Bars
+
+The owner asked for better health and mana bars (2026-12-23). The spindles were thin, said nothing about the hero, and the boss bar was the same strip made longer.
+
+| Part | Decision |
+|---|---|
+| Medallion | The hero's portrait, cropped to the face (`HeroPortraitSpec.face`), in a pale metal ring held by four pins. Under a quarter of health the ring turns red and pulses at the low-health period; with Reduce flashing it stays steady |
+| Health and mana | They grow out of the medallion: a bevelled metal frame cut like a needle around a dark channel. The wound thread stays, with quarter marks and a bright last turn that shows where the value stands. Health is the longer and taller one |
+| Numbers | Back on the bar, which is now twice as tall. The reason they had left it was contrast, so the thread's tones were deepened and a test holds every tone at 4.5:1 or more against the text |
+| Boss | A wider frame pointed at both ends, the name between two rules, a stud where each phase begins that goes dark once the phase is reached, the phase under the middle |
+
+Same data, same events, no new write per frame. Files: `src/ui/hud.ts`, `src/ui/styles.css`.
 
 ## The Loom
 

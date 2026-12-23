@@ -10,11 +10,20 @@
 | 5a | Citadel: kit, nine focal pieces, cut-stone paving, Bloodfont, blood maze, three objects, five enemies, Lady Hemora | Implemented, awaiting the owner's review |
 | 5b | Ruins: kit, eleven focal pieces, inlaid marble, Unstable Glyph, walking shelves, three objects, five enemies, the Archivist | Implemented, awaiting the owner's review |
 | 5c | Void: kit, eleven focal pieces, shattered floor over a sky, Null Rift and chasm, three objects, four enemies, the Unraveler | Implemented, awaiting the owner's review |
-| 5d | Prison Heart | Not started |
+| 5d | Prison Heart: kit, four focal pieces, woven floor, the arena's reel, throne, closing hand, the Hollow Crown and Mantle | Implemented, awaiting the owner's review |
+| 5e | Health, mana and boss bars with the hero's medallion | Implemented, awaiting the owner's review |
 | 6 | Remaining screens: shop, map, results, settings | Restyled by shared styles only |
 | 7 | Measurement on a real GPU and a Steam Deck | Blocked: needs the hardware |
 
 A step is done when its captures were looked at, its budgets hold (`RENDER_BUDGET.md`) and every check in `VISUAL_QA.md` passes.
+
+## What the Prison Heart added
+
+- **Files:** `render/kits/prisonKit.ts` (walls, cliffs, spools, gears, obstacles, door, the closing hand, the throne, the machines beyond), `prisonLandmarks.ts`; `render/creatures/prison.ts` (both halves of the Sovereign); the `woven` paving and the reel (`SurfaceLook.dais`) in `render/surfaceShader.ts`; `LandmarkSpec.second` in `render/landmarks.ts`.
+- **Reusable:** `dais` is data. The other boss floors, still plain, can each get their own rings without new code.
+- **Removed:** the primitive Crown, Mantle, throne and thread walls.
+- **Follow-up:** every biome now has a kit, so the older primitive builders in `render/level.ts` (`buildPillars`, `buildSpires`, `buildShards`, `buildSpools`, `buildShelves` and the box versions of the raised walls) are never used. Remove them in a commit of their own.
+- **Unchanged:** room layouts, collision, the throne's height and place, the reel, the closing rings and their timing, boss rules, saves. Your Echo keeps the hero's approved model.
 
 ## What the Void added
 

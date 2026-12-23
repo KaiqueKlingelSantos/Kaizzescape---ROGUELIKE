@@ -24,10 +24,12 @@
   --text: #ecf0fa;
   --muted: #a3acc6;
   --faint: #858ea9;
-  --hp-a: #b3243f;
-  --hp-b: #ee5a6d;
-  --mana-a: #2b57b8;
-  --mana-b: #62a8f2;
+  --hp-a: #8c1631;
+  --hp-b: #c92b47;
+  --mana-a: #20418f;
+  --mana-b: #2b6cbd;
+  --boss-a: #5c1130;
+  --boss-b: #b92744;
   --r-common: #b8c2cc;
   --r-uncommon: #5fd38d;
   --r-rare: #4fa8ff;
@@ -216,26 +218,40 @@ p { margin: 0; }
 #hud.fight :is(.hud-tr, .hints) { opacity: 0; }
 #hud.hub .hud-tl, #hud.hub .hud-tr, #hud.hub .hud-bottom, #hud.hub .hints [data-action="loom"], #hud.hub .hints [data-action="map"] { display: none; }
 .hud-tl { position: absolute; top: 1.1rem; left: 1.2rem; display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); max-width: 19.2rem; }
-/* A spindle: a bare rod between two bone whorls, with the thread wound on it. The winding slides away as it is spent. */
-.bar { position: relative; display: flex; align-items: center; gap: var(--sp-3); }
-.track { position: relative; width: 12.5rem; height: 0.72rem; overflow: hidden; background: linear-gradient(180deg, transparent 38%, var(--bone-dim) 38% 62%, transparent 62%), rgba(8, 7, 12, 0.78); }
-.bar::before, .bar::after { content: ''; position: absolute; z-index: 1; left: -0.2rem; top: 50%; width: 0.32rem; height: 1.15rem; margin-top: -0.575rem; border-radius: 0.12rem; background: linear-gradient(180deg, #efe7d6, var(--bone-dim)); box-shadow: 0 0 0 1px rgba(8, 7, 12, 0.7); }
-.bar::after { left: 12.4rem; }
+/* The hero's medallion with the bars growing out of its rim (UI_UX_AUDIT, "Bars"). */
+.vitals { display: flex; align-items: center; }
+.medal { position: relative; z-index: 1; flex: none; width: 4.3rem; height: 4.3rem; border-radius: 50%; background: conic-gradient(from 20deg, #f3ead8, #7d7466 12%, #d9d0bd 25%, #5e574d 38%, #e6dcc8 52%, #6f675b 66%, #cfc5b1 80%, #6b6458 92%, #f3ead8); box-shadow: 0 0 0 2px rgba(8, 7, 12, 0.85), 0 3px 10px rgba(0, 0, 0, 0.6); }
+.medal::before { content: ''; position: absolute; inset: 0.26rem; border-radius: 50%; background: radial-gradient(circle at 50% 35%, var(--cloth-3), var(--ink) 78%); box-shadow: inset 0 0 0 1px rgba(8, 7, 12, 0.9); }
+.medal-face { position: absolute; inset: 0.3rem; border-radius: 50%; background-repeat: no-repeat; box-shadow: inset 0 0.2rem 0.6rem rgba(0, 0, 0, 0.65), inset 0 0 0 1px color-mix(in srgb, var(--hero, var(--bone)) 70%, transparent); }
+.medal-face .icon { position: absolute; inset: 22%; width: 56%; height: 56%; }
+/* Four pins hold the rim; under a quarter of health the rim itself warns. */
+.medal::after { content: ''; position: absolute; inset: -0.22rem; border-radius: 50%; background: conic-gradient(from -4deg, var(--bone) 0 8deg, transparent 8deg 90deg, var(--bone) 90deg 98deg, transparent 98deg 180deg, var(--bone) 180deg 188deg, transparent 188deg 270deg, var(--bone) 270deg 278deg, transparent 278deg); mask: radial-gradient(circle, transparent 64%, #000 65%); }
+.vitals.low .medal { box-shadow: 0 0 0 2px var(--danger), 0 0 1.1rem 0.1rem var(--danger); animation: medal-low var(--loop-low-hp) var(--ease-loop) infinite; }
+@keyframes medal-low { 50% { box-shadow: 0 0 0 2px var(--danger), 0 0 0.4rem 0 var(--danger); } }
+.vital-bars { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); margin-left: -0.55rem; }
+/* A bar is a metal frame cut like a needle around a dark channel; wound thread fills it and ends in a bright turn. */
+.bar { --tip: 0.62rem; --rim: 2px; --frame: polygon(0 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, 0 100%); position: relative; isolation: isolate; width: 14.2rem; height: 1.42rem; }
+.bar::before, .bar::after { content: ''; position: absolute; z-index: -1; inset: 0; clip-path: var(--frame); }
+.bar::before { z-index: -2; inset: -2px; background: rgba(8, 7, 12, 0.85); }
+.bar::after { background: linear-gradient(180deg, #f3ead8, #a79d8a 30%, #5e574d 55%, #cfc5b1); }
+.track { position: absolute; inset: var(--rim); overflow: hidden; clip-path: var(--frame); background: linear-gradient(180deg, #050409, #1b1824); }
+/* Quarter marks over the thread. */
+.track::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), rgba(8, 7, 12, 0.6) calc(25% - 1px) 25%); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.7); }
 .track .trail, .track .fill { position: absolute; inset: 0; }
-.track .trail { background: #f3e6c8; opacity: 0.85; }
-.track .fill { background: repeating-linear-gradient(104deg, rgba(0, 0, 0, 0.34) 0 1px, transparent 1px 0.26rem), linear-gradient(180deg, rgba(255, 255, 255, 0.26), transparent 42%, rgba(0, 0, 0, 0.36)), var(--wound); }
-.bar.hp { --wound: linear-gradient(90deg, var(--hp-a), var(--hp-b)); }
-.bar.mana { --wound: linear-gradient(90deg, var(--mana-a), var(--mana-b)); }
-.bar.mana .track { height: 0.5rem; }
-.bar.mana::before, .bar.mana::after { height: 0.9rem; margin-top: -0.45rem; }
+.track .trail { background: #f3e6c8; opacity: 0.9; }
+.track .fill { background: linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0 14%, rgba(255, 255, 255, 0.06) 40%, transparent 58%, rgba(0, 0, 0, 0.42)), repeating-linear-gradient(108deg, rgba(0, 0, 0, 0.22) 0 1px, rgba(255, 255, 255, 0.05) 2px 3px, transparent 4px 0.36rem), var(--wound); }
+/* The last turn of the winding: where the value stands, at a glance. */
+.track .fill::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 0.9rem; background: linear-gradient(90deg, transparent, var(--turn) 78%, #fff 82%); opacity: 0.85; }
+.bar.hp { --wound: linear-gradient(90deg, var(--hp-a), var(--hp-b)); --turn: #ff8a94; }
+.bar.mana { --wound: linear-gradient(90deg, var(--mana-a), var(--mana-b)); --turn: #8fc8ff; --tip: 0.46rem; width: 11.6rem; height: 1.06rem; }
 .bar.mana.short .fill { animation: mana-short var(--slow) ease-out; }
 @keyframes mana-short { 0%, 100% { filter: none; } 30% { filter: brightness(2) saturate(0.2); } }
-.bar .label { font-size: var(--fs-small); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: #ddd8cc; text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 4px #000, 0 0 8px #000, 0 0 8px #000; }
-.bar .label b { font-weight: 800; font-size: var(--fs-lead); color: var(--text); }
-.bar.mana .label b { font-size: var(--fs-body); }
+.bar .label { position: absolute; inset: 0 var(--sp-2) 0 0; display: flex; align-items: center; justify-content: center; gap: var(--sp-1); font-size: var(--fs-caption); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 3px #000, 0 0 5px #000; }
+.bar .label b { font-weight: 800; font-size: var(--fs-body); }
+.bar.mana .label b { font-size: var(--fs-small); }
 .bar.heal { animation: heal-flash var(--slow) ease-out; }
 @keyframes heal-flash { 40% { filter: brightness(1.35) saturate(0.8); } }
-.hud-sub { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding-top: var(--sp-1); }
+.hud-sub { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding-left: var(--sp-3); max-width: 14rem; }
 .dash-pips { display: flex; gap: var(--sp-1); }
 .char-trait { margin: 0.4rem 0; }
 .char-trait p { margin: 0.15rem 0 0; color: var(--text); line-height: 1.4; }
@@ -295,16 +311,22 @@ p { margin: 0; }
 .hints div { display: flex; gap: var(--sp-2); align-items: center; }
 /* Top-center column: as wide as the space between the side widgets (19.2 rem HUD column + margins on each side). */
 .hud-top { position: absolute; top: 1.3rem; left: 50%; transform: translateX(-50%); width: min(44rem, 50vw, calc(100vw - 42rem)); display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
-.boss { width: 100%; display: none; flex-direction: column; align-items: center; gap: var(--sp-1); }
+.boss { width: 100%; display: none; flex-direction: column; align-items: center; gap: var(--sp-2); }
 .boss.visible { display: flex; }
-.boss-name { font-family: var(--title); font-size: var(--fs-lead); font-weight: 700; letter-spacing: 0.04em; color: var(--bone); text-align: center; text-shadow: 0 0 3px #000, 0 2px 6px #000; }
-.boss .bar { --wound: linear-gradient(90deg, #6d1730, #cf3650); width: 100%; }
-.boss .track { width: 100%; height: 0.8rem; }
-.boss .bar::after { left: auto; right: -0.2rem; }
-.boss .label { position: absolute; right: 0; top: 0.75rem; }
-.boss .label b { font-size: var(--fs-small); }
-.boss .notch { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--bone); box-shadow: 0 0 0 1px rgba(8, 7, 12, 0.8); }
-.boss-phase { align-self: flex-start; font-size: var(--fs-small); font-weight: 600; color: #ddd8cc; text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 4px #000, 0 0 8px #000, 0 0 8px #000; }
+.boss-name { display: flex; align-items: center; gap: var(--sp-3); width: 100%; font-family: var(--title); font-size: var(--fs-h3); font-weight: 700; letter-spacing: 0.06em; color: var(--bone); text-align: center; text-shadow: 0 0 3px #000, 0 2px 6px #000; }
+.boss-name::before, .boss-name::after { content: ''; flex: 1; height: 1px; min-width: 1rem; background: linear-gradient(90deg, transparent, var(--bone)); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.boss-name::after { transform: scaleX(-1); }
+.boss .bar { --wound: linear-gradient(90deg, var(--boss-a), var(--boss-b)); --turn: #ff9a8a; --tip: 0.8rem; --rim: 3px; --frame: polygon(var(--tip) 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, var(--tip) 100%, 0 50%); width: calc(100% - 1.6rem); height: 1.6rem; }
+.boss .bar .label { inset: 0; }
+.boss .track::after { background: none; }
+/* Studs: one at each end of the frame, one where each phase begins. A stud goes dark once its phase is reached. */
+.boss .stud { position: absolute; top: 50%; width: 0.95rem; height: 0.95rem; margin: -0.475rem; transform: rotate(45deg); background: linear-gradient(135deg, #fbf3e2, #8d8372 60%, #cfc5b1); box-shadow: 0 0 0 2px rgba(8, 7, 12, 0.85); }
+.boss .stud::after { content: ''; position: absolute; inset: 0.24rem; background: #ff6a78; box-shadow: inset 0 0 0 1px rgba(8, 7, 12, 0.8); }
+.boss .stud.end { width: 1.15rem; height: 1.15rem; margin: -0.575rem; }
+.boss .stud.end::after { background: var(--ink); }
+.boss .stud.done { background: linear-gradient(135deg, #8d8372, #4c463d); }
+.boss .stud.done::after { background: #17141d; }
+.boss-phase { font-size: var(--fs-small); font-weight: 700; letter-spacing: 0.06em; color: var(--bone); text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 4px #000, 0 0 8px #000, 0 0 8px #000; }
 .boss.immune .bar .fill { filter: grayscale(0.7) brightness(0.8); }
 /* Boss title card (art bible §8.2): letterbox bars and a title block in the upper third, under the HUD widgets.
    Opacity and the bars' slide come from --card-in, driven by the card's own timer (never a CSS clock). */
@@ -648,6 +670,7 @@ p { margin: 0; }
 
 /* "Reduce flashing": large-area pulses become steady, one-shot flashes become a soft fade. */
 .reduce-flashing .vignette.low { animation: none; opacity: 0.7; }
+.reduce-flashing .vitals.low .medal { animation: none; }
 .reduce-flashing .hurt-flash.on { animation: hurt-soft var(--slow) ease-out; }
 @keyframes hurt-soft { 0% { opacity: 0.4; } 100% { opacity: 0; } }
 .reduce-flashing .r-legendary { animation: none; }

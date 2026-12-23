@@ -3,6 +3,7 @@ import { getBoon } from '../data/props';
 import { bossTitleOf, getEnemy } from '../data/enemies';
 import { bossBarHp, crownGuarded } from '../sim/bossRules';
 import { ELEMENTS, STATUS_IDS, type StatusId } from '../data/elements';
+import { HERO_ASSET_BY_CHARACTER } from '../data/heroAssets';
 import { getSigil } from '../data/sigils';
 import type { Unsubscribe } from '../core/events';
 import type { InputManager } from '../input/input';
@@ -14,7 +15,7 @@ import { BossCard, phaseNumeral } from './bossCard';
 import { clear, h } from './dom';
 import { contentDescription, contentName, formatNumber, t, type StringKey } from './i18n';
 import { stationName } from './hearthText';
-import { icon } from './icons';
+import { heroIcon, icon } from './icons';
 import { Minimap } from './map';
 import { castSpans } from './weave';
 import { kbd, relicChip, relicName, sigilChip, sigilName } from './widgets';
@@ -29,7 +30,7 @@ STATUS_COLOR.frozen = 0x9fe8ff;
 STATUS_COLOR.vulnerable = 0xff8a5b;
 STATUS_COLOR.stunned = 0xfff1c1;
 
-/** A spindle: thread wound on a rod. The winding slides off its end as the value falls, and the numbers stand beside it. */
+/** Thread wound in a metal channel. The winding slides back as the value falls; the numbers stand on it. */
 class ResourceBar {
   readonly root: HTMLElement;
   readonly track: HTMLElement;
@@ -94,6 +95,10 @@ export class Hud {
   readonly root: HTMLElement;
   private readonly hp = new ResourceBar('hp', true);
   private readonly mana = new ResourceBar('mana', false);
+  /** The hero's face, set when a run is bound. */
+  private readonly face = h('div', { class: 'medal-face' });
+  private readonly vitals = h('div', { class: 'vitals' });
+  private readonly studs: HTMLElement[] = [];
   private readonly dashPips = h('div', { class: 'dash-pips' });
   private readonly revive = h('div', { class: 'revive' });
   /** Hero trait: name plus its live state (stars, threads, bound foes...). */
@@ -157,7 +162,9 @@ export class Hud {
       this.statuses.append(el);
     }
     this.loomBar.append(this.rechargeOverlay, this.rechargeLabel);
-    for (const f of [0.66, 0.33]) this.bossBar.track.append(h('div', { class: 'notch', style: { left: `${f * 100}%` } }));
+    for (const f of [0.66, 0.33]) this.studs.push(h('div', { class: 'stud', style: { left: `${f * 100}%` } }));
+    this.bossBar.root.append(h('div', { class: 'stud end', style: { left: '0' } }), h('div', { class: 'stud end', style: { left: '100%' } }), ...this.studs);
+    this.vitals.append(h('div', { class: 'medal' }, this.face), h('div', { class: 'vital-bars' }, this.hp.root, this.mana.root, h('div', { class: 'hud-sub' }, this.dashPips, this.revive, this.statuses, this.boons)));
     this.boss.append(this.bossName, this.bossBar.root, this.bossPhase);
     this.top.append(this.boss, this.toasts);
     this.root = h('div', { id: 'hud' },
@@ -165,9 +172,7 @@ export class Hud {
       this.hurt,
       this.card.root,
       h('div', { class: 'hud-tl' },
-        this.hp.root,
-        this.mana.root,
-        h('div', { class: 'hud-sub' }, this.dashPips, this.revive, this.statuses, this.boons),
+        this.vitals,
         this.trait,
       ),
       h('div', { class: 'hud-tr' }, this.gold, this.minimap.canvas, this.relicRow),
@@ -204,6 +209,7 @@ export class Hud {
     // In a fight only health, mana, spells and danger stay on screen (#hud.fight hides the rest).
     const at = world.rooms.current;
     this.root.classList.toggle('fight', at >= 0 && world.rooms.state[at].phase === 'active');
+    this.showFace(world);
     this.shieldHinted = false;
     this.adoptHinted = false;
     this.readHinted = false;
@@ -266,7 +272,7 @@ export class Hud {
         this.card.intro(name);
       }),
       ev.on('bossPhase', (e) => {
-        this.bossPhase.textContent = t('hud.phase', { n: e.phase });
+        this.showPhase(e.phase);
         // Named after the boss on screen (it read "Thornveil grows wilder" for every boss before C8). Since Phase 6
         // the line is on the boss card (with the phase numeral) instead of a toast.
         if (e.phase > 1) {
@@ -360,7 +366,30 @@ export class Hud {
       const title = bossTitleOf(boss.def);
       this.showBossBar(title.id, title.name);
     }
-    this.bossPhase.textContent = t('hud.phase', { n: boss?.phase ?? 1 });
+    this.showPhase(boss?.phase ?? 1);
+  }
+
+  private showPhase(n: number): void {
+    this.bossPhase.textContent = t('hud.phase', { n });
+    this.studs.forEach((el, i) => el.classList.toggle('done', n > i + 1));
+  }
+
+  /** The hero's portrait in the medallion, cropped to the face; a hero without one shows its icon. */
+  private showFace(world: World): void {
+    const c = world.run.character;
+    const portrait = HERO_ASSET_BY_CHARACTER.get(c.id)?.portrait;
+    this.face.style.setProperty('--hero', `#${c.accent.toString(16).padStart(6, '0')}`);
+    clear(this.face);
+    if (portrait) {
+      const [x, y, w] = portrait.face;
+      this.face.style.backgroundImage = `url("${import.meta.env.BASE_URL}${portrait.url}")`;
+      this.face.style.backgroundSize = `${(100 / w).toFixed(1)}%`;
+      this.face.style.backgroundPosition = `${(((x - w / 2) / (1 - w)) * 100).toFixed(1)}% ${(((y - w / 2) / (1 - w)) * 100).toFixed(1)}%`;
+    } else {
+      this.face.style.backgroundImage = 'none';
+      const mark = heroIcon(c.id, c.accent);
+      if (mark) this.face.append(mark);
+    }
   }
 
   /** Shows the boss bar under the boss's localized name, which it returns. */
@@ -627,6 +656,7 @@ export class Hud {
     if (low !== this.lowHp) {
       this.lowHp = low;
       this.vignette.classList.toggle('low', low);
+      this.vitals.classList.toggle('low', low);
     }
 
     this.minimap.update(dt, world, cam, this.time);

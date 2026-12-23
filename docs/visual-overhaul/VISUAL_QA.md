@@ -2,6 +2,27 @@
 
 > A change is approved after its captures were looked at and the checks below pass.
 
+## 00000. Prison Heart and the HUD bars (2026-12-23)
+
+| Check | Result |
+|---|---|
+| Types, build | Clean |
+| Unit tests | 1,111 passed, 2 opt-in skipped, in two halves |
+| Benchmark | 12/12 |
+| Browser flows | 78/78. The expedition flow failed one timing check in each of two runs that shared the machine with other browsers (a different check each time); alone it passed 12/12 |
+| Bars' cost | None measurable with the software renderer: 297 to 306 ms a frame with the new bars, 318 to 326 ms with the old ones |
+| Render budget | OK, 12 Prison Heart scenes; Forest and Hearth scenes on Low and Medium |
+| Map edges, 16:9, 21:9 and Low | OK: near-black mean at most 3.5 % (limit 15 %), largest region 6.2 % (limit 10 %), contrast at least 2.31 (limit 1.5) |
+| HUD layout | OK in six setups: 1280×800, the same at 80 % scale, Portuguese at 150 %, 1920×1080 at 150 % and in Portuguese, 21:9. Nothing cut or overlapping, smallest text 9.0 px |
+| Stability | `soak --hearth` OK |
+| Captures | Both rooms, throne, hand and boss in the viewers and in the real build, before and after (`captures/prison.jpg`, `captures/bars.jpg`, `docs/visual/vo-prison/`, `docs/visual/vo-bars/`) |
+
+**Found in captures and fixed.** The stolen thread was too saturated and the cloth garish. A light shaft covered the thread wall. The Mantle's shoulders came out black. The white text did not reach 4.5:1 on the brightest red.
+
+**Tests that changed subject.** The check on box skirts of cliffs went: no biome has them any more. The Prison Heart joined the list of sculpted biomes, and its rooms the landmark tests.
+
+Still open: at 150 % scale in Portuguese the boss's numbers touch a phase stud; the Mantle's light looks dull while it lies open, and its shoulders cover part of it; the Reduce flashing behavior of the medallion was checked in the style rules, not watched in play; creature flaws are in `CREATURE_REDESIGN.md` §6.
+
 ## 0000. Void Dimension (2026-12-23)
 
 | Check | Result |
@@ -125,7 +146,6 @@ Before and after: `captures/interface.jpg`, `captures/combat.jpg`, `captures/bos
 - The treasure chest is the plainest of the new objects.
 - A sigil's tooltip in the Loom covers part of the bag. Reaction names can cover the hero.
 - "Reduce flashing" was checked by tests, not by watching the running game.
-- The Prison Heart keeps the old look.
 - No person has played it, no sound was heard, no real device was used.
 
 ## 4. Test expectations that changed, and why

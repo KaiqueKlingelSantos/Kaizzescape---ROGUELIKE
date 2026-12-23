@@ -16,7 +16,7 @@ const forest = BIOME_BY_ID.get('biome.forgotten_forest')!;
 const floorsOf = (b: typeof forest) => Array.from({ length: 40 }, (_, i) => generateFloor(i * 977 + 1, b));
 const plan = (f: ReturnType<typeof generateFloor>) => planLandmarks(f, ISO.pitchDeg);
 
-describe.each(['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins', 'biome.void_dimension'])('landmarks of %s', (id) => {
+describe.each(['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins', 'biome.void_dimension', 'biome.prison_heart'])('landmarks of %s', (id) => {
   const biome = BIOME_BY_ID.get(id)!;
   const floors = floorsOf(biome);
 
@@ -65,7 +65,8 @@ describe.each(['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crims
       }
     }
     for (const [type, [all, with_]] of Object.entries(count)) expect(with_ / all, type).toBeGreaterThanOrEqual(type === 'combat' ? 0.75 : 0.95);
-    expect(kinds.size).toBeGreaterThanOrEqual(3);
+    // The Prison Heart has two rooms and no combat rooms (its own test: prison-kit).
+    if (count.combat) expect(kinds.size).toBeGreaterThanOrEqual(3);
   });
 });
 

@@ -21,7 +21,7 @@ const r = new GameRenderer(canvas);
 r.applySettings({ ...r.currentSettings, quality });
 r.resize(innerWidth, innerHeight);
 r.setBiomeLook(biomeLook(biome.id));
-const floor = generateFloor(Number(q.get('seed') ?? 8919), biome, biome.hub ? 'hub' : 'floor');
+const floor = generateFloor(Number(q.get('seed') ?? 8919), biome, biome.hub ? 'hub' : undefined);
 const t0 = performance.now();
 const view = new LevelView(floor, biome, quality);
 const buildMs = Math.round(performance.now() - t0);

@@ -8,6 +8,7 @@ import { hemora } from './creatures/citadelBoss';
 import { bibliophage, paperBird, prismSentinel, scribe, wanderingGlyph } from './creatures/ruins';
 import { archivist } from './creatures/ruinsBoss';
 import { brokenHourglass, inverseShard, lightDevourer, unthreadedWeaver } from './creatures/void';
+import { sovereignCrown, sovereignMantle } from './creatures/prison';
 import { unraveler } from './creatures/voidBoss';
 import { mergeStaticOutlined } from './meshMerge';
 
@@ -453,7 +454,7 @@ export { buildProp } from './interactables';
 
 // ---------------------------------------------------------------- Arcane Ruins (C6)
 /** A group whose `halo` spin (about local z, entities.ts) turns about the up axis: tilted flat at height `y`. */
-function flatSpinner(r: ModelRig, y: number): THREE.Group {
+export function flatSpinner(r: ModelRig, y: number): THREE.Group {
   const tilt = new THREE.Group();
   tilt.position.set(0, y, 0);
   tilt.rotation.x = -Math.PI / 2;
@@ -462,90 +463,4 @@ function flatSpinner(r: ModelRig, y: number): THREE.Group {
   r.body.add(tilt);
   r.parts.halo = spin;
   return spin;
-}
-
-// ---------------------------------------------------------------- The Prison's Heart (C7b)
-/**
- * The Hollow Crown: a floating crown with nothing under it. A dark band with seven upward thread-spikes, a
- * pale weave-green gem hanging in the empty middle (its weak point, `core`, swells while the Mantle lies open),
- * a slowly turning halo of needles above it and loose glowing strands trailing down toward the floor.
- */
-function sovereignCrown(color: number, accent: number): ModelRig {
-  const r = rig(3.4);
-  const band = std(color, { roughness: 0.4, metalness: 0.5 });
-  const bone = std(0xd8d0c4, { roughness: 0.45 });
-  const glow = glowMat(accent, 2.2);
-  track(r, band, bone, glow);
-  r.glow.push(glow);
-  r.body.add(mesh(new THREE.TorusGeometry(0.78, 0.13, 6, 14).rotateX(Math.PI / 2), band, 0, 2.4, 0));
-  r.body.add(mesh(new THREE.CylinderGeometry(0.82, 0.74, 0.22, 14, 1, true), band, 0, 2.52, 0));
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2;
-    const tall = i % 2 === 0 ? 0.62 : 0.42;
-    r.body.add(mesh(new THREE.ConeGeometry(0.09, tall, 4), bone, Math.cos(a) * 0.78, 2.62 + tall / 2, Math.sin(a) * 0.78));
-    // A small glowing bead caps each spike: the crown's outline reads at a distance.
-    r.body.add(mesh(new THREE.OctahedronGeometry(0.06, 0), glow, Math.cos(a) * 0.78, 2.66 + tall, Math.sin(a) * 0.78));
-  }
-  // Strands hang from the band: they mark the float height over the floor.
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.26;
-    const len = 0.9 + (i % 3) * 0.35;
-    r.body.add(mesh(new THREE.BoxGeometry(0.025, len, 0.025), glow, Math.cos(a) * 0.7, 2.3 - len / 2, Math.sin(a) * 0.7));
-  }
-  const core = mesh(new THREE.OctahedronGeometry(0.24, 0).scale(1, 1.4, 1), glowMat(accent, 2.5), 0, 2.45, 0);
-  r.body.add(core);
-  track(r, core.material as THREE.MeshStandardMaterial);
-  r.parts.core = core;
-  const halo = flatSpinner(r, 3.25);
-  halo.add(mesh(new THREE.TorusGeometry(0.5, 0.025, 4, 20), band));
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    halo.add(mesh(new THREE.BoxGeometry(0.02, 0.22, 0.02), glow, Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0).rotateZ(a - Math.PI / 2));
-  }
-  return r;
-}
-
-/**
- * The Hollow Mantle: a tall empty robe that walks with nobody inside it. A faceless hood over a dark face disc,
- * two long sleeves (the arms swing them on the sweep) and a robe made of two halves (`robeL`, `robeR`) that swing
- * apart when it falls open (entities.ts), showing the hollow glow inside (`hollow`, visible only while open).
- */
-function sovereignMantle(color: number, accent: number): ModelRig {
-  const r = rig(3.8);
-  const cloth = std(color, { roughness: 0.9 });
-  // Back faces only: from outside the lining shows its far inner wall, so the hollow glow reads inside it.
-  const lining = std(0x3c2a3e, { roughness: 0.8, side: THREE.BackSide });
-  const voidMat = std(0x030205, { roughness: 1 });
-  const glow = glowMat(accent, 2.0);
-  track(r, cloth, lining, voidMat, glow);
-  r.glow.push(glow);
-  // Shoulders and hood stay put. The hood is open at the front over a lightless face.
-  r.body.add(mesh(new THREE.CylinderGeometry(0.62, 0.8, 0.5, 10), cloth, 0, 3.0, 0));
-  r.body.add(mesh(new THREE.SphereGeometry(0.5, 10, 8, Math.PI * 0.7, Math.PI * 1.6, 0, Math.PI * 0.62), cloth, 0, 3.25, -0.04));
-  r.body.add(mesh(new THREE.CircleGeometry(0.3, 12), voidMat, 0, 3.3, 0.3));
-  r.body.add(mesh(new THREE.BoxGeometry(0.4, 0.03, 0.03), glow, 0, 3.0, 0.66));
-  // The lining and a glowing seam down its front are only seen while the halves stand apart.
-  r.body.add(mesh(new THREE.CylinderGeometry(0.55, 0.95, 2.5, 10, 1, true), lining, 0, 1.4, -0.1));
-  r.body.add(mesh(new THREE.BoxGeometry(0.05, 2.3, 0.05), glow, 0, 1.4, 0.62).rotateX(-0.16));
-  for (const s of [-1, 1]) {
-    // Each robe half hinges at the shoulder: s > 0 is the right half (+x), s < 0 the left one.
-    const half = new THREE.Group();
-    half.position.set(0.04 * s, 2.85, 0.1);
-    half.add(mesh(new THREE.CylinderGeometry(0.7, 1.2, 2.8, 8, 1, true, s > 0 ? 0 : Math.PI, Math.PI), cloth, 0, -1.4, -0.1));
-    r.body.add(half);
-    r.parts[s < 0 ? 'robeL' : 'robeR'] = half;
-    const arm = new THREE.Group();
-    arm.position.set(1.0 * s, 2.95, 0);
-    arm.add(mesh(new THREE.CylinderGeometry(0.16, 0.3, 1.5, 7), cloth, 0, -0.7, 0.1));
-    r.body.add(arm);
-    r.parts[s < 0 ? 'armL' : 'armR'] = arm;
-  }
-  // The hollow glow inside (double-sided so it gets no outline shell): shown only while the Mantle lies open.
-  const hollowMat = glowMat(accent, 3.2);
-  hollowMat.side = THREE.DoubleSide;
-  const hollow = mesh(new THREE.OctahedronGeometry(0.42, 0).scale(1, 1.7, 1), hollowMat, 0, 1.6, 0);
-  hollow.visible = false;
-  r.body.add(hollow);
-  r.parts.hollow = hollow;
-  return r;
 }

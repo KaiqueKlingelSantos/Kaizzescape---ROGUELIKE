@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-23 — Visual overhaul, sixth slice: the Prison Heart, and new HUD bars
+
+**Status: Implemented, awaiting the owner's review.** With this slice every biome has its own architecture.
+
+**Built** (`docs/visual-overhaul/BIOME_REDESIGN.md` §10, `CREATURE_REDESIGN.md` §6, `UI_UX_AUDIT.md` "Bars"): iron and thread walls, a woven floor, four focal pieces, a boss arena with its own floor, the closing hand and the throne; the Hollow Crown and the Hollow Mantle as new models; health, mana and boss bars in metal frames, with the hero's portrait in a medallion. Light stays weave green: magenta marks hostile projectiles. Your Echo keeps the hero's approved model. No external asset. Layouts, collision, boss rules and saves did not change.
+
+**Verified:** typecheck clean; 1,111 unit tests passed, 2 opt-in skipped; `npm run bench` 12/12; browser flows 78/78; `renderstats --check` OK on four presets; map edges OK in 16:9, 21:9 and on Low; HUD layout OK in six setups; `soak --hearth` OK. No real GPU or device was measured, no sound was heard, and no person has played it.
+
 ## 2026-12-23 — Visual overhaul, fifth slice: the Void Dimension
 
 **Status: Implemented, awaiting the owner's review. The Prison Heart keeps the old look.**

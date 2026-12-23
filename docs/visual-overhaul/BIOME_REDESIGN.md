@@ -23,7 +23,7 @@ Collision, generation, seeds, doors and room shapes do not change: the kit only 
 | Crimson Citadel | Implemented, awaiting the owner's review; design in §7 |
 | Arcane Ruins | Implemented, awaiting the owner's review; design in §8 |
 | Void Dimension | Implemented, awaiting the owner's review; design in §9 |
-| Prison Heart | Not started; proposal in §10 |
+| Prison Heart | Implemented, awaiting the owner's review; design in §10 |
 
 ## 3. Masonry and focal pieces
 
@@ -201,8 +201,39 @@ Warm stone, one fire, lilac light where the Weave is thin. Seams are lit lenses 
 
 **Acceptance.** As §7.
 
-## 10. Proposal for the last biome
+## 10. The Prison Heart: the loom that was never finished
 
-| Biome | Dominant form | Material | Light | Focal pieces |
-|---|---|---|---|---|
-| Prison Heart | Looms at the scale of a building | Dark metal, taut thread | Magenta along the threads | Great wheel, spindle core, thread wall |
+| | |
+|---|---|
+| Story | The knot at the center of the Unwoven. Someone built looms the size of houses to weave a king, stole a thread from every world for it, and wound them all around an empty throne. The machines still run |
+| Forms | Tall frames, wheels and spools; nothing is solid that could be a frame with threads drawn through it. Straight verticals under tension, and slack ends where one was cut |
+| Materials | Blue-black iron with worn edges, undyed thread, and bands of stolen thread in the faded colors of the five worlds |
+| Light | Weave green, only where a thread is live: a few strands of a warp, the core of a spindle, the inlay of the arena |
+| Accent | Weave green `0xb8ffc8`. The earlier proposal said magenta. Magenta is the rim of every hostile projectile (ART_BIBLE §2), so a room lit that way would look full of attacks in the one fight that throws the most of them |
+
+| Room | Focal piece |
+|---|---|
+| Antechamber | The spindle core: a spindle three men tall between iron jaws, its wound thread parted on the light inside |
+| Throne arena, one far wall | The great wheel: half of it above the wall, threads leaving its rim |
+| Throne arena, the other far wall | The thread wall: a warp nine meters wide, woven up to the point where it shows a throne with nobody in it |
+| Either, when a large piece does not fit | The bobbin stand |
+
+The arena is the only room of the game with two focal pieces (`LandmarkSpec.second`): it is 22 tiles wide, and the camera never shows both far walls at once.
+
+**Floor.** Woven, not laid: iron and dark timber strips over and under in a basket pattern (`laid: 'woven'`). It has no light of its own; light from below belongs to the Void.
+
+**The arena's floor (`dais`).** One great reel set into the weave, centered under the throne: rings of curved plates, two of them wound with cable, and twelve thin threads of dim green drawn to the middle in long spirals. It is what the last fight stands on, and it says where the center is while the hand closes. No ring lies at the reel's 7 m, so the inlay is never mistaken for that telegraph, and the inlay stays under half the brightness of a telegraph's edge. Color comes from the ground shader: no draw call, no triangle.
+
+**Walls.** A plinth, a beam, and a taut warp between them over a dark recess; on broken ones the threads are cut and hang. The cliffs are the machine's underside: iron ribs and slack thread.
+
+**Around the rooms.** Spools as tall as houses and meshing toothed wheels. Beyond them, looms, wound pillars, cages, and coils of cut thread.
+
+**Obstacles.** A reel standing on its flange, or a capstan with a cable drawn round it.
+
+**The hand (closing walls).** Four bundles of thread rise from each tile, lean together and are tied by a knot: fingers closing. As tall as before (1.9 m), as dark as the walls, on the grid.
+
+**The throne.** A high-backed seat woven of cable with nobody in it, hung on four strands, a green crest. Two draws instead of seven, same height, same sway, no collision.
+
+**Not changed.** Room layouts, the throne's height and position, the reel, the closing rings and their timing, and every collision.
+
+**Acceptance.** As §7, and: both far walls of the arena carry their piece on all 40 test seeds, two different ones (the entrance sits on a far wall in some seeds; the bobbin stand then takes the smaller space); the pattern of the arena is centered on `world.heart`; no wall holds a light.

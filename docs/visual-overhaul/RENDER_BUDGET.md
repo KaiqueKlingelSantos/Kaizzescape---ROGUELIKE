@@ -70,6 +70,16 @@ All 12 scenes are within the limits of §1. Ten Ruins enemies cost more draws th
 
 All 16 scenes are within the limits of §1. Ten Void enemies are the most draws of any biome (84 to 86 % of the limit on Low and Medium): their parts drift, so each keeps its own mesh. The Null Rift and the chasm cost two draws each, as before. Opening a chasm of 76 tiles took 3 to 8 ms of main-thread time on this machine, with other jobs running; a first version took 13 to 48 ms.
 
+### 2.5 Prison Heart, after
+
+| Preset | Antechamber | Boss, phase 1 | Boss, phase 3, hand closed |
+|---|---|---|---|
+| Low | 26 / 87,799 | 61 / 115,270 | 60 / 165,834 |
+| Medium | 41 / 199,834 | 78 / 222,195 | 77 / 272,817 |
+| High, Ultra | 52 / 275,870 | 102 / 316,254 | 103 / 410,592 |
+
+All 12 scenes are within the limits of §1. The closed hand is the scene with the most triangles in the game: 340 blocks of thread on top of over a thousand machines around the arena. A first version reached 491,016 (98 % of the High limit). The machines were cut to at most 470 triangles each, and a test holds them there; the scene is now at 82 %.
+
 ## 3. Where the cost goes
 
 - **One material per surface.** Kit pieces are merged per chunk and share one program. Small lights are baked into the ground map, not drawn as real lights.
