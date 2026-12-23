@@ -21,7 +21,8 @@ Collision, generation, seeds, doors and room shapes do not change: the kit only 
 | Weavers' Hearth | Implemented, awaiting the owner's review |
 | Abyssal Catacombs | Implemented, awaiting the owner's review; design in §6 |
 | Crimson Citadel | Implemented, awaiting the owner's review; design in §7 |
-| Ruins, Void, Prison Heart | Not started; proposals in §8 |
+| Arcane Ruins | Implemented, awaiting the owner's review; design in §8 |
+| Void, Prison Heart | Not started; proposals in §9 |
 
 ## 3. Masonry and focal pieces
 
@@ -114,12 +115,50 @@ Warm stone, one fire, lilac light where the Weave is thin. Seams are lit lenses 
 
 **Acceptance.** Recognizable without the name on screen; the limits of `RENDER_BUDGET.md`, never raised; a focal piece in at least 75 % of combat rooms and 95 % of the others; telegraphs clearly readable over the new floor in captures; boundary limits of `WORLD_BOUNDARY_SYSTEM.md` still met.
 
-## 8. Proposals for the other biomes
+## 8. The Arcane Ruins: an academy where the writing still holds the stone up
+
+| | |
+|---|---|
+| Story | Here the first Weavers learned to write reality, and here they were caged. The spells that carried the building outlived the building: what broke never finished falling |
+| Forms | Circles (domes, rings, dials, lenses), always broken; walls that are bookcases; pieces hanging a hand's width above the place they broke from |
+| Materials | Pale blue-grey marble, tarnished brass, walnut, paper, books in faded oxblood, olive and ochre |
+| Light | Cold periwinkle crystals along the walls, warm reading lamps at the focal pieces. Warm light means somebody read here |
+| Accent | Periwinkle `0x8fa8ff`, at least 25° of hue from the hero's cyan. The danger border keeps its orange-red |
+
+**Why marble and paper.** Before, floor, walls, columns and sky were one navy blue, and only the pages stood out. Pale stone gives the floor a value of its own; walnut and paper bring the second, warm color the biome never had.
+
+| Room | Focal piece |
+|---|---|
+| Start | The academy's round gate: a broken marble ring around a brass dial |
+| Combat | The orrery, the fallen library (a bookcase stopped in mid-fall), the scholar in stone, whose head and arch still hover, or a small lectern |
+| Elite | The great telescope, or the lectern |
+| Treasure | The collector's cabinet: a glass dome on a marble drum |
+| Shop | The bookbinder's bench |
+| Event | The standing circle: a ring of rune stones that float in place |
+| Secret | A Weaver's cage: a brass cell, a cot, a thread still glowing inside |
+| Boss | The Great Index: a curved wall of a thousand drawers under a broken star ring |
+
+**Floor.** Inlaid marble: large octagons with a small dark stone at each corner, along the walls (`laid: 'inlaid'`).
+
+**Walls.** Every tile of high wall is a bookcase in a marble frame, with its books toward the camera; some shelves have spilled. The low walls are balustrades. Crystals grow out of the cliffs.
+
+**Around the rooms.** Bookcases taller than the walls and columns whose upper drums float above the break. Beyond them, columns, arches, statues and blocks; ivy at their feet.
+
+**Obstacles.** Every obstacle stays a crystal, because the Sentinel's beam bounces off them: a cluster on broken marble, or one cut hexagonal prism in a brass foot.
+
+**Unstable Glyph (hazard).** Ink that ate through the marble: near-black violet, with one slowly turning rune per tile. The border does not change.
+
+**Walking shelves (the Archivist, phase 3).** Walnut bookcases of the room's own kind, a clear step darker than the floor, as tall as before.
+
+**Not changed.** Room layouts, hazard tiles, the shelves' steps and timing, what reflects a beam, and every collision.
+
+**Acceptance.** As §7.
+
+## 9. Proposals for the other biomes
 
 | Biome | Dominant form | Material | Light | Focal pieces |
 |---|---|---|---|---|
-| Ruins | Broken circles, shelves | Blue-grey marble, brass, paper | Cool, from crystals and runes | Orrery, collapsed library, floating lectern |
 | Void | Shards that do not touch | Obsidian, glass | Violet, from below | Inverted stair, split arch, a room seen from outside |
 | Prison Heart | Looms at the scale of a building | Dark metal, taut thread | Magenta along the threads | Great wheel, spindle core, thread wall |
 
-Order: Ruins, Void, Prison Heart.
+Order: Void, Prison Heart.

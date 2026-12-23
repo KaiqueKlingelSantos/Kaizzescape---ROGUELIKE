@@ -41,6 +41,17 @@
 | Temporary boon | 6 % | — | — |
 | Rare sigil, choice of 2 | 1 % | — | — |
 
+### 1.3 Ruins odds
+
+| Reward | Reading Desk | Ink Well of Light | Unstable Prism |
+|---|---|---|---|
+| Nothing | 33 % | — | 60 % |
+| Gold, 3–6 | 38 % | — | 40 % |
+| Mana, 30 | 18 % | — | — |
+| Heal | 4 % (6 % of max HP) | 100 % (12 %) | — |
+| Temporary boon | 6 % | — | — |
+| Rare sigil, choice of 2 | 1 % | — | — |
+
 ## 2. Budget per Forest floor
 
 Average of 2,000 generated floors, breaking everything:
@@ -62,5 +73,9 @@ Average of 1,000 generated floors, breaking everything: 21.5 objects (17.2 jars,
 ### 2.2 Budget per Citadel floor
 
 Average of 1,000 generated floors, breaking everything: 21.4 objects (17.2 trunks, 1.5 basins, 2.8 casks), 35.8 gold before the floor multiplier (test limit 38), healing 22.0 % of max HP, 1.01 boons and 0.167 rare sigil choices (limit 0.2).
+
+### 2.3 Budget per Ruins floor
+
+Average of 1,000 generated floors, breaking everything: 21.4 objects (17.2 desks, 1.5 ink wells, 2.8 prisms), 34.0 gold before the floor multiplier (test limit 38), healing 22.0 % of max HP, 1.01 boons and 0.176 rare sigil choices (limit 0.2).
 
 Gold and healing here are the run's own currencies. Objects never pay Echoes.

@@ -50,6 +50,16 @@ Draw calls / triangles. All 12 scenes are within the limits of §1.
 
 All 12 scenes are within the limits of §1. The paving and pool code is shared, so the Forest and the Catacombs were measured again on Low and Medium: within the limits.
 
+### 2.3 Ruins, after
+
+| Preset | Empty room | 10 enemies | Boss, phase 3 |
+|---|---|---|---|
+| Low | 27 / 92,953 | 132 / 111,440 | 50 / 114,367 |
+| Medium | 45 / 211,756 | 150 / 231,089 | 68 / 220,146 |
+| High, Ultra | 63 / 314,558 | 218 / 344,590 | 89 / 319,646 |
+
+All 12 scenes are within the limits of §1. Ten Ruins enemies cost more draws than ten of any biome above, because their parts float apart and each keeps its own mesh.
+
 ## 3. Where the cost goes
 
 - **One material per surface.** Kit pieces are merged per chunk and share one program. Small lights are baked into the ground map, not drawn as real lights.

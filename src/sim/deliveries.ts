@@ -2,7 +2,7 @@ import { COMBAT, LOOM } from '../data/balance';
 import type { ElementId } from '../data/elements';
 import { applyDamage } from '../combat/damage';
 import type { CastNode } from '../magic/compiler';
-import { canReach, moveActor, rayFreeDistance } from './motion';
+import { canReach, moveActor, rayFreeDistance, distToSegment } from './motion';
 import { hitPropsCircle, hitPropsSegment } from './props';
 import { TEAM_ENEMY, TEAM_PLAYER, type AreaZone, type BeamSegment, type DamagePacket, type Orbital, type Projectile } from './types';
 import type { World } from './world';
@@ -57,14 +57,6 @@ export function scheduleDetonation(world: World, x: number, y: number, packet: D
   world.addTimer(COMBAT.detonateFuse, () =>
     explode(world, x, y, COMBAT.detonateRadius * areaMul, { ...packet, amount: packet.amount * COMBAT.detonateDamage }, color),
   );
-}
-
-function distToSegment(px: number, py: number, s: BeamSegment): number {
-  const vx = s.x1 - s.x0;
-  const vy = s.y1 - s.y0;
-  const len2 = vx * vx + vy * vy || 1;
-  const t = Math.max(0, Math.min(1, ((px - s.x0) * vx + (py - s.y0) * vy) / len2));
-  return length(px - (s.x0 + vx * t), py - (s.y0 + vy * t));
 }
 
 export function castBeam(

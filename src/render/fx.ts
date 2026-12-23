@@ -169,7 +169,7 @@ export class FxView {
     return o;
   }
 
-  beam(segments: BeamSegment[], color: number, width: number): void {
+  beam(segments: BeamSegment[], color: number, width: number, gain = 1): void {
     for (const s of segments) {
       const len = Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
       if (len < 0.05) continue;
@@ -183,7 +183,7 @@ export class FxView {
         m.position.set((s.x0 + s.x1) / 2, 0.9, (s.y0 + s.y1) / 2);
         m.rotation.set(0, -Math.atan2(s.y1 - s.y0, s.x1 - s.x0), 0);
         m.scale.set(len, w, w);
-        (m.material as THREE.MeshBasicMaterial).color.copy(layer === 0 ? hdr(color, 2.2) : hdr(0xffffff, 3));
+        (m.material as THREE.MeshBasicMaterial).color.copy(layer === 0 ? hdr(color, 2.2 * gain) : hdr(0xffffff, 3 * gain));
         this.transients.push({ obj: m, life: 0.16, maxLife: 0.16, kind: 'beam', radius: w });
       }
       this.particles.burst(s.x1, s.y1, 0.9, color, { count: 5, speed: 4, life: 0.25, size: 0.2, drag: 3 });

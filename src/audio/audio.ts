@@ -329,6 +329,18 @@ export class AudioEngine {
       this.tone(bus, 740, 0.08, { wave: 'square', gain: 0.03, filter: 1600 });
       this.tone(bus, 95, 0.3, { wave: 'triangle', gain: 0.12, endFreq: 42 });
       this.hiss(bus, 0.35, { gain: 0.11, type: 'lowpass', freq: 1300, endFreq: 220 });
+    } else if (material === 'paper') {
+      // A desk going over: one knock of wood, then leaves in the air.
+      this.tone(bus, 175, 0.12, { wave: 'triangle', gain: 0.09, endFreq: 80 });
+      for (let i = 0; i < 5; i++) this.hiss(bus, 0.09, { gain: 0.05 - i * 0.006, type: 'bandpass', freq: 3000 + (i % 3) * 700, endFreq: 1800, q: 1.4, delay: 0.03 + i * 0.05 });
+    } else if (material === 'ink') {
+      // A glass stopper, then something heavy and bright poured out.
+      this.tone(bus, 1760, 0.12, { wave: 'sine', gain: 0.03 });
+      this.hiss(bus, 0.26, { gain: 0.07, type: 'lowpass', freq: 1500, endFreq: 420 });
+      this.tone(bus, 880, 0.4, { wave: 'sine', gain: 0.04, delay: 0.06, endFreq: 1174 });
+    } else if (material === 'crystal') {
+      for (const [i, f] of [2637, 2093, 3136, 1568].entries()) this.tone(bus, f, 0.22 - i * 0.02, { wave: 'sine', gain: 0.035, delay: i * 0.022 });
+      this.hiss(bus, 0.16, { gain: 0.08, type: 'highpass', freq: 3400 });
     } else if (material === 'bronze') {
       this.tone(bus, 120, 0.2, { wave: 'square', gain: 0.05, filter: 600, endFreq: 70 });
     } else this.hiss(bus, 0.3, { gain: 0.1, type: 'lowpass', freq: 1100, endFreq: 250 });

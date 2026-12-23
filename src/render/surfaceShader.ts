@@ -129,6 +129,16 @@ const SLAB_OF = {
   vec2 e = min( f, vec2( len, 1.15 ) - f );
   return vec2( fract( sin( dot( vec2( col, row ), vec2( 12.99, 78.23 ) ) ) * 437.58 ), clamp( ( min( e.x, e.y ) + ( a.b - 0.5 ) * 0.07 ) * 3.2, 0.0, 1.0 ) );
 }`,
+  // Octagons on a 1.5 m grid. Their ids stay in the lighter part of the tone range; the corner stones take slab[0].
+  inlaid: /* glsl */ `vec2 kzsSlabAt( vec4 a, vec2 p ) {
+  vec2 g = p / 1.5;
+  float nick = ( a.b - 0.5 ) * 0.04;
+  vec2 q = abs( fract( g + 0.5 ) - 0.5 ) * 1.5;
+  float corner = 0.32 - q.x - q.y;
+  if ( corner > 0.0 ) return vec2( 0.1368, clamp( ( corner * 0.707 + nick ) * 5.0, 0.0, 1.0 ) );
+  vec2 h = fract( sin( vec2( dot( floor( g ), vec2( 12.99, 78.23 ) ), dot( floor( g ), vec2( 39.35, 11.14 ) ) ) ) * 437.58 );
+  return vec2( ( floor( h.x * 6.99 ) + 0.55 + 0.43 * h.y ) / 7.31, clamp( ( min( min( q.x, q.y ), - corner * 0.707 ) + nick ) * 5.0, 0.0, 1.0 ) );
+}`,
 } as const;
 
 /** Earth, growth and broken paving. The vertex color stays white on plain floor and carries the tint of a hazard tile. */

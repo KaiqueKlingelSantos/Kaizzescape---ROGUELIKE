@@ -1,5 +1,5 @@
 import type { TileMap } from '../world/tilemap';
-import type { Actor } from './types';
+import type { Actor, BeamSegment } from './types';
 import { length } from '../core/math';
 
 /**
@@ -98,4 +98,13 @@ export function hasLineOfSight(map: TileMap, x0: number, y0: number, x1: number,
   const dist = length(dx, dy);
   if (dist < 1e-4) return true;
   return rayFreeDistance(map, x0, y0, dx / dist, dy / dist, dist, 0.3) >= dist - 0.31;
+}
+
+/** Distance from a point to a beam segment. */
+export function distToSegment(px: number, py: number, s: BeamSegment): number {
+  const vx = s.x1 - s.x0;
+  const vy = s.y1 - s.y0;
+  const len2 = vx * vx + vy * vy || 1;
+  const t = Math.max(0, Math.min(1, ((px - s.x0) * vx + (py - s.y0) * vy) / len2));
+  return length(px - (s.x0 + vx * t), py - (s.y0 + vy * t));
 }

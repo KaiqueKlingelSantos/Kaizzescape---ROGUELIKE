@@ -4,6 +4,8 @@ import * as crypt from './catacombKit';
 import * as citadel from './citadelKit';
 import * as forest from './forestKit';
 import * as hearth from './hearthKit';
+import * as ruins from './ruinsKit';
+import { RUINS_LANDMARKS } from './ruinsLandmarks';
 import { waterTile } from '../blackWater';
 
 /**
@@ -89,6 +91,24 @@ export const LEVEL_KITS: Record<string, LevelKit> = {
     raised: citadel.clotBlock,
     boundary: citadel.CITADEL_BOUNDARY,
     landmarks: citadel.CITADEL_LANDMARKS,
+  },
+  'biome.arcane_ruins': {
+    square: true,
+    wallHigh: ruins.wallHigh,
+    wallLow: ruins.wallLow,
+    cliff: ruins.cliff,
+    ring: ruins.ring,
+    obstacle: (kind, fine) => (kind ? ruins.prism(fine) : ruins.cluster(fine)),
+    pillar: ruins.pillar,
+    run: ruins.ridge,
+    glowDecor: ruins.sprouts,
+    scatter: ruins.leaf,
+    door: ruins.dial,
+    doorThreads: forest.doorThreads,
+    hazard: waterTile,
+    raised: ruins.risenShelf,
+    boundary: ruins.RUINS_BOUNDARY,
+    landmarks: RUINS_LANDMARKS,
   },
   'biome.hearth': {
     wallHigh: hearth.wallHigh,

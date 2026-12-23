@@ -143,7 +143,7 @@ export class WorldView {
       this.numbers.spawn(e.x, e.y, 0, { text: contentName(`react.${e.id}`, e.name), color: hexToCss(e.color), big: true });
       this.r.kickAberration(POST.aberration.reaction);
     }));
-    s.push(ev.on('beam', (e) => this.fx.beam(e.segments, e.color, e.width)));
+    s.push(ev.on('beam', (e) => this.fx.beam(e.segments, e.color, e.width, e.gain)));
     s.push(ev.on('chainArc', (e) => this.fx.arc(e.points, e.color)));
     s.push(ev.on('telegraph', (t) => this.telegraphs.add(t)));
     s.push(ev.on('telegraphCancel', (t) => this.telegraphs.cancel(t.id)));

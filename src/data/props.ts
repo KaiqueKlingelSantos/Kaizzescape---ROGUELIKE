@@ -10,10 +10,11 @@ import type { StatModifier } from './relics';
 export type PropKindId =
   | 'prop.forest.cocoon' | 'prop.forest.sap_bloom' | 'prop.forest.sporeswell'
   | 'prop.catacombs.votive_jar' | 'prop.catacombs.candle_shrine' | 'prop.catacombs.cracked_bell'
-  | 'prop.citadel.war_trunk' | 'prop.citadel.surgeon_basin' | 'prop.citadel.blood_cask';
+  | 'prop.citadel.war_trunk' | 'prop.citadel.surgeon_basin' | 'prop.citadel.blood_cask'
+  | 'prop.ruins.reading_desk' | 'prop.ruins.ink_well' | 'prop.ruins.unstable_prism';
 
 /** Drives the break sound and the debris. */
-export type PropMaterial = 'silk' | 'sap' | 'spore' | 'clay' | 'wax' | 'bronze' | 'wood' | 'silver' | 'cask';
+export type PropMaterial = 'silk' | 'sap' | 'spore' | 'clay' | 'wax' | 'bronze' | 'wood' | 'silver' | 'cask' | 'paper' | 'ink' | 'crystal';
 
 export type PropRewardType = 'none' | 'gold' | 'heal' | 'mana' | 'boon' | 'sigil';
 
@@ -33,7 +34,7 @@ export interface PropBlast {
   /** Seconds between the first hit and the burst (the warning on the ground lasts exactly this long). */
   readonly fuse: number;
   readonly radius: number;
-  readonly effect: PropExplosion | PropShove;
+  readonly effect: PropExplosion | PropShove | PropSplit;
 }
 
 /** Hurts whoever stands in the radius, and lights or breaks the objects in it. */
@@ -50,6 +51,22 @@ export interface PropShove {
   readonly kind: 'shove';
   /** Outward speed in tiles per second at the center; about a tenth of it is the distance covered. */
   readonly speed: number;
+}
+
+/**
+ * Splits the spell that struck it into evenly spaced rays, the first one carrying on in the same direction. Whoever
+ * stands between two rays is safe. The rays reach `length`; the blast's `radius` holds the same number.
+ */
+export interface PropSplit {
+  readonly kind: 'split';
+  readonly rays: number;
+  readonly length: number;
+  /** Half the width of a ray. */
+  readonly width: number;
+  readonly enemyDamage: number;
+  readonly playerDamage: number;
+  /** Element of the rays when nothing elemental struck it (a dash, a blade). */
+  readonly element: ElementId;
 }
 
 export interface PropDef {
@@ -155,6 +172,35 @@ export const PROPS: readonly PropDef[] = [
     ],
     blast: { fuse: 0.75, radius: 2.8, effect: { kind: 'explosion', enemyDamage: 42, playerDamage: 15, element: 'blood' } },
   },
+  {
+    // Plain: a study abandoned mid-sentence. The most mana of any plain object: scholars left more thought than coin.
+    id: 'prop.ruins.reading_desk', name: 'Reading Desk', biome: 'biome.arcane_ruins',
+    hp: 18, radius: 0.45, material: 'paper', resist: { fire: -0.5, arcane: 0.5 }, accent: 0xffcf8a,
+    rewards: [
+      { type: 'none', weight: 33 },
+      { type: 'gold', weight: 38, min: 3, max: 6 },
+      { type: 'mana', weight: 18, min: 30, max: 30 },
+      { type: 'heal', weight: 4, min: 0.06, max: 0.06 },
+      { type: 'boon', weight: 6 },
+      { type: 'sigil', weight: 1, min: 2, max: 2 },
+    ],
+  },
+  {
+    // Heals, always: the ink the Archivist could not use, because what it writes comes true.
+    id: 'prop.ruins.ink_well', name: 'Ink Well of Light', biome: 'biome.arcane_ruins',
+    hp: 12, radius: 0.42, material: 'ink', resist: { shadow: -0.5, light: 0.5 }, accent: 0xffe6a0,
+    rewards: [{ type: 'heal', weight: 100, min: 0.12, max: 0.12 }],
+  },
+  {
+    // Dangerous: hands the spell on in five directions. Aim it and stand where you struck from.
+    id: 'prop.ruins.unstable_prism', name: 'Unstable Prism', biome: 'biome.arcane_ruins',
+    hp: 1, radius: 0.45, material: 'crystal', resist: {}, accent: 0xe79aff,
+    rewards: [
+      { type: 'none', weight: 60 },
+      { type: 'gold', weight: 40, min: 3, max: 6 },
+    ],
+    blast: { fuse: 0.7, radius: 5.5, effect: { kind: 'split', rays: 5, length: 5.5, width: 0.4, enemyDamage: 48, playerDamage: 15, element: 'arcane' } },
+  },
 ];
 
 const PROP_BY_ID = new Map<string, PropDef>(PROPS.map((p) => [p.id, p]));
@@ -201,6 +247,12 @@ export const PROP_TABLES: Readonly<Record<string, PropTable>> = {
     plainId: 'prop.citadel.war_trunk',
     healId: 'prop.citadel.surgeon_basin', healPerFloor: [1, 2],
     blastId: 'prop.citadel.blood_cask', blastChance: 0.4,
+  },
+  'biome.arcane_ruins': {
+    plain: { start: [2, 2], combat: [1, 2], elite: [2, 3], treasure: [2, 2], event: [1, 1] },
+    plainId: 'prop.ruins.reading_desk',
+    healId: 'prop.ruins.ink_well', healPerFloor: [1, 2],
+    blastId: 'prop.ruins.unstable_prism', blastChance: 0.4,
   },
 };
 

@@ -1,11 +1,11 @@
-import { DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER, type Actor } from './types';
-import type { ElementId } from '../data/elements';
-import { getProp, PROP_RULES, type PropDef, type PropExplosion, type PropShove } from '../data/props';
+import { DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER, type Actor, type BeamSegment } from './types';
+import { ELEMENTS, type ElementId } from '../data/elements';
+import { getProp, PROP_RULES, type PropDef, type PropExplosion, type PropShove, type PropSplit } from '../data/props';
 import { applyDamage, makePacket } from '../combat/damage';
 import { length } from '../core/math';
 import type { Floor } from '../world/dungeon';
 import type { PropSpec } from '../world/props';
-import { canReach, hasLineOfSight } from './motion';
+import { canReach, distToSegment, hasLineOfSight, rayFreeDistance } from './motion';
 import type { World } from './world';
 
 /**
@@ -22,6 +22,8 @@ export interface Prop extends Omit<PropSpec, 'x' | 'y'> {
   broken: boolean;
   /** Seconds until a dangerous object bursts; −1 while its fuse is not lit. */
   fuse: number;
+  /** What lit a prism: the direction of the blow and its element, kept for the rays. */
+  lit?: { readonly angle: number; readonly element: ElementId };
 }
 
 export function createProps(floor: Floor): Prop[] {
@@ -99,14 +101,24 @@ function damageProp(world: World, p: Prop, amount: number, elements: readonly El
     return;
   }
   p.hp = 0;
-  if (p.def.blast) lightFuse(world, p);
+  if (p.def.blast) lightFuse(world, p, elements, srcX, srcY);
   else breakProp(world, p);
 }
 
-function lightFuse(world: World, p: Prop): void {
+function lightFuse(world: World, p: Prop, elements: readonly ElementId[], srcX: number, srcY: number): void {
   const blast = p.def.blast!;
   p.fuse = blast.fuse;
   world.events.emit('propFuse', { index: p.index, x: p.x, y: p.y, duration: blast.fuse });
+  if (blast.effect.kind === 'split') {
+    const fx = blast.effect;
+    p.lit = { angle: Math.atan2(p.y - srcY, p.x - srcX), element: elements[0] ?? fx.element };
+    for (let i = 0; i < fx.rays; i++) {
+      const angle = rayAngle(p, fx, i);
+      const reach = rayFreeDistance(world.map, p.x, p.y, Math.cos(angle), Math.sin(angle), fx.length);
+      world.events.emit('telegraph', { id: world.nextId(), kind: 'line', x: p.x, y: p.y, radius: reach, angle, arcDeg: 0, width: fx.width * 2, duration: blast.fuse, actorId: 0 });
+    }
+    return;
+  }
   world.events.emit('telegraph', { id: world.nextId(), kind: 'circle', x: p.x, y: p.y, radius: blast.radius, angle: 0, arcDeg: 360, width: 0, duration: blast.fuse, actorId: 0 });
 }
 
@@ -125,6 +137,7 @@ export function updateProps(world: World, dt: number): void {
 function burst(world: World, p: Prop): void {
   const blast = p.def.blast!;
   if (blast.effect.kind === 'shove') toll(world, p, blast.radius, blast.effect);
+  else if (blast.effect.kind === 'split') splitSpell(world, p, blast.effect);
   else detonate(world, p, blast.radius, blast.effect);
 }
 
@@ -165,6 +178,31 @@ function toll(world: World, p: Prop, radius: number, fx: PropShove): void {
     }
   }
   hitPropsCircle(world, p.x, p.y, radius, PROP_RULES.bodyDamage, [], p.x, p.y);
+}
+
+/** Ray `i` of a lit prism: evenly spaced, the first one carrying on from the blow. */
+const rayAngle = (p: Prop, fx: PropSplit, i: number) => p.lit!.angle + (i / fx.rays) * Math.PI * 2;
+
+/** The prism lets the spell go: each ray stops at a wall and nobody is hurt by two of them. */
+function splitSpell(world: World, p: Prop, fx: PropSplit): void {
+  const { element } = p.lit!;
+  const segments: BeamSegment[] = [];
+  for (let i = 0; i < fx.rays; i++) {
+    const a = rayAngle(p, fx, i);
+    const reach = rayFreeDistance(world.map, p.x, p.y, Math.cos(a), Math.sin(a), fx.length);
+    segments.push({ x0: p.x, y0: p.y, x1: p.x + Math.cos(a) * reach, y1: p.y + Math.sin(a) * reach });
+  }
+  world.events.emit('beam', { segments, color: ELEMENTS[element].color, width: fx.width, gain: 0.32 });
+  world.events.emit('shake', { trauma: 0.18 });
+  const base = { sourceTeam: TEAM_ENEMY, sourceX: p.x, sourceY: p.y, knockback: 4 };
+  const crossed = (a: Actor) => segments.some((s) => distToSegment(a.x, a.y, s) <= fx.width + a.radius);
+  for (const a of world.queryTeam(TEAM_ENEMY, p.x, p.y, fx.length + fx.width)) {
+    if (crossed(a)) applyDamage(world, a, makePacket({ ...base, amount: fx.enemyDamage * world.run.floorHpMul(), elements: [element], flags: DMG_NO_REACT | DMG_NO_CRIT }));
+  }
+  for (const a of world.queryTeam(TEAM_PLAYER, p.x, p.y, fx.length + fx.width)) {
+    if (crossed(a)) applyDamage(world, a, makePacket({ ...base, amount: fx.playerDamage * world.run.floorDamageMul(), flags: DMG_NO_REACT | DMG_NO_CRIT | DMG_NO_STATUS }));
+  }
+  for (const s of segments) hitPropsSegment(world, s.x0, s.y0, s.x1, s.y1, fx.width, fx.enemyDamage, [element]);
 }
 
 function breakProp(world: World, p: Prop): void {

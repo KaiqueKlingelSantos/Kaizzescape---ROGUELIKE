@@ -15,7 +15,8 @@ As of 2026-12-23. Status words are defined in `QUALITY_GATES.md` §1.
 | 3 | Room shapes, Catacombs | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/world/PROCEDURAL_GENERATION.md` §4.1; 8 new shape tests |
 | 3 | Destructible objects, Catacombs | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/world/DESTRUCTIBLE_OBJECTS.md` §1.1; `tests/catacomb-props.test.ts` |
 | 3 | Destructible objects, Citadel | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/world/DESTRUCTIBLE_OBJECTS.md` §1.2; `tests/citadel-props.test.ts` |
-| 3 | Citadel room shapes; shapes and objects for Ruins and Void; events | NÃO INICIADA | Proposal in `docs/world/BIOME_IDENTITY.md`; order in `MASTER_DEVELOPMENT_PLAN.md` §4 |
+| 3 | Destructible objects, Ruins | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/world/DESTRUCTIBLE_OBJECTS.md` §1.3; `tests/ruins-props.test.ts` |
+| 3 | Citadel and Ruins room shapes; shapes and objects for Void; events | NÃO INICIADA | Proposal in `docs/world/BIOME_IDENTITY.md`; order in `MASTER_DEVELOPMENT_PLAN.md` §4 |
 | 4 | Loom audit | CONCLUÍDA | Summary in `MASTER_DEVELOPMENT_PLAN.md` §2 |
 | 4 | Reaction scaling, new synergies, sigil paths, hero changes | NÃO INICIADA | |
 | 5 | Painted sigils, seams and results | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual/art80/`; owner's review |
@@ -23,7 +24,8 @@ As of 2026-12-23. Status words are defined in `QUALITY_GATES.md` §1.
 | 5 | Visual overhaul, first slice (Forest, Hearth, four creatures, interface) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/`; owner's review |
 | 5 | Visual overhaul, Catacombs (rooms, objects, four enemies, two bosses) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/`; owner's review |
 | 5 | Visual overhaul, Citadel (rooms, objects, five enemies, Lady Hemora) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/`; owner's review |
-| 5 | Visual overhaul, Ruins, Void, Prison Heart and their creatures | NÃO INICIADA | `docs/visual-overhaul/IMPLEMENTATION_ROADMAP.md` |
+| 5 | Visual overhaul, Ruins (rooms, objects, five enemies, the Archivist) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/`; owner's review |
+| 5 | Visual overhaul, Void, Prison Heart and their creatures | NÃO INICIADA | `docs/visual-overhaul/IMPLEMENTATION_ROADMAP.md` |
 | 5 | Onboarding, accessibility gaps | NÃO INICIADA | |
 | 6 | Measurements on a real GPU and a Steam Deck | BLOQUEADA | Needs the hardware |
 | 7 | CI, error handling, final QA | NÃO INICIADA | |

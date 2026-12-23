@@ -8,11 +8,19 @@
 | 3b | Hearth: seven seam gates, plaza inlay, furniture (`HUB_REDESIGN.md`) | Implemented, awaiting the owner's review |
 | 4 | Rest of the Forest roster, second and third variations per room type | Not started |
 | 5a | Citadel: kit, nine focal pieces, cut-stone paving, Bloodfont, blood maze, three objects, five enemies, Lady Hemora | Implemented, awaiting the owner's review |
-| 5b | Ruins, Void, Prison Heart, in that order | Not started |
+| 5b | Ruins: kit, eleven focal pieces, inlaid marble, Unstable Glyph, walking shelves, three objects, five enemies, the Archivist | Implemented, awaiting the owner's review |
+| 5c | Void, Prison Heart, in that order | Not started |
 | 6 | Remaining screens: shop, map, results, settings | Restyled by shared styles only |
 | 7 | Measurement on a real GPU and a Steam Deck | Blocked: needs the hardware |
 
 A step is done when its captures were looked at, its budgets hold (`RENDER_BUDGET.md`) and every check in `VISUAL_QA.md` passes.
+
+## What the Ruins added
+
+- **Files:** `render/kits/ruinsKit.ts`, `ruinsLandmarks.ts`, `render/creatures/ruins.ts`, `ruinsBoss.ts`; the `inlaid` paving in `render/surfaceShader.ts`; the Unstable Glyph in `render/blackWater.ts`.
+- **New in play:** the three objects of `docs/world/DESTRUCTIBLE_OBJECTS.md` §1.3. The prism is a new kind of dangerous object (`PropSplit`), with safe gaps between its rays.
+- **Removed:** the primitive shelves, columns, crystals and creature models they replace.
+- **Unchanged:** room layouts, collision of the rooms, hazards' damage, what reflects a beam, enemy and boss rules, saves.
 
 ## What the Citadel added
 

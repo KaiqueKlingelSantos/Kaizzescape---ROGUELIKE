@@ -52,12 +52,37 @@ Triangles and meshes: Standard-Bearer 2,986 / 6; Shieldbearer 3,454 / 5; Executi
 
 Known flaws: the banner looks grey-blue from behind; the Gargoyle's cornice is mostly hidden; the Hound shows one front leg from the front; Hemora's gem turns pinkish on screen, and her cape lifts high at a full run.
 
-## 4. Next
+## 4. The Arcane Ruins
+
+The academy's tools kept working after the last reader left. One rule joins them: **nothing here has joints.** Paper, brass and crystal keep their places because a sentence says so, and there is a visible gap where a joint should be. Light sits in the writing.
+
+| Creature | Idea | Dominant form | The light |
+|---|---|---|---|
+| Wandering Glyph | A word that left its page | A broken brass ring, tilted, around a rune of thick strokes; ink drips below it | The rune and its core, which takes the adopted element |
+| Prismatic Sentinel | A lighthouse lens standing guard | A tall cut prism in brass claws over a marble plinth; four facets in orbit | The lens eye |
+| Bibliophage | A grimoire that learned to eat other books | A heavy open book on stubby clasp feet; its cover is the upper jaw, its pages a throat, brass teeth | Two eyes on the cover, the throat |
+| Paper Bird | A torn page, folded once in anger | A sharp folded dart with two broad creased wings, lines of writing on them | One bead of an eye |
+| Faceless Scribe | A robe that takes dictation | A tall narrow robe of overlapping pages, hollow under a wide collar; a blank porcelain oval floats in the hood; long quill | The nib, and one line on the mask |
+| The Archivist of a Thousand Hands (boss) | The librarian who rewrote himself as the library | A hunched mountain of robe, books and scrolls; behind it a great broken wheel of paper hands; an open grimoire held before it | The grimoire (weak point during a read), the ink core in the chest |
+
+Materials: walnut and ink-blue cloth, parchment, tarnished brass with worn edges, pale crystal. The floor is pale marble, so bodies are dark and their edges are brass or paper.
+
+Acceptance: same rig parts, pivots, heights and material marks (`adopt`, `grimoire`) as before; feet at y = 0 for those that stand; budgets of 1,000 triangles for the Paper Bird (it comes in swarms), 2,600 for the Glyph, 3,000 for the Sentinel, 3,400 for the Bibliophage, 3,600 for the Scribe, 14,000 for the Archivist; no more meshes than the model it replaces, or at most 7 (13 for the Archivist); the grimoire and the core show from the front and from 60° to each side.
+
+**Result.** Triangles / meshes: Glyph 1,494 / 7, Sentinel 1,564 / 6, Bibliophage 2,802 / 6, Paper Bird 166 / 5, Scribe 3,178 / 8, Archivist 13,898 / 13.
+
+Changed after the first fight captures:
+
+- The Glyph was a thin line whenever it walked sideways. It now leans back 57°, so its rune shows from every side; its height mark went from 2.0 to 1.7 m.
+- The Paper Bird got an outline on its body, like every other enemy.
+
+Known flaws: the Scribe's mask line is thin; the Bird's eye is tiny; the Archivist's book hides the lower tip of its core, one skirt book cuts a pleat, and its back is plainer than its front.
+
+## 5. Next
 
 | Family | Creatures | Direction |
 |---|---|---|
 | Forest | Duskstalker, shaman, Gloomwing, Bramblebomb, Lantern Stag | Same wood, spores and antlers; the Stag carries the shrine lamp |
-| Ruins | Wandering Glyph, Prism Sentinel, Bibliophage, Paper Bird, Scribe; the Archivist | Paper, brass and crystal, held by magic, not joints |
 | Void | Inverse Shard, Light Devourer, Unthreaded Weaver, Broken Hourglass; the Unraveler | Parts that do not touch and move out of step |
 | Prison Heart | The Hollow Sovereign, Your Echo | Crown, mantle and thread; no face |
 

@@ -467,8 +467,8 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       rimIntensity: 1.0,
       rimOffset: [16, 14, -18],
     },
-    fog: { color: 0x191e43, near: 48, far: 94, height: 0x2c3564, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
-    terrain: { groundY: -2.0, ground: 0x323759, groundVariation: 0.22, treeScale: 1.15, cliffShade: 0.32, wallOcclusion: 0.05 },
+    fog: { color: 0x1c2038, near: 48, far: 94, height: 0x2f3654, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.0, ground: 0x343951, groundVariation: 0.22, treeScale: 1.15, cliffShade: 0.32, wallOcclusion: 0.05 },
     grade: {
       contrast: 1.07,
       saturation: 0.92,
@@ -485,7 +485,7 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       canopy: { hue: [0.62, 0.72], sat: 0.14, light: [0.12, 0.19] },
       trunk: 0x2a2430,
       // Crystal pylons (every obstacle here is a crystal the prism beam reflects off).
-      rock: 0x4a5578,
+      rock: 0x525668,
       stump: 0x46527a,
       // Pages: parchment, kept inside the floor value band.
       grass: 0x8a8470,

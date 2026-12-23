@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-23 — Visual overhaul, fourth slice: the Arcane Ruins
+
+**Status: Implemented, awaiting the owner's review. The Void and the Prison Heart keep the old look.**
+
+**Built** (`docs/visual-overhaul/BIOME_REDESIGN.md` §8): bookcase walls, columns with floating drums and eleven focal pieces; inlaid marble; the Unstable Glyph and the walking shelves redrawn; Wandering Glyph, Prismatic Sentinel, Bibliophage, Paper Bird, Faceless Scribe and the Archivist of a Thousand Hands as new models; three breakable objects (Reading Desk, Ink Well of Light, Unstable Prism). The prism splits the spell that hits it into five rays. No external asset. Room layouts, enemy and boss rules and saves did not change.
+
+**Verified:** typecheck clean; 1,008 unit tests passed, 2 opt-in skipped; `npm run bench` 12/12; browser flows 78/78; `renderstats --check` OK on four presets; map edges OK in 16:9, 21:9 and on Low; `soak --hearth` OK. No real GPU or device was measured, no sound was heard, and no person has played it.
+
 ## 2026-12-23 — Visual overhaul, third slice: the Crimson Citadel
 
 **Status: Implemented, awaiting the owner's review. Three biomes keep the old look.**

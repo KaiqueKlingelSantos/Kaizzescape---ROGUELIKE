@@ -2,6 +2,25 @@
 
 > A change is approved after its captures were looked at and the checks below pass.
 
+## 000. Arcane Ruins (2026-12-23)
+
+| Check | Result |
+|---|---|
+| Types, build | Clean |
+| Unit tests | 1,008 passed, 2 opt-in skipped, in two halves |
+| Benchmark | 12/12 |
+| Browser flows | 78/78 |
+| Render budget | OK, 12 Ruins scenes; 6 Forest and 6 Citadel scenes (Low, Medium) |
+| Map edges, 16:9, 21:9 and Low | OK: near-black mean 0.0 % (limit 15 %), largest region 0.1 % (limit 10 %), contrast at least 3.49 (limit 1.5) |
+| Stability | `soak --hearth` OK, 21 floor visits |
+| Captures | Focal pieces (the secret room's on seed 2), rooms, objects, enemies and the boss looked at in the viewers; objects, fights and the three boss phases in the real build (`captures/ruins.jpg`, `captures/ruins-rooms.jpg`, `docs/visual/vo-ruins/`) |
+
+**Found in captures and fixed.** The Wandering Glyph was a thin line when seen from the side. The walking shelves of phase 3 were almost black. The prism's burst filled the screen with white. The Paper Bird had no outline.
+
+**Tests that changed subject.** The check on box skirts now runs on the Void, because the Ruins no longer use them. Two checks of this work were rewritten: the Glyph's length is measured along its new lean, and the Paper Bird must have one outline instead of none.
+
+Still open: the boss floor is plain; corridors have no focal piece; creature flaws are in `CREATURE_REDESIGN.md` §4.
+
 ## 00. Crimson Citadel (2026-12-23)
 
 | Check | Result |
@@ -87,7 +106,7 @@ Before and after: `captures/interface.jpg`, `captures/combat.jpg`, `captures/bos
 - The treasure chest is the plainest of the new objects.
 - A sigil's tooltip in the Loom covers part of the bag. Reaction names can cover the hero.
 - "Reduce flashing" was checked by tests, not by watching the running game.
-- Ruins, Void and Prison Heart keep the old look.
+- Void and Prison Heart keep the old look.
 - No person has played it, no sound was heard, no real device was used.
 
 ## 4. Test expectations that changed, and why

@@ -27,6 +27,9 @@ const CHIP_COLORS: Readonly<Record<PropMaterial, readonly number[]>> = {
   wood: [0x8a5c38, 0x5a3a26, 0x9a94a0],
   silver: [0xc4cedb, 0xe9e2d2, 0x8fd8f0],
   cask: [0x6b3a2a, 0x8a8490, 0xd01c34],
+  paper: [0xe8dcc0, 0x7a4a2e, 0xcfc0a0],
+  ink: [0x9aa0b4, 0xffe6a0, 0xc09040],
+  crystal: [0xd9b8ff, 0x8fe0ff, 0xc09040],
 };
 
 // ---------------------------------------------------------------- models
@@ -410,6 +413,130 @@ function bloodCaskGeometry(): THREE.BufferGeometry {
   ]);
 }
 
+const WALNUT: SurfacePaint = { base: 0x8a5636, mottle: 0x46291b, mottleSize: 7, edge: 0.45, foot: 0x241720, footHeight: 0.1 };
+const GILT: SurfacePaint = { base: 0xd9a64c, mottle: 0x7a5226, mottleSize: 8, edge: 0.6 };
+const PAGE = 0xeadfc4;
+
+/** An open book lying flat: two swelling pages on a cloth cover, with lines of writing. Its spine runs along z. */
+function openBook(w: number, d: number, cover: number): THREE.BufferGeometry[] {
+  const half = (s: number) => piece(warp(new THREE.BoxGeometry(w, 0.035, d, 4, 1, 1).translate((w / 2) * s, 0.03, 0), (p) => { p.y += p.y > 0.03 ? 0.045 * Math.sin(Math.min(1, Math.abs(p.x) / w) * Math.PI * 0.85) : 0; }), surface({ base: PAGE, mottle: 0xb8a47c, mottleSize: 7 }), 0.08, 50);
+  const line = (s: number, z: number, long: number) => piece(new THREE.BoxGeometry(long, 0.006, 0.013).translate((w * 0.5) * s, 0.092, z), 0x3a2c44);
+  return [
+    piece(new THREE.BoxGeometry(w * 2.12, 0.02, d * 1.08).translate(0, 0.008, 0), surface({ base: cover, mottle: 0x2a1a24 })),
+    half(1), half(-1),
+    ...[-1, 1].flatMap((s) => [-0.3, -0.1, 0.1, 0.3].map((t, i) => line(s, d * t, w * (i === 3 ? 0.36 : 0.62)))),
+  ];
+}
+
+/**
+ * A scholar's writing desk, left mid-sentence: a sloped walnut top on turned legs, an open book, a brass lamp still
+ * burning, a scroll hanging off the edge and more volumes stacked beneath.
+ */
+function readingDeskGeometry(): THREE.BufferGeometry {
+  const wood = surface({ ...WALNUT, seed: 4 }), gilt = surface(GILT);
+  const slope = 0.3;
+  const leg = (x: number, z: number, tall: number) => piece(turned([[0.05, 0], [0.034, 0.1], [0.052, tall * 0.55], [0.036, tall * 0.68], [0.055, tall]], 5), wood, 0, 45).translate(x, 0, z);
+  const onTop = (g: THREE.BufferGeometry, x: number, z: number, ry = 0) => put(g, [x, 0.75 - z * Math.tan(slope), z], [slope, ry, 0]);
+  const volume = (y: number, w: number, d: number, h: number, ry: number, color: number) => [
+    piece(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), surface({ base: color, mottle: 0x1c1420, mottleSize: 6, edge: 0.4 })).rotateY(ry).translate(-0.12, y, 0),
+    piece(new THREE.BoxGeometry(w * 0.94, h * 0.66, 0.02).translate(0, h / 2, d / 2 + 0.002), PAGE).rotateY(ry).translate(-0.12, y, 0),
+  ];
+  return merged([
+    onTop(piece(block(1.0, 0.07, 0.64, { chamfer: 0.02, wear: 0.01, seed: 8 }), wood), 0, 0),
+    onTop(piece(new THREE.BoxGeometry(0.98, 0.05, 0.035).translate(0, 0.09, 0.3), gilt), 0, 0),
+    piece(new THREE.BoxGeometry(0.88, 0.14, 0.5), wood).translate(0, 0.64, 0),
+    // The drawer front and its pull.
+    piece(new THREE.BoxGeometry(0.42, 0.085, 0.02).translate(0, 0.635, 0.255), surface({ ...WALNUT, base: 0xa56b42 })),
+    piece(blob([0.022, 0.022, 0.022], { detail: 0 }).translate(0, 0.635, 0.275), gilt),
+    leg(0.38, 0.2, 0.58), leg(-0.38, 0.2, 0.58), leg(0.38, -0.2, 0.58), leg(-0.38, -0.2, 0.58),
+    piece(new THREE.BoxGeometry(0.8, 0.04, 0.44), wood).translate(0, 0.15, 0),
+    ...volume(0.17, 0.36, 0.28, 0.08, 0.1, 0x8a2f3c), ...volume(0.25, 0.32, 0.26, 0.07, -0.2, 0x2f5f8a), ...volume(0.32, 0.28, 0.22, 0.06, 0.28, 0x3f7a52),
+    ...openBook(0.23, 0.34, 0x6a2a4c).map((g) => onTop(g.translate(0, 0.075, 0), -0.12, 0.02, 0.06)),
+    // The lamp: brass foot, glass flame. The one warm point that marks the object in the dark.
+    piece(turned([[0.09, 0], [0.075, 0.03], [0.022, 0.06], [0.022, 0.16], [0.07, 0.19], [0.05, 0.215], [0, 0.215]], 8), gilt).translate(0.36, 0.86, -0.17),
+    piece(turned([[0, 0], [0.055, 0.05], [0.048, 0.12], [0, 0.21]], 7), (p, _n, c) => c.set(0xff9a3a).lerp(tone(0xfff0c0), smooth(p.y * 7)), 1, 70).translate(0.36, 1.07, -0.17),
+    // A scroll unrolled over the front edge.
+    piece(warp(plate(0.5, [0.075, 0.08, 0.078, 0.08], 0.012, { cols: 2 }), (p) => { p.z += 0.03 * Math.sin(p.y * 13); }), surface({ base: PAGE, mottle: 0xb09a70, mottleSize: 6 }), 0.06, 60).translate(0.29, 0.22, 0.36),
+    piece(turned([[0, -0.09], [0.035, -0.09], [0.035, 0.09], [0, 0.09]], 6), surface({ base: 0xcdbb92, mottle: 0x8a744c })).rotateZ(Math.PI / 2).translate(0.29, 0.22, 0.37),
+    ...[0.32, 0.4, 0.48].map((y, i) => piece(new THREE.BoxGeometry(0.1 - i * 0.012, 0.012, 0.012).translate(0.29, y, 0.395), 0x3a2c44)),
+  ].map(faced));
+}
+
+/**
+ * An inkwell the size of a font, of the same marble as the academy: gold clasps, and ink that is light. A quill taller
+ * than a child stands in it, and what it last wrote still hangs in the air around the rim.
+ */
+function inkWellGeometry(): THREE.BufferGeometry {
+  const stone = surface({ base: 0xb0b4c6, mottle: 0x6c7088, mottleSize: 5, edge: 0.5, foot: 0x34364a, footHeight: 0.1, seed: 5 });
+  const gilt = surface(GILT);
+  const deep = tone(0xffb648), pale = tone(0xfff4cc);
+  const ink: Paint = (p, _n, c) => c.copy(deep).lerp(pale, smooth(1.1 - Math.hypot(p.x, p.z) * 3.4));
+  const clasp = (a: number) => piece(limb([polar(a, 0.27, 0.72), polar(a, 0.41, 0.56), polar(a, 0.45, 0.36), polar(a, 0.33, 0.1), polar(a, 0.42, 0.03)], [0.025, 0.032, 0.034, 0.032, 0.045], { sides: 4, rings: 6 }), gilt, 0, 60);
+  const spill = (a: number, low: number) => piece(limb([polar(a, 0.2, 0.75), polar(a, 0.29, 0.76), polar(a, 0.35, 0.62), polar(a, 0.445, low)], [0.045, 0.045, 0.03, 0.045], { sides: 4, rings: 5 }), (p, _n, c) => c.copy(pale).lerp(deep, smooth(1.4 - p.y * 1.6)), 0.8, 70);
+  // The feather: a bent shaft and one long vane, notched where barbs have parted.
+  const vane = warp(plate(0.62, [0.02, 0.1, 0.13, 0.1, 0.012], 0.016, { bow: 0.05, cols: 4 }), (p) => { if (Math.abs(p.x) > 0.05) p.y += 0.03 * Math.sin(p.y * 40) - Math.abs(p.x) * 0.5; });
+  const quill = [
+    piece(vane, (p, _n, c) => c.set(0xf4f0ff).lerp(tone(0x6f7fd0), smooth((p.y - 0.12) * 1.9)), 0.1, 60).translate(0, 0.24, 0),
+    piece(limb([[0, -0.1, 0], [0, 0.26, 0.012], [0, 0.84, 0]], [0.012, 0.018, 0.006], { sides: 4, rings: 3 }), gilt),
+  ].map((g) => put(g, polar(Math.PI * 0.9, 0.05, 0.74), [-0.12, toward(0), 0.32]));
+  /** Letters of light standing round the rim. */
+  const mark = (a: number, y: number, k: number) => [
+    piece(new THREE.BoxGeometry(0.022, 0.13 * k, 0.014), 0xffe9b0, 1),
+    piece(new THREE.BoxGeometry(0.08 * k, 0.022, 0.014).translate(0.03 * k, 0.045 * k, 0), 0xffe9b0, 1),
+  ].map((g) => put(g, polar(a, 0.5, y), [0, toward(a), 0.15]));
+  return merged([
+    piece(block(0.78, 0.09, 0.78, { chamfer: 0.05, wear: 0.02, seed: 6 }), stone),
+    piece(turned([[0.27, 0.08], [0.42, 0.18], [0.45, 0.34], [0.4, 0.52], [0.26, 0.64], [0.23, 0.69], [0.31, 0.75], [0.31, 0.79], [0.24, 0.79], [0.22, 0.73]], 12), stone, 0, 40),
+    piece(new THREE.TorusGeometry(0.255, 0.026, 4, 12).rotateX(Math.PI / 2).translate(0, 0.665, 0), gilt),
+    piece(turned([[0.23, 0.735], [0.12, 0.755], [0, 0.76]], 12), ink, 1, 80),
+    clasp(0.75), clasp(-0.75), clasp(Math.PI - 0.6), clasp(Math.PI + 0.6),
+    spill(0.12, 0.3), spill(-0.32, 0.44),
+    // A drop of the same light set in the belly, as a maker's mark.
+    piece(put(turned([[0, -0.09], [0.06, -0.04], [0.06, 0.01], [0, 0.11]], 6).scale(1, 1, 0.5), polar(0.42, 0.44, 0.36), [0, toward(0.42), 0]), 0xffd070, 0.7, 70),
+    piece(turned([[0.52, 0.012], [0.3, 0.02], [0, 0.022]], 11, { wobble: 0.2, seed: 3 }), 0x8a6a34, 0.16, 80),
+    ...quill, ...mark(0.95, 0.98, 1), ...mark(-0.95, 1.06, 0.8), ...mark(-1.7, 0.94, 0.9),
+  ]);
+}
+
+/**
+ * A three-sided prism too full of light to hold still: it stands crooked in a brass ring that snapped, cracked from
+ * foot to crown, throwing the colors it has already split onto the floor. Rose and gold, so it is never taken for the
+ * room's blue crystals.
+ */
+function unstablePrismGeometry(): THREE.BufferGeometry {
+  const gilt = surface(GILT);
+  const stone = surface({ base: 0x7c8094, mottle: 0x4a4d62, mottleSize: 5, edge: 0.5, seed: 8 });
+  const SPECTRUM = [0xff2f7a, 0xff8a1f, 0xffe04a, 0x2fe6a0, 0x3f8cff];
+  const rose = tone(0xb01080), violet = tone(0x4a10b0), gold = tone(0xf07a20), pale = tone(0xff9ae0);
+  const glass: Paint = (p, n, c) => {
+    // One face violet, one rose, one gold: the light takes a side before it breaks out.
+    const a = Math.atan2(n.z, n.x);
+    c.copy(violet).lerp(rose, smooth(0.5 + 0.8 * Math.cos(a - 0.5))).lerp(gold, 0.75 * smooth(0.2 + Math.cos(a - 2.2))).lerp(pale, 0.55 * smooth((p.y - 0.12) * 2.2) * smooth(0.4 + n.y));
+  };
+  const hang = (g: THREE.BufferGeometry) => put(g, [0, 0.2, 0], [0.1, toward(0) + 0.35, -0.15]);
+  const body = turned([[0.11, 0], [0.215, 0.24], [0.225, 0.76], [0, 1.3]], 3);
+  const crack = (pts: Vec3[]) => hang(piece(limb(pts, pts.map((_, i) => (i === 0 || i === pts.length - 1 ? 0.004 : 0.024)), { sides: 3, rings: pts.length }), 0xffffff, 1, 80));
+  /** A point on the face that looks at the camera: `u` across it, `y` up it. */
+  const on = (u: number, y: number): Vec3 => { const r = y < 0.24 ? 0.11 + (y / 0.24) * 0.105 : y < 0.76 ? 0.222 : 0.225 * (1 - (y - 0.76) / 0.54); const a = Math.PI / 3, w = r * Math.cos(Math.PI / 3); return [Math.cos(a) * w - Math.sin(a) * u * r, y, Math.sin(a) * w + Math.cos(a) * u * r]; };
+  const claw = (a: number) => piece(limb([polar(a, 0.42, 0.06), polar(a, 0.43, 0.24), polar(a, 0.3, 0.4), polar(a, 0.2, 0.52)], [0.06, 0.045, 0.04, 0.014], { sides: 4, rings: 4 }), gilt, 0, 60);
+  const shard = (a: number, r: number, y: number, k: number, i: number) => piece(put(turned([[0, -0.12], [0.055, 0], [0, 0.15]], 3).scale(k, k, k), polar(a, r, y), [0.5, a * 3, 0.4]), SPECTRUM[i], 0.8, 20);
+  /** A band of split color lying on the floor, widening as it goes. */
+  const beam = (i: number) => {
+    const a = -0.56 + i * 0.28;
+    return piece(warp(new THREE.BoxGeometry(0.1, 0.006, 0.34).translate(0, 0.012 + i * 0.001, 0.17), (p) => { p.x *= 0.7 + p.z * 1.8; }), SPECTRUM[i], 0.55).rotateY(toward(a)).translate(...polar(a, 0.4, 0));
+  };
+  return merged([
+    piece(turned([[0.42, 0], [0.43, 0.06], [0.33, 0.1], [0.26, 0.16], [0, 0.16]], 9, { wobble: 0.04, seed: 4 }), stone, 0, 40),
+    claw(0.55), claw(0.55 + (Math.PI * 2) / 3), claw(0.55 - (Math.PI * 2) / 3),
+    // The ring that held it, snapped where the prism outgrew it.
+    piece(put(new THREE.TorusGeometry(0.4, 0.03, 4, 14, Math.PI * 1.62).rotateX(Math.PI / 2), [0, 0.74, 0], [0.16, -0.75, 0.12]), gilt, 0, 60),
+    hang(piece(body, glass, 0.55, 10)),
+    crack([on(-0.5, 0.2), on(0.25, 0.4), on(-0.3, 0.62), on(0.3, 0.84), on(0, 1.02)]), crack([on(0.25, 0.4), on(0.75, 0.52), on(0.6, 0.68)]), crack([on(-0.3, 0.62), on(-0.75, 0.72)]),
+    shard(0.75, 0.44, 1.16, 1, 0), shard(-0.85, 0.45, 1.02, 0.85, 3), shard(2.6, 0.4, 1.3, 0.9, 1), shard(-0.55, 0.47, 0.5, 0.7, 4),
+    ...[0, 1, 2, 3, 4].map(beam),
+  ]);
+}
+
 const MODELS: Readonly<Record<PropKindId, () => THREE.BufferGeometry>> = {
   'prop.forest.cocoon': cocoonGeometry,
   'prop.forest.sap_bloom': sapBloomGeometry,
@@ -420,6 +547,9 @@ const MODELS: Readonly<Record<PropKindId, () => THREE.BufferGeometry>> = {
   'prop.citadel.war_trunk': warTrunkGeometry,
   'prop.citadel.surgeon_basin': surgeonBasinGeometry,
   'prop.citadel.blood_cask': bloodCaskGeometry,
+  'prop.ruins.reading_desk': readingDeskGeometry,
+  'prop.ruins.ink_well': inkWellGeometry,
+  'prop.ruins.unstable_prism': unstablePrismGeometry,
 };
 
 /** One object on its own, for the model gallery (tools/gallery.ts). */

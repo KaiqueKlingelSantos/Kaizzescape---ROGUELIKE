@@ -1,7 +1,7 @@
 # KAIZZESCAPE — Destructible Objects
 
-> **Status:** Forest, Catacombs and Citadel implemented, awaiting the owner's review. Other biomes: not started.
-> Rewards and odds: `REWARD_TABLES.md`. Captures: `captures/destructibles/forest-objects.jpg`, `abyssal_catacombs-objects.jpg` and `crimson_citadel-objects.jpg` (`node e2e/objects.mjs`).
+> **Status:** Forest, Catacombs, Citadel and Ruins implemented, awaiting the owner's review. Other biomes: not started.
+> Rewards and odds: `REWARD_TABLES.md`. Captures: `captures/destructibles/forest-objects.jpg`, `abyssal_catacombs-objects.jpg`, `crimson_citadel-objects.jpg` and `arcane_ruins-objects.jpg` (`node e2e/objects.mjs`).
 
 ## 1. The three Forest objects
 
@@ -33,6 +33,16 @@ The bell **shoves everyone outward and hurts nobody**: about 2.6 tiles at the ce
 
 The cask deals 42 blood damage to enemies, which leaves them bleeding, and 15 to the hero, before floor scaling. It uses the game's normal danger marking and can set off others.
 
+### 1.3 The three Ruins objects
+
+| Object | HP | Role | Reads as |
+|---|---|---|---|
+| **Reading Desk** (Mesa de Leitura) | 18 | Plain: any reward, or nothing. Fire deals 50 % more, arcane half | Walnut desk with an open book and a lit lamp |
+| **Ink Well of Light** (Tinteiro de Luz) | 12 | Always heals 12 % of max HP. Shadow deals 50 % more, light half | Marble inkwell full of golden light, with a tall quill |
+| **Unstable Prism** (Prisma Instável) | 1 | Dangerous: 0.7 s warning, five rays | Cracked rose crystal in a snapped brass ring, five bands of color at its foot |
+
+The prism **splits the spell that hits it into five evenly spaced rays**. The first carries on in the direction of the blow, so whoever struck it stands between two rays. Each ray is 5.5 tiles long, 0.8 wide, and stops at walls. A ray deals 48 damage to enemies and 15 to the hero, before floor scaling, and nobody is hurt by two. It has the element of the spell, or arcane when a dash or a plain hit lit it, and it leaves that element's status on enemies. The floor marks every ray for the whole warning. A ray lights the next prism in its own direction and breaks the objects in its way.
+
 ## 2. Rules
 
 - **No second combat system.** Objects take hits from the existing spells, Weave Strike, dash and enemy attacks. They are not actors: never targeted by homing or summons, and they do not use up pierce or bounces.
@@ -43,7 +53,7 @@ The cask deals 42 blood damage to enemies, which leaves them bleeding, and 15 to
 
 ## 3. Placement
 
-Seed streams `props` and `props.rewards`, after room shapes, so layouts and other loot do not change. Objects stay at room edges: 3.5 tiles from doors, 2.5 from the fight center, 1.2 from spawn points, 1.3 apart, never in narrow passages. Measured average: 20.1 objects per Forest floor (2,000 floors), 21.5 per Catacomb floor and 21.4 per Citadel floor (1,000 floors each), at most five in a room. Catacomb objects always stand on dry floor.
+Seed streams `props` and `props.rewards`, after room shapes, so layouts and other loot do not change. Objects stay at room edges: 3.5 tiles from doors, 2.5 from the fight center, 1.2 from spawn points, 1.3 apart, never in narrow passages. Measured average: 20.1 objects per Forest floor (2,000 floors), 21.5 per Catacomb floor and 21.4 per Citadel and per Ruins floor (1,000 floors each), at most five in a room. Catacomb objects always stand on dry floor.
 
 ## 4. Code
 
@@ -54,7 +64,7 @@ Seed streams `props` and `props.rewards`, after room shapes, so layouts and othe
 | Hits, fuse, break, reward | `src/sim/props.ts` |
 | Models, husks, chips | `src/render/propView.ts` |
 | Sound | `AudioEngine.prop` |
-| Tests | `tests/props.test.ts`, `tests/catacomb-props.test.ts`, `tests/citadel-props.test.ts`, `tests/prop-view.test.ts` |
+| Tests | `tests/props.test.ts`, `tests/catacomb-props.test.ts`, `tests/citadel-props.test.ts`, `tests/ruins-props.test.ts`, `tests/prop-view.test.ts` |
 
 To add an object: a row in `PROPS`, a model in `MODELS`, the biome's row in `PROP_TABLES`, and the Portuguese name in `src/data/contentText.ts`. The models are built in code by this project; no external asset is used.
 

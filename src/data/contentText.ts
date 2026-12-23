@@ -31,6 +31,9 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'prop.citadel.war_trunk': { name: 'Baú de Campanha' },
   'prop.citadel.surgeon_basin': { name: 'Bacia do Cirurgião' },
   'prop.citadel.blood_cask': { name: 'Barril de Sangue' },
+  'prop.ruins.reading_desk': { name: 'Mesa de Leitura' },
+  'prop.ruins.ink_well': { name: 'Tinteiro de Luz' },
+  'prop.ruins.unstable_prism': { name: 'Prisma Instável' },
   'boon.quick_sap': { name: 'Seiva Ágil', description: 'Você se move 12% mais rápido.' },
   'boon.deep_thread': { name: 'Fio Profundo', description: 'A mana volta 35% mais rápido.' },
 

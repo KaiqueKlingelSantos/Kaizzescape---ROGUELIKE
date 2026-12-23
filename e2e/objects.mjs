@@ -52,7 +52,7 @@ try {
     const name = kind.split('.').pop().replace('_', ' ');
     await shot(name, o);
     await stage('hitObject', o.index);
-    const steps = await page.evaluate((i) => window.__kzs.stage.objects()[i].broken, o.index) ? [['breaking', 0.12]] : [['warning', 0.45], ['ring', 0.28]];
+    const steps = await page.evaluate((i) => window.__kzs.stage.objects()[i].broken, o.index) ? [['breaking', 0.12]] : [['warning', 0.45], ['burst', 0.28]];
     for (const [label, s] of steps) { await stage('seconds', s); await shot(`${name}: ${label}`, o); }
     await stage('seconds', 1.5);
     await shot(`${name}: husk`, o);

@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { BiomeLook } from '../data/artDirection';
 
 /**
- * The flooded hazards (docs/visual-overhaul/BIOME_REDESIGN.md §6–7): Black Water in the Catacombs, dark and glassy
- * over drowned slabs, and the Bloodfont in the Citadel, thick and slow. The lit border (LevelView) still says where it
+ * The flooded hazards (docs/visual-overhaul/BIOME_REDESIGN.md §6–8): Black Water in the Catacombs, dark and glassy
+ * over drowned slabs, the Bloodfont in the Citadel, thick and slow, and the Unstable Glyph in the Ruins, ink that writes. The lit border (LevelView) still says where it
  * hurts; the surface never outshines it.
  */
 
@@ -47,11 +47,34 @@ diffuseColor.rgb = mix( diffuseColor.rgb * 4.2, diffuseColor.rgb * 1.6, kClot ) 
   light: 'totalEmissiveRadiance = totalEmissiveRadiance * ( 0.02 + 0.03 * kThread * ( 1.0 - kClot ) ) + vec3( 0.2, 0.075, 0.085 ) * smoothstep( 0.75, 1.5, kR.y + 0.5 * kR.z ) * ( 0.35 + 0.65 * kClot );',
 };
 
+const UNSTABLE_GLYPH: Liquid = {
+  key: 'unstable-glyph', roughness: 0.3, slope: '0.05',
+  color: /* glsl */ `// One letter a tile, turning in the ink: a broken ring, a second one inside, and three strokes.
+vec2 kT = floor( vKzsAt );
+float kH = fract( sin( dot( kT, vec2( 12.99, 78.23 ) ) ) * 437.58 );
+float kS = ( kH > 0.5 ? 1.0 : -1.0 ) * ( 0.16 + 0.12 * kH ), kC = kzsWater * kS + kH * 6.28;
+vec2 kL = mat2( cos( kC ), - sin( kC ), sin( kC ), cos( kC ) ) * ( vKzsAt - kT - 0.5 + kR.yz * 0.012 );
+float kD = length( kL ), kA0 = atan( kL.y, kL.x );
+float kW = 0.022;
+float kRune = ( 1.0 - smoothstep( kW, kW + 0.02, abs( kD - 0.36 ) ) ) * step( - 0.55, sin( kA0 * 3.0 + kH * 9.0 ) );
+kRune = max( kRune, ( 1.0 - smoothstep( kW, kW + 0.02, abs( kD - 0.13 - 0.08 * kH ) ) ) * step( - 0.2, sin( kA0 * 2.0 ) ) );
+vec2 kQ = abs( vec2( kL.x + kL.y * ( kH - 0.5 ), kL.y ) );
+kRune = max( kRune, ( 1.0 - smoothstep( kW, kW + 0.02, kQ.x ) ) * step( kQ.y, 0.31 ) );
+kRune = max( kRune, ( 1.0 - smoothstep( kW, kW + 0.02, abs( kL.y - 0.16 + kH * 0.3 ) ) ) * step( kQ.x, 0.2 ) );
+// The writing comes and goes, slowly and never all at once.
+kRune *= 0.55 + 0.45 * sin( kzsWater * 0.9 + kH * 20.0 );
+diffuseColor.rgb *= 0.75 + 0.5 * kR.x;`,
+  light: 'totalEmissiveRadiance = totalEmissiveRadiance * 0.012 + vec3( 0.42, 0.24, 0.72 ) * kRune * 0.75;',
+};
+
 export const blackWater = (look: BiomeLook, calm: boolean): Pool => pool(look, calm, BLACK_WATER);
 export const bloodfont = (look: BiomeLook, calm: boolean): Pool => pool(look, calm, BLOODFONT);
+export const unstableGlyph = (look: BiomeLook, calm: boolean): Pool => pool(look, calm, UNSTABLE_GLYPH);
+
+const POOLS: Record<string, typeof blackWater> = { 'biome.crimson_citadel': bloodfont, 'biome.arcane_ruins': unstableGlyph };
 
 /** The liquid of a flooded biome. */
-export const hazardPool = (biomeId: string, look: BiomeLook, calm: boolean): Pool => (biomeId === 'biome.crimson_citadel' ? bloodfont : blackWater)(look, calm);
+export const hazardPool = (biomeId: string, look: BiomeLook, calm: boolean): Pool => (POOLS[biomeId] ?? blackWater)(look, calm);
 
 /** `calm`: no moving normals (Low preset). */
 function pool(look: BiomeLook, calm: boolean, liquid: Liquid): Pool {

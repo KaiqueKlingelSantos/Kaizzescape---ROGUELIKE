@@ -277,8 +277,9 @@ export class LevelView {
       this.spikeGeo = sculpted ? sculpted.hazard(quality === 'high' || quality === 'ultra') : new THREE.ConeGeometry(0.09, 0.55, 4).translate(0, 0.27, 0);
       this.spikeMat = sculpted ? brambleMaterial(this.look) : new THREE.MeshStandardMaterial({ color: mats.hazardSpike, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.35, roughness: 0.7, flatShading: true });
     } else {
-      this.spikeGeo = new THREE.PlaneGeometry(this.look.kit.hazard === 'pool' ? 1 : 0.98, this.look.kit.hazard === 'pool' ? 1 : 0.98).rotateX(-Math.PI / 2);
-      if (this.look.kit.hazard === 'pool' && floor.kind !== 'hub' && LEVEL_KITS[biome.id]) this.water = hazardPool(biome.id, this.look, quality === 'low');
+      const poured = this.look.kit.hazard === 'pool' || (this.look.kit.hazard === 'glyph' && !!LEVEL_KITS[biome.id]);
+      this.spikeGeo = new THREE.PlaneGeometry(poured ? 1 : 0.98, poured ? 1 : 0.98).rotateX(-Math.PI / 2);
+      if (poured && floor.kind !== 'hub' && LEVEL_KITS[biome.id]) this.water = hazardPool(biome.id, this.look, quality === 'low');
       this.spikeMat = this.water?.material ?? new THREE.MeshStandardMaterial({ color: mats.hazardTile, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.06, roughness: 0.12, metalness: 0.25 });
     }
     const warn = ROLE_COLORS.arenaWarning;
@@ -1254,8 +1255,8 @@ export class LevelView {
     const blood = this.look.kit.raised === 'blood';
     const shelf = this.look.kit.raised === 'shelf';
     const threads = this.look.kit.raised === 'threads';
-    // Wax and clotted blood come from the biome's kit when it has one.
-    const poured = (blood || !this.look.kit.raised) && !!this.sculpted;
+    // Wax, clotted blood and shelves come from the biome's kit when it has one.
+    const poured = (blood || shelf || !this.look.kit.raised) && !!this.sculpted;
     // Wax: pale pillars with a drip. Blood (Hemora's maze): glossy coagulated blocks with a crusted lip. They are
     // dark like the room walls (a clear value step below the granite floor, also for colorblind players) and only
     // faintly crimson, so telegraphs and hostile projectiles stay the strongest reds on screen (C5 capture review).
@@ -1294,7 +1295,7 @@ export class LevelView {
       // Painted bark with a breath of the forest's accent, so the wall reads as Thornveil's.
       ? applySurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.02 }), this.sculpted!.shared, this.sculpted!.look, 'solid')
       : poured
-      ? applySurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: blood ? 0.3 : 0.5 }), this.sculpted!.shared, this.sculpted!.look, 'solid')
+      ? applySurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: blood ? 0.3 : shelf ? 0.9 : 0.5 }), this.sculpted!.shared, this.sculpted!.look, 'solid')
       : threads
       ? new THREE.MeshStandardMaterial({ color: 0x2e2030, roughness: 0.9, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.012, flatShading: true })
       : shelf

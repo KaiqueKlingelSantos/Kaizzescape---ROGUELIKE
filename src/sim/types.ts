@@ -523,7 +523,8 @@ export interface SimEvents {
   kill: { x: number; y: number; enemyId: string; elite: boolean; boss: boolean; actorId: number; color: number };
   explosion: { x: number; y: number; radius: number; color: number; element: ElementId | null; enemy: boolean };
   reaction: { x: number; y: number; id: ReactionId; name: string; color: number; radius: number };
-  beam: { segments: BeamSegment[]; color: number; width: number };
+  /** `gain` dims a fan of beams that share one origin, whose light adds up (1 when absent). */
+  beam: { segments: BeamSegment[]; color: number; width: number; gain?: number };
   chainArc: { points: Array<{ x: number; y: number }>; color: number };
   status: { targetId: number; status: StatusId };
   playerHurt: { amount: number; hp: number };

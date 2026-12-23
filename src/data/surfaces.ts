@@ -10,8 +10,8 @@ export interface SurfaceLook {
   growth: number;
   /** Paving slabs: two tones, one per slab. */
   slab: readonly [number, number];
-  /** `field`: irregular stones (default). `dressed`: rows of cut slabs along the walls. */
-  laid?: 'field' | 'dressed';
+  /** `field`: irregular stones (default). `dressed`: rows of cut slabs along the walls. `inlaid`: octagons with a dark stone (`slab[0]`) at each corner. */
+  laid?: 'field' | 'dressed' | 'inlaid';
   /** Share of stray slabs away from any path (0–1). */
   strayPaving: number;
   /** Paving at the heart of each room type (0–1): the worked floor tells a shrine from a wild clearing. */
@@ -80,6 +80,22 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     air: 0x2e2731,
     shaft: { color: 0xffc8a8, opacity: 0.08 },
   },
+  // An academy hall: inlaid marble almost everywhere. Crystals give the cool light, reading lamps the warm one.
+  'biome.arcane_ruins': {
+    earth: [0x4e5062, 0x62636f],
+    growth: 0x6a6a74,
+    slab: [0x4c4f5c, 0x868486],
+    laid: 'inlaid',
+    strayPaving: 0.86,
+    paving: { start: 0.98, combat: 0.94, elite: 0.98, treasure: 0.98, shop: 0.96, event: 0.98, secret: 0.7, boss: 0.99 },
+    hazardVein: { color: 0xff5a4a, strength: 0 },
+    contact: 0.38,
+    cool: { color: 0x8fa8ff, strength: 1.05 },
+    warm: { color: 0xffbe74, strength: 1.7 },
+    decorLight: { radius: 2.5, strength: 0.85 },
+    air: 0x262b42,
+    shaft: { color: 0xdfe4ff, opacity: 0.09 },
+  },
   // The Hearth is one swept court: paved almost everywhere, warm from the fire, lilac where the Weave is thin.
   'biome.hearth': {
     earth: [0x3c322c, 0x55463a],
@@ -113,7 +129,9 @@ export type LandmarkId =
   | 'cata.stair' | 'cata.ossuary' | 'cata.mourner' | 'cata.chainedBell' | 'cata.candleNiche' | 'cata.choirStalls'
   | 'cata.reliquaryTomb' | 'cata.waxAltar' | 'cata.chandlery' | 'cata.boneWell' | 'cata.bellFrame'
   | 'cit.gatehouse' | 'cit.bannerWall' | 'cit.siegeBow' | 'cit.colossus' | 'cit.watchPost' | 'cit.winch'
-  | 'cit.armory' | 'cit.bloodAltar' | 'cit.quartermaster' | 'cit.oubliette' | 'cit.regentSeat';
+  | 'cit.armory' | 'cit.bloodAltar' | 'cit.quartermaster' | 'cit.oubliette' | 'cit.regentSeat'
+  | 'arc.academyGate' | 'arc.orrery' | 'arc.fallenLibrary' | 'arc.scholar' | 'arc.lectern' | 'arc.telescope'
+  | 'arc.cabinet' | 'arc.runeCircle' | 'arc.bindery' | 'arc.weaverCage' | 'arc.greatIndex';
 
 export interface LandmarkLight { x: number; z: number; radius: number; strength: number; warm: boolean }
 
@@ -177,5 +195,18 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: 'cit.quartermaster', rooms: ['shop'], opens: true, halfWidth: 2.4, depth: 1.7, height: 3.5, lights: [lamp(0, 1.3, 5.8, 1.1)], shafts: [] },
     { id: 'cit.oubliette', rooms: ['secret'], opens: true, halfWidth: 1.8, depth: 1.7, height: 2.7, lights: [glow(0, 1.2, 5.2, 1.3)], shafts: [] },
     { id: 'cit.regentSeat', rooms: ['boss'], opens: true, halfWidth: 4.5, depth: 2.6, height: 6.6, lights: [lamp(-2.5, 1.3, 5, 1.1), lamp(2.5, 1.3, 5, 1.1), lamp(0, 1.5, 6.5, 1)], shafts: [-1.4, 1.4] },
+  ],
+  'biome.arcane_ruins': [
+    { id: 'arc.academyGate', rooms: ['start'], opens: true, halfWidth: 2.7, depth: 1.6, height: 4.1, lights: [lamp(-2.1, 1.1, 4, 0.9), lamp(1.9, 1.2, 4, 0.9), glow(0, 1.1, 4.2, 0.9)], shafts: [] },
+    { id: 'arc.orrery', rooms: ['combat'], opens: true, halfWidth: 2.6, depth: 1.9, height: 3.9, lights: [lamp(0, 1.2, 5, 1.05), glow(-1.6, 1.1, 3.4, 0.7)], shafts: [0.9] },
+    { id: 'arc.fallenLibrary', rooms: ['combat'], opens: true, halfWidth: 2.9, depth: 1.5, height: 3.6, lights: [lamp(-1.4, 1.1, 4.2, 0.95), lamp(2.3, 1.1, 4, 0.9), glow(0.6, 1.0, 3.6, 0.8)], shafts: [0.2] },
+    { id: 'arc.scholar', rooms: ['combat', 'event'], opens: true, halfWidth: 1.9, depth: 1.8, height: 4.3, lights: [lamp(-1.4, 1.1, 3.8, 0.85), lamp(1.4, 1.1, 3.8, 0.85), glow(0, 1.2, 4, 0.9)], shafts: [-0.6] },
+    { id: 'arc.lectern', rooms: ['combat', 'elite', 'boss'], opens: true, fallback: true, halfWidth: 1.1, depth: 1.1, height: 2.4, lights: [lamp(0.6, 1.1, 3.8, 0.9), glow(-0.3, 1.0, 3.2, 0.7)], shafts: [] },
+    { id: 'arc.telescope', rooms: ['elite'], opens: true, halfWidth: 2.7, depth: 2.0, height: 3.7, lights: [lamp(1.9, 1.2, 4.2, 0.95), lamp(-1.6, 1.2, 4.2, 0.95)], shafts: [-1.4] },
+    { id: 'arc.cabinet', rooms: ['treasure'], opens: true, halfWidth: 2.2, depth: 1.8, height: 3.3, lights: [lamp(0, 1.3, 5.5, 1.1), glow(1.6, 1.1, 3, 0.7)], shafts: [0] },
+    { id: 'arc.runeCircle', rooms: ['event'], opens: true, halfWidth: 2.4, depth: 1.7, height: 3.6, lights: [glow(0, 1.2, 5.5, 1.2), lamp(-1.9, 1.1, 3.4, 0.8), lamp(1.9, 1.1, 3.4, 0.8)], shafts: [] },
+    { id: 'arc.bindery', rooms: ['shop'], opens: true, halfWidth: 2.4, depth: 1.7, height: 3.1, lights: [lamp(0.9, 1.3, 5.2, 1.05), lamp(-1.0, 1.2, 4.4, 0.9)], shafts: [] },
+    { id: 'arc.weaverCage', rooms: ['secret'], opens: true, halfWidth: 1.8, depth: 1.7, height: 2.8, lights: [lamp(0, 1.2, 5, 1.2), glow(1.4, 1.1, 3.2, 0.8)], shafts: [0] },
+    { id: 'arc.greatIndex', rooms: ['boss'], opens: true, halfWidth: 4.5, depth: 2.6, height: 6.6, lights: [lamp(-2.4, 1.3, 5, 1.05), lamp(2.4, 1.3, 5, 1.05), glow(0, 1.5, 6.5, 1.1)], shafts: [-1.3, 1.5] },
   ],
 };
