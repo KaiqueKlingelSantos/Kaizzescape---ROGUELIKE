@@ -13,7 +13,8 @@ As of 2026-12-22. Status words are defined in `QUALITY_GATES.md` §1.
 | 3 | Forest room shapes | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | Owner's review |
 | 3 | Destructibles, Forest pilot (three objects) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/world/DESTRUCTIBLE_OBJECTS.md`, `REWARD_TABLES.md`; 25 new tests |
 | 3 | Room shapes, Catacombs | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/world/PROCEDURAL_GENERATION.md` §4.1; 8 new shape tests |
-| 3 | Shapes for Citadel, Ruins and Void; objects outside the Forest; events | NÃO INICIADA | Proposal in `docs/world/BIOME_IDENTITY.md`; order in `MASTER_DEVELOPMENT_PLAN.md` §4 |
+| 3 | Destructible objects, Catacombs | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/world/DESTRUCTIBLE_OBJECTS.md` §1.1; `tests/catacomb-props.test.ts` |
+| 3 | Shapes and objects for Citadel, Ruins and Void; events | NÃO INICIADA | Proposal in `docs/world/BIOME_IDENTITY.md`; order in `MASTER_DEVELOPMENT_PLAN.md` §4 |
 | 4 | Loom audit | CONCLUÍDA | Summary in `MASTER_DEVELOPMENT_PLAN.md` §2 |
 | 4 | Reaction scaling, new synergies, sigil paths, hero changes | NÃO INICIADA | |
 | 5 | Painted sigils, seams and results | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual/art80/`; owner's review |

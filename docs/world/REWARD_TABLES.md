@@ -19,6 +19,17 @@
 
 **Rare sigil:** uses the existing choice screen. A new profile that has unlocked no rare sigil is offered what it has.
 
+### 1.1 Catacomb odds
+
+| Reward | Votive Jar | Candle Shrine | Cracked Bell |
+|---|---|---|---|
+| Nothing | 34 % | — | 60 % |
+| Gold, 3–6 | 38 % | — | 40 % |
+| Mana, 30 | 17 % | — | — |
+| Heal | 4 % (6 % of max HP) | 100 % (12 %) | — |
+| Temporary boon | 6 % | — | — |
+| Rare sigil, choice of 2 | 1 % | — | — |
+
 ## 2. Budget per Forest floor
 
 Average of 2,000 generated floors, breaking everything:
@@ -32,5 +43,9 @@ Average of 2,000 generated floors, breaking everything:
 | Rare sigil choices | 0.161 | under 0.2 |
 
 A full Forest floor paid 407 gold before this (1,000 seeds), so objects add **7.6 %**, inside the ±10 % tolerance of `LEVEL_DESIGN.md` §3. That budget is shared with the proposed Thread caches: when they are built, this table must shrink.
+
+### 2.1 Budget per Catacomb floor
+
+Average of 1,000 generated floors, breaking everything: 21.5 objects (17.2 jars, 1.5 shrines, 2.8 bells), 34.5 gold before the floor multiplier (test limit 38), healing 21.8 % of max HP, 1.01 boons and 0.174 rare sigil choices (limit 0.2).
 
 Gold and healing here are the run's own currencies. Objects never pay Echoes.

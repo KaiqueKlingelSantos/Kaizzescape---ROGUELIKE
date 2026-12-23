@@ -26,6 +26,7 @@ export class AudioBinder {
       ev.on('pickup', (e) => a.pickup(e.kind)),
       ev.on('propHit', (e) => a.prop(world.props[e.index].def.material, 'hit')),
       ev.on('propFuse', (e) => a.prop(world.props[e.index].def.material, 'fuse')),
+      ev.on('propToll', () => a.propToll()),
       ev.on('propBreak', (e) => {
         a.prop(world.props[e.index].def.material, 'break');
         if (e.reward === 'sigil') a.loot(RARITIES.indexOf('rare'));

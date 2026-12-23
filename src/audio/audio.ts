@@ -287,6 +287,12 @@ export class AudioEngine {
     }
     if (cue === 'fuse') {
       if (!this.allow('prop-fuse', 2, 0.08, 0.8)) return;
+      if (material === 'bronze') {
+        // The frame creaks as the bell swings back.
+        this.tone(bus, 190, 0.6, { wave: 'sawtooth', gain: 0.045, filter: 700, endFreq: 290, attack: 0.12 });
+        this.tone(bus, 311, 0.5, { wave: 'sine', gain: 0.03 });
+        return;
+      }
       this.hiss(bus, 0.75, { gain: 0.07, type: 'bandpass', freq: 500, endFreq: 2600, q: 3, attack: 0.1 });
       this.tone(bus, 150, 0.75, { wave: 'triangle', gain: 0.07, endFreq: 420 });
       return;
@@ -300,7 +306,24 @@ export class AudioEngine {
       this.tone(bus, 300, 0.16, { wave: 'sine', gain: 0.1, endFreq: 120 });
       this.hiss(bus, 0.22, { gain: 0.07, type: 'lowpass', freq: 1400, endFreq: 400 });
       this.tone(bus, 784, 0.35, { wave: 'sine', gain: 0.04, delay: 0.06 });
+    } else if (material === 'clay') {
+      // Shards on stone: a dull crack, then three scattered clicks.
+      this.tone(bus, 260, 0.1, { wave: 'triangle', gain: 0.09, endFreq: 130 });
+      for (let i = 0; i < 4; i++) this.hiss(bus, 0.05, { gain: 0.08 - i * 0.012, type: 'bandpass', freq: 3200 + (i % 2) * 900, q: 4, delay: i * 0.045 });
+    } else if (material === 'wax') {
+      this.hiss(bus, 0.28, { gain: 0.08, type: 'highpass', freq: 1800, endFreq: 3600 });
+      this.tone(bus, 180, 0.14, { wave: 'triangle', gain: 0.08, endFreq: 90 });
+      this.tone(bus, 659, 0.35, { wave: 'sine', gain: 0.04, delay: 0.06 });
+    } else if (material === 'bronze') {
+      this.tone(bus, 120, 0.2, { wave: 'square', gain: 0.05, filter: 600, endFreq: 70 });
     } else this.hiss(bus, 0.3, { gain: 0.1, type: 'lowpass', freq: 1100, endFreq: 250 });
+  }
+
+  /** The cracked bell's ring: higher and shorter than a boss toll, with two partials beating like a flawed casting. */
+  propToll(): void {
+    if (!this.allow('bell', 2, 0.25, 1.6)) return;
+    for (const [i, f] of [220, 227, 442, 607].entries()) this.tone(this.sfxBus, f, 1.1 / (1 + i * 0.35), { wave: 'sine', gain: 0.075 / (1 + i * 0.6), attack: 0.004 });
+    this.hiss(this.sfxBus, 0.25, { gain: 0.07, type: 'lowpass', freq: 900, endFreq: 250 });
   }
 
   telegraph(boss: boolean): void {

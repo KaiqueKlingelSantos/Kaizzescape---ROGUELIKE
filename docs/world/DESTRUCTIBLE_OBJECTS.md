@@ -1,7 +1,7 @@
 # KAIZZESCAPE — Destructible Objects
 
-> **Status:** Forest pilot implemented, awaiting the owner's review. Other biomes: not started.
-> Rewards and odds: `REWARD_TABLES.md`. Capture: `captures/destructibles/forest-objects.jpg`.
+> **Status:** Forest and Catacombs implemented, awaiting the owner's review. Other biomes: not started.
+> Rewards and odds: `REWARD_TABLES.md`. Captures: `captures/destructibles/forest-objects.jpg` and `abyssal_catacombs-objects.jpg` (`node e2e/objects.mjs`).
 
 ## 1. The three Forest objects
 
@@ -13,6 +13,16 @@
 
 The Sporeswell deals 40 poison damage to enemies and 14 to the hero, before floor scaling. Damage falls to 60 % at the edge. It uses the game's normal danger marking on the floor, and it can set off others.
 
+### 1.1 The three Catacomb objects
+
+| Object | HP | Role | Reads as |
+|---|---|---|---|
+| **Votive Jar** (Jarro Votivo) | 16 | Plain: any reward, or nothing. Gravity deals 50 % more, poison half | Clay jar with two handles and faintly lit blue bands |
+| **Candle Shrine** (Altar de Velas) | 12 | Always heals 12 % of max HP. Fire deals 50 % more, ice half | Stone altar buried in wax under lit candles |
+| **Cracked Bell** (Sino Rachado) | 1 | Dangerous: 0.65 s warning, radius 3.4 | Verdigris bell in a timber frame, light leaking from its crack |
+
+The bell **shoves everyone outward and hurts nobody**: about 2.6 tiles at the center and 1.6 at the edge, less for heavy enemies. It uses the same external velocity as any knockback, so walls stop it. A dashing hero is not moved. The ring also shatters the objects it reaches.
+
 ## 2. Rules
 
 - **No second combat system.** Objects take hits from the existing spells, Weave Strike, dash and enemy attacks. They are not actors: never targeted by homing or summons, and they do not use up pierce or bounces.
@@ -23,7 +33,7 @@ The Sporeswell deals 40 poison damage to enemies and 14 to the hero, before floo
 
 ## 3. Placement
 
-Seed streams `props` and `props.rewards`, after room shapes, so layouts and other loot do not change. Objects stay at room edges: 3.5 tiles from doors, 2.5 from the fight center, 1.2 from spawn points, 1.3 apart, never in narrow passages. Measured average: 20.1 objects per Forest floor (2,000 floors).
+Seed streams `props` and `props.rewards`, after room shapes, so layouts and other loot do not change. Objects stay at room edges: 3.5 tiles from doors, 2.5 from the fight center, 1.2 from spawn points, 1.3 apart, never in narrow passages. Measured average: 20.1 objects per Forest floor (2,000 floors) and 21.5 per Catacomb floor (1,000 floors), at most five in a room. Catacomb objects always stand on dry floor.
 
 ## 4. Code
 
@@ -34,7 +44,7 @@ Seed streams `props` and `props.rewards`, after room shapes, so layouts and othe
 | Hits, fuse, break, reward | `src/sim/props.ts` |
 | Models, husks, chips | `src/render/propView.ts` |
 | Sound | `AudioEngine.prop` |
-| Tests | `tests/props.test.ts`, `tests/prop-view.test.ts` |
+| Tests | `tests/props.test.ts`, `tests/catacomb-props.test.ts`, `tests/prop-view.test.ts` |
 
 To add an object: a row in `PROPS`, a model in `MODELS`, the biome's row in `PROP_TABLES`, and the Portuguese name in `src/data/contentText.ts`. The models are built in code by this project; no external asset is used.
 

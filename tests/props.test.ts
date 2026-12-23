@@ -294,7 +294,7 @@ describe('reward odds over many floors', () => {
   const all = big.flatMap((f) => f.props);
 
   it('match each table within one and a half points', () => {
-    for (const def of PROPS) {
+    for (const def of PROPS.filter((p) => p.biome === forest.id)) {
       const mine = all.filter((p) => p.kind === def.id);
       expect(mine.length, def.id).toBeGreaterThan(1000);
       const total = def.rewards.reduce((s, r) => s + r.weight, 0);

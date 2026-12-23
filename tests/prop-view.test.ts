@@ -9,6 +9,8 @@ import { BIOME_BY_ID } from '../src/data/biomes';
 import { generateFloor } from '../src/world/dungeon';
 import { makeWorld } from './helpers';
 
+const floorOf = (id: string, seed: number) => new World(generateFloor(seed, BIOME_BY_ID.get(id)!), new RunState(seed, 'char.kaizz', [], []));
+
 const heightOf = (m: THREE.InstancedMesh, i: number) => {
   const s = new THREE.Vector3();
   const mat = new THREE.Matrix4();
@@ -19,8 +21,9 @@ const heightOf = (m: THREE.InstancedMesh, i: number) => {
 
 /** The object view (render/propView.ts): draw budget, husks and an idle view that uploads nothing. */
 describe('PropView', () => {
-  it('draws at most one mesh per kind plus the chips, without shadows and inside the triangle budget', () => {
-    const w = makeWorld(4242);
+  it.each(['biome.forgotten_forest', 'biome.abyssal_catacombs'])('%s draws at most one mesh per kind plus the chips, without shadows and inside the triangle budget', (id) => {
+    const w = floorOf(id, 4242);
+    expect(w.props.length).toBeGreaterThan(0);
     const v = new PropView(w, new ParticleSystem(500));
     const meshes = v.group.children as THREE.InstancedMesh[];
     expect(meshes.length).toBeLessThanOrEqual(4);
@@ -34,8 +37,7 @@ describe('PropView', () => {
   });
 
   it('adds nothing to a floor without objects', () => {
-    const b = BIOME_BY_ID.get('biome.abyssal_catacombs')!;
-    const w = new World(generateFloor(7, b), new RunState(7, 'char.kaizz', [], []));
+    const w = floorOf('biome.void_dimension', 7);
     expect(new PropView(w, new ParticleSystem(10)).group.children).toHaveLength(0);
   });
 

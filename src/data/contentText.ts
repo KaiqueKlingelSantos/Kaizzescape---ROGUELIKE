@@ -25,6 +25,9 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'prop.forest.cocoon': { name: 'Casulo do Viajante' },
   'prop.forest.sap_bloom': { name: 'Flor de Seiva' },
   'prop.forest.sporeswell': { name: 'Fungo Inchado' },
+  'prop.catacombs.votive_jar': { name: 'Jarro Votivo' },
+  'prop.catacombs.candle_shrine': { name: 'Altar de Velas' },
+  'prop.catacombs.cracked_bell': { name: 'Sino Rachado' },
   'boon.quick_sap': { name: 'Seiva Ágil', description: 'Você se move 12% mais rápido.' },
   'boon.deep_thread': { name: 'Fio Profundo', description: 'A mana volta 35% mais rápido.' },
 

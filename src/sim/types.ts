@@ -549,6 +549,8 @@ export interface SimEvents {
   /** A destructible object took a hit and held, lit its fuse, or broke (`index` into `world.props`). */
   propHit: { index: number; x: number; y: number; srcX: number; srcY: number };
   propFuse: { index: number; x: number; y: number; duration: number };
+  /** A bell-like object rang: its ring shoved everyone within `radius`. */
+  propToll: { index: number; x: number; y: number; radius: number };
   propBreak: { index: number; kind: PropKindId; x: number; y: number; reward: PropRewardType };
   interactPrompt: { id: number | null };
   interact: { interactable: Interactable };

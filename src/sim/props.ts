@@ -1,6 +1,6 @@
 import { DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER, type Actor } from './types';
 import type { ElementId } from '../data/elements';
-import { getProp, PROP_RULES, type PropDef } from '../data/props';
+import { getProp, PROP_RULES, type PropDef, type PropExplosion, type PropShove } from '../data/props';
 import { applyDamage, makePacket } from '../combat/damage';
 import { length } from '../core/math';
 import type { Floor } from '../world/dungeon';
@@ -20,7 +20,7 @@ export interface Prop extends Omit<PropSpec, 'x' | 'y'> {
   hp: number;
   /** One-way: set when it breaks, before its reward is paid. */
   broken: boolean;
-  /** Seconds until an explosive object bursts; −1 while its fuse is not lit. */
+  /** Seconds until a dangerous object bursts; −1 while its fuse is not lit. */
   fuse: number;
 }
 
@@ -110,7 +110,7 @@ function lightFuse(world: World, p: Prop): void {
   world.events.emit('telegraph', { id: world.nextId(), kind: 'circle', x: p.x, y: p.y, radius: blast.radius, angle: 0, arcDeg: 360, width: 0, duration: blast.fuse, actorId: 0 });
 }
 
-/** Burns the fuses down. A burst lights the explosive objects it reaches, so a chain runs one fuse at a time. */
+/** Burns the fuses down. A burst lights the dangerous objects it reaches, so a chain runs one fuse at a time. */
 export function updateProps(world: World, dt: number): void {
   if (world.propsLeft === 0) return;
   for (const p of world.props) {
@@ -124,22 +124,47 @@ export function updateProps(world: World, dt: number): void {
 
 function burst(world: World, p: Prop): void {
   const blast = p.def.blast!;
-  world.events.emit('explosion', { x: p.x, y: p.y, radius: blast.radius, color: p.def.accent, element: blast.element, enemy: true });
+  if (blast.effect.kind === 'shove') toll(world, p, blast.radius, blast.effect);
+  else detonate(world, p, blast.radius, blast.effect);
+}
+
+/** Share of a burst's strength that reaches `a`: full inside the core, then falling to the edge. */
+function falloff(p: Prop, radius: number, a: Actor): number {
+  const k = Math.max(0, length(a.x - p.x, a.y - p.y) / radius - PROP_RULES.blastCore) / (1 - PROP_RULES.blastCore);
+  return 1 - (1 - PROP_RULES.blastEdge) * Math.min(1, k);
+}
+
+function detonate(world: World, p: Prop, radius: number, fx: PropExplosion): void {
+  world.events.emit('explosion', { x: p.x, y: p.y, radius, color: p.def.accent, element: fx.element, enemy: true });
   world.events.emit('shake', { trauma: 0.22 });
-  const scale = (a: Actor) => {
-    const k = Math.max(0, length(a.x - p.x, a.y - p.y) / blast.radius - PROP_RULES.blastCore) / (1 - PROP_RULES.blastCore);
-    return 1 - (1 - PROP_RULES.blastEdge) * Math.min(1, k);
-  };
   const base = { sourceTeam: TEAM_ENEMY, sourceX: p.x, sourceY: p.y, knockback: 6 };
-  for (const a of world.queryTeam(TEAM_ENEMY, p.x, p.y, blast.radius)) {
+  for (const a of world.queryTeam(TEAM_ENEMY, p.x, p.y, radius)) {
     if (!canReach(world.map, p.x, p.y, a)) continue;
-    applyDamage(world, a, makePacket({ ...base, amount: blast.enemyDamage * world.run.floorHpMul() * scale(a), elements: [blast.element], flags: DMG_NO_REACT | DMG_NO_CRIT }));
+    applyDamage(world, a, makePacket({ ...base, amount: fx.enemyDamage * world.run.floorHpMul() * falloff(p, radius, a), elements: [fx.element], flags: DMG_NO_REACT | DMG_NO_CRIT }));
   }
-  for (const a of world.queryTeam(TEAM_PLAYER, p.x, p.y, blast.radius)) {
+  for (const a of world.queryTeam(TEAM_PLAYER, p.x, p.y, radius)) {
     if (!canReach(world.map, p.x, p.y, a)) continue;
-    applyDamage(world, a, makePacket({ ...base, amount: blast.playerDamage * world.run.floorDamageMul() * scale(a), flags: DMG_NO_REACT | DMG_NO_CRIT | DMG_NO_STATUS }));
+    applyDamage(world, a, makePacket({ ...base, amount: fx.playerDamage * world.run.floorDamageMul() * falloff(p, radius, a), flags: DMG_NO_REACT | DMG_NO_CRIT | DMG_NO_STATUS }));
   }
-  hitPropsCircle(world, p.x, p.y, blast.radius, blast.enemyDamage, [blast.element], p.x, p.y);
+  hitPropsCircle(world, p.x, p.y, radius, fx.enemyDamage, [fx.element], p.x, p.y);
+}
+
+/** The bell's ring: outward speed through the same external velocity as any knockback, so walls stop it as usual. */
+function toll(world: World, p: Prop, radius: number, fx: PropShove): void {
+  world.events.emit('propToll', { index: p.index, x: p.x, y: p.y, radius });
+  world.events.emit('shake', { trauma: 0.18 });
+  for (const team of [TEAM_ENEMY, TEAM_PLAYER]) {
+    for (const a of world.queryTeam(team, p.x, p.y, radius)) {
+      if (a.invuln > 0 || a.ai?.state === 'spawning' || !canReach(world.map, p.x, p.y, a)) continue;
+      const dx = a.x - p.x;
+      const dy = a.y - p.y;
+      const d = length(dx, dy) || 1;
+      const speed = fx.speed * falloff(p, radius, a) * (1 - (a.def?.knockbackResist ?? 0));
+      a.kx += (dx / d) * speed;
+      a.ky += (dy / d) * speed;
+    }
+  }
+  hitPropsCircle(world, p.x, p.y, radius, PROP_RULES.bodyDamage, [], p.x, p.y);
 }
 
 function breakProp(world: World, p: Prop): void {

@@ -19,6 +19,9 @@ const CHIP_COLORS: Readonly<Record<PropMaterial, readonly number[]>> = {
   silk: [0xb9ad8c, 0x8f8468, 0x5a4430],
   sap: [0x2f5a34, 0x3f7a42, 0x7fd99a],
   spore: [0x7a2f3c, 0xb79c78, 0xffb35c],
+  clay: [0xb87f66, 0x8f5f4c, 0xd8b06a],
+  wax: [0xe6d8b4, 0xb9a47c, 0x5b5674],
+  bronze: [0x6fb0a2, 0xc09a52, 0x8a6c58],
 };
 
 // ---------------------------------------------------------------- models
@@ -87,19 +90,79 @@ function sporeswellGeometry(): THREE.BufferGeometry {
   ]);
 }
 
+/** `profile` ([radius, height] from the bottom up, so its faces look outward) turned around the vertical axis. */
+function lathe(profile: ReadonlyArray<readonly [number, number]>, segments: number): THREE.BufferGeometry {
+  return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
+}
+
+/** A tall lidded clay jar with two handles, its glazed bands still faintly lit by what was wished into it. */
+function votiveJarGeometry(): THREE.BufferGeometry {
+  const band = (y: number, r: number, hex: number, glow = 0) => part(new THREE.TorusGeometry(r, 0.03, 4, 14).rotateX(Math.PI / 2).translate(0, y, 0), hex, glow);
+  const handle = (side: number) => part(new THREE.TorusGeometry(0.14, 0.036, 4, 8, Math.PI).rotateZ((-Math.PI / 2) * side).translate(0.18 * side, 0.92, 0), 0x8f5f4c);
+  return merged([
+    part(lathe([[0.001, 0], [0.2, 0], [0.17, 0.08], [0.29, 0.34], [0.36, 0.62], [0.32, 0.78], [0.15, 0.92], [0.13, 1.04], [0.2, 1.1], [0.001, 1.11]], 11), 0xb87f66),
+    band(0.52, 0.345, 0x9fc4ff, 0.6), band(0.7, 0.35, 0x9fc4ff, 0.6), band(0.98, 0.15, 0xd8b06a, 0.15),
+    ...around(6, (a) => part(new THREE.OctahedronGeometry(0.055).scale(1, 1.3, 0.5).translate(0, 0.61, 0.365).rotateY(a), 0xcfe2ff, 0.8)),
+    part(new THREE.ConeGeometry(0.19, 0.12, 9).translate(0, 1.16, 0), 0x8f5f4c),
+    part(new THREE.SphereGeometry(0.055, 6, 4).translate(0, 1.24, 0), 0xd8b06a, 0.2),
+    handle(1), handle(-1),
+  ]);
+}
+
+/** A stepped stone altar buried in melted wax, with a crown of lit candles at different heights. */
+function candleShrineGeometry(): THREE.BufferGeometry {
+  const candle = (x: number, z: number, base: number, h: number, r = 0.055) => [
+    part(new THREE.CylinderGeometry(r, r * 1.25, h, 6).translate(x, base + h / 2, z), 0xf0cf96, 0.3),
+    part(new THREE.SphereGeometry(0.05, 5, 4).scale(1, 2, 1).translate(x, base + h + 0.1, z), 0xffc46a, 1),
+  ];
+  return merged([
+    part(new THREE.CylinderGeometry(0.4, 0.44, 0.16, 8).translate(0, 0.08, 0), 0x77709a),
+    part(new THREE.CylinderGeometry(0.25, 0.32, 0.26, 8).translate(0, 0.29, 0), 0x8f88b2),
+    part(new THREE.CylinderGeometry(0.3, 0.2, 0.09, 9).translate(0, 0.46, 0), 0xe0bd86, 0.18),
+    ...around(5, (a, i) => part(new THREE.ConeGeometry(0.05, 0.16 + (i % 3) * 0.05, 4).rotateX(Math.PI).translate(0.26, 0.38 - (i % 3) * 0.02, 0).rotateY(-a), 0xe0bd86, 0.18)),
+    ...candle(0, 0, 0.5, 0.42, 0.075), ...candle(0.17, 0.06, 0.5, 0.24), ...candle(-0.13, 0.13, 0.5, 0.17), ...candle(-0.08, -0.17, 0.5, 0.29),
+    ...candle(0.34, -0.14, 0.16, 0.18), ...candle(-0.33, -0.1, 0.16, 0.13), ...candle(0.1, 0.36, 0.16, 0.12),
+  ]);
+}
+
+/** A verdigris bell in a squat timber frame; light leaks through the crack that runs up its side. */
+function crackedBellGeometry(): THREE.BufferGeometry {
+  const post = (side: number) => part(new THREE.BoxGeometry(0.09, 1.08, 0.11).rotateZ(0.1 * side).translate(0.45 * side, 0.54, 0), 0x8a6c58);
+  const crack = (y: number, r: number, turn: number, h: number) => part(new THREE.BoxGeometry(0.035, h, 0.05).rotateZ(turn).translate(0, y, r).rotateY(0.75), 0x9ffff0, 1);
+  return merged([
+    part(lathe([[0.001, 0.3], [0.31, 0.25], [0.36, 0.26], [0.3, 0.36], [0.25, 0.54], [0.22, 0.76], [0.15, 0.88], [0.001, 0.91]], 12), 0x6fb0a2),
+    part(new THREE.TorusGeometry(0.35, 0.035, 4, 14).rotateX(Math.PI / 2).translate(0, 0.27, 0), 0xc09a52),
+    part(new THREE.TorusGeometry(0.235, 0.026, 4, 12).rotateX(Math.PI / 2).translate(0, 0.68, 0), 0xc09a52),
+    crack(0.34, 0.31, 0.25, 0.15), crack(0.46, 0.275, -0.35, 0.16), crack(0.58, 0.245, 0.3, 0.14),
+    part(new THREE.SphereGeometry(0.075, 6, 5).translate(0, 0.21, 0), 0x35302c),
+    part(new THREE.BoxGeometry(1.02, 0.1, 0.13).translate(0, 1.06, 0), 0xa07f66),
+    part(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 5).translate(0, 0.93, 0), 0x8a7446),
+    post(1), post(-1),
+    ...[1, -1].map((side) => part(new THREE.BoxGeometry(0.12, 0.09, 0.5).translate(0.5 * side, 0.045, 0), 0x8a6c58)),
+  ]);
+}
+
 const MODELS: Readonly<Record<PropKindId, () => THREE.BufferGeometry>> = {
   'prop.forest.cocoon': cocoonGeometry,
   'prop.forest.sap_bloom': sapBloomGeometry,
   'prop.forest.sporeswell': sporeswellGeometry,
+  'prop.catacombs.votive_jar': votiveJarGeometry,
+  'prop.catacombs.candle_shrine': candleShrineGeometry,
+  'prop.catacombs.cracked_bell': crackedBellGeometry,
 };
 
-/** Standard shading plus the per-vertex glow; the instance color dims both, so a husk stops giving light. */
+/** One object on its own, for the model gallery (tools/gallery.ts). */
+export function propModel(kind: PropKindId): THREE.Mesh {
+  return new THREE.Mesh(MODELS[kind](), propMaterial());
+}
+
+/** Standard shading plus the per-vertex glow; the instance color dims both, the glow much faster, so a husk goes dark. */
 function propMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aGlow;\nvarying float vKzsGlow;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKzsGlow = aGlow;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKzsGlow = aGlow;\n#ifdef USE_INSTANCING_COLOR\nvKzsGlow *= min(1.0, instanceColor.r * instanceColor.r * instanceColor.r);\n#endif');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vKzsGlow;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * vKzsGlow;');
@@ -215,7 +278,13 @@ export class PropView {
     let height = 1;
     let width = 1;
     let shade = 1 + 0.9 * w * w;
-    if (p.fuse >= 0) {
+    let swing = 0;
+    if (p.fuse >= 0 && p.def.material === 'bronze') {
+      // Metal does not swell: it rocks harder and harder, brightening, until it rings.
+      const f = 1 - p.fuse / p.def.blast!.fuse;
+      swing = Math.sin(f * 14) * 0.24 * f;
+      shade = 1 + 0.9 * f;
+    } else if (p.fuse >= 0) {
       // Swelling, not blinking: it grows and brightens steadily until it gives.
       const f = 1 - p.fuse / p.def.blast!.fuse;
       width = 1 + 0.32 * f * f;
@@ -228,7 +297,7 @@ export class PropView {
       shade = 1 + (HUSK.shade - 1) * f;
     }
     d.position.set(p.x, 0, p.y);
-    d.rotation.set(sway, p.angle, sway * 0.6);
+    d.rotation.set(sway + swing, p.angle, sway * 0.6);
     d.scale.set(width, height, width);
     d.updateMatrix();
     k.mesh.setMatrixAt(i, d.matrix);

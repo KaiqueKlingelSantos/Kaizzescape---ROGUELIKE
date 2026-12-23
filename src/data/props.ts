@@ -7,10 +7,12 @@ import type { StatModifier } from './relics';
  * its reward once. The reward is drawn when the floor is generated (src/world/props.ts); the rules that break it are in
  * src/sim/props.ts and its look in src/render/propView.ts.
  */
-export type PropKindId = 'prop.forest.cocoon' | 'prop.forest.sap_bloom' | 'prop.forest.sporeswell';
+export type PropKindId =
+  | 'prop.forest.cocoon' | 'prop.forest.sap_bloom' | 'prop.forest.sporeswell'
+  | 'prop.catacombs.votive_jar' | 'prop.catacombs.candle_shrine' | 'prop.catacombs.cracked_bell';
 
 /** Drives the break sound and the debris. */
-export type PropMaterial = 'silk' | 'sap' | 'spore';
+export type PropMaterial = 'silk' | 'sap' | 'spore' | 'clay' | 'wax' | 'bronze';
 
 export type PropRewardType = 'none' | 'gold' | 'heal' | 'mana' | 'boon' | 'sigil';
 
@@ -25,15 +27,28 @@ export interface PropRewardRow {
   readonly max?: number;
 }
 
-/** An object that explodes: any hit lights the fuse, and the burst hurts foes and the hero alike. */
+/** A dangerous object: any hit lights the fuse, and its burst reaches foes and the hero alike. */
 export interface PropBlast {
   /** Seconds between the first hit and the burst (the warning on the ground lasts exactly this long). */
   readonly fuse: number;
   readonly radius: number;
+  readonly effect: PropExplosion | PropShove;
+}
+
+/** Hurts whoever stands in the radius, and lights or breaks the objects in it. */
+export interface PropExplosion {
+  readonly kind: 'explosion';
   /** Damage to enemies and to the hero, before the floor's health and damage scaling. */
   readonly enemyDamage: number;
   readonly playerDamage: number;
   readonly element: ElementId;
+}
+
+/** Throws everyone in the radius outward without hurting them, and shatters the objects in it. */
+export interface PropShove {
+  readonly kind: 'shove';
+  /** Outward speed in tiles per second at the center; about a tenth of it is the distance covered. */
+  readonly speed: number;
 }
 
 export interface PropDef {
@@ -79,7 +94,36 @@ export const PROPS: readonly PropDef[] = [
       { type: 'none', weight: 60 },
       { type: 'gold', weight: 40, min: 3, max: 5 },
     ],
-    blast: { fuse: 0.8, radius: 2.6, enemyDamage: 40, playerDamage: 14, element: 'poison' },
+    blast: { fuse: 0.8, radius: 2.6, effect: { kind: 'explosion', enemyDamage: 40, playerDamage: 14, element: 'poison' } },
+  },
+  {
+    // Plain: what the mourners left. More mana and boons than the Forest's, for a slightly smaller share of coins.
+    id: 'prop.catacombs.votive_jar', name: 'Votive Jar', biome: 'biome.abyssal_catacombs',
+    hp: 16, radius: 0.4, material: 'clay', resist: { gravity: -0.5, poison: 0.5 }, accent: 0x9fc4ff,
+    rewards: [
+      { type: 'none', weight: 34 },
+      { type: 'gold', weight: 38, min: 3, max: 6 },
+      { type: 'mana', weight: 17, min: 30, max: 30 },
+      { type: 'heal', weight: 4, min: 0.06, max: 0.06 },
+      { type: 'boon', weight: 6 },
+      { type: 'sigil', weight: 1, min: 2, max: 2 },
+    ],
+  },
+  {
+    // Heals, always, like the Sap Bloom: warm light in a cold place.
+    id: 'prop.catacombs.candle_shrine', name: 'Candle Shrine', biome: 'biome.abyssal_catacombs',
+    hp: 12, radius: 0.42, material: 'wax', resist: { fire: -0.5, ice: 0.5 }, accent: 0xffc46a,
+    rewards: [{ type: 'heal', weight: 100, min: 0.12, max: 0.12 }],
+  },
+  {
+    // Answers any blow by throwing everyone back: breathing room, or a bath in the Black Water.
+    id: 'prop.catacombs.cracked_bell', name: 'Cracked Bell', biome: 'biome.abyssal_catacombs',
+    hp: 1, radius: 0.45, material: 'bronze', resist: {}, accent: 0x7fd6c8,
+    rewards: [
+      { type: 'none', weight: 60 },
+      { type: 'gold', weight: 40, min: 3, max: 6 },
+    ],
+    blast: { fuse: 0.65, radius: 3.4, effect: { kind: 'shove', speed: 26 } },
   },
 ];
 
@@ -103,18 +147,24 @@ export interface PropTable {
   /** The healing object: this many per floor, each in a different fight room. */
   readonly healId: PropKindId;
   readonly healPerFloor: readonly [number, number];
-  /** The explosive object: chance per fight room, one at most. */
+  /** The dangerous object: chance per fight room, one at most. */
   readonly blastId: PropKindId;
   readonly blastChance: number;
 }
 
-/** A biome without a table has no objects (the pilot covers the Forest only). */
+/** A biome without a table has no objects. */
 export const PROP_TABLES: Readonly<Record<string, PropTable>> = {
   'biome.forgotten_forest': {
     plain: { start: [2, 2], combat: [1, 2], elite: [2, 3], treasure: [1, 1], event: [1, 1] },
     plainId: 'prop.forest.cocoon',
     healId: 'prop.forest.sap_bloom', healPerFloor: [1, 2],
     blastId: 'prop.forest.sporeswell', blastChance: 0.4,
+  },
+  'biome.abyssal_catacombs': {
+    plain: { start: [2, 2], combat: [1, 2], elite: [2, 3], treasure: [2, 2], event: [1, 1] },
+    plainId: 'prop.catacombs.votive_jar',
+    healId: 'prop.catacombs.candle_shrine', healPerFloor: [1, 2],
+    blastId: 'prop.catacombs.cracked_bell', blastChance: 0.4,
   },
 };
 

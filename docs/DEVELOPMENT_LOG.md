@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-23 — Catacomb objects
+
+**Status: Implemented, awaiting the owner's review.**
+
+**Built** (`docs/world/DESTRUCTIBLE_OBJECTS.md` §1.1): Votive Jar, Candle Shrine and Cracked Bell, with their own reward tables, models and sounds. The bell shoves without damage through the existing knockback. A broken object's glow now goes out, in both biomes.
+
+**Verified:** typecheck clean; `npm test` 747 passed, 2 opt-in skipped; `npm run bench` 12/12; build OK; browser flows, draw budget and `soak` OK. Sounds were not checked by ear.
+
 ## 2026-12-23 — Catacomb room shapes
 
 **Status: Implemented, awaiting the owner's review. Catacomb objects not started.**

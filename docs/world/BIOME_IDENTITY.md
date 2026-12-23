@@ -21,7 +21,7 @@ The largest gap is therefore **structure**, then **interaction**, then **ambienc
 | Biome | Verb | Structure (proposal, except where built) | Plain object | Healing object | Dangerous object | Rare element (proposal) |
 |---|---|---|---|---|---|---|
 | **Forgotten Forest** | *Grows over* | Glades, groves, ridges, hollows (built) | Traveler's Cocoon (built) | Sap Bloom (built) | Sporeswell, explodes (built) | A cocoon that still breathes |
-| **Abyssal Catacombs** | *Answers* | Pillared naves, apses, flooded crypts (built) | Votive jar | Candle shrine | Cracked bell: a ring that shoves everything back | A bell that opens a niche |
+| **Abyssal Catacombs** | *Answers* | Pillared naves, apses, flooded crypts (built) | Votive Jar (built) | Candle Shrine (built) | Cracked Bell: a ring that shoves everything back (built) | A bell that opens a niche |
 | **Crimson Citadel** | *Bargains* | Courtyards, cross halls, daises | Tithe coffer | Blood chalice | Ember brazier: leaves burning ground | A coffer that asks for health |
 | **Arcane Ruins** | *Records* | Shelf aisles, lecture rings, studies | Reading desk | Ink well of light | Unstable prism: splits the spell that hits it | A page that names a synergy |
 | **Void Dimension** | *Unravels* | Islands, broken rings | Thread spool | Star seed | Collapsing knot: pulls, then releases | An echo of a past run |

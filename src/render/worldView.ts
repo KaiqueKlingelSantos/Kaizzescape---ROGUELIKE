@@ -207,6 +207,7 @@ export class WorldView {
     s.push(ev.on('propHit', (e) => this.props.onHit(e.index)));
     s.push(ev.on('propFuse', () => this.props.onFuse()));
     s.push(ev.on('propBreak', (e) => this.props.onBreak(e.index)));
+    s.push(ev.on('propToll', (e) => this.fx.shockwave(e.x, e.y, e.radius, w.props[e.index].def.accent, false, true, false)));
     s.push(ev.on('shake', (e) => this.r.iso.addTrauma(e.trauma)));
     s.push(ev.on('doorsChanged', () => this.level.refreshDynamic()));
     s.push(ev.on('secretRevealed', (e) => {
