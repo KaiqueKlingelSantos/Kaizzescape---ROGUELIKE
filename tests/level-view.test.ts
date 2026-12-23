@@ -182,19 +182,31 @@ describe('Void presentation pieces', () => {
     const w = floor.map.width;
     const tiles = [room.cy * w + room.cx, room.cy * w + room.cx + 1];
     for (const i of tiles) expect(floor.map.tiles[i]).toBe(Tile.Floor);
-    const priv = view as unknown as { riftMesh: THREE.InstancedMesh | null; riftEdgeMesh: THREE.InstancedMesh | null };
-    expect(priv.riftMesh).toBeNull();
+    const part = (name: string) => view.group.getObjectByName(`level.chasm.${name}`) as THREE.Mesh | undefined;
+    expect(part('hole')).toBeUndefined();
     for (const i of tiles) floor.map.tiles[i] = Tile.Rift;
     view.refreshDynamic();
-    expect(priv.riftMesh!.count).toBe(2);
-    // Two tiles side by side: 3 open sides each against standing floor.
-    expect(priv.riftEdgeMesh!.count).toBe(6);
-    const cover = (priv.riftMesh!.material as THREE.MeshBasicMaterial).color;
+    // One opening over both tiles.
+    part('hole')!.geometry.computeBoundingBox();
+    const size = part('hole')!.geometry.boundingBox!.getSize(new THREE.Vector3());
+    expect(Math.abs(size.x - 2)).toBeLessThan(0.4);
+    expect(Math.abs(size.z - 1)).toBeLessThan(0.4);
+    // Lit, pale rims all round it: some light on each of its four sides.
+    const pos = part('rim')!.geometry.getAttribute('position'), color = part('rim')!.geometry.getAttribute('color');
+    const sides = new Set<string>();
+    for (let i = 0; i < pos.count; i++) {
+      if (color.getX(i) < 1.9) continue;
+      expect(color.getZ(i)).toBeGreaterThanOrEqual(color.getX(i));
+      const x = pos.getX(i) - room.cx, z = pos.getZ(i) - room.cy;
+      if (x < 0.3) sides.add('left'); if (x > 1.7) sides.add('right'); if (z < 0.3) sides.add('back'); if (z > 0.7) sides.add('front');
+    }
+    expect(sides.size).toBe(4);
+    const cover = (part('hole')!.material as THREE.MeshBasicMaterial).color;
     expect(0.2126 * cover.r + 0.7152 * cover.g + 0.0722 * cover.b).toBeLessThan(0.01);
     for (const i of tiles) floor.map.tiles[i] = Tile.Floor;
     view.refreshDynamic();
-    expect(priv.riftMesh).toBeNull();
-    expect(priv.riftEdgeMesh).toBeNull();
+    expect(part('hole')).toBeUndefined();
+    expect(part('rim')).toBeUndefined();
     view.dispose();
   });
 

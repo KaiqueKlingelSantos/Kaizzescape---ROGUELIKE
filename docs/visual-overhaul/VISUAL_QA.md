@@ -2,6 +2,25 @@
 
 > A change is approved after its captures were looked at and the checks below pass.
 
+## 0000. Void Dimension (2026-12-23)
+
+| Check | Result |
+|---|---|
+| Types, build | Clean |
+| Unit tests | 1,084 passed, 2 opt-in skipped, in two halves |
+| Benchmark | 12/12 |
+| Browser flows | 78/78 |
+| Render budget | OK, 16 Void scenes with Your Echo; 6 Forest scenes (Low, Medium) |
+| Map edges, 16:9, 21:9 and Low | OK: near-black mean 0.1 % (limit 15 %), largest region 0.0 % (limit 10 %), contrast at least 4.34 (limit 1.5) |
+| Stability | `soak --hearth` OK, 21 floor visits |
+| Captures | Focal pieces, rooms, objects, enemies and the boss looked at in the viewers; objects, fights and the three boss phases in the real build (`captures/void.jpg`, `captures/void-rooms.jpg`, `captures/null-rift.jpg`, `docs/visual/vo-void/`) |
+
+**Found in captures and fixed.** The Null Rift was a set of squares with a flat border (the owner's remark). Next to its new shape the Unraveler's chasm looked like black tape, so it is now cut the same way. The boss's weak point hid behind its blades during a strike. The floor's ground color was too bright for the lighting rule.
+
+**Tests that changed subject.** The check on box skirts and the "floor without objects" check now run on the Prison Heart. The chasm check read one square per tile and six straight strips; it now demands one opening over both tiles, near-black, with pale light on all four sides, gone when the chasm closes. The hazard check reads the new hole in the same way. New checks compare the drawn edge of five hole shapes with the real tiles.
+
+Still open: the boss floor is plain; corridors have no focal piece; the pictures on the tapestry read only loosely; creature flaws are in `CREATURE_REDESIGN.md` §5.
+
 ## 000. Arcane Ruins (2026-12-23)
 
 | Check | Result |
@@ -106,7 +125,7 @@ Before and after: `captures/interface.jpg`, `captures/combat.jpg`, `captures/bos
 - The treasure chest is the plainest of the new objects.
 - A sigil's tooltip in the Loom covers part of the bag. Reaction names can cover the hero.
 - "Reduce flashing" was checked by tests, not by watching the running game.
-- Void and Prison Heart keep the old look.
+- The Prison Heart keeps the old look.
 - No person has played it, no sound was heard, no real device was used.
 
 ## 4. Test expectations that changed, and why

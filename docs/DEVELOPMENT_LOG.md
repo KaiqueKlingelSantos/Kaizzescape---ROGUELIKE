@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-23 — Visual overhaul, fifth slice: the Void Dimension
+
+**Status: Implemented, awaiting the owner's review. The Prison Heart keeps the old look.**
+
+**Built** (`docs/visual-overhaul/BIOME_REDESIGN.md` §9): island walls, a shattered floor over a violet sky and eleven focal pieces; the Null Rift as one torn hole with depth and an ember-rose edge, and the Unraveler's chasm cut the same way; Inverse Shard, Light Devourer, Unthreaded Weaver, Broken Hourglass and the Unraveler as new models; three breakable objects (Thread Spool, Star Seed, Collapsing Knot). The knot pulls what is near, then bursts. No external asset. Room layouts, hazard tiles, enemy and boss rules and saves did not change.
+
+**Verified:** typecheck clean; 1,084 unit tests passed, 2 opt-in skipped; `npm run bench` 12/12; browser flows 78/78; `renderstats --check` OK on four presets; map edges OK in 16:9, 21:9 and on Low; `soak --hearth` OK. No real GPU or device was measured, no sound was heard, and no person has played it.
+
 ## 2026-12-23 — Visual overhaul, fourth slice: the Arcane Ruins
 
 **Status: Implemented, awaiting the owner's review. The Void and the Prison Heart keep the old look.**

@@ -20,16 +20,16 @@ const VOID = 0x08080f;
 
 type Point = readonly [number, number];
 
-const around = (n: number, f: (a: number, j: number) => Vec3): Vec3[] => Array.from({ length: n }, (_, j) => f((j / n) * Math.PI * 2, j));
+export const around = (n: number, f: (a: number, j: number) => Vec3): Vec3[] => Array.from({ length: n }, (_, j) => f((j / n) * Math.PI * 2, j));
 /** A level ring: center height, half-widths across and along, and an optional shift forward. */
-const level = (n: number, y: number, a: number, b = a, z = 0, turn = 0): Vec3[] => around(n, (t) => [Math.cos(t + turn) * a, y, z + Math.sin(t + turn) * b]);
-const white = (g: THREE.BufferGeometry): THREE.BufferGeometry => finish(g, 0xffffff);
+export const level = (n: number, y: number, a: number, b = a, z = 0, turn = 0): Vec3[] => around(n, (t) => [Math.cos(t + turn) * a, y, z + Math.sin(t + turn) * b]);
+export const white = (g: THREE.BufferGeometry): THREE.BufferGeometry => finish(g, 0xffffff);
 const brass = (seed = 1): Paint => surface({ base: BRASS, mottle: BRASS_DARK, mottleSize: 7, edge: 0.3, seed });
-const thorn = (a: Vec3, b: Vec3, r: number, how: Paint | number, sides = 4): THREE.BufferGeometry => finish(strand([a, b], [r, 0.004], { sides, rings: 1 }), how, 30);
+export const thorn = (a: Vec3, b: Vec3, r: number, how: Paint | number, sides = 4): THREE.BufferGeometry => finish(strand([a, b], [r, 0.004], { sides, rings: 1 }), how, 30);
 const mix = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 /** The light of a creature: its accent, deep enough to keep its hue once the tone curve has had it. */
-function light(accent: number, intensity: number): THREE.MeshStandardMaterial {
+export function light(accent: number, intensity: number): THREE.MeshStandardMaterial {
   const c = new THREE.Color(accent);
   const hsl = { h: 0, s: 0, l: 0 };
   c.getHSL(hsl);

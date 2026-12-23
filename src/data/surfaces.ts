@@ -10,8 +10,12 @@ export interface SurfaceLook {
   growth: number;
   /** Paving slabs: two tones, one per slab. */
   slab: readonly [number, number];
-  /** `field`: irregular stones (default). `dressed`: rows of cut slabs along the walls. `inlaid`: octagons with a dark stone (`slab[0]`) at each corner. */
-  laid?: 'field' | 'dressed' | 'inlaid';
+  /** `field`: irregular stones (default). `dressed`: rows of cut slabs along the walls. `inlaid`: octagons with a dark stone (`slab[0]`) at each corner. `shattered`: large angular shards. */
+  laid?: 'field' | 'dressed' | 'inlaid' | 'shattered';
+  /** Light from under the floor, in patches of its joints. */
+  seam?: { color: number; strength: number };
+  /** There is no ground beyond the rooms: a slow sky of clouds and stars lies there instead, unlit and without shadows. */
+  abyss?: { deep: number; cloud: number; flare: number; star: number };
   /** Share of stray slabs away from any path (0–1). */
   strayPaving: number;
   /** Paving at the heart of each room type (0–1): the worked floor tells a shrine from a wild clearing. */
@@ -96,6 +100,24 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     air: 0x262b42,
     shaft: { color: 0xdfe4ff, opacity: 0.09 },
   },
+  // One great slab, shattered over a light. The cool light is violet; the warm one belongs to lamps that came with their rooms.
+  'biome.void_dimension': {
+    earth: [0x4b4668, 0x5c577a],
+    growth: 0x646084,
+    slab: [0x716d92, 0x928eb0],
+    laid: 'shattered',
+    seam: { color: 0x9a5cff, strength: 0.58 },
+    abyss: { deep: 0x231a4e, cloud: 0x5c3fa8, flare: 0xa04c9c, star: 0xe6dcff },
+    strayPaving: 0.88,
+    paving: { start: 0.97, combat: 0.92, elite: 0.96, treasure: 0.97, shop: 0.95, event: 0.97, secret: 0.9, boss: 0.98 },
+    hazardVein: { color: 0xff5a4a, strength: 0 },
+    contact: 0.42,
+    cool: { color: 0xa06cff, strength: 1.25 },
+    warm: { color: 0xffb070, strength: 1.7 },
+    decorLight: { radius: 2.6, strength: 0.95 },
+    air: 0x2b2248,
+    shaft: { color: 0xc4a4ff, opacity: 0.09 },
+  },
   // The Hearth is one swept court: paved almost everywhere, warm from the fire, lilac where the Weave is thin.
   'biome.hearth': {
     earth: [0x3c322c, 0x55463a],
@@ -131,7 +153,9 @@ export type LandmarkId =
   | 'cit.gatehouse' | 'cit.bannerWall' | 'cit.siegeBow' | 'cit.colossus' | 'cit.watchPost' | 'cit.winch'
   | 'cit.armory' | 'cit.bloodAltar' | 'cit.quartermaster' | 'cit.oubliette' | 'cit.regentSeat'
   | 'arc.academyGate' | 'arc.orrery' | 'arc.fallenLibrary' | 'arc.scholar' | 'arc.lectern' | 'arc.telescope'
-  | 'arc.cabinet' | 'arc.runeCircle' | 'arc.bindery' | 'arc.weaverCage' | 'arc.greatIndex';
+  | 'arc.cabinet' | 'arc.runeCircle' | 'arc.bindery' | 'arc.weaverCage' | 'arc.greatIndex'
+  | 'void.tornDoor' | 'void.invertedStair' | 'void.splitArch' | 'void.outsideRoom' | 'void.splitSphere' | 'void.brokenHour'
+  | 'void.partedVault' | 'void.mirror' | 'void.raft' | 'void.twoChairs' | 'void.worldTapestry';
 
 export interface LandmarkLight { x: number; z: number; radius: number; strength: number; warm: boolean }
 
@@ -208,5 +232,18 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: 'arc.bindery', rooms: ['shop'], opens: true, halfWidth: 2.4, depth: 1.7, height: 3.1, lights: [lamp(0.9, 1.3, 5.2, 1.05), lamp(-1.0, 1.2, 4.4, 0.9)], shafts: [] },
     { id: 'arc.weaverCage', rooms: ['secret'], opens: true, halfWidth: 1.8, depth: 1.7, height: 2.8, lights: [lamp(0, 1.2, 5, 1.2), glow(1.4, 1.1, 3.2, 0.8)], shafts: [0] },
     { id: 'arc.greatIndex', rooms: ['boss'], opens: true, halfWidth: 4.5, depth: 2.6, height: 6.6, lights: [lamp(-2.4, 1.3, 5, 1.05), lamp(2.4, 1.3, 5, 1.05), glow(0, 1.5, 6.5, 1.1)], shafts: [-1.3, 1.5] },
+  ],
+  'biome.void_dimension': [
+    { id: 'void.tornDoor', rooms: ['start'], opens: true, halfWidth: 2.6, depth: 1.6, height: 4.2, lights: [lamp(-1.9, 1.1, 4, 0.9), glow(0.3, 1.3, 4.6, 1.05)], shafts: [] },
+    { id: 'void.invertedStair', rooms: ['combat'], opens: true, halfWidth: 2.8, depth: 2.0, height: 4.4, lights: [glow(-0.8, 1.2, 4.6, 1), lamp(2.0, 1.1, 3.6, 0.8)], shafts: [0.4] },
+    { id: 'void.splitArch', rooms: ['combat'], opens: true, halfWidth: 2.8, depth: 1.5, height: 4.4, lights: [glow(0, 1.3, 5.4, 1.15)], shafts: [0] },
+    { id: 'void.outsideRoom', rooms: ['combat', 'event'], opens: true, halfWidth: 2.3, depth: 2.0, height: 4.2, lights: [lamp(0.3, 1.3, 4.8, 1.1), glow(-1.6, 1.0, 3.2, 0.8)], shafts: [] },
+    { id: 'void.splitSphere', rooms: ['combat', 'elite', 'boss'], opens: true, fallback: true, halfWidth: 1.1, depth: 1.1, height: 2.5, lights: [glow(0, 1.1, 3.8, 1)], shafts: [] },
+    { id: 'void.brokenHour', rooms: ['elite'], opens: true, halfWidth: 2.7, depth: 1.8, height: 4.4, lights: [glow(0, 1.3, 5, 1.05), lamp(-2.0, 1.1, 3.6, 0.85)], shafts: [1.2] },
+    { id: 'void.partedVault', rooms: ['treasure'], opens: true, halfWidth: 2.2, depth: 1.8, height: 3.5, lights: [lamp(0, 1.3, 5.5, 1.15), glow(-1.5, 1.0, 3, 0.8)], shafts: [0] },
+    { id: 'void.mirror', rooms: ['event'], opens: true, halfWidth: 2.3, depth: 1.5, height: 4.2, lights: [glow(0, 1.3, 5.2, 1.1)], shafts: [-0.8] },
+    { id: 'void.raft', rooms: ['shop'], opens: true, halfWidth: 2.5, depth: 1.8, height: 4.0, lights: [lamp(-1.4, 1.2, 4.6, 1.0), lamp(1.5, 1.2, 4.4, 1.0)], shafts: [] },
+    { id: 'void.twoChairs', rooms: ['secret'], opens: true, halfWidth: 1.8, depth: 1.6, height: 4.0, lights: [glow(0, 1.2, 5, 1.15)], shafts: [0] },
+    { id: 'void.worldTapestry', rooms: ['boss'], opens: true, halfWidth: 4.5, depth: 2.6, height: 6.6, lights: [glow(-1.8, 1.4, 5.6, 1.05), glow(1.8, 1.4, 5.6, 1.05), lamp(-3.6, 1.2, 4, 0.8), lamp(3.6, 1.2, 4, 0.8)], shafts: [-1.6, 1.4] },
   ],
 };

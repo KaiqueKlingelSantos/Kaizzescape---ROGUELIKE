@@ -293,6 +293,12 @@ export class AudioEngine {
         this.tone(bus, 311, 0.5, { wave: 'sine', gain: 0.03 });
         return;
       }
+      if (material === 'knot') {
+        // Cord drawn tight: everything slides down into it.
+        this.tone(bus, 330, 0.85, { wave: 'sawtooth', gain: 0.05, filter: 800, endFreq: 70, attack: 0.1 });
+        this.hiss(bus, 0.85, { gain: 0.08, type: 'bandpass', freq: 2200, endFreq: 260, q: 2, attack: 0.25 });
+        return;
+      }
       this.hiss(bus, 0.75, { gain: 0.07, type: 'bandpass', freq: 500, endFreq: 2600, q: 3, attack: 0.1 });
       this.tone(bus, 150, 0.75, { wave: 'triangle', gain: 0.07, endFreq: 420 });
       return;
@@ -341,6 +347,16 @@ export class AudioEngine {
     } else if (material === 'crystal') {
       for (const [i, f] of [2637, 2093, 3136, 1568].entries()) this.tone(bus, f, 0.22 - i * 0.02, { wave: 'sine', gain: 0.035, delay: i * 0.022 });
       this.hiss(bus, 0.16, { gain: 0.08, type: 'highpass', freq: 3400 });
+    } else if (material === 'thread') {
+      // Wood splitting, then a long run of thread leaving the spool.
+      this.tone(bus, 200, 0.12, { wave: 'triangle', gain: 0.09, endFreq: 90 });
+      for (let i = 0; i < 6; i++) this.hiss(bus, 0.035, { gain: 0.055, type: 'bandpass', freq: 1500 + i * 340, q: 3, delay: 0.04 + i * 0.035 });
+    } else if (material === 'star') {
+      this.hiss(bus, 0.14, { gain: 0.06, type: 'highpass', freq: 3000 });
+      for (const [i, f] of [1046, 1568, 2093].entries()) this.tone(bus, f, 0.45, { wave: 'sine', gain: 0.035, delay: 0.03 + i * 0.05 });
+    } else if (material === 'knot') {
+      this.tone(bus, 70, 0.4, { wave: 'triangle', gain: 0.14, endFreq: 34 });
+      this.hiss(bus, 0.3, { gain: 0.1, type: 'bandpass', freq: 420, endFreq: 2400, q: 1 });
     } else if (material === 'bronze') {
       this.tone(bus, 120, 0.2, { wave: 'square', gain: 0.05, filter: 600, endFreq: 70 });
     } else this.hiss(bus, 0.3, { gain: 0.1, type: 'lowpass', freq: 1100, endFreq: 250 });

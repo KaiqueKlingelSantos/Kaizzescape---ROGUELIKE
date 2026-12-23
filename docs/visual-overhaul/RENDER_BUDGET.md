@@ -60,6 +60,16 @@ All 12 scenes are within the limits of §1. The paving and pool code is shared, 
 
 All 12 scenes are within the limits of §1. Ten Ruins enemies cost more draws than ten of any biome above, because their parts float apart and each keeps its own mesh.
 
+### 2.4 Void, after
+
+| Preset | Empty room | 10 enemies | Boss, phase 3 | Your Echo, phase 3 |
+|---|---|---|---|---|
+| Low | 31 / 90,541 | 152 / 112,973 | 57 / 101,062 | 57 / 88,727 |
+| Medium | 46 / 149,314 | 167 / 169,448 | 72 / 171,094 | 72 / 173,969 |
+| High, Ultra | 59 / 221,185 | 226 / 253,515 | 134 / 259,196 | 94 / 240,526 |
+
+All 16 scenes are within the limits of §1. Ten Void enemies are the most draws of any biome (84 to 86 % of the limit on Low and Medium): their parts drift, so each keeps its own mesh. The Null Rift and the chasm cost two draws each, as before. Opening a chasm of 76 tiles took 3 to 8 ms of main-thread time on this machine, with other jobs running; a first version took 13 to 48 ms.
+
 ## 3. Where the cost goes
 
 - **One material per surface.** Kit pieces are merged per chunk and share one program. Small lights are baked into the ground map, not drawn as real lights.

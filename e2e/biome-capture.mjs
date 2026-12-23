@@ -31,7 +31,7 @@ const outDir = path.join(root, 'e2e', 'artifacts', 'capture', LABEL);
 const sheetDir = path.join(root, 'docs', 'visual', LABEL);
 mkdirSync(outDir, { recursive: true });
 mkdirSync(sheetDir, { recursive: true });
-const PORT = 4183;
+const PORT = Number(arg('port', '4183'));
 const BASE = `http://localhost:${PORT}/`;
 const SEED = Number(arg('seed', '8919'));
 /** `--rift`: open the Void rift (debug `rift=1`) and capture the rift and Your Echo instead of the biome tour. */
@@ -56,7 +56,7 @@ async function waitForServer(url, ms = 20000) {
   return false;
 }
 
-const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
+const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock', ...(arg('dist', '') ? ['--outDir', path.resolve(arg('dist', ''))] : [])], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
 let serverErr = '';
 server.stderr.on('data', (d) => { serverErr += d; });
 const cleanup = () => { try { server.kill(); } catch { /* already gone */ } };

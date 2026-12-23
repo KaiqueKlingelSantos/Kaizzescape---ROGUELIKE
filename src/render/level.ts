@@ -19,9 +19,9 @@ import { bakeGroundMap, type GroundLight } from './groundMap';
 import { LEVEL_KITS, type LevelKit } from './kits';
 import { landmarkPoint, planLandmarks, underLandmark, type Landmark } from './landmarks';
 import { buildShafts } from './lightShafts';
-import { hazardPool, type Pool } from './blackWater';
+import { applyDrift, hazardPool, type Pool } from './blackWater';
 import { brambleMaterial } from './bramble';
-import { applySurface, surfaceShared, type SurfaceShared } from './surfaceShader';
+import { applyAbyss, applySurface, surfaceShared, type SurfaceShared } from './surfaceShader';
 
 /** Sculpted ring pieces are bigger, so only this share of the ring's cells carry one; and their height at scale 1 (m). */
 const RING_TREE_SHARE = 0.4;
@@ -217,6 +217,10 @@ export class LevelView {
   reduceFlashing = false;
   private secretMesh: THREE.InstancedMesh | null = null;
   private spikeMesh: THREE.InstancedMesh | null = null;
+  /** A biome that draws its holes whole (`LevelKit.rift`): opening and rim of each kind. */
+  private readonly holes: Record<'hazard' | 'chasm', THREE.Mesh[]> = { hazard: [], chasm: [] };
+  private readonly holeCells = { hazard: '', chasm: '' };
+  private holeRimMat: THREE.MeshStandardMaterial | null = null;
   /** Built once per floor and reused by every arena change (was re-created and leaked per change). */
   private readonly spikeGeo: THREE.BufferGeometry;
   private readonly spikeMat: THREE.MeshStandardMaterial;
@@ -277,7 +281,7 @@ export class LevelView {
       this.spikeGeo = sculpted ? sculpted.hazard(quality === 'high' || quality === 'ultra') : new THREE.ConeGeometry(0.09, 0.55, 4).translate(0, 0.27, 0);
       this.spikeMat = sculpted ? brambleMaterial(this.look) : new THREE.MeshStandardMaterial({ color: mats.hazardSpike, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.35, roughness: 0.7, flatShading: true });
     } else {
-      const poured = this.look.kit.hazard === 'pool' || (this.look.kit.hazard === 'glyph' && !!LEVEL_KITS[biome.id]);
+      const poured = this.look.kit.hazard === 'pool' || !!LEVEL_KITS[biome.id];
       this.spikeGeo = new THREE.PlaneGeometry(poured ? 1 : 0.98, poured ? 1 : 0.98).rotateX(-Math.PI / 2);
       if (poured && floor.kind !== 'hub' && LEVEL_KITS[biome.id]) this.water = hazardPool(biome.id, this.look, quality === 'low');
       this.spikeMat = this.water?.material ?? new THREE.MeshStandardMaterial({ color: mats.hazardTile, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.06, roughness: 0.12, metalness: 0.25 });
@@ -608,6 +612,8 @@ export class LevelView {
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
     if (this.sculpted) applySurface(mat, this.sculpted.shared, this.sculpted.look, 'solid');
+    const abyss = this.sculpted?.look.abyss;
+    if (abyss) applyAbyss(mat, abyss);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = 'level.terrain';
     mesh.receiveShadow = true;
@@ -1162,9 +1168,18 @@ export class LevelView {
     for (let i = 0; i < map.tiles.length; i++) {
       const fi = this.floorIndex[i];
       if (fi < 0) continue;
-      this.culler.setInstanceColor(this.floorMesh, fi, map.tiles[i] === Tile.Hazard ? hazardTint : this.tmpColor.fromArray(this.floorBase, i * 3));
+      this.culler.setInstanceColor(this.floorMesh, fi, map.tiles[i] === Tile.Hazard && !this.sculpted?.kit.rift ? hazardTint : this.tmpColor.fromArray(this.floorBase, i * 3));
     }
     this.culler.flush();
+    if (this.sculpted?.kit.rift) this.buildHole(this.sculpted, 'hazard', hazards, this.look.materials.hazardEdge, this.spikeMat);
+    else this.buildHazardTiles(hazards);
+    this.buildWax();
+    this.buildRifts();
+  }
+
+  /** Thorns, or one surface of liquid per hazard tile, and the lit strips round them. */
+  private buildHazardTiles(hazards: number[]): void {
+    const { map } = this;
     if (this.spikeMesh) { this.group.remove(this.spikeMesh); this.spikeMesh.dispose(); }
     const spikes = this.look.kit.hazard === 'spikes';
     const bramble = spikes && !!this.sculpted;
@@ -1197,8 +1212,35 @@ export class LevelView {
     this.spikeMesh.count = n;
     this.group.add(this.spikeMesh);
     this.buildHazardEdges(hazards);
-    this.buildWax();
-    this.buildRifts();
+  }
+
+  /**
+   * All hazard tiles, or all of a chasm's, as one hole broken through the floor (Void): the opening in `into`'s
+   * material, and a rim of broken stone, light and drifting shards. Rebuilt when its cells change.
+   */
+  private buildHole(sc: Sculpted, kind: 'hazard' | 'chasm', cells: number[], edge: number, into: THREE.Material): void {
+    const { map } = this;
+    // Most arena changes touch the other kind only.
+    // An edge can also change when a wall beside it opens.
+    const open = (i: number) => [1, -1, map.width, -map.width].map((d) => +isWalkable(map.tiles[i + d])).join('');
+    const now = cells.map((i) => `${i}:${open(i)}`).join();
+    if (now === this.holeCells[kind]) return;
+    this.holeCells[kind] = now;
+    for (const m of this.holes[kind]) { this.group.remove(m); m.geometry.dispose(); }
+    this.holes[kind] = [];
+    if (!cells.length) return;
+    const { hole, rim } = sc.kit.rift!(kind, new Set(cells), map.width, (x, y) => isWalkable(map.get(x, y)), edge, sc.fine);
+    const put = (part: string, g: THREE.BufferGeometry, m: THREE.Material) => {
+      const mesh = new THREE.Mesh(g, m);
+      mesh.name = `level.${kind}.${part}`;
+      this.group.add(mesh);
+      this.holes[kind].push(mesh);
+      return mesh;
+    };
+    put('hole', hole, into);
+    if (!rim) return;
+    this.holeRimMat ??= applySurface(applyDrift(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), this.water!.time), sc.shared, sc.look, 'solid');
+    put('rim', rim, this.holeRimMat).receiveShadow = true;
   }
 
   /**
@@ -1212,9 +1254,10 @@ export class LevelView {
     for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === Tile.Rift) cells.push(i);
     for (const old of [this.riftMesh, this.riftEdgeMesh]) if (old) { this.group.remove(old); old.geometry.dispose(); old.dispose(); }
     this.riftMesh = this.riftEdgeMesh = null;
-    if (cells.length === 0) return;
     const R = ENVIRONMENT.rift;
     this.riftCoverMat ??= new THREE.MeshBasicMaterial({ color: R.cover });
+    if (this.sculpted?.kit.rift) { this.buildHole(this.sculpted, 'chasm', cells, R.edge, this.riftCoverMat); return; }
+    if (cells.length === 0) return;
     this.riftEdgeMat ??= new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(R.edge), emissiveIntensity: R.edgeIntensity, roughness: 0.6 });
     this.riftMesh = this.replace(null, cells, new THREE.PlaneGeometry(1.0, 1.0).rotateX(-Math.PI / 2), this.riftCoverMat, R.coverY);
     const edges: Array<[number, number, number]> = [];
@@ -1500,6 +1543,7 @@ export class LevelView {
     this.riftCoverMat?.dispose();
     this.riftEdgeMat?.dispose();
     this.riftSeamMat?.dispose();
+    this.holeRimMat?.dispose();
     this.culler.dispose();
   }
 }

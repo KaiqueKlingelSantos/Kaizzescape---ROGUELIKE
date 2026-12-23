@@ -527,8 +527,8 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       rimOffset: [16, 14, -18],
     },
     // Deeper drop and denser mist below the rooms: the floors read as islands in nothing.
-    fog: { color: 0x1d1929, near: 46, far: 92, height: 0x302858, heightDensity: 0.65, heightFalloff: 0.9, heightTop: 0 },
-    terrain: { groundY: -2.6, ground: 0x312d42, groundVariation: 0.18, treeScale: 1.0, cliffShade: 0.3, wallOcclusion: 0.05 },
+    fog: { color: 0x241c3c, near: 46, far: 92, height: 0x3a2a6c, heightDensity: 0.16, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.6, ground: 0x352a5a, groundVariation: 0.18, treeScale: 1.0, cliffShade: 0.3, wallOcclusion: 0.05 },
     grade: {
       contrast: 1.08,
       saturation: 0.86,
@@ -561,7 +561,7 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       doorGlow: 0xd8c8ff,
       doorGlowIntensity: 0.7,
       hazardTile: 0x2a0e30,
-      hazardEdge: 0xff5a4a,
+      hazardEdge: 0xff4f8e,
       hazardSpike: 0x2a2050,
     },
     moods: {

@@ -139,6 +139,20 @@ const SLAB_OF = {
   vec2 h = fract( sin( vec2( dot( floor( g ), vec2( 12.99, 78.23 ) ), dot( floor( g ), vec2( 39.35, 11.14 ) ) ) ) * 437.58 );
   return vec2( ( floor( h.x * 6.99 ) + 0.55 + 0.43 * h.y ) / 7.31, clamp( ( min( min( q.x, q.y ), - corner * 0.707 ) + nick ) * 5.0, 0.0, 1.0 ) );
 }`,
+  // Voronoi shards about 2 m across, drawn out along one diagonal; straight breaks, chipped by the grain.
+  shattered: /* glsl */ `vec2 kzsSlabAt( vec4 a, vec2 p ) {
+  vec2 q = mat2( 0.86, 0.5, - 0.62, 0.79 ) * p * vec2( 0.62, 0.62 );
+  vec2 g = floor( q ), f = q - g;
+  float d1 = 9.0, d2 = 9.0, id = 0.0;
+  for ( int y = - 1; y <= 1; y ++ ) for ( int x = - 1; x <= 1; x ++ ) {
+    vec2 c = vec2( float( x ), float( y ) );
+    vec2 h = fract( sin( vec2( dot( g + c, vec2( 12.99, 78.23 ) ), dot( g + c, vec2( 39.35, 11.14 ) ) ) ) * 437.58 );
+    vec2 o = c + 0.06 + 0.88 * h - f;
+    float d = dot( o, o );
+    if ( d < d1 ) { d2 = d1; d1 = d; id = h.x; } else if ( d < d2 ) d2 = d;
+  }
+  return vec2( id, clamp( ( sqrt( d2 ) - sqrt( d1 ) + ( a.b - 0.5 ) * 0.05 ) * 2.1, 0.0, 1.0 ) );
+}`,
 } as const;
 
 /** Earth, growth and broken paving. The vertex color stays white on plain floor and carries the tint of a hazard tile. */
@@ -162,7 +176,7 @@ diffuseColor.rgb = mix( mix( kEarth, kStone, kSlab ), diffuseColor.rgb * ( 0.3 +
 diffuseColor.rgb *= mix( ${look.contact.toFixed(3)}, 1.0, kG.a );
 vec3 kLight = kzsCool * kG.r + kzsWarm * kG.g;
 vec3 kOwn = ${vec(look.hazardVein.color)} * ( kHazard * ${look.hazardVein.strength.toFixed(3)} * smoothstep( 0.2, 0.02, kA.g ) * smoothstep( 0.3, 0.65, kB.b ) );
-`;
+${look.seam ? `kOwn += ${vec(look.seam.color)} * ( ${look.seam.strength.toFixed(3)} * ( 1.0 - kHazard ) * kCover * smoothstep( 0.17, 0.03, kA.g ) * smoothstep( 0.46, 0.66, kB.a * 0.75 + kG.r * 0.3 ) );` : ''}`;
 
 /** Grain and localized light on painted pieces. Light reaches a wall from the ground in front of it and fades upward. */
 const SOLID_COLOR = /* glsl */ `
@@ -201,6 +215,32 @@ const RELIEF = /* glsl */ `
 const AIR = /* glsl */ `
 outgoingLight += kzsAir * clamp( 1.0 - max( outgoingLight.g, outgoingLight.b ) / max( 1.5 * kzsAir.g, 1e-4 ), 0.0, 1.0 );
 #include <opaque_fragment>`;
+
+/** Turns the ground beyond the rooms into the sky of `SurfaceLook.abyss`. Call after `applySurface`. */
+export function applyAbyss(m: THREE.MeshStandardMaterial, abyss: NonNullable<SurfaceLook['abyss']>): THREE.MeshStandardMaterial {
+  const before = m.onBeforeCompile;
+  const key = m.customProgramCacheKey();
+  const code = /* glsl */ `{
+  vec2 kQ = vKzsW.xz;
+  vec4 kF = texture2D( kzsGrain, kQ * 0.013 + 0.21 ), kN = texture2D( kzsGrain, kQ * 0.041 + kF.ab * 0.09 );
+  float kCloud = kF.a * 0.6 + kN.a * 0.4;
+  vec3 kSky = mix( ${vec(abyss.deep)}, ${vec(abyss.cloud)}, smoothstep( 0.33, 0.6, kCloud ) );
+  kSky += ${vec(abyss.flare)} * smoothstep( 0.55, 0.78, kN.a * 0.55 + kF.b * 0.2 + kCloud * 0.35 ) * 0.7;
+  for ( int i = 0; i < 2; i ++ ) {
+    vec2 kP = kQ * ( 0.9 + 0.8 * float( i ) ) + 3.7 * float( i ), kC = floor( kP );
+    vec2 kH = fract( sin( vec2( dot( kC, vec2( 12.99, 78.23 ) ), dot( kC, vec2( 39.35, 11.14 ) ) ) ) * 437.58 );
+    kSky += ${vec(abyss.star)} * step( 0.55, kH.y ) * ( 1.0 - smoothstep( 0.0, 0.03 + 0.05 * kH.x, length( kP - kC - 0.15 - 0.7 * kH ) ) ) * 0.8;
+  }
+  outgoingLight = kSky;
+}
+#include <opaque_fragment>`;
+  m.onBeforeCompile = (shader, renderer) => {
+    before.call(m, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', code);
+  };
+  m.customProgramCacheKey = () => `${key}|abyss|${code}`;
+  return m;
+}
 
 /** Gives a plain painted material (the woods beyond the rooms) the same air light as the kit's pieces. */
 export function applyAir(m: THREE.MeshStandardMaterial, air: number): THREE.MeshStandardMaterial {

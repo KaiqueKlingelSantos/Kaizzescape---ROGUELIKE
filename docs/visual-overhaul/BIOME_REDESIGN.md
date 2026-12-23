@@ -22,7 +22,8 @@ Collision, generation, seeds, doors and room shapes do not change: the kit only 
 | Abyssal Catacombs | Implemented, awaiting the owner's review; design in §6 |
 | Crimson Citadel | Implemented, awaiting the owner's review; design in §7 |
 | Arcane Ruins | Implemented, awaiting the owner's review; design in §8 |
-| Void, Prison Heart | Not started; proposals in §9 |
+| Void Dimension | Implemented, awaiting the owner's review; design in §9 |
+| Prison Heart | Not started; proposal in §10 |
 
 ## 3. Masonry and focal pieces
 
@@ -154,11 +155,54 @@ Warm stone, one fire, lilac light where the Weave is thin. Seams are lit lenses 
 
 **Acceptance.** As §7.
 
-## 9. Proposals for the other biomes
+## 9. The Void Dimension: where every other place went when it came apart
+
+| | |
+|---|---|
+| Story | The space between spells. When the Weave tears, what it held together drifts here: half a stair, a door without a house, a bedroom with the lamp still on. The Unraveler takes them apart to see how they were made |
+| Forms | Shards that do not touch: every built thing is split into pieces that hang a hand's width apart and still agree on its shape. Up is a matter of opinion |
+| Materials | Obsidian with lavender edges, pale ash-violet stone, and the scraps of other places in their own faded colors |
+| Light | Violet, and from below: through the cracks in the floor, on the undersides of the islands, inside whatever is split. The only warm light comes from lamps that arrived with their rooms |
+| Accent | Violet `0xb28cff`, more than 25° of hue from the hero's cyan. The danger border keeps its orange-red |
+
+**Why light from below.** Before, floor, walls, obstacles and sky were one indigo, and shape came only from height. Light under the floor separates the three: a pale broken floor, dark walls standing on it, and a lit nothing beneath. No other biome is lit from there.
+
+| Room | Focal piece |
+|---|---|
+| Start | The torn doorway: a door frame split down the middle, with someone else's night behind it |
+| Combat | The inverted stair (one flight climbs, its twin hangs), the split arch, the room seen from outside (a bedroom adrift, lamp lit), or a small split sphere on a plinth |
+| Elite | The broken hour: a clock face in wedges, stopped at different times, or the split sphere |
+| Treasure | The parted vault: an obsidian shell opened around a golden kernel |
+| Shop | The raft: a deck of salvaged planks, a sail, lanterns |
+| Event | The shattered mirror, whose pieces show different skies; or the room seen from outside |
+| Secret | Two chairs: one on the floor, its echo above it, upside down |
+| Boss | The world's tapestry, on a loom the height of the hall, coming apart from the hem up |
+
+**Floor.** One great slab, shattered: large angular shards with light in some of the cracks (`laid: 'shattered'`, `seam`). The light comes in patches, so it never draws a grid under the fight.
+
+**Walls.** Courses of obsidian that do not touch, dark violet in the gaps; on broken ones the top stone has floated off. The gaps are paint, not light: the lit tear on the secret wall that hides Your Echo must stay the only one of its kind. The cliffs taper to points and stop short of the ground, so the rooms are islands.
+
+**Around the rooms.** Standing shards in three pieces, and spirals of steps that climb to nothing. Beyond them, islands with a dead tree or a tower hanging from the underside, split monoliths, rubble and motes.
+
+**Obstacles.** A fan of obsidian blades, or a cube in eight pieces around a small light.
+
+**Under everything.** The ground beyond the rooms is not ground: a violet sky, clouds and stars that slide slowly, seen between the islands.
+
+**Null Rift (hazard).** A hole broken through the floor, and the same sky under it. It was a set of squares with a flat orange-red border, and the owner asked for one that belongs to the biome. Now:
+
+- **Outline.** One torn edge over all the hazard tiles, in uneven shards about half a tile long. The drawn edge never strays more than 0.3 m from the real one, so what looks safe is safe. Where the hole meets a wall it follows the wall.
+- **Depth.** On the two far sides the broken thickness of the floor shows, lit by the edge at the top and black at the bottom.
+- **Danger.** The edge burns ember rose (`0xff4f8e`), the color of the Collapsing Knot, with a few cracks running out. It is far lighter than floor and hole, so it also reads without color.
+- **Motion.** Shards of floor hang over the hole and rise and sink slowly. Fewer on Low.
+
+**The Unraveler's chasm** is cut the same way but cleaner, and keeps what told it apart: lightless inside, pale edges, no rose, no stars. It is rebuilt only when its tiles change.
+
+**Not changed.** Room layouts, hazard tiles, the chasm and its timing, the secret seam, and every collision.
+
+**Acceptance.** As §7.
+
+## 10. Proposal for the last biome
 
 | Biome | Dominant form | Material | Light | Focal pieces |
 |---|---|---|---|---|
-| Void | Shards that do not touch | Obsidian, glass | Violet, from below | Inverted stair, split arch, a room seen from outside |
 | Prison Heart | Looms at the scale of a building | Dark metal, taut thread | Magenta along the threads | Great wheel, spindle core, thread wall |
-
-Order: Void, Prison Heart.

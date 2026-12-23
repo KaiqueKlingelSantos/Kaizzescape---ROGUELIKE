@@ -205,7 +205,7 @@ export class WorldView {
     }));
     s.push(ev.on('pickup', (p) => this.particles.burst(p.x, p.y, 0.4, ROLE_COLORS.pickupBurst[p.kind], { count: p.kind === 'boon' ? 18 : 5, speed: 2, life: p.kind === 'boon' ? 0.6 : 0.3, size: 0.16, drag: 3 }, 2)));
     s.push(ev.on('propHit', (e) => this.props.onHit(e.index)));
-    s.push(ev.on('propFuse', () => this.props.onFuse()));
+    s.push(ev.on('propFuse', (e) => this.props.onFuse(e.index)));
     s.push(ev.on('propBreak', (e) => this.props.onBreak(e.index)));
     s.push(ev.on('propToll', (e) => this.fx.shockwave(e.x, e.y, e.radius, w.props[e.index].def.accent, false, true, false)));
     s.push(ev.on('shake', (e) => this.r.iso.addTrauma(e.trauma)));

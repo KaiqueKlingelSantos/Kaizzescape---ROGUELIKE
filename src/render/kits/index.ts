@@ -6,6 +6,9 @@ import * as forest from './forestKit';
 import * as hearth from './hearthKit';
 import * as ruins from './ruinsKit';
 import { RUINS_LANDMARKS } from './ruinsLandmarks';
+import * as nothing from './voidKit';
+import { VOID_LANDMARKS } from './voidLandmarks';
+import { CHASM, NULL_RIFT, riftContour, riftHole, riftRim } from './voidRift';
 import { waterTile } from '../blackWater';
 
 /**
@@ -29,6 +32,8 @@ export interface LevelKit {
   doorThreads(fine: boolean): THREE.BufferGeometry;
   /** One hazard tile, origin at its center. */
   hazard(fine: boolean): THREE.BufferGeometry;
+  /** One hole over all hazard tiles, or all of a chasm's, instead of a piece per tile: its opening, and what stands round it. */
+  rift?(kind: 'hazard' | 'chasm', cells: ReadonlySet<number>, width: number, walkable: (x: number, y: number) => boolean, edge: number, fine: boolean): { hole: THREE.BufferGeometry; rim: THREE.BufferGeometry | null };
   raised(): THREE.BufferGeometry;
   /** Pieces of the world beyond the rooms, by boundary kind id; kinds without one keep their data parts. */
   boundary: Record<string, (fine: boolean) => THREE.BufferGeometry>;
@@ -109,6 +114,30 @@ export const LEVEL_KITS: Record<string, LevelKit> = {
     raised: ruins.risenShelf,
     boundary: ruins.RUINS_BOUNDARY,
     landmarks: RUINS_LANDMARKS,
+  },
+  'biome.void_dimension': {
+    square: true,
+    wallHigh: nothing.wallHigh,
+    wallLow: nothing.wallLow,
+    cliff: nothing.cliff,
+    ring: nothing.ring,
+    obstacle: (kind, fine) => (kind ? nothing.splitCube(fine) : nothing.blades(fine)),
+    pillar: nothing.pillar,
+    run: nothing.parapet,
+    glowDecor: nothing.cracks,
+    scatter: nothing.splinters,
+    door: nothing.teeth,
+    doorThreads: forest.doorThreads,
+    hazard: waterTile,
+    rift: (kind, cells, width, walkable, edge, fine) => {
+      const style = { ...(kind === 'chasm' ? CHASM : NULL_RIFT), edge };
+      const loops = riftContour(cells, width, walkable, style.jag);
+      return { hole: riftHole(loops), rim: riftRim(loops, cells, width, style, fine) };
+    },
+    // Nothing raises a wall here; a boss of another floor would raise the Void's own pillar.
+    raised: () => nothing.pillar(true),
+    boundary: nothing.VOID_BOUNDARY,
+    landmarks: VOID_LANDMARKS,
   },
   'biome.hearth': {
     wallHigh: hearth.wallHigh,

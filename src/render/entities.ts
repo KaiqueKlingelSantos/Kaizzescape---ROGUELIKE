@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { poseDrift } from './creatures/drift';
 import { ACTOR_LOOK, ANIMATION, FEEDBACK, hdrFor, pulse, ROLE_COLORS, STATUS_OVERLAY, VFX, type StatusOverlay } from '../data/artDirection';
 import { COMBAT, BOSS_RULES, ENEMY_RULES } from '../data/balance';
 import { guardUp } from '../combat/damage';
@@ -468,6 +469,7 @@ export class EntityView {
     const dissolving = v.uniforms.uKzsDissolve.value > 0.02;
     for (const o of rig.outlines) o.visible = !dissolving;
     if (rig.parts.halo) rig.parts.halo.rotation.z = this.time * 1.6;
+    if (rig.parts.drift) poseDrift(rig.parts.drift, this.time + a.id, anticipation, rig.top / 2);
     if (rig.parts.wingL) {
       const flap = Math.sin(t * 16) * 0.7;
       rig.parts.wingL.rotation.z = flap;

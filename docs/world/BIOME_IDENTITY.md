@@ -24,7 +24,7 @@ The largest gap is therefore **structure**, then **interaction**, then **ambienc
 | **Abyssal Catacombs** | *Answers* | Pillared naves, apses, flooded crypts (built) | Votive Jar (built) | Candle Shrine (built) | Cracked Bell: a ring that shoves everything back (built) | A bell that opens a niche |
 | **Crimson Citadel** | *Bargains* | Courtyards, cross halls, daises | War Trunk (built) | Surgeon's Basin (built) | Blood Cask: explodes, leaves enemies bleeding (built) | A coffer that asks for health |
 | **Arcane Ruins** | *Records* | Shelf aisles, lecture rings, studies | Reading Desk (built) | Ink Well of Light (built) | Unstable Prism: splits the spell that hits it into five rays (built) | A page that names a synergy |
-| **Void Dimension** | *Unravels* | Islands, broken rings | Thread spool | Star seed | Collapsing knot: pulls, then releases | An echo of a past run |
+| **Void Dimension** | *Unravels* | Islands, broken rings | Thread Spool (built) | Star Seed (built) | Collapsing Knot: pulls, then releases (built) | An echo of a past run |
 | **Prison Heart** | *Holds* | Authored; unchanged | None: boss floor | None | None | None |
 | **Hearth** | *Rests* | Authored; unchanged | None, ever: no farming in the hub | None | None | None |
 

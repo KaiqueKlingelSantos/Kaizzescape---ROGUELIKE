@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import type { BiomeLook } from '../data/artDirection';
 
 /**
- * The flooded hazards (docs/visual-overhaul/BIOME_REDESIGN.md §6–8): Black Water in the Catacombs, dark and glassy
- * over drowned slabs, the Bloodfont in the Citadel, thick and slow, and the Unstable Glyph in the Ruins, ink that writes. The lit border (LevelView) still says where it
+ * The flooded hazards (docs/visual-overhaul/BIOME_REDESIGN.md §6–9): Black Water in the Catacombs, dark and glassy
+ * over drowned slabs, the Bloodfont in the Citadel, thick and slow, the Unstable Glyph in the Ruins, ink that
+ * writes, and the Null Rift in the Void, a hole with a sky in it. The lit border (LevelView) still says where it
  * hurts; the surface never outshines it.
  */
 
@@ -67,14 +68,50 @@ diffuseColor.rgb *= 0.75 + 0.5 * kR.x;`,
   light: 'totalEmissiveRadiance = totalEmissiveRadiance * 0.012 + vec3( 0.42, 0.24, 0.72 ) * kRune * 0.75;',
 };
 
+const NULL_RIFT: Liquid = {
+  key: 'null-rift', roughness: 0.55, slope: '0.03',
+  color: /* glsl */ `// Two layers of stars at different depths: the far one slides with the view's own axis, slowly.
+float kStar = 0.0;
+for ( int i = 0; i < 2; i ++ ) {
+  float kF = float( i );
+  vec2 kP = vKzsAt * ( 2.6 + 1.7 * kF ) + vec2( 0.05, - 0.03 ) * kzsWater * ( 1.0 + kF ) + kR.yz * 0.03 + kF * 7.3;
+  vec2 kC = floor( kP );
+  vec2 kH = fract( sin( vec2( dot( kC, vec2( 12.99, 78.23 ) ), dot( kC, vec2( 39.35, 11.14 ) ) ) ) * 437.58 );
+  float kD = length( kP - kC - 0.2 - 0.6 * kH );
+  kStar += step( 0.42, kH.x ) * ( 1.0 - smoothstep( 0.03, 0.03 + 0.09 * kH.y, kD ) ) * ( 0.9 - 0.4 * kF ) * ( 0.7 + 0.3 * sin( kzsWater * 0.7 + kH.x * 30.0 ) );
+}
+// The same violet cloud that lies beyond the rooms, seen through the floor: no tile repeats.
+vec2 kQ = vKzsAt * 0.55 + kR.yz * 0.05;
+float kCloud = 0.5 + 0.25 * ( sin( kQ.x * 1.7 + 1.9 * sin( kQ.y * 1.3 + kzsWater * 0.05 ) ) + sin( kQ.y * 2.3 - 1.4 * sin( kQ.x * 1.1 - kzsWater * 0.04 ) + 2.0 ) );
+// Long arms of light being drawn round, wider apart than any hole, so no two holes show the same.
+vec2 kV = vKzsAt * 0.62 + vec2( sin( vKzsAt.y * 0.7 ), cos( vKzsAt.x * 0.6 ) ) * 0.9;
+float kArm = 0.5 + 0.5 * sin( kV.x * 1.9 + 2.2 * sin( kV.y * 1.2 + kzsWater * 0.16 ) - kzsWater * 0.22 + kR.x * 0.7 );
+kArm = smoothstep( 0.72, 1.0, kArm ) * smoothstep( 0.3, 0.7, kCloud );
+diffuseColor.rgb *= 0.4;`,
+  light: 'totalEmissiveRadiance = totalEmissiveRadiance * 0.004 + vec3( 0.045, 0.02, 0.125 ) * smoothstep( 0.3, 0.85, kCloud ) + vec3( 0.2, 0.035, 0.2 ) * kArm + vec3( 0.66, 0.5, 0.82 ) * kStar * 0.8;',
+};
+
 export const blackWater = (look: BiomeLook, calm: boolean): Pool => pool(look, calm, BLACK_WATER);
 export const bloodfont = (look: BiomeLook, calm: boolean): Pool => pool(look, calm, BLOODFONT);
 export const unstableGlyph = (look: BiomeLook, calm: boolean): Pool => pool(look, calm, UNSTABLE_GLYPH);
+export const nullRift = (look: BiomeLook, calm: boolean): Pool => pool(look, calm, NULL_RIFT);
 
-const POOLS: Record<string, typeof blackWater> = { 'biome.crimson_citadel': bloodfont, 'biome.arcane_ruins': unstableGlyph };
+const POOLS: Record<string, typeof blackWater> = { 'biome.crimson_citadel': bloodfont, 'biome.arcane_ruins': unstableGlyph, 'biome.void_dimension': nullRift };
 
 /** The liquid of a flooded biome. */
 export const hazardPool = (biomeId: string, look: BiomeLook, calm: boolean): Pool => (POOLS[biomeId] ?? blackWater)(look, calm);
+
+/** Lets the pieces with an `aFloat` phase rise and sink slowly over the hole; the rest stay where they are. */
+export function applyDrift(m: THREE.MeshStandardMaterial, time: { value: number }): THREE.MeshStandardMaterial {
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.kzsWater = time;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aFloat;\nuniform float kzsWater;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += step( 0.001, aFloat ) * 0.05 * sin( kzsWater * 0.9 + aFloat * 40.0 );');
+  };
+  m.customProgramCacheKey = () => 'kzs-drift';
+  return m;
+}
 
 /** `calm`: no moving normals (Low preset). */
 function pool(look: BiomeLook, calm: boolean, liquid: Liquid): Pool {

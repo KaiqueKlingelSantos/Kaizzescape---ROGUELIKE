@@ -9,11 +9,19 @@
 | 4 | Rest of the Forest roster, second and third variations per room type | Not started |
 | 5a | Citadel: kit, nine focal pieces, cut-stone paving, Bloodfont, blood maze, three objects, five enemies, Lady Hemora | Implemented, awaiting the owner's review |
 | 5b | Ruins: kit, eleven focal pieces, inlaid marble, Unstable Glyph, walking shelves, three objects, five enemies, the Archivist | Implemented, awaiting the owner's review |
-| 5c | Void, Prison Heart, in that order | Not started |
+| 5c | Void: kit, eleven focal pieces, shattered floor over a sky, Null Rift and chasm, three objects, four enemies, the Unraveler | Implemented, awaiting the owner's review |
+| 5d | Prison Heart | Not started |
 | 6 | Remaining screens: shop, map, results, settings | Restyled by shared styles only |
 | 7 | Measurement on a real GPU and a Steam Deck | Blocked: needs the hardware |
 
 A step is done when its captures were looked at, its budgets hold (`RENDER_BUDGET.md`) and every check in `VISUAL_QA.md` passes.
+
+## What the Void added
+
+- **Files:** `render/kits/voidKit.ts`, `voidLandmarks.ts`, `voidRift.ts` (the hole and its rim, from the tiles alone); `render/creatures/void.ts`, `voidBoss.ts`, `drift.ts` (pieces that bob out of step); the `shattered` paving and the abyss in `render/surfaceShader.ts`; the Null Rift's sky in `render/blackWater.ts`.
+- **New in play:** the three objects of `docs/world/DESTRUCTIBLE_OBJECTS.md` §1.4. The Collapsing Knot is a new kind of dangerous object (`PropCollapse`): it pulls, then bursts.
+- **Removed:** the primitive shards, obstacles and creature models they replace. Per-tile squares for the hazard and the chasm remain only for a biome without a kit of its own.
+- **Unchanged:** room layouts, collision of the rooms, hazards' tiles and damage, the chasm's timing, enemy and boss rules, saves.
 
 ## What the Ruins added
 

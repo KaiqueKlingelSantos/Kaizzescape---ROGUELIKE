@@ -30,6 +30,9 @@ const CHIP_COLORS: Readonly<Record<PropMaterial, readonly number[]>> = {
   paper: [0xe8dcc0, 0x7a4a2e, 0xcfc0a0],
   ink: [0x9aa0b4, 0xffe6a0, 0xc09040],
   crystal: [0xd9b8ff, 0x8fe0ff, 0xc09040],
+  thread: [0x8a6a4a, 0x9a78d8, 0xc05a6a],
+  star: [0x3a3260, 0xffe9a8, 0x6a5e98],
+  knot: [0x2a2040, 0xff5aa8, 0x7a7494],
 };
 
 // ---------------------------------------------------------------- models
@@ -537,6 +540,114 @@ function unstablePrismGeometry(): THREE.BufferGeometry {
   ]);
 }
 
+const VOID_GLASS: SurfacePaint = { base: 0x443a6c, mottle: 0x1a1430, mottleSize: 5, edge: 0.8 };
+
+/**
+ * A spool as tall as a child, split from top to bottom by whatever was pulled off it last. What is still wound on it was
+ * a forest, a banner, a page: bands of color, with one lit thread running off across the floor. A needle holds it shut.
+ */
+function threadSpoolGeometry(): THREE.BufferGeometry {
+  const wood = surface({ base: 0x9a7452, mottle: 0x4a3226, mottleSize: 7, edge: 0.5, foot: 0x221a2c, footHeight: 0.08, seed: 3 });
+  const bone = surface({ base: 0xe8e0f4, mottle: 0x9a8cb8, mottleSize: 6, edge: 0.4 });
+  const SIDES = 10, SPLIT = 0.03;
+  /** The half of a turned form on one side of the split: the other half's triangles are dropped, not just folded flat. */
+  const half = (g: THREE.BufferGeometry, s: number) => {
+    const p = g.getAttribute('position'), from = g.index!, keep: number[] = [];
+    for (let i = 0; i < from.count; i += 3) {
+      const t = [from.getX(i), from.getX(i + 1), from.getX(i + 2)];
+      if (t.some((v) => p.getX(v) * s > 1e-3)) keep.push(...t);
+    }
+    return warp(g.setIndex(keep), (v) => { v.x = s * Math.max(0, s * v.x); });
+  };
+  const rim: Array<[number, number]> = [[0.4, 0], [0.45, 0.03], [0.45, 0.12], [0.36, 0.17], [0.2, 0.18]];
+  const BANDS = [[0x5a48a4, 0.18], [0x3d7a55, 0.31], [0xa8384a, 0.46], [0xcfa24a, 0.6], [0x4668b4, 0.68], [0x6e50c0, 0.82], [0, 0.95]] as const;
+  const sideOf = (s: number) => [
+    piece(half(turned(rim, SIDES), s), wood, 0, 40),
+    ...BANDS.slice(0, -1).map(([color, y], i) => {
+      const top = BANDS[i + 1][1], r = 0.325 + 0.022 * Math.sin((i + 0.7) * 1.9);
+      return piece(half(turned([[0.285, y], [r, (y + top) / 2], [0.285, top]], SIDES), s), (p, _n, c) => c.set(color).multiplyScalar(0.72 + 0.6 * noise3(p.x * 6, p.y * 60, p.z * 6, 5)), 0.1, 24);
+    }),
+    piece(half(turned([[0.2, 0.95], [0.4, 1.0], [0.43, 1.03], [0.43, 1.1], [0.36, 1.14], [0.1, 1.14], [0.08, 1.08], [0, 1.08]], SIDES), s), wood, 0, 40),
+  ].map((g) => put(g, [SPLIT * s, s > 0 ? 0.04 : 0, 0], [0, 0, -0.05 * s]));
+  const seam = (g: THREE.BufferGeometry) => g.rotateY(toward(0.12));
+  return merged([
+    ...sideOf(1).map(seam), ...sideOf(-1).map(seam),
+    // What shows through the split.
+    seam(piece(new THREE.BoxGeometry(0.11, 0.88, 0.6).translate(0, 0.62, 0), 0x9a6cff, 1)),
+    // The needle, driven through both halves.
+    ...[
+      piece(limb([[-0.68, 0, 0], [-0.3, 0, 0], [0.5, 0, 0]], [0.004, 0.026, 0.034], { sides: 4, rings: 3 }), bone, 0.1, 40),
+      piece(new THREE.TorusGeometry(0.06, 0.022, 3, 7).scale(1.5, 1, 1).translate(0.58, 0, 0), bone, 0.1, 40),
+    ].map((g) => seam(put(g, [0, 0.7, 0.28], [0, 0.12, 0.42]))),
+    // The end of the thread, off across the floor.
+    piece(limb([polar(0.5, 0.33, 0.42), polar(0.42, 0.46, 0.24), polar(0.3, 0.52, 0.03), polar(0.0, 0.58, 0.02), polar(-0.3, 0.54, 0.02), polar(-0.5, 0.66, 0.02), polar(-0.4, 0.8, 0.015)], [0.018, 0.018, 0.018, 0.018, 0.018, 0.016, 0.006], { sides: 3, rings: 11 }), 0xcfa8ff, 1, 70),
+  ]);
+}
+
+/**
+ * A star that took root. It hovers over an open pod of dark glass, drinking from nothing, and lights the pod from
+ * within: the one warm thing that grew here by itself.
+ */
+function starSeedGeometry(): THREE.BufferGeometry {
+  const glass = surface({ ...VOID_GLASS, seed: 6 });
+  const deep = tone(0xff9020), pale = tone(0xffefc0), up = new THREE.Vector3(0, 1, 0);
+  const STAR = 0.94;
+  const star: Paint = (p, _n, c) => { c.copy(pale).lerp(deep, smooth((Math.hypot(p.x, p.y - STAR, p.z) - 0.1) * 3)); };
+  const ray = (dir: Vec3, long: number, wide: number) => piece(turned([[wide, 0], [wide * 0.42, long * 0.45], [0, long]], 4).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, new THREE.Vector3(...dir).normalize())).translate(0, STAR, 0), star, 0.9, 20);
+  const petal = (i: number) => {
+    const a = (i / 6) * Math.PI * 2 + 0.3, big = i % 2 ? 0.86 : 1.06;
+    return piece(limb([polar(a, 0.13, 0.12), polar(a, 0.36, 0.2), polar(a, 0.47 * big, 0.42 * big), polar(a, 0.36 * big, 0.68 * big)], [0.07, 0.15, 0.1, 0.004], { sides: 5, rings: 5, flat: 0.5 }), (p, n, c) => {
+      glass(p, n, c);
+      // Lit on the side that faces the star.
+      c.lerp(deep, 0.6 * smooth(-(p.x * n.x + p.z * n.z) / (Math.hypot(p.x, p.z) || 1) + 0.2) * smooth(p.y * 1.6));
+    }, 0.14, 24);
+  };
+  const root = (a: number, r: number) => piece(limb([polar(a, 0.1, 0.13), polar(a + 0.12, r * 0.5, 0.07), polar(a - 0.12, r, 0.01)], [0.05, 0.045, 0.004], { sides: 4, rings: 4 }), glass, 0, 40);
+  return merged([
+    ...([[0, 1, 0], [0, -1, 0]] as Vec3[]).map((d) => ray(d, 0.44, 0.09)),
+    ...([[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]] as Vec3[]).map((d) => ray(d, 0.34, 0.09)),
+    ...([[1, 1, 1], [1, 1, -1], [-1, 1, 1], [-1, 1, -1], [1, -1, 1], [1, -1, -1], [-1, -1, 1], [-1, -1, -1]] as Vec3[]).map((d) => ray(d, 0.2, 0.07)),
+    ...[0, 1, 2, 3, 4, 5].map(petal),
+    piece(turned([[0.2, 0], [0.22, 0.07], [0.15, 0.15], [0, 0.17]], 8, { wobble: 0.08, seed: 3 }), glass, 0, 30),
+    piece(turned([[0.13, 0.165], [0, 0.2]], 8), star, 0.9, 60),
+    ...[0.2, 1.1, 2.0, 3.0, 3.9, 5.3].map((a, i) => root(a, 0.56 + (i % 2) * 0.16)),
+    // Veins of light along the ground between the roots.
+    ...[0.65, 1.55, -0.45].map((a) => piece(limb([polar(a, 0.2, 0.05), polar(a + 0.1, 0.38, 0.015), polar(a - 0.08, 0.62, 0.012)], [0.02, 0.016, 0.004], { sides: 3, rings: 3 }), 0xffb048, 1, 70)),
+    // Sparks it has already shed.
+    ...([[0.7, 0.42, 1.24, 0.05], [-1.0, 0.38, 1.08, 0.04], [2.4, 0.4, 1.3, 0.045]] as const).map(([a, r, y, k]) => piece(turned([[0, -k * 1.6], [k, 0], [0, k * 1.6]], 4), 0xffc860, 1, 20).translate(...polar(a, r, y))),
+  ]);
+}
+
+/**
+ * A knot tied around nothing. Black cord as thick as a wrist turns round a heart that is almost through; the floor has
+ * started to go in, and its tiles lean toward it.
+ */
+function collapsingKnotGeometry(): THREE.BufferGeometry {
+  const cord = surface({ base: 0x4c3e78, mottle: 0x1c1530, mottleSize: 6, edge: 0.6, seed: 4 });
+  const hot = tone(0xff2f86), white = tone(0xffa8cc);
+  const C = 0.64;
+  // A (2, 3) torus knot, tipped toward the camera.
+  const at = (t: number): Vec3 => { const q = 0.27 + 0.125 * Math.cos(3 * t); return [Math.cos(2 * t) * q, 0.15 * Math.sin(3 * t), Math.sin(2 * t) * q]; };
+  const knot = limb(Array.from({ length: 25 }, (_, i) => at((i / 24) * Math.PI * 2)), [0.08, 0.08], { sides: 5, rings: 40 });
+  const tilt = (g: THREE.BufferGeometry) => put(g, [0, C, 0], [0.5, toward(0), 0], [1.12, 1.25, 1.12]);
+  const slab = (i: number) => {
+    const a = (i / 7) * Math.PI * 2 + 0.2, w = 0.21 + (i % 2) * 0.07;
+    return piece(put(new THREE.BoxGeometry(w, 0.06, w * 0.8), polar(a, 0.52 + (i % 3) * 0.06, 0.03 + (i % 3) * 0.05), [-0.5 - (i % 3) * 0.16, toward(a), 0.1 * (i % 2 ? 1 : -1)]), surface({ base: 0x8f8bb4, mottle: 0x5a5480, mottleSize: 5, edge: 0.4, seed: 30 + i }), 0, 30);
+  };
+  /** A cord drawn in from the floor. */
+  const taut = (a: number, r: number, lit: boolean) => piece(limb([polar(a, r, 0.012), polar(a + 0.12, r * 0.62, 0.16), polar(a + 0.3, 0.26, C - 0.12)], lit ? [0.008, 0.016, 0.016] : [0.012, 0.035, 0.045], { sides: lit ? 3 : 4, rings: 4 }), lit ? 0xff5aa8 : cord, lit ? 1 : 0, 50);
+  return merged([
+    tilt(piece(knot, cord, 0, 50)),
+    tilt(piece(blob([0.17, 0.15, 0.17], { detail: 1, lump: 0.18, seed: 3 }), (p, _n, c) => c.copy(hot).lerp(white, smooth(noise3(p.x * 8, p.y * 8, p.z * 8, 2) * 1.4 - 0.2)), 0.9, 20)),
+    ...[0.2, 1.3, 2.5, 3.6, 4.9].map((a, i) => taut(a, 0.62 + (i % 2) * 0.1, false)),
+    ...[0.75, -0.55, 2.0, 4.2].map((a) => taut(a, 0.66, true)),
+    ...[0, 1, 2, 3, 4, 5, 6].map(slab),
+    // Where the floor went: black, with a last thin rim of light round the hole.
+    piece(turned([[0.4, 0.01], [0, 0.012]], 9, { wobble: 0.16, seed: 7 }), 0x0c0610, 0, 80),
+    piece(turned([[0.44, 0.008], [0.41, 0.022], [0.375, 0.02]], 9, { wobble: 0.16, seed: 7 }), 0xff2f86, 0.7, 80),
+  ]);
+}
+
 const MODELS: Readonly<Record<PropKindId, () => THREE.BufferGeometry>> = {
   'prop.forest.cocoon': cocoonGeometry,
   'prop.forest.sap_bloom': sapBloomGeometry,
@@ -550,6 +661,9 @@ const MODELS: Readonly<Record<PropKindId, () => THREE.BufferGeometry>> = {
   'prop.ruins.reading_desk': readingDeskGeometry,
   'prop.ruins.ink_well': inkWellGeometry,
   'prop.ruins.unstable_prism': unstablePrismGeometry,
+  'prop.void.thread_spool': threadSpoolGeometry,
+  'prop.void.star_seed': starSeedGeometry,
+  'prop.void.collapsing_knot': collapsingKnotGeometry,
 };
 
 /** One object on its own, for the model gallery (tools/gallery.ts). */
@@ -628,8 +742,13 @@ export class PropView {
     this.particles.burst(p.x, p.y, 0.6, p.def.accent, { count: 5, speed: 2, life: 0.3, size: 0.13, drag: 3 }, 1.2);
   }
 
-  onFuse(): void {
+  onFuse(index: number): void {
     this.moving = true;
+    const { x, y, def } = this.world.props[index];
+    // A knot pulls: motes run in from the edge of its reach and arrive as it lets go.
+    if (def.material !== 'knot') return;
+    const { radius, fuse } = def.blast!;
+    for (const [share, late] of [[1, 1], [0.7, 0.72], [0.45, 0.48]]) this.particles.ring(x, y, 0.35, radius * share, def.accent, 14, { out: -(radius * share) / (fuse * late), up: 0.25, life: fuse * late, size: 0.16, endSize: 0.05, drag: 0, tangent: 0.6 }, 1.5);
   }
 
   onBreak(index: number): void {
@@ -680,11 +799,19 @@ export class PropView {
     let width = 1;
     let shade = 1 + 0.9 * w * w;
     let swing = 0;
+    let turn = 0;
     if (p.fuse >= 0 && p.def.material === 'bronze') {
       // Metal does not swell: it rocks harder and harder, brightening, until it rings.
       const f = 1 - p.fuse / p.def.blast!.fuse;
       swing = Math.sin(f * 14) * 0.24 * f;
       shade = 1 + 0.9 * f;
+    } else if (p.fuse >= 0 && p.def.material === 'knot') {
+      // It draws itself tight: smaller, brighter and turning, until it lets go.
+      const f = 1 - p.fuse / p.def.blast!.fuse;
+      width = 1 - 0.3 * f * f;
+      height = 1 - 0.18 * f * f;
+      turn = f * f * 2.4;
+      shade = 1 + 1.6 * f;
     } else if (p.fuse >= 0) {
       // Swelling, not blinking: it grows and brightens steadily until it gives.
       const f = 1 - p.fuse / p.def.blast!.fuse;
@@ -698,7 +825,7 @@ export class PropView {
       shade = 1 + (HUSK.shade - 1) * f;
     }
     d.position.set(p.x, 0, p.y);
-    d.rotation.set(sway + swing, p.angle, sway * 0.6);
+    d.rotation.set(sway + swing, p.angle + turn, sway * 0.6);
     d.scale.set(width, height, width);
     d.updateMatrix();
     k.mesh.setMatrixAt(i, d.matrix);

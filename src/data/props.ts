@@ -11,10 +11,11 @@ export type PropKindId =
   | 'prop.forest.cocoon' | 'prop.forest.sap_bloom' | 'prop.forest.sporeswell'
   | 'prop.catacombs.votive_jar' | 'prop.catacombs.candle_shrine' | 'prop.catacombs.cracked_bell'
   | 'prop.citadel.war_trunk' | 'prop.citadel.surgeon_basin' | 'prop.citadel.blood_cask'
-  | 'prop.ruins.reading_desk' | 'prop.ruins.ink_well' | 'prop.ruins.unstable_prism';
+  | 'prop.ruins.reading_desk' | 'prop.ruins.ink_well' | 'prop.ruins.unstable_prism'
+  | 'prop.void.thread_spool' | 'prop.void.star_seed' | 'prop.void.collapsing_knot';
 
 /** Drives the break sound and the debris. */
-export type PropMaterial = 'silk' | 'sap' | 'spore' | 'clay' | 'wax' | 'bronze' | 'wood' | 'silver' | 'cask' | 'paper' | 'ink' | 'crystal';
+export type PropMaterial = 'silk' | 'sap' | 'spore' | 'clay' | 'wax' | 'bronze' | 'wood' | 'silver' | 'cask' | 'paper' | 'ink' | 'crystal' | 'thread' | 'star' | 'knot';
 
 export type PropRewardType = 'none' | 'gold' | 'heal' | 'mana' | 'boon' | 'sigil';
 
@@ -34,7 +35,7 @@ export interface PropBlast {
   /** Seconds between the first hit and the burst (the warning on the ground lasts exactly this long). */
   readonly fuse: number;
   readonly radius: number;
-  readonly effect: PropExplosion | PropShove | PropSplit;
+  readonly effect: PropExplosion | PropShove | PropSplit | PropCollapse;
 }
 
 /** Hurts whoever stands in the radius, and lights or breaks the objects in it. */
@@ -51,6 +52,20 @@ export interface PropShove {
   readonly kind: 'shove';
   /** Outward speed in tiles per second at the center; about a tenth of it is the distance covered. */
   readonly speed: number;
+}
+
+/**
+ * Draws everyone in the radius toward it while its fuse burns, then bursts and throws the foes out. The pull stays well
+ * below the slowest hero's walk, so walking out always works.
+ */
+export interface PropCollapse {
+  readonly kind: 'collapse';
+  /** Pull in tiles per second. */
+  readonly pull: number;
+  readonly enemyDamage: number;
+  readonly playerDamage: number;
+  readonly element: ElementId;
+  readonly knockback: number;
 }
 
 /**
@@ -201,6 +216,35 @@ export const PROPS: readonly PropDef[] = [
     ],
     blast: { fuse: 0.7, radius: 5.5, effect: { kind: 'split', rays: 5, length: 5.5, width: 0.4, enemyDamage: 48, playerDamage: 15, element: 'arcane' } },
   },
+  {
+    // Plain: thread it has already pulled out of other places. The most boons of any plain object: the thread remembers.
+    id: 'prop.void.thread_spool', name: 'Thread Spool', biome: 'biome.void_dimension',
+    hp: 18, radius: 0.45, material: 'thread', resist: { fire: -0.5, gravity: 0.5 }, accent: 0xc8a8ff,
+    rewards: [
+      { type: 'none', weight: 33 },
+      { type: 'gold', weight: 38, min: 3, max: 6 },
+      { type: 'mana', weight: 15, min: 30, max: 30 },
+      { type: 'heal', weight: 4, min: 0.06, max: 0.06 },
+      { type: 'boon', weight: 9 },
+      { type: 'sigil', weight: 1, min: 2, max: 2 },
+    ],
+  },
+  {
+    // Heals, always: the only warm light the Void grew by itself.
+    id: 'prop.void.star_seed', name: 'Star Seed', biome: 'biome.void_dimension',
+    hp: 12, radius: 0.42, material: 'star', resist: { shadow: -0.5, light: 0.5 }, accent: 0xffe9a8,
+    rewards: [{ type: 'heal', weight: 100, min: 0.12, max: 0.12 }],
+  },
+  {
+    // Dangerous: gathers the room before it hurts it. Light it, walk out, and let the foes stay.
+    id: 'prop.void.collapsing_knot', name: 'Collapsing Knot', biome: 'biome.void_dimension',
+    hp: 1, radius: 0.45, material: 'knot', resist: {}, accent: 0xff5aa8,
+    rewards: [
+      { type: 'none', weight: 60 },
+      { type: 'gold', weight: 40, min: 3, max: 6 },
+    ],
+    blast: { fuse: 0.9, radius: 3.2, effect: { kind: 'collapse', pull: 3, enemyDamage: 40, playerDamage: 14, element: 'gravity', knockback: 14 } },
+  },
 ];
 
 const PROP_BY_ID = new Map<string, PropDef>(PROPS.map((p) => [p.id, p]));
@@ -253,6 +297,12 @@ export const PROP_TABLES: Readonly<Record<string, PropTable>> = {
     plainId: 'prop.ruins.reading_desk',
     healId: 'prop.ruins.ink_well', healPerFloor: [1, 2],
     blastId: 'prop.ruins.unstable_prism', blastChance: 0.4,
+  },
+  'biome.void_dimension': {
+    plain: { start: [2, 2], combat: [1, 2], elite: [2, 3], treasure: [2, 2], event: [1, 1] },
+    plainId: 'prop.void.thread_spool',
+    healId: 'prop.void.star_seed', healPerFloor: [1, 2],
+    blastId: 'prop.void.collapsing_knot', blastChance: 0.4,
   },
 };
 

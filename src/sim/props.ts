@@ -1,11 +1,11 @@
 import { DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER, type Actor, type BeamSegment } from './types';
 import { ELEMENTS, type ElementId } from '../data/elements';
-import { getProp, PROP_RULES, type PropDef, type PropExplosion, type PropShove, type PropSplit } from '../data/props';
+import { getProp, PROP_RULES, type PropCollapse, type PropDef, type PropExplosion, type PropShove, type PropSplit } from '../data/props';
 import { applyDamage, makePacket } from '../combat/damage';
 import { length } from '../core/math';
 import type { Floor } from '../world/dungeon';
 import type { PropSpec } from '../world/props';
-import { canReach, distToSegment, hasLineOfSight, rayFreeDistance } from './motion';
+import { canReach, distToSegment, hasLineOfSight, moveActor, rayFreeDistance } from './motion';
 import type { World } from './world';
 
 /**
@@ -128,7 +128,11 @@ export function updateProps(world: World, dt: number): void {
   for (const p of world.props) {
     if (p.broken || p.fuse < 0) continue;
     p.fuse = Math.max(0, p.fuse - dt);
-    if (p.fuse > 1e-6) continue;
+    if (p.fuse > 1e-6) {
+      const { effect, radius } = p.def.blast!;
+      if (effect.kind === 'collapse') pullIn(world, p, radius, effect, dt);
+      continue;
+    }
     breakProp(world, p);
     burst(world, p);
   }
@@ -138,7 +142,24 @@ function burst(world: World, p: Prop): void {
   const blast = p.def.blast!;
   if (blast.effect.kind === 'shove') toll(world, p, blast.radius, blast.effect);
   else if (blast.effect.kind === 'split') splitSpell(world, p, blast.effect);
-  else detonate(world, p, blast.radius, blast.effect);
+  else detonate(world, p, blast.radius, blast.effect, blast.effect.kind === 'collapse' ? blast.effect.knockback : BLAST_KNOCKBACK);
+}
+
+/** Push of an ordinary explosion. */
+const BLAST_KNOCKBACK = 6;
+
+/** A lit knot draws everyone in reach toward it, up to its side. A dash slips through; heavy foes hold their ground. */
+function pullIn(world: World, p: Prop, radius: number, fx: PropCollapse, dt: number): void {
+  for (const team of [TEAM_ENEMY, TEAM_PLAYER]) {
+    for (const a of world.queryTeam(team, p.x, p.y, radius)) {
+      if (a.invuln > 0 || a.ai?.state === 'spawning' || (a === world.player && world.ps.dashTime > 0) || !canReach(world.map, p.x, p.y, a)) continue;
+      const dx = p.x - a.x;
+      const dy = p.y - a.y;
+      const d = length(dx, dy);
+      const step = Math.min(d - (a.radius + p.def.radius), fx.pull * (1 - (a.def?.knockbackResist ?? 0)) * dt);
+      if (step > 0) moveActor(world.map, a, (dx / d) * step, (dy / d) * step, a.def?.flying);
+    }
+  }
 }
 
 /** Share of a burst's strength that reaches `a`: full inside the core, then falling to the edge. */
@@ -147,10 +168,10 @@ function falloff(p: Prop, radius: number, a: Actor): number {
   return 1 - (1 - PROP_RULES.blastEdge) * Math.min(1, k);
 }
 
-function detonate(world: World, p: Prop, radius: number, fx: PropExplosion): void {
+function detonate(world: World, p: Prop, radius: number, fx: PropExplosion | PropCollapse, knockback: number): void {
   world.events.emit('explosion', { x: p.x, y: p.y, radius, color: p.def.accent, element: fx.element, enemy: true });
   world.events.emit('shake', { trauma: 0.22 });
-  const base = { sourceTeam: TEAM_ENEMY, sourceX: p.x, sourceY: p.y, knockback: 6 };
+  const base = { sourceTeam: TEAM_ENEMY, sourceX: p.x, sourceY: p.y, knockback };
   for (const a of world.queryTeam(TEAM_ENEMY, p.x, p.y, radius)) {
     if (!canReach(world.map, p.x, p.y, a)) continue;
     applyDamage(world, a, makePacket({ ...base, amount: fx.enemyDamage * world.run.floorHpMul() * falloff(p, radius, a), elements: [fx.element], flags: DMG_NO_REACT | DMG_NO_CRIT }));

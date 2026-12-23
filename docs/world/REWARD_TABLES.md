@@ -52,6 +52,17 @@
 | Temporary boon | 6 % | — | — |
 | Rare sigil, choice of 2 | 1 % | — | — |
 
+### 1.4 Void odds
+
+| Reward | Thread Spool | Star Seed | Collapsing Knot |
+|---|---|---|---|
+| Nothing | 33 % | — | 60 % |
+| Gold, 3–6 | 38 % | — | 40 % |
+| Mana, 30 | 15 % | — | — |
+| Heal | 4 % (6 % of max HP) | 100 % (12 %) | — |
+| Temporary boon | 9 % | — | — |
+| Rare sigil, choice of 2 | 1 % | — | — |
+
 ## 2. Budget per Forest floor
 
 Average of 2,000 generated floors, breaking everything:
@@ -77,5 +88,9 @@ Average of 1,000 generated floors, breaking everything: 21.4 objects (17.2 trunk
 ### 2.3 Budget per Ruins floor
 
 Average of 1,000 generated floors, breaking everything: 21.4 objects (17.2 desks, 1.5 ink wells, 2.8 prisms), 34.0 gold before the floor multiplier (test limit 38), healing 22.0 % of max HP, 1.01 boons and 0.176 rare sigil choices (limit 0.2).
+
+### 2.4 Budget per Void floor
+
+Average of 1,000 generated floors, breaking everything: 21.4 objects (17.2 spools, 1.5 star seeds, 2.7 knots), 34.2 gold before the floor multiplier (test limit 38), healing 22.4 % of max HP, 1.63 boons and 0.175 rare sigil choices (limit 0.2).
 
 Gold and healing here are the run's own currencies. Objects never pay Echoes.

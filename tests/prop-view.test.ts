@@ -21,7 +21,7 @@ const heightOf = (m: THREE.InstancedMesh, i: number) => {
 
 /** The object view (render/propView.ts): draw budget, husks and an idle view that uploads nothing. */
 describe('PropView', () => {
-  it.each(['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins'])('%s draws at most one mesh per kind plus the chips, without shadows and inside the triangle budget', (id) => {
+  it.each(['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins', 'biome.void_dimension'])('%s draws at most one mesh per kind plus the chips, without shadows and inside the triangle budget', (id) => {
     const w = floorOf(id, 4242);
     expect(w.props.length).toBeGreaterThan(0);
     const v = new PropView(w, new ParticleSystem(500));
@@ -37,7 +37,7 @@ describe('PropView', () => {
   });
 
   it('adds nothing to a floor without objects', () => {
-    const w = floorOf('biome.void_dimension', 7);
+    const w = floorOf('biome.prison_heart', 7);
     expect(new PropView(w, new ParticleSystem(10)).group.children).toHaveLength(0);
   });
 

@@ -78,12 +78,35 @@ Changed after the first fight captures:
 
 Known flaws: the Scribe's mask line is thin; the Bird's eye is tiny; the Archivist's book hides the lower tip of its core, one skirt book cuts a pleat, and its back is plainer than its front.
 
-## 5. Next
+## 5. The Void Dimension
+
+What lives here was taken apart and went on. One rule joins them: **the parts do not touch, and they do not keep time with each other.** Two or three pieces of every body drift on their own beat, and close on the body while it winds up an attack, so the gathering is part of the warning.
+
+| Creature | Idea | Dominant form | The light |
+|---|---|---|---|
+| Inverse Shard | An explosion running backwards | A burst of obsidian blades, all pointing in at a small dark star | The star's rim, one slit |
+| Light Devourer | A lamp-eater: the dark inside a lantern | A humped shell of broken plates around a round, toothed mouth as wide as the body | The rim of the mouth, which brightens with every light it swallows; three eyes |
+| Unthreaded Weaver | A Weaver whose thread was pulled | A robe with nobody in it, in three pieces, unravelling from the hem; blank mask, crown of needles | The threads, the spindle |
+| Broken Hourglass | The hour that would not end | Two glass bulbs that no longer meet, in a snapped stone frame; the sand falls up | The sand |
+| The Unraveler (boss) | The seamstress who takes the world apart to see how it was sewn | A tall figure of ribbons, hollow hood, great shears for arms, a wheel of needles behind it | The slit in the hood, the seam down its front, the pin of the shears (weak point) |
+
+Materials: obsidian with lavender edges, ash-violet cloth, bone-pale needles and masks, clouded glass. The floor is pale here, so bodies are near-black violet and their edges are light.
+
+Motion: a new optional rig part, `drift`, whose pieces bob and turn out of step. It is drawn only; no collider moves.
+
+Acceptance: same rig parts, pivots, heights and material marks (`maw`) as before; feet at y = 0 for those that stand; at most 3,000 triangles for a regular creature and 14,000 for the Unraveler; at most 9 meshes, or as many as the model it replaces; the core shows from the front and from 60° to each side.
+
+**Result.** Triangles / meshes: Inverse Shard 1,300 / 9 (was 140 / 5), Light Devourer 2,704 / 9 (1,154 / 7), Unthreaded Weaver 2,608 / 12 (472 / 12), Broken Hourglass 2,420 / 9 (482 / 6), Unraveler 10,390 / 15 (1,022 / 15).
+
+Changed after the first captures: the pin of the Unraveler's shears hid behind the blades during a strike. It is now larger and sits forward.
+
+Known flaws: bodies are dark, and at play distance the Weaver reads mostly by its thread and its crown of needles.
+
+## 6. Next
 
 | Family | Creatures | Direction |
 |---|---|---|
 | Forest | Duskstalker, shaman, Gloomwing, Bramblebomb, Lantern Stag | Same wood, spores and antlers; the Stag carries the shrine lamp |
-| Void | Inverse Shard, Light Devourer, Unthreaded Weaver, Broken Hourglass; the Unraveler | Parts that do not touch and move out of step |
 | Prison Heart | The Hollow Sovereign, Your Echo | Crown, mantle and thread; no face |
 
 The six heroes keep their approved models. No replacement is proposed.
