@@ -9,4 +9,4 @@
 | AD-05 | Save v4: seams, first clears and Hearth upgrades in one profile | Expeditions need records per biome | Migrations v1 to v4 stay; older saves open what they had reached |
 | AD-06 | A thawed foe cannot freeze again for 3 s | Constant ice removed all danger | Ice still slows; the Loom simulator must be rerun |
 | AD-07 | Sigil and biome art is painted offline by the project's own shaders | No external asset or image model, one consistent style | Paintings are regenerated with `e2e/key-art.mjs`; the game only loads images |
-| AD-08 | Destructible objects will not be actors | They must not affect targeting, tokens or enemy counts | A new `src/sim/props.ts` with its own hit tests (planned, no code yet) |
+| AD-08 | Destructible objects are not actors | They must not affect targeting, tokens or enemy counts | A new `src/sim/props.ts` with its own hit tests (Forest pilot, 2026-12-23) |

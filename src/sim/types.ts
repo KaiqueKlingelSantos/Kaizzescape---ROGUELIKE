@@ -1,6 +1,7 @@
 import type { ElementId, ReactionId, StatusId } from '../data/elements';
 import { STATUS_IDS } from '../data/elements';
 import type { AttackDef, EnemyDef } from '../data/enemies';
+import type { PropKindId, PropRewardType } from '../data/props';
 import type { DeliveryKind, VisualShape } from '../data/sigils';
 import type { RewardType } from '../world/dungeon';
 
@@ -470,15 +471,20 @@ export type TraitEventKind =
   | 'gravityTurn'
   | 'hybridWeave';
 
+/** `mana` and `boon` only drop from destructible objects (sim/props.ts). */
+export type PickupKind = 'gold' | 'heal' | 'mana' | 'boon';
+
 export interface Pickup {
   id: number;
-  kind: 'gold' | 'heal';
+  kind: PickupKind;
   x: number;
   y: number;
   vx: number;
   vy: number;
   amount: number;
   life: number;
+  /** Boon id of a `boon` pickup. */
+  boon: string | null;
 }
 
 export interface TelegraphShape {
@@ -538,7 +544,12 @@ export interface SimEvents {
   roomLocked: { room: number };
   roomCleared: { room: number; reward: RewardType };
   doorsChanged: { room: number };
-  pickup: { kind: 'gold' | 'heal'; amount: number; x: number; y: number };
+  /** `boon` names the boon taken (null for the other kinds). */
+  pickup: { kind: PickupKind; amount: number; x: number; y: number; boon: string | null };
+  /** A destructible object took a hit and held, lit its fuse, or broke (`index` into `world.props`). */
+  propHit: { index: number; x: number; y: number; srcX: number; srcY: number };
+  propFuse: { index: number; x: number; y: number; duration: number };
+  propBreak: { index: number; kind: PropKindId; x: number; y: number; reward: PropRewardType };
   interactPrompt: { id: number | null };
   interact: { interactable: Interactable };
   noMana: { needed: number };

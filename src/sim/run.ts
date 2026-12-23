@@ -1,6 +1,7 @@
 import { CHARACTER_BY_ID, type CharacterDef } from '../data/characters';
 import { CHEST_REWARDS, ECONOMY, FLOORS, type ChestReward } from '../data/balance';
 import { EXPEDITION } from '../data/hearth';
+import { getBoon, type BoonDef } from '../data/props';
 import { activeRunPlan, floorSeed, type FloorPlan } from '../data/runPlan';
 import { applyModifiers, relicCategory, relicModifiers, RELICS, type PlayerStats, type RelicCategory, type StatModifier } from '../data/relics';
 import { LOOT_SIGILS, RARITIES, getSigil, type Rarity, type SigilDef } from '../data/sigils';
@@ -35,6 +36,8 @@ export class RunState {
   bag: string[];
   loom: Array<string | null>;
   relics: string[] = [];
+  /** Timed upgrades found in destructible objects, with the seconds each has left. */
+  readonly boons: Array<{ def: BoonDef; left: number }> = [];
   revivesUsed = 0;
   kills = 0;
   elitesKilled = 0;
@@ -193,6 +196,7 @@ export class RunState {
 
   recomputeStats(): PlayerStats {
     const mods = [...this.metaModifiers, ...relicModifiers(this.relics)];
+    for (const b of this.boons) mods.push(...b.def.modifiers);
     const s = applyModifiers(this.character.stats, mods);
     // Drawbacks never break the hero: keep one dash, some health and a positive speed.
     s.dashCharges = Math.max(1, s.dashCharges);
@@ -200,6 +204,34 @@ export class RunState {
     s.moveSpeed = Math.max(1, s.moveSpeed);
     this.stats = s;
     return this.stats;
+  }
+
+  /** Starts a boon, or restarts its time when it is already running (it never stacks). */
+  grantBoon(id: string): void {
+    const running = this.boons.find((b) => b.def.id === id);
+    const def = getBoon(id);
+    if (running) running.left = def.duration;
+    else {
+      this.boons.push({ def, left: def.duration });
+      this.recomputeStats();
+    }
+  }
+
+  tickBoons(dt: number): void {
+    let ended = false;
+    for (let i = this.boons.length - 1; i >= 0; i--) {
+      this.boons[i].left -= dt;
+      if (this.boons[i].left > 0) continue;
+      this.boons.splice(i, 1);
+      ended = true;
+    }
+    if (ended) this.recomputeStats();
+  }
+
+  clearBoons(): void {
+    if (this.boons.length === 0) return;
+    this.boons.length = 0;
+    this.recomputeStats();
   }
 
   /** Cuts Loom slot `index` (the Unraveler's sever): the Loom compiles without it until `restoreSlot`. */

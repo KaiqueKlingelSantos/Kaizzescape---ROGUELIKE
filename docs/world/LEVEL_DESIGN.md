@@ -1,7 +1,7 @@
 # KAIZZESCAPE — World Level Design
 
 > World Evolution, Phases 2 and 5: points of interest, exploration, secrets and wayfinding.
-> **Status:** proposal; nothing here is implemented. The pilot is the Forest (`WORLD_ART_DIRECTION.md` §6).
+> **Status:** proposal; nothing in §3 is implemented. The pilot is the Forest (`WORLD_ART_DIRECTION.md` §6).
 > Economy numbers are starting points for `game-economy-balancing` and are measured before they ship.
 
 ## 1. Today (audit)
@@ -42,6 +42,8 @@ Since W3b (2026-12-16), Forest combat and elite rooms also take a shape (glade, 
 | Fallen warden (lore) | Reads a short line | None | Lore entry, which the codex could later collect | 0–1 per floor; decor band |
 | Bell niche (Catacombs, Phase 8) | Rings a bell with a spell; a niche opens | A crawler swarm may answer | Cache-sized reward | Phase 8 |
 | Glyph lock (Ruins, Phase 8) | Lights three glyphs in order | A timed puzzle near hazards | Sealed study (a treasure-sized reward) | Phase 8 |
+
+**Shared budget:** the Forest's destructible objects (`DESTRUCTIBLE_OBJECTS.md`, implemented 2026-12-23) already add 7.6 % gold per floor. Thread caches must fit in what is left.
 
 **Economy check before shipping the pilot:**
 - simulate 1,000 seeded floors and compare gold and items per floor with the baseline;

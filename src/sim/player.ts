@@ -4,6 +4,7 @@ import { applyDamage, isImmune, canAct, makePacket, speedFactor } from '../comba
 import { length, moveTowards } from '../core/math';
 import { Tile } from '../world/tilemap';
 import { moveActor, moveActorWith } from './motion';
+import { hitPropsArc, pushOffProps, shatterPropsAround } from './props';
 import { inBubble, inRootPatch, settleAfterDash } from './arena';
 import { spawnCast } from './spells';
 import { adjustRecharge, beginCast, dashContactReach, endCast, onDashContact, onDashStart, payShortfall, planCast } from './traits';
@@ -128,6 +129,7 @@ function updateMovement(world: World, input: SimInput, onHazard: boolean, dt: nu
   p.vx = moveTowards(p.vx, tvx, accel);
   p.vy = moveTowards(p.vy, tvy, accel);
   moveActor(world.map, p, (p.vx + p.kx) * dt, (p.vy + p.ky) * dt);
+  pushOffProps(world, p);
   const decay = Math.exp(-10 * dt);
   p.kx *= decay;
   p.ky *= decay;
@@ -157,6 +159,7 @@ function updateDash(world: World, dt: number): void {
   const speed = FEEL.dashDistance / FEEL.dashDuration;
   // The dash crosses the chasm (Tile.Rift) but never ends over it.
   moveActorWith(world.map, p, ps.dashDirX * speed * dt, ps.dashDirY * speed * dt, world.map.dashablePredicate);
+  shatterPropsAround(world, p);
   p.vx = ps.dashDirX * world.stats.moveSpeed;
   p.vy = ps.dashDirY * world.stats.moveSpeed;
   ps.dashTime -= dt;
@@ -194,6 +197,8 @@ function weaveStrike(world: World): void {
     }));
     if (!immune) hits++;
   }
+  // Objects give no strike mana: only a fight does.
+  hitPropsArc(world, p.x, p.y, FEEL.strikeReach, p.facing, half, world.stats.strikeDamage * world.stats.damageMul);
   if (hits > 0) ps.mana = Math.min(world.stats.maxMana, ps.mana + FEEL.strikeManaPerHit * hits);
   // Environmental interaction: strikes crack secret walls.
   world.rooms.tryRevealSecret(p.x + Math.cos(p.facing) * 1.2, p.y + Math.sin(p.facing) * 1.2, 1.4);

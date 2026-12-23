@@ -17,6 +17,8 @@ describe('AudioEngine before unlock', () => {
       a.doors(true);
       a.telegraph(true);
       a.pickup('gold');
+      a.pickup('boon');
+      for (const m of ['silk', 'sap', 'spore'] as const) for (const c of ['hit', 'fuse', 'break'] as const) a.prop(m, c);
       a.noMana();
       a.ui('confirm');
       a.stinger(true);

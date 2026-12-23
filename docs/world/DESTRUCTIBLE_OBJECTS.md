@@ -1,0 +1,46 @@
+# KAIZZESCAPE — Destructible Objects
+
+> **Status:** Forest pilot implemented, awaiting the owner's review. Other biomes: not started.
+> Rewards and odds: `REWARD_TABLES.md`. Capture: `captures/destructibles/forest-objects.jpg`.
+
+## 1. The three Forest objects
+
+| Object | HP | Role | Reads as |
+|---|---|---|---|
+| **Traveler's Cocoon** (Casulo do Viajante) | 18 | Plain: any reward, or nothing. Fire deals 50 % more, nature half | Pale thread bundle held by roots, a buckle showing |
+| **Sap Bloom** (Flor de Seiva) | 12 | Always heals 12 % of max HP | Dark petals around a glowing green bulb |
+| **Sporeswell** (Fungo Inchado) | 1 | Explosive: 0.8 s fuse, radius 2.6 | Dark red cap with glowing orange spots |
+
+The Sporeswell deals 40 poison damage to enemies and 14 to the hero, before floor scaling. Damage falls to 60 % at the edge. It uses the game's normal danger marking on the floor, and it can set off others.
+
+## 2. Rules
+
+- **No second combat system.** Objects take hits from the existing spells, Weave Strike, dash and enemy attacks. They are not actors: never targeted by homing or summons, and they do not use up pierce or bounces.
+- **One reward, once.** The reward is fixed when the floor is generated and paid on break. A broken object stays broken and leaves a dark husk.
+- **Nothing is wasted.** Heals and mana wait on the ground until the hero needs them.
+- **No farming.** Objects never respawn. The Hearth, boss rooms, shops and secret rooms have none.
+- **Same game on every quality setting.** Only the particle count changes.
+
+## 3. Placement
+
+Seed streams `props` and `props.rewards`, after room shapes, so layouts and other loot do not change. Objects stay at room edges: 3.5 tiles from doors, 2.5 from the fight center, 1.2 from spawn points, 1.3 apart, never in narrow passages. Measured average: 20.1 objects per Forest floor (2,000 floors).
+
+## 4. Code
+
+| Part | File |
+|---|---|
+| Data (objects, tables, boons, placement) | `src/data/props.ts` |
+| Placement and reward rolls | `src/world/props.ts` |
+| Hits, fuse, break, reward | `src/sim/props.ts` |
+| Models, husks, chips | `src/render/propView.ts` |
+| Sound | `AudioEngine.prop` |
+| Tests | `tests/props.test.ts`, `tests/prop-view.test.ts` |
+
+To add an object: a row in `PROPS`, a model in `MODELS`, the biome's row in `PROP_TABLES`, and the Portuguese name in `src/data/contentText.ts`. The models are built in code by this project; no external asset is used.
+
+## 5. Known limits
+
+- Enemies walk through objects. The hero is pushed around them.
+- Lingering area reactions and boss-only attacks do not hit objects.
+- Weave Strike on an object gives no mana.
+- Sounds were not checked by ear, and no real GPU or device was measured.

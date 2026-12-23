@@ -61,7 +61,7 @@ export function generateHubFloor(seed: number, biome: BiomeDef, layout: readonly
   };
   return {
     seed, biomeId: biome.id, kind: 'hub', rift: false, width, height, map, rooms: [room],
-    startRoom: 0, bossRoom: -1, attempts: 1, stations,
+    startRoom: 0, bossRoom: -1, attempts: 1, props: [], stations,
   };
 }
 

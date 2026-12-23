@@ -1,0 +1,45 @@
+# KAIZZESCAPE — Biome Identity
+
+> What makes each biome different in structure and play, not only in color, and the objects it will own.
+> **Status:** the Forest objects are implemented and await the owner's review. Everything else marked *proposal* is not built.
+> Full sheets (palette, lighting, sound, obstacles) stay in `BIOME_DESIGN.md`; palettes in `docs/ART_BIBLE.md`.
+> The reference images named in the owner's prompt did not reach the project, so these proposals come from the prompt text and the shipped game.
+
+## 1. Audit: how different are the biomes today?
+
+| Aspect | Finding |
+|---|---|
+| Color, light, props, enemies, boss, music | Different in every biome |
+| Room layout | Only the Forest has room shapes. On the same seed, Citadel, Ruins and Void share the same tile map |
+| Things to interact with inside a room | None anywhere before this pilot |
+| Ambient sound | None in any biome |
+
+The largest gap is therefore **structure**, then **interaction**, then **ambience**. Recoloring would fix none of them.
+
+## 2. Identity per biome
+
+| Biome | Verb | Structure (proposal, except Forest) | Plain object | Healing object | Dangerous object | Rare element (proposal) |
+|---|---|---|---|---|---|---|
+| **Forgotten Forest** | *Grows over* | Glades, groves, ridges, hollows (built) | Traveler's Cocoon (built) | Sap Bloom (built) | Sporeswell, explodes (built) | A cocoon that still breathes |
+| **Abyssal Catacombs** | *Answers* | Pillared aisles, apses, flooded halves | Votive jar | Candle shrine | Cracked bell: a ring that shoves everything back | A bell that opens a niche |
+| **Crimson Citadel** | *Bargains* | Courtyards, cross halls, daises | Tithe coffer | Blood chalice | Ember brazier: leaves burning ground | A coffer that asks for health |
+| **Arcane Ruins** | *Records* | Shelf aisles, lecture rings, studies | Reading desk | Ink well of light | Unstable prism: splits the spell that hits it | A page that names a synergy |
+| **Void Dimension** | *Unravels* | Islands, broken rings | Thread spool | Star seed | Collapsing knot: pulls, then releases | An echo of a past run |
+| **Prison Heart** | *Holds* | Authored; unchanged | None: boss floor | None | None | None |
+| **Hearth** | *Rests* | Authored; unchanged | None, ever: no farming in the hub | None | None | None |
+
+Each dangerous object does something different on purpose. It should change how a fight is played, not only deal damage.
+
+## 3. Order and risks
+
+1. Owner's review of the Forest pilot.
+2. Room shapes for the other biomes, one at a time.
+3. Objects for each biome, right after its shapes.
+4. Rare elements and events.
+
+| Risk | Strategy |
+|---|---|
+| Generation changes break seeds or reachability | New stages use their own random streams; the golden digests stay; reachability is tested on hundreds of floors |
+| The non-Forest shapes would be drawn as Forest roots (`render/level.ts`) | Fix the drawing before shaping a second biome |
+| Rewards inflate the economy | A simulated budget per floor, with a test that fails when it is exceeded |
+| Clutter hides threats | At most five objects in a room (measured on 400 floors), kept to room edges and 1.3 tiles apart, one accent color each |

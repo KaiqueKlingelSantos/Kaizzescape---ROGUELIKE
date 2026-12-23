@@ -24,6 +24,12 @@ export class AudioBinder {
       ev.on('playerDash', () => a.dash()),
       ev.on('playerStrike', (e) => a.strike(e.hits)),
       ev.on('pickup', (e) => a.pickup(e.kind)),
+      ev.on('propHit', (e) => a.prop(world.props[e.index].def.material, 'hit')),
+      ev.on('propFuse', (e) => a.prop(world.props[e.index].def.material, 'fuse')),
+      ev.on('propBreak', (e) => {
+        a.prop(world.props[e.index].def.material, 'break');
+        if (e.reward === 'sigil') a.loot(RARITIES.indexOf('rare'));
+      }),
       ev.on('telegraph', (e) => {
         const actor = world.actorById(e.actorId);
         a.telegraph(actor?.def?.archetype === 'boss');

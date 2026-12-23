@@ -1,4 +1,5 @@
-import type { TraitEventKind } from '../sim/types';
+import type { PickupKind, TraitEventKind } from '../sim/types';
+import type { PropMaterial } from '../data/props';
 import type { ElementId } from '../data/elements';
 import type { DeliveryKind } from '../data/sigils';
 
@@ -261,7 +262,7 @@ export class AudioEngine {
     if (hits > 0) this.tone(this.sfxBus, 140, 0.12, { wave: 'square', gain: 0.07, endFreq: 70, filter: 800 });
   }
 
-  pickup(kind: 'gold' | 'heal'): void {
+  pickup(kind: PickupKind): void {
     if (!this.allow(`pickup-${kind}`, 3, 0.035, 0.2)) return;
     const now = this.ctx!.currentTime;
     this.pickupStreak = now - this.lastPickup < 0.5 ? Math.min(12, this.pickupStreak + 1) : 0;
@@ -270,7 +271,36 @@ export class AudioEngine {
       const f = 1320 * Math.pow(2, this.pickupStreak / 24);
       this.tone(this.uiBus, f, 0.09, { wave: 'sine', gain: 0.06 });
       this.tone(this.uiBus, f * 1.5, 0.12, { wave: 'sine', gain: 0.04, delay: 0.03 });
-    } else for (const [i, r] of [1, 1.25, 1.5].entries()) this.tone(this.uiBus, 523 * r, 0.3, { wave: 'sine', gain: 0.06, delay: i * 0.05 });
+      return;
+    }
+    // A rising chord per kind: heal major, mana open fifths, a boon a longer run.
+    const chord = kind === 'heal' ? [1, 1.25, 1.5] : kind === 'mana' ? [1.5, 2.25] : [1, 1.2, 1.5, 2];
+    for (const [i, r] of chord.entries()) this.tone(this.uiBus, 523 * r, 0.3, { wave: 'sine', gain: 0.06, delay: i * 0.05 });
+  }
+
+  /** A destructible object: shaken (`hit`), lit (`fuse`) or broken, voiced by what it is made of. */
+  prop(material: PropMaterial, cue: 'hit' | 'fuse' | 'break'): void {
+    const bus = this.sfxBus;
+    if (cue === 'hit') {
+      if (this.allow('prop-hit', 2, 0.06, 0.12)) this.hiss(bus, 0.07, { gain: 0.05, type: 'bandpass', freq: material === 'sap' ? 700 : 1500, q: 1.5 });
+      return;
+    }
+    if (cue === 'fuse') {
+      if (!this.allow('prop-fuse', 2, 0.08, 0.8)) return;
+      this.hiss(bus, 0.75, { gain: 0.07, type: 'bandpass', freq: 500, endFreq: 2600, q: 3, attack: 0.1 });
+      this.tone(bus, 150, 0.75, { wave: 'triangle', gain: 0.07, endFreq: 420 });
+      return;
+    }
+    if (!this.allow('prop-break', 3, 0.05, 0.4)) return;
+    if (material === 'silk') {
+      // Threads snapping in a row, then the bundle spilling.
+      for (let i = 0; i < 4; i++) this.hiss(bus, 0.04, { gain: 0.08, type: 'bandpass', freq: 2600 - i * 420, q: 2.5, delay: i * 0.028 });
+      this.tone(bus, 210, 0.14, { wave: 'triangle', gain: 0.08, endFreq: 95, delay: 0.05 });
+    } else if (material === 'sap') {
+      this.tone(bus, 300, 0.16, { wave: 'sine', gain: 0.1, endFreq: 120 });
+      this.hiss(bus, 0.22, { gain: 0.07, type: 'lowpass', freq: 1400, endFreq: 400 });
+      this.tone(bus, 784, 0.35, { wave: 'sine', gain: 0.04, delay: 0.06 });
+    } else this.hiss(bus, 0.3, { gain: 0.1, type: 'lowpass', freq: 1100, endFreq: 250 });
   }
 
   telegraph(boss: boolean): void {

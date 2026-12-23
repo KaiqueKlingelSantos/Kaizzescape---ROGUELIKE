@@ -144,6 +144,10 @@ export const ROLE_COLORS = {
   eliteAura: [2.2, 1.6, 0.4] as Vec3,
   pickupGold: 0xffc94a,
   pickupHeal: [0.6, 2.4, 0.9] as Vec3,
+  /** Mana mote and boon ring dropped by destructible objects; each kind also has its own shape. */
+  pickupMana: [0.5, 1.1, 2.6] as Vec3,
+  pickupBoon: [1.9, 1.3, 2.4] as Vec3,
+  pickupBurst: { gold: 0xffc94a, heal: 0x5cff8a, mana: 0x5a9cff, boon: 0xd0a8ff },
 } as const;
 
 // ------------------------------------------------------------------ biome look

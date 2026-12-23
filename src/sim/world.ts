@@ -14,6 +14,7 @@ import { cancelTelegraphs, interruptMend, updateEnemies, releaseToken } from './
 import { FlowField } from './flowField';
 import { createPlayerState, updatePlayer, type PlayerState } from './player';
 import { updateProjectiles } from './projectiles';
+import { createProps, updateProps, type Prop } from './props';
 import { RoomDirector } from './rooms';
 import { createTraitState, updateTraits, type TraitState } from './traits';
 import { updateArena } from './arena';
@@ -23,7 +24,7 @@ import type { RunState } from './run';
 import {
   StatusSet, TEAM_ENEMY, TEAM_PLAYER,
   type Actor, type AIState, type AreaZone, type DamagePacket, type GlyphTrap, type GroundStrike, type HeartState, type Interactable, type Orbital,
-  type Pickup, type Projectile, type RingWave, type RootPatch, type SeverState, type SimEvents, type Summon, type TimeBubble, type Trap,
+  type Pickup, type PickupKind, type Projectile, type RingWave, type RootPatch, type SeverState, type SimEvents, type Summon, type TimeBubble, type Trap,
 } from './types';
 import { DELIVERY_KINDS, type DeliveryKind } from '../data/sigils';
 
@@ -58,6 +59,8 @@ export class World {
   readonly rngAi: Rng;
   /** Hero-trait rolls (Kaizz's threads) draw from their own stream so other streams keep their sequence. */
   readonly rngTrait: Rng;
+  /** Scatter of what objects drop: its own stream, so breaking one never shifts combat rolls. */
+  readonly rngProps: Rng;
   /** State of the hero's trait on this floor (sim/traits.ts). */
   readonly traits: TraitState = createTraitState();
   time = 0;
@@ -96,6 +99,9 @@ export class World {
   /** Cast nodes fired on this floor per delivery kind (the Archivist copies the most used one). */
   readonly deliveryUse = Object.fromEntries(DELIVERY_KINDS.map((k) => [k, 0])) as Record<DeliveryKind, number>;
   readonly pickups: Pickup[] = [];
+  /** Destructible objects of the floor and how many still stand (sim/props.ts). */
+  readonly props: Prop[];
+  propsLeft: number;
   readonly interactables: Interactable[] = [];
   readonly reactionQueue: QueuedReaction[] = [];
   readonly tokens = { melee: 0, ranged: 0 };
@@ -136,6 +142,11 @@ export class World {
     this.rngCombat = streamFor(floor.seed, 'combat');
     this.rngAi = streamFor(floor.seed, 'ai');
     this.rngTrait = streamFor(floor.seed, 'trait');
+    this.rngProps = streamFor(floor.seed, 'props.scatter');
+    this.props = createProps(floor);
+    this.propsLeft = this.props.length;
+    // A boon never outlives its floor.
+    run.clearBoons();
     for (let i = 0; i < PROJECTILE_POOL; i++) this.projectiles.push(emptyProjectile());
     const start = floor.rooms[floor.startRoom];
     this.player = this.createActor(TEAM_PLAYER, start.cx + 0.5, start.cy + 0.5, FEEL.playerRadius);
@@ -396,16 +407,16 @@ export class World {
     }
   }
 
-  dropGold(x: number, y: number, total: number): void {
+  dropGold(x: number, y: number, total: number, rng = this.rngCombat): void {
     const coins = Math.min(8, Math.max(1, Math.round(total / 4)));
     const per = total / coins;
-    for (let i = 0; i < coins; i++) this.dropPickup('gold', x, y, per);
+    for (let i = 0; i < coins; i++) this.dropPickup('gold', x, y, per, rng);
   }
 
-  dropPickup(kind: 'gold' | 'heal', x: number, y: number, amount: number): void {
-    const ang = this.rngCombat.next() * Math.PI * 2;
-    const sp = 2 + this.rngCombat.next() * 3;
-    this.pickups.push({ id: this.nextId(), kind, x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, amount, life: 40 });
+  dropPickup(kind: PickupKind, x: number, y: number, amount: number, rng = this.rngCombat, boon: string | null = null): void {
+    const ang = rng.next() * Math.PI * 2;
+    const sp = 2 + rng.next() * 3;
+    this.pickups.push({ id: this.nextId(), kind, x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, amount, life: 40, boon });
   }
 
   /** Advances the simulation by one fixed step. */
@@ -422,6 +433,7 @@ export class World {
     this.time += dt;
     this.tick++;
     this.run.time += dt;
+    this.run.tickBoons(dt);
 
     for (let i = this.timers.length - 1; i >= 0; i--) {
       const t = this.timers[i];
@@ -443,6 +455,7 @@ export class World {
     updateArena(this, dt);
     updateProjectiles(this, dt);
     updateDeliveries(this, dt);
+    updateProps(this, dt);
     for (const a of this.actors) if (a.alive) tickStatuses(this, a, dt);
     processReactions(this);
     if (this.pendingPhase) {

@@ -8,6 +8,7 @@ import { landCut, landSever, onArchivistRead, onEchoCast, planRootwall, raiseRoo
 import { explode } from './deliveries';
 import { damageMulOf, imposedElement, isFleeing, playerHeld, ruleState, spendCharges, startLatch, stealEchoes } from './enemyRules';
 import { hasLineOfSight, moveActor } from './motion';
+import { hitPropsArc, hitPropsCircle, hitPropsSegment, shatterPropsAround } from './props';
 import { DMG_NO_STATUS, TEAM_ENEMY, type Actor, type AIState } from './types';
 import type { World } from './world';
 import { length } from '../core/math';
@@ -399,11 +400,15 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
   ai.emitAngle = Math.atan2(ai.dirY, ai.dirX);
   const baseAngle = ai.emitAngle;
   switch (atk.kind) {
-    case 'swipe': hitPlayerIfInCone(world, a, atk); break;
+    case 'swipe':
+      hitPlayerIfInCone(world, a, atk);
+      hitPropsArc(world, a.x, a.y, atk.radius, baseAngle, (atk.arcDeg * Math.PI) / 360, atk.damage);
+      break;
     case 'slam':
       world.events.emit('explosion', { x: a.x, y: a.y, radius: atk.radius, color: a.def!.accent, element: null, enemy: true });
       world.events.emit('shake', { trauma: 0.25 });
       if (length(world.player.x - a.x, world.player.y - a.y) <= atk.radius + world.player.radius) applyDamage(world, world.player, enemyPacket(a, atk));
+      hitPropsCircle(world, a.x, a.y, atk.radius, atk.damage, [], a.x, a.y);
       break;
     case 'explode':
       explode(world, a.x, a.y, atk.radius, enemyPacket(a, atk), a.def!.accent, { hitsAll: true });
@@ -436,6 +441,9 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       const st = ruleState(a);
       world.events.emit('prismBeam', { actorId: a.id, path: st.path, count: st.pathCount, color: a.def!.accent });
       prismHit(world, a, ai);
+      for (let k = 0; k < st.pathCount; k++) {
+        hitPropsSegment(world, st.path[k * 4], st.path[k * 4 + 1], st.path[k * 4 + 2], st.path[k * 4 + 3], ENEMY_RULES.prism.width / 2, atk.damage, []);
+      }
       break;
     }
     case 'glyph': drawGlyphs(world, a, atk, ai.aimX, ai.aimY, Math.atan2(ai.dirY, ai.dirX), enemyPacket(a, atk, ai.aimX, ai.aimY)); break;
@@ -444,6 +452,7 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       world.events.emit('shake', { trauma: 0.2 });
       const p = world.player;
       if (p.alive && length(p.x - a.x, p.y - a.y) <= atk.radius + p.radius) applyDamage(world, p, enemyPacket(a, atk));
+      hitPropsCircle(world, a.x, a.y, atk.radius, atk.damage, [], a.x, a.y);
       break;
     }
     case 'bubble': addBubble(world, a, ai.aimX, ai.aimY, atk.radius); break;
@@ -588,6 +597,7 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       const speed = atk.radius / atk.active;
       a.vx = ai.dirX * speed;
       a.vy = ai.dirY * speed;
+      shatterPropsAround(world, a);
       if (!ai.hitDone && length(p.x - a.x, p.y - a.y) <= a.radius + p.radius + 0.25) {
         ai.hitDone = true;
         const dealt = applyDamage(world, p, enemyPacket(a, atk));
@@ -603,6 +613,7 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
     case 'charge': {
       a.vx = ai.dirX * ENEMY_RULES.chargeSpeed;
       a.vy = ai.dirY * ENEMY_RULES.chargeSpeed;
+      shatterPropsAround(world, a);
       if (!ai.hitDone && length(p.x - a.x, p.y - a.y) <= a.radius + p.radius + 0.25) {
         ai.hitDone = true;
         applyDamage(world, p, enemyPacket(a, atk));
@@ -656,6 +667,7 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
         const color = imposed ? ELEMENTS[imposed].color : a.def!.accent;
         world.events.emit('enemyBeam', { x0: a.x, y0: a.y, x1: a.x + Math.cos(ai.emitAngle) * reach, y1: a.y + Math.sin(ai.emitAngle) * reach, color, width: atk.kind === 'beamSweep' ? 0.32 : 0.5, tint: !!imposed && !!a.rule?.echo });
       }
+      hitPropsSegment(world, a.x, a.y, a.x + Math.cos(ai.emitAngle) * reach, a.y + Math.sin(ai.emitAngle) * reach, 0.16, atk.damage, []);
       const d = length(p.x - a.x, p.y - a.y);
       if (!ai.hitDone && d <= reach) {
         let diff = Math.abs(Math.atan2(p.y - a.y, p.x - a.x) - ai.emitAngle) % (Math.PI * 2);

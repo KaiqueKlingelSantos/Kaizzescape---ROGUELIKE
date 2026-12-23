@@ -136,6 +136,8 @@ Elite variants (bigger, +HP/poise/damage, more gold) appear in elite rooms.
 
 Graph-first: critical path start → 4–6 combat rooms → boss; branches: shop, treasure, elite (required), event shrine, extra combat, extra treasure, secret (probabilistic). Grid embedding guarantees no overlaps; obstacles never disconnect a room; spawn points keep 5 m from doors; encounter budgets scale with depth; validation retries up to 40 attempts. The seed reproduces the floor; there is no screen to enter one yet.
 
+**Destructible objects (Forest pilot):** a plain, a healing and an explosive object stand at room edges and react to every spell, strike and dash. Each pays its fixed reward once. Rules in `docs/world/DESTRUCTIBLE_OBJECTS.md`, odds in `REWARD_TABLES.md`.
+
 ## 9. Progression
 
 - **In-run:** sigils (choices biased toward your build tags), relics (42), gold, shop (sigils, relic, healing), shrine (trade 15% max HP for a relic choice), chests, secrets.

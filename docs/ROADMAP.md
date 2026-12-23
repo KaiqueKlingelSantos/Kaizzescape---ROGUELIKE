@@ -1,7 +1,7 @@
 # KAIZZESCAPE — Roadmap and Feature Status
 
 > **Done** = implemented and verified (test, E2E check, recorded run or reviewed screenshot; evidence listed). **Partial** = works, with known gaps listed. **Not started** = no code yet.
-> Last verification: `npm test` 703 passed, 2 opt-in probes skipped, `npm run bench` 12/12, browser flows 78/78 (run one flow at a time with `--only`). The current plan and per-area status are in `docs/studio/`.
+> Last verification: `npm test` 728 passed, 2 opt-in probes skipped, `npm run bench` 12/12, browser flows 78/78 (run one flow at a time with `--only`). The current plan and per-area status are in `docs/studio/`.
 
 ## M1 — Vertical slice (current milestone)
 
@@ -45,6 +45,7 @@
 | World Evolution W2: art direction, pilot map (Forest), phased plan | Done | `docs/world/*.md`; the owner started the Forest pilot on 2026-12-16 |
 | World Evolution W3a: pay first (chunk culling, hidden faces) | Done | `QA_WORLD_REPORT.md` §7.1: −82% to −93% triangles per view, draw calls unchanged, image unchanged within capture noise |
 | World Evolution W3b: Forest room shapes (glade, grove, ridge, hollow) | Done (owner review of the capture sheet pending) | `QA_WORLD_REPORT.md` §7.2: 99 % of Forest fight rooms shaped, mean open share 82.8–89.0 %, generation p99 17.5 ms over 10,000 seeds, other biomes byte-identical, stress scenes within 10 % |
+| Destructible objects, Forest pilot (three objects, reward tables) | Done (owner review pending) | `docs/world/DESTRUCTIBLE_OBJECTS.md`; `tests/props.test.ts`, `tests/prop-view.test.ts` |
 | World boundary (black map edges) | Partial | `docs/world/WORLD_BOUNDARY_QA.md`: every floor measured; two Low boss corners miss the contrast target; owner review pending |
 | World Evolution W3c–W9: depth, living ambience, points of interest, light pools, low-power profile, other biomes, QA | Not started | Plan and acceptance criteria in `docs/world/WORLD_ART_DIRECTION.md` §6.2 |
 

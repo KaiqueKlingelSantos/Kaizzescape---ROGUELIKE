@@ -1,4 +1,5 @@
 import { BOSS_RULES, FEEL, ROOMS } from '../data/balance';
+import { getBoon } from '../data/props';
 import { bossTitleOf, getEnemy } from '../data/enemies';
 import { bossBarHp, crownGuarded } from '../sim/bossRules';
 import { ELEMENTS, STATUS_IDS, type StatusId } from '../data/elements';
@@ -11,7 +12,7 @@ import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
 import type { World } from '../sim/world';
 import { BossCard, phaseNumeral } from './bossCard';
 import { clear, h } from './dom';
-import { contentName, formatNumber, t, type StringKey } from './i18n';
+import { contentDescription, contentName, formatNumber, t, type StringKey } from './i18n';
 import { stationName } from './hearthText';
 import { icon } from './icons';
 import { Minimap } from './map';
@@ -93,6 +94,9 @@ export class Hud {
   private readonly traitState = h('span', { class: 'trait-state' });
   private traitCode = -1;
   private readonly statuses = h('div', { class: 'statuses' });
+  /** Timed boons from destructible objects: name and whole seconds left, rebuilt only when that text changes. */
+  private readonly boons = h('div', { class: 'statuses' });
+  private lastBoons = '';
   private readonly statusEls: HTMLElement[] = [];
   private readonly gold = h('div', { class: 'gold' });
   private readonly goldText = h('span');
@@ -155,7 +159,7 @@ export class Hud {
       h('div', { class: 'hud-tl' },
         this.hp.root,
         this.mana.root,
-        h('div', { class: 'hud-sub' }, this.dashPips, this.revive, this.statuses),
+        h('div', { class: 'hud-sub' }, this.dashPips, this.revive, this.statuses, this.boons),
         this.trait,
       ),
       h('div', { class: 'hud-tr' }, this.gold, this.minimap.canvas, this.relicRow),
@@ -219,6 +223,12 @@ export class Hud {
         this.mana.pulse('short');
         if (this.noManaToast <= 0) { this.toast(t('toast.noMana'), 'warn'); this.noManaToast = 2.5; }
       }),
+      ev.on('pickup', (e) => {
+        if (!e.boon) return;
+        const b = getBoon(e.boon);
+        this.toast(t('toast.boon', { name: contentName(b.id, b.name), text: contentDescription(b.id, b.description) }), 'good');
+      }),
+      ev.on('propBreak', (e) => { if (e.reward === 'sigil') this.toast(t('toast.propSigil'), 'gold big'); }),
       ev.on('purchaseFailed', (e) => this.toast(t(e.reason === 'gold' ? 'toast.noGold' : e.reason === 'owned' ? 'toast.ownedRelic' : 'toast.fullHealth'), 'warn')),
       ev.on('loot', (e) => {
         if (e.kind === 'sigil' && e.id) this.toast(t(getSigil(e.id).fusion ? 'toast.fused' : 'toast.newSigil', { name: sigilName(e.id) }), 'good');
@@ -516,6 +526,14 @@ export class Hud {
     if (mask !== this.lastStatusMask) {
       this.lastStatusMask = mask;
       for (let i = 0; i < STATUS_IDS.length; i++) this.statusEls[i].style.display = mask & (1 << i) ? 'flex' : 'none';
+    }
+
+    let boons = '';
+    for (const b of run.boons) boons += `${b.def.id}:${Math.ceil(b.left)};`;
+    if (boons !== this.lastBoons) {
+      this.lastBoons = boons;
+      clear(this.boons);
+      for (const b of run.boons) this.boons.append(h('div', { class: 'status-chip boon' }, t('hud.boon', { name: contentName(b.def.id, b.def.name), s: Math.ceil(b.left) })));
     }
 
     // Gold + relics.

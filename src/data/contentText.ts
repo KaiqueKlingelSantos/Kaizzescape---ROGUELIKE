@@ -21,6 +21,13 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'shop.pathfinder': { name: 'Escolha do Desbravador', description: 'A primeira sala da expedição oferece uma escolha de sigilo.' },
   'shop.heirloom': { name: 'Escolha de Herança', description: 'A primeira sala da expedição oferece uma escolha de relíquia.' },
 
+  // Destructible objects and the boons they can hold
+  'prop.forest.cocoon': { name: 'Casulo do Viajante' },
+  'prop.forest.sap_bloom': { name: 'Flor de Seiva' },
+  'prop.forest.sporeswell': { name: 'Fungo Inchado' },
+  'boon.quick_sap': { name: 'Seiva Ágil', description: 'Você se move 12% mais rápido.' },
+  'boon.deep_thread': { name: 'Fio Profundo', description: 'A mana volta 35% mais rápido.' },
+
   // Biomes
   'biome.forgotten_forest': { name: 'A Floresta Esquecida' },
   'biome.abyssal_catacombs': { name: 'As Catacumbas Abissais' },

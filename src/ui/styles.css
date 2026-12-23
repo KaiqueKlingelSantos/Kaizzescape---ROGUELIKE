@@ -213,6 +213,7 @@ p { margin: 0; }
 .revive { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-caption); color: var(--ok); }
 .statuses { display: flex; gap: var(--sp-1); }
 .status-chip { display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-0) var(--sp-1); border-radius: 0.2rem; background: rgba(0, 0, 0, 0.55); font-size: var(--fs-caption); font-weight: 600; border: 1px solid currentColor; }
+.status-chip.boon { color: var(--accent); }
 .hud-tr { position: absolute; top: 1.2rem; right: 1.4rem; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); }
 .gold { display: flex; align-items: center; gap: var(--sp-1); color: var(--gold); font-weight: 700; font-size: var(--fs-lead); text-shadow: 0 1px 3px #000; }
 .gold.bump { animation: bump var(--normal) ease-out; }

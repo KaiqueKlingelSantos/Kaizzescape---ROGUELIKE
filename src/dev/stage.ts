@@ -2,6 +2,7 @@ import { BOSS_RULES, ROOMS } from '../data/balance';
 import type { QualityPreset } from '../data/quality';
 import { getSigil, SIGILS } from '../data/sigils';
 import { echoState, isMantle, startReel } from '../sim/bossRules';
+import { hitPropsCircle } from '../sim/props';
 import { EMPTY_INPUT, type SimInput, type World } from '../sim/world';
 import type { Actor } from '../sim/types';
 import type { DoorDef, Room, RoomType } from '../world/dungeon';
@@ -275,6 +276,18 @@ export class Stage {
 
   resetCounters(): void {
     this.tally = { hits: 0, kills: 0, reactions: [], casts: 0 };
+  }
+
+  /** The floor's destructible objects (captures and measurements). */
+  objects(): Array<{ index: number; kind: string; x: number; y: number; room: number; reward: string; broken: boolean }> {
+    return this.world().props.map((p) => ({ index: p.index, kind: p.kind, x: p.x, y: p.y, room: p.room, reward: p.reward.type, broken: p.broken }));
+  }
+
+  /** One hit of `damage` on object `index` (1000 breaks it, or lights its fuse). */
+  hitObject(index: number, damage = 1000): void {
+    const w = this.world();
+    const p = w.props[index];
+    hitPropsCircle(w, p.x, p.y, 0.01, damage, [], p.x, p.y);
   }
 
   /**

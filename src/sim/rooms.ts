@@ -5,7 +5,7 @@ import type { Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
 import { cancelTelegraphs, releaseToken, setCooldown } from './enemyAI';
 import { clearGlyphs } from './arena';
-import { TEAM_ENEMY, type Actor, type Interactable, type InteractableKind } from './types';
+import { TEAM_ENEMY, type Actor, type Interactable, type InteractableKind, type PickupKind } from './types';
 import type { SimInput, World } from './world';
 import { length } from '../core/math';
 
@@ -270,7 +270,7 @@ export class RoomDirector {
           const tx = door ? cx + Math.sign(door.x + 0.5 - cx) * Math.min(3, Math.abs(door.x + 0.5 - cx)) : cx;
           const ty = door ? cy + Math.sign(door.y + 0.5 - cy) * Math.min(3, Math.abs(door.y + 0.5 - cy)) : cy;
           const s = this.freeSpotNear(tx, ty);
-          w.pickups.push({ id: w.nextId(), kind: 'heal', x: s.x, y: s.y, vx: 0, vy: 0, amount: w.player.maxHp * HEART.healFraction, life: Infinity });
+          w.pickups.push({ id: w.nextId(), kind: 'heal', x: s.x, y: s.y, vx: 0, vy: 0, amount: w.player.maxHp * HEART.healFraction, life: Infinity, boon: null });
         }
         if (w.run.floorIndex === 0) this.placeStartChoices(room);
         break;
@@ -319,6 +319,7 @@ export class RoomDirector {
           const cy = ty + 0.5;
           if (!map.circleFree(cx, cy, 0.45, (t) => t === Tile.Floor)) continue;
           if (this.world.interactables.some((i) => length(i.x - cx, i.y - cy) < 1.2)) continue;
+          if (this.world.props.some((o) => !o.broken && length(o.x - cx, o.y - cy) < 1.1)) continue;
           if (minD > 0 && length(cx - awayX, cy - awayY) < minD) continue;
           return { x: cx, y: cy };
         }
@@ -531,7 +532,23 @@ export class RoomDirector {
     }
   }
 
+  /** A rare find in a destructible object: a sigil choice on the spot, through the same dialog as a room's reward. */
+  offerSigils(room: number, x: number, y: number, count: number): void {
+    const r = this.world.floor.rooms[room];
+    const s = this.freeSpotNear(x, y);
+    const choices = this.world.run.rollSigilChoices(r.depth, count, 'rare');
+    if (choices.length) this.addInteractable('sigilChoice', r, s.x, s.y, { choices });
+  }
+
   // ------------------------------------------------------------------ pickups
+  /** Heals and mana wait on the ground until some is missing: nothing is wasted. */
+  private wantsPickup(kind: PickupKind): boolean {
+    const w = this.world;
+    if (kind === 'heal') return w.player.hp < w.player.maxHp;
+    if (kind === 'mana') return w.ps.mana < w.stats.maxMana - 1;
+    return true;
+  }
+
   private updatePickups(dt: number): void {
     const w = this.world;
     const p = w.player;
@@ -544,7 +561,7 @@ export class RoomDirector {
       const dx = p.x - k.x;
       const dy = p.y - k.y;
       const d = length(dx, dy) || 0.001;
-      const wanted = p.alive && (k.kind === 'gold' || p.hp < p.maxHp);
+      const wanted = p.alive && this.wantsPickup(k.kind);
       if (wanted && d < magnet) {
         const speed = 9 + (magnet - d) * 1.5;
         k.vx = (dx / d) * speed;
@@ -563,10 +580,12 @@ export class RoomDirector {
         if (k.kind === 'gold') {
           const amount = Math.max(1, Math.round(k.amount));
           w.run.gold += amount;
-          w.events.emit('pickup', { kind: 'gold', amount, x: k.x, y: k.y });
+          w.events.emit('pickup', { kind: 'gold', amount, x: k.x, y: k.y, boon: null });
         } else {
-          w.healPlayer(k.amount);
-          w.events.emit('pickup', { kind: 'heal', amount: k.amount, x: k.x, y: k.y });
+          if (k.kind === 'heal') w.healPlayer(k.amount);
+          else if (k.kind === 'mana') w.ps.mana = Math.min(w.stats.maxMana, w.ps.mana + k.amount);
+          else if (k.boon) w.run.grantBoon(k.boon);
+          w.events.emit('pickup', { kind: k.kind, amount: k.amount, x: k.x, y: k.y, boon: k.boon });
         }
         w.pickups.splice(i, 1);
       }

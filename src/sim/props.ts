@@ -1,0 +1,187 @@
+import { DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER, type Actor } from './types';
+import type { ElementId } from '../data/elements';
+import { getProp, PROP_RULES, type PropDef } from '../data/props';
+import { applyDamage, makePacket } from '../combat/damage';
+import { length } from '../core/math';
+import type { Floor } from '../world/dungeon';
+import type { PropSpec } from '../world/props';
+import { canReach, hasLineOfSight } from './motion';
+import type { World } from './world';
+
+/**
+ * Destructible objects (docs/world/DESTRUCTIBLE_OBJECTS.md). They are not actors: spells never aim at them, home on
+ * them or spend pierce and bounces on them. Every attack that lands, from either side, reports its shape here.
+ * An object breaks once and pays the reward that floor generation gave it.
+ */
+export interface Prop extends Omit<PropSpec, 'x' | 'y'> {
+  x: number;
+  y: number;
+  readonly def: PropDef;
+  hp: number;
+  /** One-way: set when it breaks, before its reward is paid. */
+  broken: boolean;
+  /** Seconds until an explosive object bursts; −1 while its fuse is not lit. */
+  fuse: number;
+}
+
+export function createProps(floor: Floor): Prop[] {
+  return floor.props.map((s) => {
+    const def = getProp(s.kind);
+    return { ...s, def, hp: def.hp, broken: false, fuse: -1 };
+  });
+}
+
+/** Objects overlapping a circle take `amount`, unless a wall stands between them and (`x`, `y`). */
+export function hitPropsCircle(world: World, x: number, y: number, r: number, amount: number, elements: readonly ElementId[], srcX: number, srcY: number): void {
+  if (world.propsLeft === 0) return;
+  for (const p of world.props) {
+    if (p.broken) continue;
+    const reach = r + p.def.radius;
+    if ((p.x - x) ** 2 + (p.y - y) ** 2 > reach * reach || !hasLineOfSight(world.map, x, y, p.x, p.y)) continue;
+    damageProp(world, p, amount, elements, srcX, srcY);
+  }
+}
+
+/** Objects within `halfWidth` of a segment that is already clipped to walls (beams, chain arcs, cuts). */
+export function hitPropsSegment(world: World, x0: number, y0: number, x1: number, y1: number, halfWidth: number, amount: number, elements: readonly ElementId[]): void {
+  if (world.propsLeft === 0) return;
+  const vx = x1 - x0;
+  const vy = y1 - y0;
+  const len2 = vx * vx + vy * vy || 1;
+  for (const p of world.props) {
+    if (p.broken) continue;
+    const t = Math.max(0, Math.min(1, ((p.x - x0) * vx + (p.y - y0) * vy) / len2));
+    if (length(p.x - (x0 + vx * t), p.y - (y0 + vy * t)) > halfWidth + p.def.radius) continue;
+    damageProp(world, p, amount, elements, x0, y0);
+  }
+}
+
+/** Objects inside a cone (`halfArc` radians either side of `angle`): strikes and swipes. */
+export function hitPropsArc(world: World, x: number, y: number, reach: number, angle: number, halfArc: number, amount: number): void {
+  if (world.propsLeft === 0) return;
+  for (const p of world.props) {
+    if (p.broken) continue;
+    const d = length(p.x - x, p.y - y);
+    if (d > reach + p.def.radius) continue;
+    const off = Math.atan2(p.y - y, p.x - x) - angle;
+    if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > halfArc + Math.atan2(p.def.radius, Math.max(0.5, d))) continue;
+    if (!hasLineOfSight(world.map, x, y, p.x, p.y)) continue;
+    damageProp(world, p, amount, [], x, y);
+  }
+}
+
+/** One flying projectile's step: each object is hit once per projectile (ids below zero never clash with actors). */
+export function hitPropsProjectile(world: World, x: number, y: number, r: number, amount: number, elements: readonly ElementId[], hitIds: number[]): void {
+  if (world.propsLeft === 0) return;
+  for (const p of world.props) {
+    const reach = r + p.def.radius;
+    if (p.broken || (p.x - x) ** 2 + (p.y - y) ** 2 > reach * reach || hitIds.includes(-1 - p.index)) continue;
+    hitIds.push(-1 - p.index);
+    damageProp(world, p, amount, elements, x, y);
+  }
+}
+
+/** A dashing hero or a charging enemy shatters what it runs through. */
+export function shatterPropsAround(world: World, a: Actor): void {
+  hitPropsCircle(world, a.x, a.y, a.radius + PROP_RULES.bodyReach, PROP_RULES.bodyDamage, [], a.x, a.y);
+}
+
+function damageProp(world: World, p: Prop, amount: number, elements: readonly ElementId[], srcX: number, srcY: number): void {
+  if (p.broken || p.fuse >= 0) return;
+  let mul = 1;
+  if (elements.length) {
+    mul = 0;
+    for (const e of elements) mul += (1 - (p.def.resist[e] ?? 0)) / elements.length;
+  }
+  p.hp -= amount * mul;
+  if (p.hp > 0) {
+    world.events.emit('propHit', { index: p.index, x: p.x, y: p.y, srcX, srcY });
+    return;
+  }
+  p.hp = 0;
+  if (p.def.blast) lightFuse(world, p);
+  else breakProp(world, p);
+}
+
+function lightFuse(world: World, p: Prop): void {
+  const blast = p.def.blast!;
+  p.fuse = blast.fuse;
+  world.events.emit('propFuse', { index: p.index, x: p.x, y: p.y, duration: blast.fuse });
+  world.events.emit('telegraph', { id: world.nextId(), kind: 'circle', x: p.x, y: p.y, radius: blast.radius, angle: 0, arcDeg: 360, width: 0, duration: blast.fuse, actorId: 0 });
+}
+
+/** Burns the fuses down. A burst lights the explosive objects it reaches, so a chain runs one fuse at a time. */
+export function updateProps(world: World, dt: number): void {
+  if (world.propsLeft === 0) return;
+  for (const p of world.props) {
+    if (p.broken || p.fuse < 0) continue;
+    p.fuse = Math.max(0, p.fuse - dt);
+    if (p.fuse > 1e-6) continue;
+    breakProp(world, p);
+    burst(world, p);
+  }
+}
+
+function burst(world: World, p: Prop): void {
+  const blast = p.def.blast!;
+  world.events.emit('explosion', { x: p.x, y: p.y, radius: blast.radius, color: p.def.accent, element: blast.element, enemy: true });
+  world.events.emit('shake', { trauma: 0.22 });
+  const scale = (a: Actor) => {
+    const k = Math.max(0, length(a.x - p.x, a.y - p.y) / blast.radius - PROP_RULES.blastCore) / (1 - PROP_RULES.blastCore);
+    return 1 - (1 - PROP_RULES.blastEdge) * Math.min(1, k);
+  };
+  const base = { sourceTeam: TEAM_ENEMY, sourceX: p.x, sourceY: p.y, knockback: 6 };
+  for (const a of world.queryTeam(TEAM_ENEMY, p.x, p.y, blast.radius)) {
+    if (!canReach(world.map, p.x, p.y, a)) continue;
+    applyDamage(world, a, makePacket({ ...base, amount: blast.enemyDamage * world.run.floorHpMul() * scale(a), elements: [blast.element], flags: DMG_NO_REACT | DMG_NO_CRIT }));
+  }
+  for (const a of world.queryTeam(TEAM_PLAYER, p.x, p.y, blast.radius)) {
+    if (!canReach(world.map, p.x, p.y, a)) continue;
+    applyDamage(world, a, makePacket({ ...base, amount: blast.playerDamage * world.run.floorDamageMul() * scale(a), flags: DMG_NO_REACT | DMG_NO_CRIT | DMG_NO_STATUS }));
+  }
+  hitPropsCircle(world, p.x, p.y, blast.radius, blast.enemyDamage, [blast.element], p.x, p.y);
+}
+
+function breakProp(world: World, p: Prop): void {
+  if (p.broken) return;
+  p.broken = true;
+  p.fuse = -1;
+  world.propsLeft--;
+  world.events.emit('propBreak', { index: p.index, kind: p.kind, x: p.x, y: p.y, reward: p.reward.type });
+  payReward(world, p);
+}
+
+/** Pays through the systems the run already has: coins, pickups, the timed boons and the sigil choice. */
+function payReward(world: World, p: Prop): void {
+  const { type, amount, boon } = p.reward;
+  switch (type) {
+    case 'gold': world.dropGold(p.x, p.y, amount * world.stats.goldMul * world.run.floorGoldMul(), world.rngProps); break;
+    case 'heal': world.dropPickup('heal', p.x, p.y, amount * world.player.maxHp, world.rngProps); break;
+    case 'mana': world.dropPickup('mana', p.x, p.y, amount, world.rngProps); break;
+    case 'boon': world.dropPickup('boon', p.x, p.y, 0, world.rngProps, boon); break;
+    case 'sigil': world.rooms.offerSigils(p.room, p.x, p.y, amount); break;
+    case 'none': break;
+  }
+}
+
+/**
+ * The hero walks around an object: pushed out along the line between the two centers, but only onto free ground, so an
+ * object against a wall lets them through instead of pinning them.
+ */
+export function pushOffProps(world: World, a: Actor): void {
+  if (world.propsLeft === 0) return;
+  for (const p of world.props) {
+    if (p.broken) continue;
+    const dx = a.x - p.x;
+    const dy = a.y - p.y;
+    const min = a.radius + p.def.radius * 0.8;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= min * min || d2 < 1e-6) continue;
+    const d = Math.sqrt(d2);
+    const nx = p.x + (dx / d) * min;
+    const ny = p.y + (dy / d) * min;
+    if (!world.map.circleFree(nx, ny, a.radius, world.map.walkablePredicate)) continue;
+    a.x = nx;
+    a.y = ny;
+  }
+}

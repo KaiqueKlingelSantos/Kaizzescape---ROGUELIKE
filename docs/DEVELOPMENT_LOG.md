@@ -2,6 +2,19 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-23 — Destructible objects, Forest pilot
+
+**Status: Implemented in the Forest, awaiting the owner's review. Other biomes not started.**
+
+**Built** (`docs/world/DESTRUCTIBLE_OBJECTS.md`, `REWARD_TABLES.md`, `BIOME_IDENTITY.md`)
+- Three objects: Traveler's Cocoon (plain), Sap Bloom (heals), Sporeswell (explosive). They react to the existing spells, strike, dash and enemy attacks.
+- Rewards fixed per seed and paid once: gold, mana, heal, two 20 s boons (shown on the HUD) and a rare sigil choice.
+- Models, husks, chips, sounds, and separate shapes for mana and boon pickups.
+
+**Tuned by simulation:** the first tables paid 46.8 gold and 0.213 sigil choices per floor, over budget. Fewer objects and a larger empty share brought them to 31.1 and 0.161. The sigil limit in the test was set at 0.2 instead of the first 0.15: 0.161 is the 1 % weight, the lowest whole step.
+
+**Verified:** `npm run typecheck` clean; `npm test` 728 passed, 2 opt-in skipped; `npm run bench` 12/12; build OK; browser flows 78/78; `renderstats --check` OK (busiest scene 157 of 280 draws on High); `soak` OK. No real GPU or device was measured, and sounds were not checked by ear.
+
 ## 2026-12-23 — Painted relics
 
 Completes the painted art of the entry below. **Status: Implemented, awaiting the owner's review.**

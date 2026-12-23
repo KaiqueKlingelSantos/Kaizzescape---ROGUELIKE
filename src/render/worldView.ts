@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { biomeLook, FEEDBACK, hdrFor, POST, VFX, type BiomeLook, type RoomMood, UI_TOKENS } from '../data/artDirection';
+import { biomeLook, FEEDBACK, hdrFor, POST, ROLE_COLORS, VFX, type BiomeLook, type RoomMood, UI_TOKENS } from '../data/artDirection';
 import { ELEMENTS, STATUS_INDEX } from '../data/elements';
 import { BOSS_RULES } from '../data/balance';
 import type { Unsubscribe } from '../core/events';
@@ -16,6 +16,7 @@ import { FxView } from './fx';
 import { HearthView } from './hearthView';
 import { LevelView } from './level';
 import { roomMood } from './mood';
+import { PropView } from './propView';
 import { RootPatchView } from './rootPatches';
 import { ParticleSystem } from './particles';
 import { SpellVfx } from './spellVfx';
@@ -49,6 +50,8 @@ export class WorldView {
   readonly traits: TraitView;
   /** Thornveil's phase-3 trail of thorn patches (empty and hidden on every other floor). */
   readonly rootPatches: RootPatchView;
+  /** Destructible objects of the floor (empty in biomes without them). */
+  readonly props: PropView;
   /** The Weavers' Hearth set pieces and NPCs (hub floors only, step H3b); null on every other floor. */
   readonly hearth: HearthView | null;
   private readonly subs: Unsubscribe[] = [];
@@ -79,11 +82,12 @@ export class WorldView {
     this.vfx = new SpellVfx(this.particles, this.fx);
     this.traits = new TraitView(world, this.particles, this.fx);
     this.rootPatches = new RootPatchView(this.look);
+    this.props = new PropView(world, this.particles);
     this.hearth = world.hub ? new HearthView(world.floor) : null;
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate);
     r.setBiomeLook(this.look);
-    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group);
+    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) r.scene.add(this.hearth.group);
     this.applyFeel(feel);
     r.iso.snap(world.player.x, world.player.y);
@@ -199,7 +203,10 @@ export class WorldView {
       this.particles.burst(h.x, h.y, 0.5, 0x5cff8a, { count: 14, speed: 1.2, life: 0.9, size: 0.22, gravity: -3, drag: 1.5, spread: 0.8 }, 2);
       this.numbers.spawn(h.x, h.y, h.amount, { color: '#5cff8a', text: `+${Math.round(h.amount)}` });
     }));
-    s.push(ev.on('pickup', (p) => this.particles.burst(p.x, p.y, 0.4, p.kind === 'gold' ? 0xffc94a : 0x5cff8a, { count: 5, speed: 2, life: 0.3, size: 0.16, drag: 3 }, 2)));
+    s.push(ev.on('pickup', (p) => this.particles.burst(p.x, p.y, 0.4, ROLE_COLORS.pickupBurst[p.kind], { count: p.kind === 'boon' ? 18 : 5, speed: 2, life: p.kind === 'boon' ? 0.6 : 0.3, size: 0.16, drag: 3 }, 2)));
+    s.push(ev.on('propHit', (e) => this.props.onHit(e.index)));
+    s.push(ev.on('propFuse', () => this.props.onFuse()));
+    s.push(ev.on('propBreak', (e) => this.props.onBreak(e.index)));
     s.push(ev.on('shake', (e) => this.r.iso.addTrauma(e.trauma)));
     s.push(ev.on('doorsChanged', () => this.level.refreshDynamic()));
     s.push(ev.on('secretRevealed', (e) => {
@@ -575,6 +582,7 @@ export class WorldView {
     this.waves.update(w);
     this.traits.update(dt);
     this.rootPatches.update(w);
+    this.props.update(dt);
     this.hearth?.update(dt);
     this.clearedTimer = Math.max(0, this.clearedTimer - dt);
     this.r.setMood(this.currentMood());
@@ -632,7 +640,7 @@ export class WorldView {
   detach(): void {
     for (const u of this.subs) u();
     this.subs.length = 0;
-    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group);
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) this.r.scene.remove(this.hearth.group);
   }
 
@@ -647,6 +655,7 @@ export class WorldView {
     this.waves.dispose();
     this.traits.dispose();
     this.rootPatches.dispose();
+    this.props.dispose();
     this.hearth?.dispose();
     this.level.dispose();
     this.entities.dispose();

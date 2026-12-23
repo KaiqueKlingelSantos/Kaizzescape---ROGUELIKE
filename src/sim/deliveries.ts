@@ -2,8 +2,9 @@ import { COMBAT, LOOM } from '../data/balance';
 import type { ElementId } from '../data/elements';
 import { applyDamage } from '../combat/damage';
 import type { CastNode } from '../magic/compiler';
-import { canReach, moveActor } from './motion';
-import { TEAM_ENEMY, TEAM_PLAYER, type AreaZone, type BeamSegment, type DamagePacket, type Projectile } from './types';
+import { canReach, moveActor, rayFreeDistance } from './motion';
+import { hitPropsCircle, hitPropsSegment } from './props';
+import { TEAM_ENEMY, TEAM_PLAYER, type AreaZone, type BeamSegment, type DamagePacket, type Orbital, type Projectile } from './types';
 import type { World } from './world';
 import { length } from '../core/math';
 
@@ -19,6 +20,9 @@ export interface ExplodeOptions {
   hitsAll?: boolean;
 }
 
+/** Key of an orbital's last object hit in `lastHit` (actor ids start at 1). */
+const PROP_HIT = 0;
+
 export function explode(world: World, x: number, y: number, radius: number, packet: DamagePacket, color: number, opts: ExplodeOptions = {}): void {
   const enemyCaused = packet.sourceTeam === TEAM_ENEMY;
   world.events.emit('explosion', { x, y, radius, color, element: opts.element ?? packet.elements[0] ?? null, enemy: enemyCaused });
@@ -32,6 +36,7 @@ export function explode(world: World, x: number, y: number, radius: number, pack
     const falloff = d <= radius * 0.5 ? 1 : 1 - 0.4 * ((d - radius * 0.5) / (radius * 0.5));
     applyDamage(world, t, { ...packet, amount: packet.amount * falloff, sourceX: x, sourceY: y, root: packet.root || !!opts.root });
   }
+  hitPropsCircle(world, x, y, radius, packet.amount, packet.elements, x, y);
   world.rooms.tryRevealSecret(x, y, radius);
   const splits = opts.splits ?? 0;
   if (splits > 0) {
@@ -89,6 +94,7 @@ export function castBeam(
       hit.add(t.id);
       applyDamage(world, t, { ...packet, sourceX: s.x0, sourceY: s.y0 });
     }
+    hitPropsSegment(world, s.x0, s.y0, s.x1, s.y1, width, packet.amount, packet.elements);
     remaining -= d;
     x = s.x1;
     y = s.y1;
@@ -121,6 +127,8 @@ export function castChain(
     .sort((a, b) => a.d - b.d);
   if (candidates.length === 0) {
     world.events.emit('chainArc', { points: [{ x: ox, y: oy }, { x: ox + dx * 2.5, y: oy + dy * 2.5 }], color });
+    const free = rayFreeDistance(world.map, ox, oy, dx, dy, 2.5);
+    hitPropsSegment(world, ox, oy, ox + dx * free, oy + dy * free, 0.3, packet.amount, packet.elements);
     return;
   }
   const globalHit = new Set<number>();
@@ -141,6 +149,7 @@ export function castChain(
       applyDamage(world, next, { ...packet, amount, sourceX: current.x, sourceY: current.y });
       current = next;
     }
+    for (let k = 1; k < points.length; k++) hitPropsSegment(world, points[k - 1].x, points[k - 1].y, points[k].x, points[k].y, 0, packet.amount, packet.elements);
     world.events.emit('chainArc', { points, color });
     if (node.mods.detonate) scheduleDetonation(world, current.x, current.y, packet, color, node.mods.areaMul);
   }
@@ -217,6 +226,7 @@ function updateAreas(world: World, dt: number): void {
     if (a.tickTimer <= 0) {
       a.tickTimer = a.tick;
       for (const t of world.queryEnemiesOfTeam(a.team, a.x, a.y, a.radius)) applyDamage(world, t, { ...a.packet, sourceX: a.x, sourceY: a.y, knockback: 0 });
+      hitPropsCircle(world, a.x, a.y, a.radius, a.packet.amount, a.packet.elements, a.x, a.y);
     }
     if (a.life <= 0) {
       if (a.detonate) explode(world, a.x, a.y, a.radius * 1.1, { ...a.packet, amount: a.packet.amount * 4 }, a.color);
@@ -281,6 +291,7 @@ function updateOrbitals(world: World, dt: number): void {
       o.lastHit.set(e.id, world.time);
       applyDamage(world, e, { ...o.packet, sourceX: owner.x, sourceY: owner.y, knockback: 3 });
     }
+    hitPropsOrbital(world, o);
     // Orbitals shield the weaver from enemy projectiles.
     for (let k = 0; k < shots; k++) {
       const p = hostileShots[k];
@@ -291,6 +302,19 @@ function updateOrbitals(world: World, dt: number): void {
       if (o.detonate) scheduleDetonation(world, o.x, o.y, o.packet, o.color);
       world.orbitals.splice(i, 1);
     }
+  }
+}
+
+/** A shard hits an object at the pace it hits a foe (`rehit`), so a slow orbit is not a grinder. */
+function hitPropsOrbital(world: World, o: Orbital): void {
+  if (world.propsLeft === 0 || world.time - (o.lastHit.get(PROP_HIT) ?? -99) < o.rehit) return;
+  const left = world.propsLeft;
+  for (const p of world.props) {
+    if (p.broken || length(p.x - o.x, p.y - o.y) > o.radius + p.def.radius) continue;
+    o.lastHit.set(PROP_HIT, world.time);
+    hitPropsCircle(world, o.x, o.y, o.radius, o.packet.amount, o.packet.elements, o.x, o.y);
+    if (world.propsLeft < left) return;
+    break;
   }
 }
 
@@ -347,6 +371,7 @@ function updateStrikes(world: World, dt: number): void {
     world.strikes.splice(i, 1);
     world.events.emit('explosion', { x: s.x, y: s.y, radius: s.radius, color: 0xb6ff4a, element: s.element, enemy: true });
     world.events.emit('shake', { trauma: 0.2 });
+    hitPropsCircle(world, s.x, s.y, s.radius, s.damage, s.element ? [s.element] : [], s.x, s.y);
     for (const t of world.queryEnemiesOfTeam(s.team, s.x, s.y, s.radius)) {
       applyDamage(world, t, { amount: s.damage, elements: s.element ? [s.element] : [], potency: 1, critChance: 0, critMul: 1, sourceTeam: s.team, sourceX: s.x, sourceY: s.y, knockback: 6, lifesteal: 0, chillBonus: 0, root: false, flags: s.flags ?? 0 });
     }

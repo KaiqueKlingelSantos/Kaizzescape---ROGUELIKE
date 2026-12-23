@@ -4,16 +4,18 @@ import { getEnemy, type Archetype } from '../data/enemies';
 import { ROOM_SHAPES, SHAPE_RULES, type RoomShapeId, type ShapedRoomType } from '../data/roomShapes';
 import { floorKindOf, type FloorKind } from '../data/runPlan';
 import { generateHubFloor, validateHubFloor, type HubStation } from './hub';
+import { planProps, type PropSpec } from './props';
 import { planShape } from './roomShapes';
 import { Tile, TileMap } from './tilemap';
 
 /**
- * Floor generation in four deterministic stages:
+ * Floor generation in deterministic stages:
  *  1. Abstract graph (critical path start → boss, then branches with constraints).
  *  2. Grid embedding (one room per coarse cell ⇒ rooms can never overlap) + corridor carving.
  *  3. Population (obstacles, hazards, spawn points, encounter waves from budgets, rewards).
  *  4. Validation (connectivity, secrecy, single boss entrance, spawn counts) with bounded retries.
  *  5. Room shapes (biomes with a shape table): fight rooms of the valid floor are reshaped and laid out again.
+ *  6. Destructible objects (biomes with an object table, world/props.ts): added to the finished floor.
  */
 export type RoomType = 'start' | 'combat' | 'elite' | 'treasure' | 'shop' | 'event' | 'secret' | 'boss';
 export type RewardType = 'none' | 'gold' | 'sigil' | 'heal' | 'relic' | 'chest' | 'shop' | 'shrine' | 'victory';
@@ -72,6 +74,8 @@ export interface Floor {
   /** Index of the boss room; -1 on the Hearth ('hub'), which has none. */
   bossRoom: number;
   attempts: number;
+  /** Destructible objects (world/props.ts); empty in biomes without a table, the Prison Heart and the Hearth. */
+  props: PropSpec[];
   /** The Hearth's stations ('hub' floors only, world/hub.ts). */
   stations?: HubStation[];
 }
@@ -518,10 +522,11 @@ export function generateFloor(seed: number, biome: BiomeDef, kind: FloorKind = f
     populate(map, rooms, biome, attemptSeed, secretBoss);
     const floor: Floor = {
       seed, biomeId: biome.id, kind, rift, width: map.width, height: map.height, map, rooms,
-      startRoom: 0, bossRoom: rooms.findIndex((r) => r.type === 'boss'), attempts: attempt,
+      startRoom: 0, bossRoom: rooms.findIndex((r) => r.type === 'boss'), attempts: attempt, props: [],
     };
     if (validateFloor(floor).length === 0) {
       if (opts.shapes !== false) shapeRooms(floor, biome, attemptSeed);
+      floor.props = planProps(floor);
       return floor;
     }
   }
@@ -649,7 +654,7 @@ function generateHeartFloor(seed: number, biome: BiomeDef): Floor {
     const { map, rooms } = carveRooms(nodes, graphRng, false);
     populate(map, rooms, biome, (seed + attempt * 7919) >>> 0, undefined);
     rooms[0].reward = 'heal';
-    const floor: Floor = { seed, biomeId: biome.id, kind: 'heart', rift: false, width: map.width, height: map.height, map, rooms, startRoom: 0, bossRoom: 1, attempts: attempt };
+    const floor: Floor = { seed, biomeId: biome.id, kind: 'heart', rift: false, width: map.width, height: map.height, map, rooms, startRoom: 0, bossRoom: 1, attempts: attempt, props: [] };
     if (validateFloor(floor).length === 0) return floor;
   }
   throw new Error(`Prison Heart generation failed for seed ${seed} after ${GEN.maxAttempts} attempts`);
