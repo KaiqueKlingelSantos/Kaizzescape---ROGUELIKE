@@ -2,7 +2,26 @@
 
 > A change is approved after its captures were looked at and the checks below pass.
 
-## 1. Results on the final build (2026-12-23)
+## 0. Catacombs (2026-12-23)
+
+| Check | Result |
+|---|---|
+| Types, build | Clean |
+| Unit tests | 861 passed, 2 opt-in skipped |
+| Benchmark | 12/12 |
+| Browser flows | All seven passed |
+| Render budget | OK, 12 Catacomb scenes and 12 Forest scenes |
+| Map edges, 16:9, 16:10, 21:9 and Low | OK |
+| Stability | `soak --hearth` OK |
+| Captures | Focal pieces, rooms, objects, enemies and bosses looked at in the viewers; every room type in the real build (`captures/catacombs-rooms.jpg`) |
+
+Found and fixed: the cave outside the rooms was nearly black over 15 % of the screen on Low (limit 10 %). The seven browser flows, the budgets and the captures ran before this last color change (two color values); types, unit tests, build and map edges ran after it.
+
+Tests that changed subject: the check on box skirts now runs on the Citadel, because the Catacombs no longer use them. Landmark rules now also cover the Catacombs.
+
+Still open: the boss room's floor is plain, and corridors have no focal piece.
+
+## 1. Results of the first slice (2026-12-23)
 
 | Check | Command | Result |
 |---|---|---|
@@ -32,7 +51,7 @@ Before and after: `captures/interface.jpg`, `captures/combat.jpg`, `captures/bos
 - The treasure chest is the plainest of the new objects.
 - A sigil's tooltip in the Loom covers part of the bag. Reaction names can cover the hero.
 - "Reduce flashing" was checked by tests, not by watching the running game.
-- The other five biomes keep the old look.
+- Citadel, Ruins, Void and Prison Heart keep the old look.
 - No person has played it, no sound was heard, no real device was used.
 
 ## 4. Test expectations that changed, and why

@@ -43,10 +43,12 @@ function named(view: LevelView, name: string): THREE.Mesh {
 describe('Level geometry trims (W3a): no face the iso camera can never see', () => {
   const build = (id: string) => { const b = BIOMES.find((x) => x.id === id)!; return new LevelView(generateFloor(8919, b), b); };
   const forest = build('biome.forgotten_forest');
+  // A biome that still has box skirts: the Forest and the Catacombs are sculpted.
+  const citadel = build('biome.crimson_citadel');
   const catacombs = build('biome.abyssal_catacombs');
 
   it('floor slabs and box cliff skirts keep only their camera-facing faces (top, +x, +z): 6 triangles, not 12', () => {
-    for (const [view, name] of [[forest, 'level.floor'], [catacombs, 'level.floor'], [catacombs, 'level.cliffs']] as const) {
+    for (const [view, name] of [[forest, 'level.floor'], [catacombs, 'level.floor'], [citadel, 'level.cliffs']] as const) {
       const normals = faceNormals(named(view, name).geometry);
       expect(normals.length, name).toBe(6);
       for (const n of normals) expect(n.dot(toCamera), `${name} face ${n.toArray()}`).toBeGreaterThan(0.3);
@@ -54,9 +56,11 @@ describe('Level geometry trims (W3a): no face the iso camera can never see', () 
   });
 
   it('sculpted cliff skirts (visual overhaul) keep no face that points away from the camera or down', () => {
-    const normals = faceNormals(named(forest, 'level.cliffs').geometry);
-    expect(normals.length).toBeLessThanOrEqual(100);
-    for (const n of normals) expect(n.dot(toCamera)).toBeGreaterThan(-0.01);
+    for (const view of [forest, catacombs]) {
+      const normals = faceNormals(named(view, 'level.cliffs').geometry);
+      expect(normals.length).toBeLessThanOrEqual(100);
+      for (const n of normals) expect(n.dot(toCamera)).toBeGreaterThan(-0.01);
+    }
   });
 
   it('the camera really never sees those faces: its yaw and pitch are fixed and it looks down', () => {

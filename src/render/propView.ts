@@ -6,7 +6,7 @@ import type { World } from '../sim/world';
 import { disposeTree } from './dispose';
 import { piece, warp } from './interactables';
 import type { ParticleSystem } from './particles';
-import { blob, Hand, limb, noise3, plate, put, surface, turned, type Paint, type SurfacePaint, type Vec3 } from './sculpt';
+import { blob, block, Hand, limb, noise3, plate, put, surface, turned, type Paint, type SurfacePaint, type Vec3 } from './sculpt';
 
 /** Seconds of the wobble after a hit that did not break the object. */
 const WOBBLE = 0.32;
@@ -28,30 +28,13 @@ const CHIP_COLORS: Readonly<Record<PropMaterial, readonly number[]>> = {
 
 // ---------------------------------------------------------------- models
 
-/** `geo` as a part of one flat color; `glow` (0–1) is the share of that color it gives off as light. */
-function part(geo: THREE.BufferGeometry, hex: number, glow = 0): THREE.BufferGeometry {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  if (g !== geo) geo.dispose();
-  g.deleteAttribute('uv');
-  g.computeVertexNormals();
-  const n = g.getAttribute('position').count;
-  const c = new THREE.Color(hex);
-  const colors = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
-  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  g.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(n).fill(glow), 1));
-  return g;
-}
-
 function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const out = mergeGeometries(parts);
   for (const p of parts) p.dispose();
   return out;
 }
 
-const around = (n: number, f: (a: number, i: number) => THREE.BufferGeometry) => Array.from({ length: n }, (_, i) => f((i / n) * Math.PI * 2, i));
-
-/** Where a Forest object faces: the camera's side when it stands unturned (it is turned at random in a room). */
+/** Where an object faces: the camera's side when it stands unturned (it is turned at random in a room). */
 const FRONT = Math.PI / 4;
 /** `r` meters out from the axis toward `a` (0 is the front), at height `y`. */
 const polar = (a: number, r: number, y: number): Vec3 => [Math.cos(FRONT + a) * r, y, Math.sin(FRONT + a) * r];
@@ -212,55 +195,94 @@ function sporeswellGeometry(): THREE.BufferGeometry {
   ]);
 }
 
-/** `profile` ([radius, height] from the bottom up, so its faces look outward) turned around the vertical axis. */
-function lathe(profile: ReadonlyArray<readonly [number, number]>, segments: number): THREE.BufferGeometry {
-  return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
-}
+const CRYPT_STONE: SurfacePaint = { base: 0x968b76, mottle: 0x635949, mottleSize: 5, moss: 0xb3a78c, mossCover: 0.4, foot: 0x2b2430, footHeight: 0.1, edge: 0.4 };
+const TIMBER: SurfacePaint = { base: 0x7d6048, mottle: 0x452f20, mottleSize: 6, edge: 0.35, foot: 0x231a18, footHeight: 0.14 };
 
-/** A tall lidded clay jar with two handles, its glazed bands still faintly lit by what was wished into it. */
+/**
+ * A burial urn with a sleeper's face pressed into the clay: whoever filled it wished for something, and the wish
+ * still shines in the lines cut around its belly. Its mouth is tied shut under cloth and sealed with wax.
+ */
 function votiveJarGeometry(): THREE.BufferGeometry {
-  const band = (y: number, r: number, hex: number, glow = 0) => part(new THREE.TorusGeometry(r, 0.03, 4, 14).rotateX(Math.PI / 2).translate(0, y, 0), hex, glow);
-  const handle = (side: number) => part(new THREE.TorusGeometry(0.14, 0.036, 4, 8, Math.PI).rotateZ((-Math.PI / 2) * side).translate(0.18 * side, 0.92, 0), 0x8f5f4c);
+  const clay = surface({ base: 0xc08c6c, mottle: 0x7c5040, mottleSize: 4, foot: 0x3a2826, footHeight: 0.16, edge: 0.3, seed: 4 });
+  const wish = tone(0x9fc4ff), pale = tone(0xe9f2ff);
+  const lit: Paint = (p, _n, c) => c.copy(wish).lerp(pale, 0.5 * smooth((p.y - 0.4) * 3));
+  // The belly's radius at height y, so that what is cut into it lies on it.
+  const R = (y: number) => 0.36 * Math.sqrt(Math.max(0, 1 - ((y - 0.52) / 0.55) ** 2));
+  const cut = (pts: ReadonlyArray<readonly [number, number]>, r: number) => piece(limb(pts.map(([a, y]) => polar(a, R(y) + 0.004, y)), pts.map((_, i) => (i === 0 || i === pts.length - 1 ? r * 0.5 : r)), { sides: 3, rings: pts.length - 1 }), lit, 0.85, 70);
+  const handle = (a: number) => piece(limb([polar(a, 0.33, 0.66), polar(a, 0.47, 0.76), polar(a, 0.4, 0.95), polar(a, 0.17, 0.95)], [0.055, 0.042, 0.038, 0.05], { sides: 4, rings: 5 }), clay, 0, 60);
+  const cloth = warp(turned([[0.2, 0.9], [0.27, 0.93], [0.17, 0.98], [0.2, 1.03], [0.17, 1.1], [0, 1.13]], 9), (p) => { const a = Math.atan2(p.z, p.x); if (p.y < 0.95) { p.y -= 0.05 * (0.5 + 0.5 * Math.sin(a * 5)); } });
   return merged([
-    part(lathe([[0.001, 0], [0.2, 0], [0.17, 0.08], [0.29, 0.34], [0.36, 0.62], [0.32, 0.78], [0.15, 0.92], [0.13, 1.04], [0.2, 1.1], [0.001, 1.11]], 11), 0xb87f66),
-    band(0.52, 0.345, 0x9fc4ff, 0.6), band(0.7, 0.35, 0x9fc4ff, 0.6), band(0.98, 0.15, 0xd8b06a, 0.15),
-    ...around(6, (a) => part(new THREE.OctahedronGeometry(0.055).scale(1, 1.3, 0.5).translate(0, 0.61, 0.365).rotateY(a), 0xcfe2ff, 0.8)),
-    part(new THREE.ConeGeometry(0.19, 0.12, 9).translate(0, 1.16, 0), 0x8f5f4c),
-    part(new THREE.SphereGeometry(0.055, 6, 4).translate(0, 1.24, 0), 0xd8b06a, 0.2),
-    handle(1), handle(-1),
+    piece(turned([[0.17, 0], [0.19, 0.05], [0.25, 0.14], [0.35, 0.38], [0.365, 0.56], [0.32, 0.76], [0.2, 0.9]], 11, { wobble: 0.03, seed: 4 }), clay, 0, 40),
+    piece(cloth, surface({ base: 0xb9ac92, mottle: 0x6d6156, mottleSize: 7, seed: 8 }), 0, 50),
+    piece(new THREE.TorusGeometry(0.18, 0.026, 3, 9).rotateX(Math.PI / 2).translate(0, 0.975, 0), 0x6a4a34),
+    piece(put(turned([[0.075, 0], [0.085, 0.02], [0.045, 0.035], [0, 0.03]], 7, { wobble: 0.2, seed: 2 }), polar(0.05, 0.19, 0.985), [Math.PI / 2 - 0.2, toward(0.05), 0]), 0x9a3f4e, 0.05),
+    // The face: brow, cheeks and nose raised from the clay, eyes closed.
+    piece(put(warp(blob([0.15, 0.2, 0.075], { detail: 1, lump: 0.02 }), (p) => { if (p.y < 0) p.x *= 1 + p.y * 1.7; if (p.z > 0.02 && Math.abs(p.x) < 0.035 && p.y < 0.05 && p.y > -0.06) p.z += 0.018; }), polar(0, 0.32, 0.61), [-0.12, toward(0), 0]), surface({ base: 0xdcb592, mottle: 0xa9785c, mottleSize: 6, seed: 6 }), 0, 60),
+    ...[-1, 1].map((s) => piece(limb([polar(0.09 * s, 0.415, 0.625), polar(0.18 * s, 0.4, 0.605), polar(0.28 * s, 0.375, 0.63)], [0.006, 0.014, 0.006], { sides: 3, rings: 3 }), 0x4a2c26)),
+    piece(limb([polar(-0.09, 0.392, 0.5), polar(0, 0.4, 0.492), polar(0.09, 0.392, 0.5)], [0.005, 0.012, 0.005], { sides: 3, rings: 3 }), 0x4a2c26),
+    // The wish: rays around the face and one line around the belly.
+    ...[0.62, 1.0, 1.4, 5.66, 5.28, 4.88].map((a) => cut([[a, 0.76], [a + (a < 3 ? 0.06 : -0.06), 0.62], [a, 0.48]], 0.02)),
+    cut(Array.from({ length: 9 }, (_, i) => [0.35 + (i / 8) * (Math.PI * 2 - 0.7), 0.4 + (i % 2) * 0.035] as const), 0.017),
+    handle(1.95), handle(-1.95),
   ]);
 }
 
-/** A stepped stone altar buried in melted wax, with a crown of lit candles at different heights. */
+/** A block of the crypt with a skull set on it, drowned in its own candles. Warm light: the only kind that heals here. */
 function candleShrineGeometry(): THREE.BufferGeometry {
-  const candle = (x: number, z: number, base: number, h: number, r = 0.055) => [
-    part(new THREE.CylinderGeometry(r, r * 1.25, h, 6).translate(x, base + h / 2, z), 0xf0cf96, 0.3),
-    part(new THREE.SphereGeometry(0.05, 5, 4).scale(1, 2, 1).translate(x, base + h + 0.1, z), 0xffc46a, 1),
-  ];
+  const flameLow = tone(0xff7a22), flameTop = tone(0xffc058), body = tone(0xf2dfb6), under = tone(0xb48a54);
+  const waxy: Paint = (p, n, c) => c.copy(under).lerp(body, smooth(0.35 + 0.5 * n.y + 0.5 * p.y + 0.35 * (noise3(p.x * 6, p.y * 6, p.z * 6, 3) - 0.5)));
+  const h = new Hand(31);
+  const candle = (a: number, r: number, base: number, tall: number, w: number) => {
+    const [x, , z] = polar(a, r, 0);
+    return [
+      // The wax glows just under its flame.
+      piece(turned([[w * 1.5, 0], [w * 1.05, w], [w, tall], [0, tall - w * 0.3]], 5, { wobble: 0.16, seed: Math.round(a * 9) }), waxy, (p) => 0.06 + 0.34 * smooth((p.y / tall - 0.5) * 2), 60).translate(x, base, z),
+      piece(turned([[0, 0], [w * 0.62, w * 1.0], [0, w * 3.3]], 5), (p, _n, c) => c.copy(flameLow).lerp(flameTop, smooth(p.y / (w * 1.8))), 1, 80).translate(x, base + tall - w * 0.3, z),
+    ];
+  };
+  const drip = (a: number, r: number, y: number, len: number) => piece(limb([polar(a, r - 0.09, y + 0.01), polar(a, r, y), polar(a, r + 0.015, y - len * 0.6), polar(a, r + 0.02, y - len)], [0.05, 0.05, 0.03, 0.042], { sides: 4, rings: 3 }), waxy, 0.05, 70);
+  const skull = warp(blob([0.15, 0.155, 0.18], { detail: 1, lump: 0.02 }), (p) => { if (p.y < -0.02 && p.z > 0) { p.x *= 0.78; p.z *= 0.92; } });
+  const socket = (x: number, y: number, r: number) => piece(blob([r, r * 1.1, 0.03], { detail: 0, lump: 0 }).translate(x, y, 0.15), 0x2a1712, 0);
+  const head = [piece(skull, surface({ base: 0xe4d5ac, mottle: 0x8f7a50, mottleSize: 8, seed: 5 }), 0, 60), socket(0.062, -0.01, 0.044), socket(-0.062, -0.01, 0.044), socket(0, -0.075, 0.02),
+    piece(limb([[-0.06, -0.125, 0.125], [0, -0.13, 0.15], [0.06, -0.125, 0.125]], [0.02, 0.028, 0.02], { sides: 4, rings: 3 }), 0xcbb98c)]
+    .map((g) => put(g, polar(0, 0.18, 0.63), [-0.22, toward(0), 0]));
   return merged([
-    part(new THREE.CylinderGeometry(0.4, 0.44, 0.16, 8).translate(0, 0.08, 0), 0x77709a),
-    part(new THREE.CylinderGeometry(0.25, 0.32, 0.26, 8).translate(0, 0.29, 0), 0x8f88b2),
-    part(new THREE.CylinderGeometry(0.3, 0.2, 0.09, 9).translate(0, 0.46, 0), 0xe0bd86, 0.18),
-    ...around(5, (a, i) => part(new THREE.ConeGeometry(0.05, 0.16 + (i % 3) * 0.05, 4).rotateX(Math.PI).translate(0.26, 0.38 - (i % 3) * 0.02, 0).rotateY(-a), 0xe0bd86, 0.18)),
-    ...candle(0, 0, 0.5, 0.42, 0.075), ...candle(0.17, 0.06, 0.5, 0.24), ...candle(-0.13, 0.13, 0.5, 0.17), ...candle(-0.08, -0.17, 0.5, 0.29),
-    ...candle(0.34, -0.14, 0.16, 0.18), ...candle(-0.33, -0.1, 0.16, 0.13), ...candle(0.1, 0.36, 0.16, 0.12),
+    piece(block(0.74, 0.16, 0.74, { chamfer: 0.04, wear: 0.02, seed: 3 }), surface(CRYPT_STONE)),
+    piece(block(0.52, 0.32, 0.52, { chamfer: 0.04, wear: 0.02, taper: 0.06, seed: 4 }), surface(CRYPT_STONE)).translate(0, 0.14, 0),
+    // Wax pooled over the block's edge.
+    piece(turned([[0.3, 0.42], [0.36, 0.45], [0.33, 0.5], [0.18, 0.55], [0, 0.56]], 12, { wobble: 0.14, seed: 7 }), waxy, 0.06, 60),
+    ...Array.from({ length: 6 }, (_, i) => drip((i / 6) * Math.PI * 2 + h.off(0.15), 0.32, 0.46, h.range(0.14, 0.36))),
+    ...head,
+    ...candle(Math.PI, 0.1, 0.52, 0.5, 0.075), ...candle(2.25, 0.2, 0.5, 0.33, 0.06), ...candle(-2.2, 0.21, 0.5, 0.27, 0.058), ...candle(1.2, 0.26, 0.49, 0.16, 0.05), ...candle(-1.1, 0.27, 0.49, 0.2, 0.05),
+    ...candle(0.75, 0.4, 0.14, 0.13, 0.05), ...candle(-0.7, 0.41, 0.14, 0.2, 0.052), ...candle(2.9, 0.42, 0.12, 0.16, 0.05),
   ]);
 }
 
-/** A verdigris bell in a squat timber frame; light leaks through the crack that runs up its side. */
+/** A verdigris bell lashed to a crooked frame; the light in its wound is the note it is still holding. */
 function crackedBellGeometry(): THREE.BufferGeometry {
-  const post = (side: number) => part(new THREE.BoxGeometry(0.09, 1.08, 0.11).rotateZ(0.1 * side).translate(0.45 * side, 0.54, 0), 0x8a6c58);
-  const crack = (y: number, r: number, turn: number, h: number) => part(new THREE.BoxGeometry(0.035, h, 0.05).rotateZ(turn).translate(0, y, r).rotateY(0.75), 0x9ffff0, 1);
+  const bronze = surface({ base: 0x7d6a42, mottle: 0x43382a, mottleSize: 4, moss: 0x6fb0a2, mossCover: 0.62, edge: 0.6, seed: 3 });
+  const note = tone(0x6ff0e0), hot = tone(0xf0fffb);
+  const rad = (y: number) => (y < 0.34 ? 0.375 - (y - 0.24) * 0.6 : y < 0.6 ? 0.315 - (y - 0.34) * 0.24 : 0.253 - (y - 0.6) * 0.2);
+  const wound = (pts: ReadonlyArray<readonly [number, number]>, r: number) => piece(limb(pts.map(([a, y]) => polar(a, rad(y) + 0.004, y)), pts.map((_, i) => (r * (pts.length - i)) / pts.length), { sides: 3, rings: pts.length }), (p, _n, c) => c.copy(note).lerp(hot, 0.6 - p.y * 0.5), 1, 70);
+  const W = 0.47;
+  // The frame stands across the front, along +x −z on screen.
+  const across = (x: number, y: number, z: number): Vec3 => { const c = Math.SQRT1_2; return [x * c + z * c, y, -x * c + z * c]; };
+  const post = (s: number) => piece(limb([across(W * 1.02 * s, 0, 0.0), across(W * 0.98 * s, 0.5, 0.02 * s), across(W * 0.84 * s, 1.14, 0)], [0.075, 0.062, 0.055], { sides: 5, rings: 3, knots: 0.14, seed: 3 + s }), surface(TIMBER), 0, 50);
+  const foot = (s: number) => piece(limb([across(W * 1.0 * s, 0.05, -0.27), across(W * 1.02 * s, 0.09, 0), across(W * 1.0 * s, 0.05, 0.27)], [0.045, 0.065, 0.045], { sides: 4, rings: 2 }), surface(TIMBER), 0, 50);
+  const lash = (s: number) => piece(put(new THREE.TorusGeometry(0.085, 0.026, 3, 6).scale(1, 1, 1.6), across(W * 0.85 * s, 1.07, 0), [0, Math.PI / 4, 0.25]), 0xb39a6a);
+  const band = (y: number, r: number) => piece(new THREE.TorusGeometry(r, 0.022, 3, 12).rotateX(Math.PI / 2).translate(0, y, 0), 0xb08a48);
   return merged([
-    part(lathe([[0.001, 0.3], [0.31, 0.25], [0.36, 0.26], [0.3, 0.36], [0.25, 0.54], [0.22, 0.76], [0.15, 0.88], [0.001, 0.91]], 12), 0x6fb0a2),
-    part(new THREE.TorusGeometry(0.35, 0.035, 4, 14).rotateX(Math.PI / 2).translate(0, 0.27, 0), 0xc09a52),
-    part(new THREE.TorusGeometry(0.235, 0.026, 4, 12).rotateX(Math.PI / 2).translate(0, 0.68, 0), 0xc09a52),
-    crack(0.34, 0.31, 0.25, 0.15), crack(0.46, 0.275, -0.35, 0.16), crack(0.58, 0.245, 0.3, 0.14),
-    part(new THREE.SphereGeometry(0.075, 6, 5).translate(0, 0.21, 0), 0x35302c),
-    part(new THREE.BoxGeometry(1.02, 0.1, 0.13).translate(0, 1.06, 0), 0xa07f66),
-    part(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 5).translate(0, 0.93, 0), 0x8a7446),
-    post(1), post(-1),
-    ...[1, -1].map((side) => part(new THREE.BoxGeometry(0.12, 0.09, 0.5).translate(0.5 * side, 0.045, 0), 0x8a6c58)),
+    piece(turned([[0.33, 0.27], [0.375, 0.23], [0.385, 0.27], [0.32, 0.35], [0.3, 0.44], [0.262, 0.6], [0.25, 0.74], [0.17, 0.88], [0, 0.925]], 12, { wobble: 0.025, seed: 9 }), bronze, 0, 36),
+    piece(turned([[0, 0.5], [0.33, 0.25]], 12), 0x0f1413),
+    band(0.4, 0.312), band(0.68, 0.262),
+    piece(limb([[0, 0.5, 0], [0.02, 0.3, 0.02], [0.03, 0.17, 0.03]], [0.02, 0.03, 0.075], { sides: 5, rings: 3 }), 0x2f2b28),
+    wound([[0.12, 0.25], [-0.04, 0.36], [0.16, 0.46], [0.0, 0.58], [0.14, 0.7], [0.08, 0.8]], 0.05), wound([[0.16, 0.46], [0.38, 0.52], [0.46, 0.62]], 0.028), wound([[-0.04, 0.36], [-0.28, 0.42]], 0.026),
+    // What it sings through the split: light on the ground under the rim.
+    piece(turned([[0.27, 0.012], [0, 0.02]], 10), 0x6ff0e0, 0.28),
+    piece(limb([across(-W * 1.28, 1.2, 0), across(0, 1.12, 0.02), across(W * 1.24, 1.15, 0)], [0.055, 0.075, 0.05], { sides: 5, rings: 4, knots: 0.16, seed: 8 }), surface(TIMBER), 0, 50),
+    piece(limb([[0, 0.9, 0], [0.02, 1.0, 0.02], [0, 1.1, 0]], [0.05, 0.035, 0.05], { sides: 5, rings: 2 }), 0xb39a6a),
+    piece(new THREE.TorusGeometry(0.1, 0.028, 3, 6).rotateY(Math.PI / 4).translate(0, 1.12, 0), 0xb39a6a),
+    post(1), post(-1), foot(1), foot(-1), lash(1), lash(-1),
   ]);
 }
 

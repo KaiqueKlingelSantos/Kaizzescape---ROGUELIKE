@@ -13,10 +13,13 @@ import { Tile } from '../src/world/tilemap';
 /** Focal pieces and the kits that draw them (docs/visual-overhaul/BIOME_REDESIGN.md §3–4). */
 const walk = (t: number) => t !== Tile.Wall && t !== Tile.SecretWall;
 const forest = BIOME_BY_ID.get('biome.forgotten_forest')!;
-const floors = Array.from({ length: 40 }, (_, i) => generateFloor(i * 977 + 1, forest));
-const plan = (f: (typeof floors)[number]) => planLandmarks(f, ISO.pitchDeg);
+const floorsOf = (b: typeof forest) => Array.from({ length: 40 }, (_, i) => generateFloor(i * 977 + 1, b));
+const plan = (f: ReturnType<typeof generateFloor>) => planLandmarks(f, ISO.pitchDeg);
 
-describe('landmarks', () => {
+describe.each(['biome.forgotten_forest', 'biome.abyssal_catacombs'])('landmarks of %s', (id) => {
+  const biome = BIOME_BY_ID.get(id)!;
+  const floors = floorsOf(biome);
+
   it('stand on wall tiles only, and leave the map untouched', () => {
     for (const f of floors) {
       const before = f.map.tiles.slice();
@@ -39,13 +42,14 @@ describe('landmarks', () => {
         if (!walk(f.map.get(x, y))) continue;
         const t = (top ? m.y - y - 0.5 : m.x - x - 0.5) - m.spec.depth * m.s;
         const across = (top ? x + 0.5 - m.x : y + 0.5 - m.y) + t;
-        expect(t > 0 && t <= run && Math.abs(across) <= m.spec.halfWidth * m.s, `${m.spec.id} seed ${f.seed} tile ${x},${y}`).toBe(false);
+        // One assertion per hidden tile, not per tile: a floor has thousands.
+        if (t > 0 && t <= run && Math.abs(across) <= m.spec.halfWidth * m.s) expect.fail(`${m.spec.id} seed ${f.seed} hides tile ${x},${y}`);
       }
     }
   });
 
   it('are the same for the same seed', () => {
-    expect(plan(floors[3])).toEqual(plan(generateFloor(floors[3].seed, forest)));
+    expect(plan(floors[3])).toEqual(plan(generateFloor(floors[3].seed, biome)));
   });
 
   it('give almost every room a focal point, with at least three kinds for combat rooms', () => {
@@ -66,7 +70,7 @@ describe('landmarks', () => {
 });
 
 describe('ground map', () => {
-  const f = floors[0];
+  const f = generateFloor(1, forest);
   const look = SURFACE_LOOK[forest.id];
   const bake = () => bakeGroundMap(f, planComposition(f), look, [{ x: 20.5, y: 20.5, radius: 3, strength: 1, warm: true }], plan(f));
 

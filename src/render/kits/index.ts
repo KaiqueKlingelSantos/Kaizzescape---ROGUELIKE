@@ -1,13 +1,17 @@
 import type * as THREE from 'three';
 import type { LandmarkId } from '../../data/surfaces';
+import * as crypt from './catacombKit';
 import * as forest from './forestKit';
 import * as hearth from './hearthKit';
+import { waterTile } from '../blackWater';
 
 /**
  * A sculpted building kit: the pieces render/level.ts places when a biome has a row in `SURFACE_LOOK`. Each call
  * builds a new geometry (load time only). `fine` false is the lighter Low version.
  */
 export interface LevelKit {
+  /** Pieces that stand on the grid: walls keep their faces to the camera, obstacles and runs turn by quarters only. */
+  square?: boolean;
   wallHigh(broken: boolean, fine: boolean): THREE.BufferGeometry;
   wallLow(fine: boolean): THREE.BufferGeometry;
   cliff(depth: number, fine: boolean): THREE.BufferGeometry;
@@ -48,6 +52,24 @@ export const LEVEL_KITS: Record<string, LevelKit> = {
     raised: forest.rootWall,
     boundary: forest.FOREST_BOUNDARY,
     landmarks: forest.FOREST_LANDMARKS,
+  },
+  'biome.abyssal_catacombs': {
+    square: true,
+    wallHigh: crypt.wallHigh,
+    wallLow: crypt.wallLow,
+    cliff: crypt.cliff,
+    ring: crypt.ring,
+    obstacle: (kind, fine) => (kind ? crypt.sarcophagus(fine) : crypt.rubble(fine)),
+    pillar: crypt.column,
+    run: crypt.tombWall,
+    glowDecor: crypt.votives,
+    scatter: crypt.bones,
+    door: crypt.ribGate,
+    doorThreads: forest.doorThreads,
+    hazard: waterTile,
+    raised: crypt.waxWall,
+    boundary: crypt.CATACOMB_BOUNDARY,
+    landmarks: crypt.CATACOMB_LANDMARKS,
   },
   'biome.hearth': {
     wallHigh: hearth.wallHigh,

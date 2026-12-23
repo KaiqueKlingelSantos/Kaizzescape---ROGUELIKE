@@ -3,14 +3,20 @@
 | Step | Content | Status |
 |---|---|---|
 | 1 | Audit, art direction, before captures | Done |
-| 2 | Slice: Forest, Hearth, objects, three enemies, Thornveil, effects, HUD, menu, Loom, hero select | Implemented, awaiting the owner's review |
-| 3 | Catacombs: kit, focal pieces, four enemies, Morvane and the Wax Twins | Not started; needs approval of step 2 |
+| 2 | Slice: Forest, Hearth, objects, three enemies, Thornveil, effects, HUD, menu, Loom, hero select | Implemented; the owner asked for step 3 after seeing it |
+| 3 | Catacombs: kit, eleven focal pieces, Black Water, three objects, four enemies, Morvane and the Wax Twins | Implemented, awaiting the owner's review |
 | 4 | Rest of the Forest roster, second and third variations per room type | Not started |
 | 5 | Citadel, Ruins, Void, Prison Heart, in that order | Not started |
 | 6 | Remaining screens: shop, map, results, settings | Restyled by shared styles only |
 | 7 | Measurement on a real GPU and a Steam Deck | Blocked: needs the hardware |
 
 A step is done when its captures were looked at, its budgets hold (`RENDER_BUDGET.md`) and every check in `VISUAL_QA.md` passes.
+
+## What the Catacombs added
+
+- **Files:** `render/kits/catacombKit.ts`, `render/blackWater.ts`, `render/creatures/catacombs.ts`, `catacombBosses.ts`, `anatomy.ts` (helpers shared with the Forest's creatures). `LevelKit.square` keeps tombs on the grid.
+- **Removed:** the primitive crypt columns, tomb walls and object models they replace.
+- **Unchanged:** room shapes, collision, hazards' damage, rewards, enemy and boss rules, saves.
 
 ## What the slice added
 

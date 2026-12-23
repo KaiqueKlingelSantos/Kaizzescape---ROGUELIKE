@@ -28,6 +28,16 @@ The triangle limit is new. When the thornbramble passed it on Medium (383,961), 
 
 Draw calls stayed level. Triangles rose 2.5 to 5.6 times: this is the price of the new look, and the first thing to check on a Steam Deck. The boss on High is 1 % under its limit, so nothing more fits there.
 
+### 2.1 Catacombs, after
+
+| Preset | Empty room | 10 enemies | Boss, phase 3 |
+|---|---|---|---|
+| Low | 31 / 122,726 | 106 / 146,866 | 49 / 138,977 |
+| Medium | 48 / 257,454 | 123 / 280,838 | 66 / 256,454 |
+| High, Ultra | 67 / 401,555 | 169 / 441,959 | 88 / 389,221 |
+
+Draw calls / triangles. All 12 scenes are within the limits of §1.
+
 ## 3. Where the cost goes
 
 - **One material per surface.** Kit pieces are merged per chunk and share one program. Small lights are baked into the ground map, not drawn as real lights.

@@ -47,6 +47,21 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     air: 0x18292a,
     shaft: { color: 0xffe2b0, opacity: 0.11 },
   },
+  // A paved crypt under a skin of bone dust. Candle light is violet and stays low; Black Water draws its own surface.
+  'biome.abyssal_catacombs': {
+    earth: [0x574c4c, 0x6c6058],
+    growth: 0x7a6e5c,
+    slab: [0x7a7060, 0x968a74],
+    strayPaving: 0.62,
+    paving: { start: 0.95, combat: 0.85, elite: 0.95, treasure: 0.95, shop: 0.9, event: 0.92, secret: 0.7, boss: 0.95 },
+    hazardVein: { color: 0x6bffb0, strength: 0 },
+    contact: 0.38,
+    cool: { color: 0xa07cff, strength: 1.35 },
+    warm: { color: 0xffb670, strength: 1.6 },
+    decorLight: { radius: 2.6, strength: 0.95 },
+    air: 0x2a2334,
+    shaft: { color: 0xc9b4ff, opacity: 0.08 },
+  },
   // The Hearth is one swept court: paved almost everywhere, warm from the fire, lilac where the Weave is thin.
   'biome.hearth': {
     earth: [0x3c322c, 0x55463a],
@@ -75,7 +90,9 @@ export const HEARTH_GROUND_LIGHT = {
 
 export type LandmarkId =
   | 'forest.gate' | 'forest.watcher' | 'forest.arcade' | 'forest.elder' | 'forest.antlerStele'
-  | 'forest.waystone' | 'forest.reliquary' | 'forest.menhirs' | 'forest.hollowTree' | 'forest.springhead' | 'forest.heartTree';
+  | 'forest.waystone' | 'forest.reliquary' | 'forest.menhirs' | 'forest.hollowTree' | 'forest.springhead' | 'forest.heartTree'
+  | 'cata.stair' | 'cata.ossuary' | 'cata.mourner' | 'cata.chainedBell' | 'cata.candleNiche' | 'cata.choirStalls'
+  | 'cata.reliquaryTomb' | 'cata.waxAltar' | 'cata.chandlery' | 'cata.boneWell' | 'cata.bellFrame';
 
 export interface LandmarkLight { x: number; z: number; radius: number; strength: number; warm: boolean }
 
@@ -114,5 +131,17 @@ export const LANDMARKS: Record<string, readonly LandmarkSpec[]> = {
     { id: 'forest.hollowTree', rooms: ['shop'], halfWidth: 2.4, depth: 2.4, height: 5.1, lights: [lamp(0, 1.5, 6, 1.2)], shafts: [] },
     { id: 'forest.springhead', rooms: ['secret'], halfWidth: 1.7, depth: 1.4, height: 2.6, lights: [glow(0, 1.2, 5, 1.2)], shafts: [] },
     { id: 'forest.heartTree', rooms: ['boss'], halfWidth: 4.4, depth: 3.6, height: 6.9, lights: [glow(0, 2.4, 9, 1), lamp(-4.2, 1.4, 5, 1), lamp(4.2, 1.4, 5, 1)], shafts: [-2.6, 2.8] },
+  ],  'biome.abyssal_catacombs': [
+    { id: 'cata.stair', rooms: ['start'], opens: true, halfWidth: 2.7, depth: 1.6, height: 4.2, lights: [glow(-2.2, 1.2), glow(2.2, 1.2), glow(0, 1.0, 3.6, 0.7)], shafts: [] },
+    { id: 'cata.ossuary', rooms: ['combat'], opens: true, halfWidth: 2.9, depth: 1.4, height: 4.0, lights: [glow(-1.3, 1.0, 4, 1), glow(1.4, 1.0, 4, 1)], shafts: [] },
+    { id: 'cata.mourner', rooms: ['combat', 'event'], opens: true, halfWidth: 1.9, depth: 1.8, height: 4.0, lights: [glow(0, 1.2, 5.2, 1.15)], shafts: [0.2] },
+    { id: 'cata.chainedBell', rooms: ['combat'], opens: true, halfWidth: 2.6, depth: 1.5, height: 4.3, lights: [glow(1.4, 1.2, 4, 0.9), glow(-0.2, 1.1, 3.4, 0.7)], shafts: [-1.0] },
+    { id: 'cata.candleNiche', rooms: ['combat', 'elite', 'boss'], opens: true, fallback: true, halfWidth: 1.1, depth: 1.1, height: 2.5, lights: [glow(0.1, 1.1, 4, 1.05)], shafts: [] },
+    { id: 'cata.choirStalls', rooms: ['elite'], opens: true, halfWidth: 2.9, depth: 1.6, height: 4.0, lights: [glow(-1.9, 1.1, 4, 1), glow(1.9, 1.1, 4, 1), glow(0, 1.2, 4, 0.9)], shafts: [] },
+    { id: 'cata.reliquaryTomb', rooms: ['treasure'], opens: true, halfWidth: 2.2, depth: 1.8, height: 4.0, lights: [lamp(0, 1.3, 5, 1.05), glow(-1.7, 1.1, 3.4, 0.9), glow(1.7, 1.1, 3.4, 0.9)], shafts: [0] },
+    { id: 'cata.waxAltar', rooms: ['event'], opens: true, halfWidth: 2.4, depth: 1.6, height: 3.4, lights: [glow(0, 1.3, 6, 1.35)], shafts: [] },
+    { id: 'cata.chandlery', rooms: ['shop'], opens: true, halfWidth: 2.4, depth: 1.7, height: 3.7, lights: [lamp(0.9, 1.2, 5, 0.95), glow(-1.2, 1.1, 4, 0.9)], shafts: [] },
+    { id: 'cata.boneWell', rooms: ['secret'], opens: true, halfWidth: 1.8, depth: 1.7, height: 2.9, lights: [glow(0, 1.2, 5.5, 1.3)], shafts: [] },
+    { id: 'cata.bellFrame', rooms: ['boss'], opens: true, halfWidth: 4.5, depth: 2.6, height: 6.6, lights: [glow(-3.7, 1.4, 5, 1.1), glow(3.7, 1.4, 5, 1.1), glow(0, 1.4, 6, 1)], shafts: [-1.2, 1.4] },
   ],
 };

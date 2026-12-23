@@ -19,7 +19,8 @@ Collision, generation, seeds, doors and room shapes do not change: the kit only 
 |---|---|
 | Forgotten Forest | Implemented, awaiting the owner's review |
 | Weavers' Hearth | Implemented, awaiting the owner's review |
-| Catacombs, Citadel, Ruins, Void, Prison Heart | Not started; proposals in §6 |
+| Abyssal Catacombs | Implemented, awaiting the owner's review; design in §6 |
+| Citadel, Ruins, Void, Prison Heart | Not started; proposals in §7 |
 
 ## 3. Masonry and focal pieces
 
@@ -46,14 +47,42 @@ Walls are courses of worn blocks (`src/render/kits/masonry.ts`), merged per run 
 
 Warm stone, one fire, lilac light where the Weave is thin. Seams are lit lenses with hanging threads. The ring of pillars is thinner (`ringDensity` 0.35). The menu shows the hero beside the fire.
 
-## 6. Proposals for the other biomes
+## 6. The Catacombs: a city of the dead, built by a choir
+
+| | |
+|---|---|
+| Story | The Sundered Choir buried its singers standing, in walls, facing the altar. Then the water rose |
+| Forms | Vault ribs that hold nothing, stacked niches, bells, veiled figures |
+| Materials | Pale limestone, bone, poured wax, tarnished bronze |
+| Light | Violet candle flames, low and close to the ground. No lamp hangs high |
+| Accent | Violet `0xb7a8ff`. Sea green `0x6bffb0` belongs to Black Water, the biome's danger |
+
+**Why pale stone.** Before, floor, walls, scenery and creatures were all the same blue, close to the Ruins and the Void. Warm limestone against violet shade makes the floor recognizable from its color alone. The Ruins keep blue-grey marble and the Void keeps black glass.
+
+| Room | Focal piece |
+|---|---|
+| Start | Drowned stair: the way down, sealed by a fallen slab |
+| Combat | Ossuary wall, veiled mourner, chained bell, or a small candle niche |
+| Elite | Choir stalls: skeletons seated in a half circle, or the candle niche |
+| Treasure | Reliquary tomb |
+| Shop | Candle-maker's alcove |
+| Event | Wax altar, or veiled mourner |
+| Secret | Bone well |
+| Boss | The great bell frame between two choir walls |
+
+**Around the rooms.** Columns that end in broken vault ribs, and towers of burial niches. Beyond them, cavern walls cut with niches, stalagmites with wax running down, heaps of bones.
+
+**Black Water (hazard).** Dark, glassy water with slow ripples and drowned slabs under the surface. The green border does not change, and it stays the brightest line on the floor.
+
+**Not changed.** Room shapes, columns, tomb walls, the water's tiles and every collision.
+
+## 7. Proposals for the other biomes
 
 | Biome | Dominant form | Material | Light | Focal pieces |
 |---|---|---|---|---|
-| Catacombs | Low vaults, stacked niches | Pale limestone, bone, wax | Violet from candles, close to the ground | Ossuary wall, wax altar, chained bell, veiled statue |
 | Citadel | Buttresses, military arches | Black iron, red-brown brick, cloth | Red, only from braziers and blood channels | Portcullis, blood altar, banner wall, siege rack |
 | Ruins | Broken circles, shelves | Blue-grey marble, brass, paper | Cool, from crystals and runes | Orrery, collapsed library, floating lectern |
 | Void | Shards that do not touch | Obsidian, glass | Violet, from below | Inverted stair, split arch, a room seen from outside |
 | Prison Heart | Looms at the scale of a building | Dark metal, taut thread | Magenta along the threads | Great wheel, spindle core, thread wall |
 
-Order: Catacombs next (floor 2, and its shapes and objects are done), then Citadel, Ruins, Void, Prison Heart.
+Order: Citadel, Ruins, Void, Prison Heart.

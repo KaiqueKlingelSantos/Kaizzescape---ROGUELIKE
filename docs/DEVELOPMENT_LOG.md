@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-23 — Visual overhaul, second slice: the Abyssal Catacombs
+
+**Status: Implemented, awaiting the owner's review. Four biomes keep the old look.**
+
+**Built** (`docs/visual-overhaul/BIOME_REDESIGN.md` §6): crypt masonry with bone niches, eleven focal pieces, tombs, piers, Black Water with ripples over drowned slabs, violet candle light; the three objects resculpted; Drowned Lamplighter, Bone Carillon, Vertebra Crawler, Echo Thief, Morvane and the Wax Twins as new models. No external asset. Collision, generation, combat rules, rewards and saves did not change.
+
+**Verified:** typecheck clean; `npm test` 861 passed, 2 opt-in skipped; `npm run bench` 12/12; all seven browser flows passed; `renderstats --check` OK for the Catacombs and the Forest; map edges OK in three aspect ratios and on Low; `soak --hearth` OK. No real GPU or device was measured, and no person has played it.
+
 ## 2026-12-23 — Visual overhaul, first slice: the Forest, the Hearth and the interface
 
 **Status: Implemented, awaiting the owner's review. The other five biomes are not started.**

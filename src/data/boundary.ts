@@ -110,7 +110,7 @@ export const BIOME_BOUNDARY: Record<string, BiomeBoundary> = {
     ],
   },
   // A drowned cavern: faceted rock walls and stalagmites rising out of the abyss, scree of stone and bone at the
-  // plateau's foot, a few cold crystals.
+  // plateau's foot, a few candles nobody should have lit.
   'biome.abyssal_catacombs': {
     spacing: { mass: 2.1, transition: 1.6, detail: 3.0 },
     tone: 1.3,
@@ -127,8 +127,8 @@ export const BIOME_BOUNDARY: Record<string, BiomeBoundary> = {
           box([0.62, 0.08, 0.1], [0.15, 0.5, 0.2], 0x8c8778, [0, 0.6, 0.2]), box([0.45, 0.07, 0.09], [-0.25, 0.4, 0.1], 0x7f7a6c, [0, -0.4, 0.1])] },
       { id: 'cata.fissure', layer: 'transition', bands: [3, 10], weight: 0.6, density: 0.6, scale: [0.9, 1.3], sink: 0.05, minPreset: 'medium',
         parts: [box([2.2, 0.18, 0.35], [0, 0.06, 0], 0x0d0b16), box([0.5, 0.35, 0.4], [-0.9, 0.17, 0.3], 0x302d46), box([0.45, 0.3, 0.38], [0.85, 0.15, -0.28], 0x2c2942)] },
-      { id: 'cata.crystal', layer: 'detail', bands: [2, 12], weight: 1, density: 0.3, scale: [0.8, 1.3], sink: 0.05, glow: { color: 0x7fa8ff, intensity: 0.45 }, minPreset: 'medium',
-        parts: [cone(0.3, 1.0, [0, 0.5, 0], 0x9ec2ff, 5), cone(0.22, 0.7, [0.22, 0.32, 0.1], 0x9ec2ff, 5, [0, 0, -0.35]), cone(0.2, 0.55, [-0.18, 0.26, -0.1], 0x9ec2ff, 5, [0.3, 0, 0.3])] },
+      { id: 'cata.votive', layer: 'detail', bands: [2, 12], weight: 1, density: 0.3, scale: [0.8, 1.3], sink: 0.05, glow: { color: 0xa684ff, intensity: 0.5 }, minPreset: 'medium',
+        parts: [cyl(0.2, 0.42, [0, 0.21, 0], 0xd8c8b0, 6), cyl(0.16, 0.24, [0.24, 0.12, 0.1], 0xd8c8b0, 6), cone(0.13, 0.3, [0, 0.56, 0], 0xe6d8ff, 5), cone(0.11, 0.24, [0.24, 0.36, 0.1], 0xe6d8ff, 5)] },
     ],
   },
   // The fortress around the keep: broken ramparts and tower stumps under oxblood roofs, tumbled blocks and broken

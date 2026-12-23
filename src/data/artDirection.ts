@@ -335,29 +335,29 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
     },
     kit: { ring: 'trees', scatter: 'grass', glow: 'mushrooms', obstacle: 'stump', hazard: 'spikes', raised: 'roots' },
   },
-  // Drowned ossuary: cold blue-violet stone over a deep black abyss, ghost-candle light, black water.
+  // Drowned ossuary: pale limestone and bone under a warm grave light, violet shade and candle light, black water.
   'biome.abyssal_catacombs': {
     scheme: { dominant: 0x3d4152, support: 0x5a5546, accent: 0xb7a8ff },
     light: {
       exposure: 1.0,
-      sky: 0x8a90c0,
-      ground: 0x1a1826,
+      sky: 0x948cb0,
+      ground: 0x221a28,
       hemiIntensity: 1.3,
-      key: 0xc8d4ff,
+      key: 0xf0e2cc,
       keyIntensity: 2.6,
       keyOffset: [-12, 30, 10],
       rim: 0xb7a8ff,
       rimIntensity: 1.15,
       rimOffset: [16, 14, -18],
     },
-    fog: { color: 0x1e1b2c, near: 46, far: 92, height: 0x3c3865, heightDensity: 0.7, heightFalloff: 0.9, heightTop: 0 },
-    terrain: { groundY: -2.2, ground: 0x333045, groundVariation: 0.2, treeScale: 1.25, cliffShade: 0.3, wallOcclusion: 0.05 },
+    fog: { color: 0x1d1a24, near: 46, far: 92, height: 0x403a4c, heightDensity: 0.7, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.2, ground: 0x39333f, groundVariation: 0.2, treeScale: 1.25, cliffShade: 0.3, wallOcclusion: 0.05 },
     grade: {
       contrast: 1.1,
-      saturation: 0.86,
-      lift: [0.014, 0.012, 0.03],
+      saturation: 0.92,
+      lift: [0.016, 0.012, 0.022],
       gamma: [1.0, 1.0, 1.03],
-      gain: [0.98, 1.0, 1.05],
+      gain: [1.02, 1.0, 1.0],
       vignette: 0.36,
       vignetteSoftness: 0.55,
     },
@@ -366,7 +366,7 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
     materials: {
       canopy: { hue: [0.68, 0.74], sat: 0.12, light: [0.26, 0.34] },
       trunk: 0x3a3846,
-      rock: 0x4a4a52,
+      rock: 0x574f42,
       stump: 0x5a5546,
       grass: 0x8e8670,
       moss: 0x3b3a2e, // grey-olive grave lichen (kept well away from the cold Black Water hues)
@@ -378,7 +378,7 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       doorBody: 0x0c0b14,
       doorGlow: 0xb7a8ff,
       doorGlowIntensity: 0.72,
-      hazardTile: 0x101a22,
+      hazardTile: 0x0c1518,
       hazardEdge: 0x6bffb0,
       hazardSpike: 0x1f2c36,
     },
@@ -883,9 +883,6 @@ export const ENVIRONMENT = {
    */
   shapeProps: {
     root: { yawJitter: 0.12 },
-    /** Catacombs: nave and drowned columns, and the blocks of tomb walls and altars. */
-    column: { radius: 0.27, sides: 8, height: 1.25, foot: 0.78, footHeight: 0.2, capital: 0.8, lighten: 3, lean: 0.07, heightJitter: 0.12 },
-    tomb: { height: 0.72, thickness: 0.62, lighten: 2.5 },
   },
   /**
    * The Unraveler's chasm (Tile.Rift): an unlit near-black cover (a hole at any light level, under every overlay:

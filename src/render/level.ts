@@ -19,6 +19,7 @@ import { bakeGroundMap, type GroundLight } from './groundMap';
 import { LEVEL_KITS, type LevelKit } from './kits';
 import { landmarkPoint, planLandmarks, underLandmark, type Landmark } from './landmarks';
 import { buildShafts } from './lightShafts';
+import { blackWater, type BlackWater } from './blackWater';
 import { brambleMaterial } from './bramble';
 import { applySurface, surfaceShared, type SurfaceShared } from './surfaceShader';
 
@@ -124,17 +125,6 @@ function colorBoxGeometry(w: number, h: number, d: number, top: THREE.Color, sid
     colors.set([c.r, c.g, c.b], i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return g;
-}
-
-/** Gives a geometry one flat vertex color (non-indexed copy), so differently colored parts merge into one draw call. */
-function tinted(geo: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeometry {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  if (g !== geo) geo.dispose();
-  const colors = new Float32Array(g.getAttribute('position').count * 3);
-  for (let i = 0; i < colors.length; i += 3) colors.set([color.r, color.g, color.b], i);
-  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  g.deleteAttribute('uv');
   return g;
 }
 
@@ -265,6 +255,7 @@ export class LevelView {
   /** Set for biomes with a sculpted kit (docs/visual-overhaul); null keeps the older pieces. */
   private readonly sculpted: Sculpted | null;
   readonly landmarks: readonly Landmark[];
+  private water: BlackWater | null = null;
 
   /** `quality`: the render preset at floor load; it sets the boundary's density (a preset change applies next floor). */
   constructor(readonly floor: Floor, readonly biome: BiomeDef, quality: QualityPreset = 'medium') {
@@ -287,7 +278,8 @@ export class LevelView {
       this.spikeMat = sculpted ? brambleMaterial(this.look) : new THREE.MeshStandardMaterial({ color: mats.hazardSpike, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.35, roughness: 0.7, flatShading: true });
     } else {
       this.spikeGeo = new THREE.PlaneGeometry(this.look.kit.hazard === 'pool' ? 1 : 0.98, this.look.kit.hazard === 'pool' ? 1 : 0.98).rotateX(-Math.PI / 2);
-      this.spikeMat = new THREE.MeshStandardMaterial({ color: mats.hazardTile, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.06, roughness: 0.12, metalness: 0.25 });
+      if (this.look.kit.hazard === 'pool' && floor.kind !== 'hub' && LEVEL_KITS[biome.id]) this.water = blackWater(this.look, quality === 'low');
+      this.spikeMat = this.water?.material ?? new THREE.MeshStandardMaterial({ color: mats.hazardTile, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.06, roughness: 0.12, metalness: 0.25 });
     }
     const warn = ROLE_COLORS.arenaWarning;
     this.warnMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(warn[0], warn[1], warn[2]), transparent: true, opacity: WARN_OPACITY, depthWrite: false, toneMapped: false });
@@ -534,7 +526,7 @@ export class LevelView {
 
   private buildSculptedWalls(sc: Sculpted, high: Array<[number, number]>, low: Array<[number, number]>, ring: Array<[number, number]>): void {
     const { kit, solid, fine } = sc;
-    const turn = (x: number, y: number) => { this.dummy.rotation.y = Math.floor(hash2(x, y, 14) * 4) * (Math.PI / 2); };
+    const turn = (x: number, y: number) => { if (!kit.square) this.dummy.rotation.y = Math.floor(hash2(x, y, 14) * 4) * (Math.PI / 2); };
     const tone = (x: number, y: number) => 0.88 + hash2(x, y, 5) * 0.2;
     const standing = high.filter(([x, y]) => !this.landmarks.some((m) => m.spec.opens && underLandmark(m, x, y, 0)));
     const broken = standing.filter(([x, y]) => hash2(x, y, 17) < 0.3);
@@ -547,7 +539,7 @@ export class LevelView {
     const front = [...high, ...low].filter(([x, y]) => !isWalkable(this.map.get(x + 1, y)) || !isWalkable(this.map.get(x, y + 1)));
     this.placeKit('level.cliffs', cameraFacing(kit.cliff(-T.groundY, fine)), solid, front, false, () => {}, tone);
     const wind = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
-    applyWind(wind, ENVIRONMENT.wind.canopyAmplitude, 3.6);
+    if (this.look.kit.ring === 'trees') applyWind(wind, ENVIRONMENT.wind.canopyAmplitude, 3.6);
     applySurface(wind, sc.shared, sc.look, 'solid');
     // Old trees stand apart (their crowns are wide), and one in front of a floor stays low enough not to hide it.
     const free: Array<[number, number, number]> = [];
@@ -862,12 +854,15 @@ export class LevelView {
     }
     if (this.sculpted) {
       const { kit, solid, fine } = this.sculpted;
+      const quarter = (x: number, y: number, salt: number) => Math.floor(hash2(x, y, salt) * 4) * (Math.PI / 2);
       const free = (x: number, y: number) => { this.dummy.rotation.y = hash2(x, y, 14) * Math.PI * 2; this.dummy.scale.setScalar(0.88 + hash2(x, y, 15) * 0.24); };
       this.placeKit('level.obstacles.a', kit.obstacle(0, fine), solid, rocks, true, free);
-      this.placeKit('level.obstacles.b', kit.obstacle(1, fine), solid, stumps, true, free);
-      if (pillars.length) this.placeKit('level.shapePillars', kit.pillar(fine), solid, pillars, true, (x, y) => { this.dummy.rotation.y = hash2(x, y, 31) * Math.PI * 2; this.dummy.scale.set(1, 0.9 + hash2(x, y, 33) * 0.2, 1); });
-      if (roots.length) this.placeKit('level.shapeRoots', kit.run(fine), solid, roots, true, (x, y, i) => {
-        this.dummy.rotation.y = (roots[i][2] ? 0 : Math.PI / 2) + (hash2(x, y, 35) < 0.5 ? Math.PI : 0) + (hash2(x, y, 38) - 0.5) * ENVIRONMENT.shapeProps.root.yawJitter;
+      this.placeKit('level.obstacles.b', kit.obstacle(1, fine), solid, stumps, true, kit.square ? (x, y) => { this.dummy.rotation.y = quarter(x, y, 14); } : free);
+      if (pillars.length) this.placeKit(kit.square ? 'level.cryptColumns' : 'level.shapePillars', kit.pillar(fine), solid, pillars, true, (x, y) => { this.dummy.rotation.y = kit.square ? quarter(x, y, 31) : hash2(x, y, 31) * Math.PI * 2; this.dummy.scale.set(1, 0.9 + hash2(x, y, 33) * 0.2, 1); });
+      if (roots.length) this.placeKit(kit.square ? 'level.tombWalls' : 'level.shapeRoots', kit.run(fine), solid, roots, true, (x, y, i) => {
+        this.dummy.rotation.y = (roots[i][2] ? 0 : Math.PI / 2) + (hash2(x, y, 35) < 0.5 ? Math.PI : 0);
+        if (kit.square) return;
+        this.dummy.rotation.y += (hash2(x, y, 38) - 0.5) * ENVIRONMENT.shapeProps.root.yawJitter;
         this.dummy.scale.set(1, 0.9 + hash2(x, y, 36) * 0.3, 0.95 + hash2(x, y, 37) * 0.2);
       });
       return;
@@ -905,69 +900,6 @@ export class LevelView {
     place(stumps, stumpGeo, crystal
       ? new THREE.MeshStandardMaterial({ color: this.look.materials.stump, roughness: 0.25, metalness: 0.1, emissive: glow, emissiveIntensity: 0.16, flatShading: true })
       : new THREE.MeshStandardMaterial({ color: this.look.materials.stump, roughness: 1, flatShading: true }));
-    const crypt = this.look.kit.obstacle === 'coffin';
-    if (crypt && pillars.length) this.buildCryptColumns(pillars);
-    if (crypt && roots.length) this.buildTombWalls(roots);
-  }
-
-  /** Catacomb columns (nave rows, drowned columns): a square foot, a banded shaft and a capital, one draw call. */
-  private buildCryptColumns(cells: Array<[number, number]>): void {
-    const P = ENVIRONMENT.shapeProps.column;
-    const stone = new THREE.Color(this.look.materials.rock).multiplyScalar(P.lighten);
-    const dark = stone.clone().multiplyScalar(0.72);
-    const lichen = new THREE.Color(this.look.materials.moss);
-    const geo = mergeGeometries([
-      tinted(new THREE.BoxGeometry(P.foot, P.footHeight, P.foot).translate(0, P.footHeight / 2, 0), dark),
-      tinted(new THREE.CylinderGeometry(P.radius, P.radius * 1.12, P.height, P.sides, 1, true).translate(0, P.footHeight + P.height / 2, 0), stone),
-      tinted(new THREE.CylinderGeometry(P.radius * 1.28, P.radius * 1.28, 0.12, P.sides).translate(0, P.footHeight + P.height * 0.3, 0), dark),
-      tinted(new THREE.CylinderGeometry(P.capital * 0.72, P.radius, 0.16, P.sides).translate(0, P.footHeight + P.height + 0.06, 0), stone),
-      tinted(new THREE.BoxGeometry(P.capital, 0.16, P.capital).translate(0, P.footHeight + P.height + 0.2, 0), stone.clone().multiplyScalar(1.12)),
-      tinted(new THREE.BoxGeometry(P.foot * 1.04, 0.05, P.foot * 1.04).translate(0, 0.03, 0), lichen),
-    ]);
-    const mesh = this.shapeMesh(geo, cells.length, 'level.cryptColumns');
-    cells.forEach(([x, y], i) => {
-      this.dummy.position.set(x + 0.5, 0, y + 0.5);
-      this.dummy.rotation.set((hash2(x, y, 40) - 0.5) * P.lean, 0, (hash2(x, y, 41) - 0.5) * P.lean);
-      this.dummy.scale.set(1, 1 - hash2(x, y, 42) * P.heightJitter, 1);
-      this.dummy.updateMatrix();
-      mesh.setMatrixAt(i, this.dummy.matrix);
-      mesh.setColorAt(i, this.tmpColor.setScalar(0.88 + hash2(x, y, 43) * 0.24));
-    });
-    this.group.add(mesh);
-  }
-
-  /** Low tomb walls and altars: one block per cell with a coping slab and a dark burial niche on both faces. */
-  private buildTombWalls(cells: Array<[number, number, boolean]>): void {
-    const W = ENVIRONMENT.shapeProps.tomb;
-    const stone = new THREE.Color(this.look.materials.rock).multiplyScalar(W.lighten);
-    const bone = new THREE.Color(this.look.materials.grass);
-    const parts = [
-      tinted(new THREE.BoxGeometry(1, W.height, W.thickness).translate(0, W.height / 2, 0), stone),
-      tinted(new THREE.BoxGeometry(1.02, 0.12, W.thickness + 0.16).translate(0, W.height + 0.06, 0), stone.clone().multiplyScalar(1.2)),
-    ];
-    for (const face of [1, -1]) {
-      parts.push(tinted(new THREE.BoxGeometry(0.56, W.height * 0.5, 0.03).translate(0, W.height * 0.5, face * (W.thickness / 2 + 0.01)), stone.clone().multiplyScalar(0.25)));
-      parts.push(tinted(new THREE.IcosahedronGeometry(0.1, 0).translate(0.1, W.height * 0.36, face * (W.thickness / 2 + 0.03)), bone));
-    }
-    const mesh = this.shapeMesh(mergeGeometries(parts), cells.length, 'level.tombWalls');
-    cells.forEach(([x, y, horizontal], i) => {
-      this.dummy.position.set(x + 0.5, 0, y + 0.5);
-      this.dummy.rotation.set(0, horizontal ? 0 : Math.PI / 2, 0);
-      this.dummy.scale.setScalar(1);
-      this.dummy.updateMatrix();
-      mesh.setMatrixAt(i, this.dummy.matrix);
-      mesh.setColorAt(i, this.tmpColor.setScalar(0.88 + hash2(x, y, 44) * 0.24));
-    });
-    this.group.add(mesh);
-  }
-
-  /** An instanced mesh for vertex-colored shape props, in the shadow pass. */
-  private shapeMesh(geo: THREE.BufferGeometry, count: number, name: string): THREE.InstancedMesh {
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), count);
-    mesh.name = name;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    return mesh;
   }
 
   /** Second obstacle of the kit: tree stump, stone coffin or masonry block (origin at floor level). */
@@ -1106,7 +1038,8 @@ export class LevelView {
   private buildSculptedDecor(sc: Sculpted, grass: Array<[number, number]>, glow: Array<[number, number]>): void {
     const { kit, fine } = sc;
     const blades = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
-    applyWind(blades, ENVIRONMENT.wind.grassAmplitude, 0.42);
+    const lying = this.look.kit.scatter !== 'grass';
+    if (!lying) applyWind(blades, ENVIRONMENT.wind.grassAmplitude, 0.42);
     applySurface(blades, sc.shared, sc.look, 'solid');
     // Grass gathers at the foot of the walls and thins out to nothing where the fight is.
     const tufts: Array<[number, number, number]> = [];
@@ -1115,11 +1048,12 @@ export class LevelView {
       if (this.map.tiles[i] !== Tile.Floor || this.plan.decorKeepout[i]) continue;
       const x = i % this.map.width;
       const y = (i / this.map.width) | 0;
-      if (hash2(x, y, 18) < 0.55 && this.wallNeighborCount(x, y) > 0) for (let k = 0; k < 3; k++) tufts.push([x, y, 3 + k]);
+      if (hash2(x, y, 18) < 0.55 && this.wallNeighborCount(x, y) > 0) for (let k = 0; k < (lying ? 1 : 3); k++) tufts.push([x, y, 3 + k]);
     }
     this.placeKit('level.scatter', kit.scatter(fine), blades, tufts, false, (x, y, i) => {
       const k = tufts[i][2];
       this.dummy.position.set(x + 0.1 + hash2(x, y, 20 + k) * 0.8, 0, y + 0.1 + hash2(x, y, 30 + k) * 0.8);
+      if (lying) this.dummy.rotation.y = hash2(x, y, 40 + k) * Math.PI * 2;
       this.dummy.scale.setScalar(0.75 + hash2(x, y, 60 + k) * 0.75);
     }, (x, y) => 0.85 + hash2(x, y, 61) * 0.3);
     this.placeKit('level.glowDecor', kit.glowDecor(fine), sc.solid, glow, false, (x, y) => {
@@ -1317,10 +1251,11 @@ export class LevelView {
     const blood = this.look.kit.raised === 'blood';
     const shelf = this.look.kit.raised === 'shelf';
     const threads = this.look.kit.raised === 'threads';
+    const poured = !this.look.kit.raised && !!this.sculpted;
     // Wax: pale pillars with a drip. Blood (Hemora's maze): glossy coagulated blocks with a crusted lip. They are
     // dark like the room walls (a clear value step below the granite floor, also for colorblind players) and only
     // faintly crimson, so telegraphs and hostile projectiles stay the strongest reds on screen (C5 capture review).
-    this.waxGeo ??= roots
+    this.waxGeo ??= roots || poured
       // Thornveil's Rootwall: a gnarled column of three twisted roots with a knotted crown and a few thorns, as dark
       // as the room walls (bark) so a closed line reads as wall; 1.5 m tall like the room walls so the camera sees it.
       ? this.sculpted!.kit.raised()
@@ -1354,6 +1289,8 @@ export class LevelView {
     this.waxMat ??= roots
       // Painted bark with a breath of the forest's accent, so the wall reads as Thornveil's.
       ? applySurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.02 }), this.sculpted!.shared, this.sculpted!.look, 'solid')
+      : poured
+      ? applySurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), this.sculpted!.shared, this.sculpted!.look, 'solid')
       : threads
       ? new THREE.MeshStandardMaterial({ color: 0x2e2030, roughness: 0.9, emissive: new THREE.Color(this.look.scheme.accent), emissiveIntensity: 0.012, flatShading: true })
       : shelf
@@ -1531,6 +1468,7 @@ export class LevelView {
     this.warnMat.opacity = WARN_OPACITY * (1 + pulse(this.time, 'arenaWarning', rf));
     this.mushroomMat.emissiveIntensity = m.decorGlowIntensity * (1 + pulse(this.time, 'decorGlow', rf));
     if (this.sculpted) this.sculpted.shared.kzsPulse.value = 1 + pulse(this.time, 'decorGlow', rf);
+    if (this.water) this.water.time.value = this.time;
     if (this.waxAnimating) this.writeWax();
   }
 

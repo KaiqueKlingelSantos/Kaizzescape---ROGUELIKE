@@ -45,7 +45,7 @@ Reads as: a continuous canopy past the rooms, groves and clearings (cluster nois
 |---|---|---|
 | Mass | `cata.rockwall` (faceted rock walls), `cata.stalagmite` (cone clusters) | all |
 | Transition | `cata.scree` (stone and bone scree), `cata.fissure` (split ground slabs) | scree: all; fissure: Medium+ |
-| Detail | `cata.crystal` (pale blue crystal shards, 0x7fa8ff at 0.45) | Medium+ |
+| Detail | `cata.votive` (candles in the dark, 0xa684ff at 0.5) | Medium+ |
 
 Reads as: the halls are cut into living rock; stalagmites rise from the dark between them.
 
