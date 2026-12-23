@@ -8,7 +8,7 @@ import type { RunState } from '../sim/run';
 import { clear, focusFirst, h, navButton, setTip, type Screen, type UiSound } from './dom';
 import { contentDescription, contentName, t, type StringKey } from './i18n';
 import { icon } from './icons';
-import { rarityClass, relicDesc, relicName, setBonusText, setName, sigilChip, sigilName } from './widgets';
+import { relicChip, relicDesc, relicName, setBonusText, setName, sigilChip, sigilName } from './widgets';
 
 /**
  * The Loom: spell crafting + inventory. Slots in cast order grouped by compiled cast (with per-cast
@@ -273,7 +273,7 @@ export class LoomScreen implements Screen {
     for (const id of this.run.relics) {
       const r = getRelic(id);
       grid.append(h('div', { class: 'relic-card', tabindex: 0, 'data-nav': true },
-        h('div', { class: `relic-icon ${rarityClass(r.rarity)}` }, h('span', { text: r.glyph, style: { color: r.color } })),
+        relicChip(id, 'relic-icon', {}, this.run.relics),
         h('div', { class: 'col', style: { gap: 'var(--sp-0)' } },
           h('b', { text: relicName(id), style: { fontFamily: 'var(--title)' } }),
           h('span', { class: `rlabel rl-${r.rarity}`, text: t(`rarity.${r.rarity}` as StringKey) }),

@@ -1,8 +1,10 @@
+import { RELIC_BRUSH } from './relicPaint';
+import { RELIC_SCENES, type RelicScene } from './relicScenes';
 import { BRUSH } from './sigilPaint';
-import { PALETTES, SIGIL_SCENES } from './sigilScenes';
+import { PALETTES, SIGIL_SCENES, type SigilScene } from './sigilScenes';
 
 /**
- * Dev page `sigil-art.html`: paints one sigil per call and hands it back as a data URL (`e2e/sigil-art.mjs` writes the
+ * Dev page `sigil-art.html`: paints one sigil or relic per call, handed back as a data URL (`e2e/key-art.mjs` writes the
  * files). Every pixel averages `AA × AA` samples of a frame that is itself twice the output size.
  */
 const AA = 3;
@@ -17,15 +19,28 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLSh
   return s;
 }
 
+/** Room around a relic: a card shows only the middle three quarters of the painting's height. */
+const ROOM = 1.14;
+
+/** A relic scene as a flat one: the light behind, the object, the light in front; `before` holds its shape. */
+function flat(r: RelicScene): SigilScene & { before: string } {
+  return { pal: r.pal, pal2: r.pal2, before: `${RELIC_BRUSH}\nvoid map(vec3 p) { ${r.map} }`, body: `
+    p *= ${ROOM};
+    col = backdrop(p, vec2(0.0, 0.05), 1.0, ${(r.map.length % 37).toFixed(1)}); ${r.back ?? ''}
+    relic(col, p, ${(r.yaw ?? 0).toFixed(3)}, ${(r.pitch ?? 0).toFixed(3)}); ${r.front ?? ''} col += sparks(p, ${(r.map.length % 23).toFixed(1)}, 0.3);
+    p /= ${ROOM};` };
+}
+
 function paint(id: string, size: number): string {
-  const scene = SIGIL_SCENES[id];
+  const relic = RELIC_SCENES[id];
+  const scene: SigilScene & { before?: string } = relic ? flat(relic) : SIGIL_SCENES[id];
   if (!scene) throw new Error(`no scene for ${id}`);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, alpha: false })!;
   const prog = gl.createProgram()!;
   gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT));
-  gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, `${BRUSH}\nvoid main() { vec2 p = vUv + uJitter; vec3 col = vec3(0.0); ${scene.body}\n finish(col, p); }`));
+  gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, `${BRUSH}\n${scene.before ?? ''}\nvoid main() { vec2 p = vUv + uJitter; vec3 col = vec3(0.0); ${scene.body}\n finish(col, p); }`));
   gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? 'link failed');
   gl.useProgram(prog);
@@ -52,4 +67,4 @@ function paint(id: string, size: number): string {
   return url;
 }
 
-(window as unknown as { __kzsArt: unknown }).__kzsArt = { ids: Object.keys(SIGIL_SCENES), paint };
+(window as unknown as { __kzsArt: unknown }).__kzsArt = { ids: [...Object.keys(SIGIL_SCENES), ...Object.keys(RELIC_SCENES)], paint };

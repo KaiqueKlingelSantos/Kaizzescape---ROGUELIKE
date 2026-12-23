@@ -15,7 +15,8 @@ As of 2026-12-22. Status words are defined in `QUALITY_GATES.md` §1.
 | 4 | Loom audit | CONCLUÍDA | Summary in `MASTER_DEVELOPMENT_PLAN.md` §2 |
 | 4 | Reaction scaling, new synergies, sigil paths, hero changes | NÃO INICIADA | |
 | 5 | Painted sigils, seams and results | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual/art80/`; owner's review |
-| 5 | Relic paintings, onboarding, accessibility gaps | NÃO INICIADA | |
+| 5 | Painted relics (42) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual/relics/`; owner's review |
+| 5 | Onboarding, accessibility gaps | NÃO INICIADA | |
 | 6 | Measurements on a real GPU and a Steam Deck | BLOQUEADA | Needs the hardware |
 | 7 | CI, error handling, final QA | NÃO INICIADA | |
 | 8 | Commercial preparation | NÃO INICIADA | `RELEASE_READINESS.md` |

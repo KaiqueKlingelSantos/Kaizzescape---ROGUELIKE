@@ -2,6 +2,18 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-23 — Painted relics
+
+Completes the painted art of the entry below. **Status: Implemented, awaiting the owner's review.**
+
+**Built** (`docs/ART_BIBLE.md` §10.2)
+- 42 relic paintings (904 KB in all), each a 3D object drawn offline by this project's own shader (`src/dev/relicPaint.ts`, `relicScenes.ts`, `node e2e/key-art.mjs relics`).
+- They replace the signs on choice cards, tooltips, HUD, the Loom's relic tab and the collection. The sign stays as the fallback. HUD relic icons grew from 1.9 to 2.2 rem, the Loom's from 3 to 5 rem.
+
+**Verified:** `npm run typecheck` clean; `npm test` 703 passed, 2 opt-in skipped; `npm run bench` 12/12; build OK; browser flows 78/78; UI matrix on the relic screens at 1280×800, English and PT-BR at 150 %: 10 screens, 0 failing. Not rerun: `renderstats` and `soak` (no change to the 3D scene).
+
+**Correction:** the entries of 2026-12-22 say 690 tests; that count left out the 12 of `tests/room-shapes.test.ts`, which had run on their own. The total was 702, and this work adds 1.
+
 ## 2026-12-22 — Painted art for sigils, seams and results
 
 Request: the images and the skill pictures looked bland; the owner wants something that impresses. **Status: Implemented, awaiting the owner's review.**

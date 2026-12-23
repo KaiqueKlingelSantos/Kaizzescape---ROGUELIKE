@@ -2,7 +2,7 @@ import { ELEMENTS } from '../data/elements';
 import { FUSION_RECIPES } from '../data/fusions';
 import { getRelic, RELIC_SET_BY_ID } from '../data/relics';
 import { getSigil, type SigilDef } from '../data/sigils';
-import { addSigilArt } from './art';
+import { addArt } from './art';
 import { h, setTip } from './dom';
 import { contentDescription, contentName, t, type StringKey } from './i18n';
 import { sigilIcon } from './icons';
@@ -40,7 +40,7 @@ export function sigilChip(id: string, cls: string, tag: 'div' | 'button' = 'div'
   const el = h(tag, { class: `${cls} ${rarityClass(s.rarity)}`, 'data-sigil': id, ...attrs }, sigilIcon(id), h('span', { class: 'rpip', text: PIP[s.rarity] }));
   const tint = sigilTint(s);
   if (tint) (el.querySelector('svg') as SVGElement).style.color = tint;
-  addSigilArt(el, id);
+  addArt(el, id);
   setTip(el, () => sigilTip(id));
   return el;
 }
@@ -51,7 +51,7 @@ export function sigilCardArt(id: string): HTMLElement {
   const tint = sigilTint(getSigil(id));
   if (tint) ic.style.color = tint;
   const el = h('span', { class: 'card-art' }, ic);
-  addSigilArt(el, id);
+  addArt(el, id);
   return el;
 }
 
@@ -75,7 +75,7 @@ export function sigilTip(id: string): HTMLElement {
   for (const [k, v] of stats) grid.append(h('span', { text: k }), h('span', { text: v }));
   const tint = sigilTint(s);
   const art = h('div', { class: 'tip-art' }, sigilIcon(id));
-  addSigilArt(art, id);
+  addArt(art, id);
   return h('div', null,
     art,
     h('div', { class: 'tip-title', text: sigilName(id), style: tint ? { color: tint } : undefined }),
@@ -89,9 +89,23 @@ export function sigilTip(id: string): HTMLElement {
   );
 }
 
+/** A relic's sign in its color: what shows until its painting has loaded, or if it cannot. */
+export function relicGlyph(id: string): HTMLElement {
+  const r = getRelic(id);
+  return h('span', { class: 'glyph', text: r.glyph, style: { color: r.color } });
+}
+
+/** The large picture at the top of a relic card. */
+export function relicCardArt(id: string): HTMLElement {
+  const el = h('span', { class: 'card-art relic-art', style: { color: getRelic(id).color } }, relicGlyph(id));
+  addArt(el, id);
+  return el;
+}
+
 export function relicChip(id: string, cls: string, attrs: Record<string, unknown> = {}, owned: readonly string[] = []): HTMLElement {
   const r = getRelic(id);
-  const el = h('div', { class: `${cls} ${rarityClass(r.rarity)}${r.category === 'cursed' ? ' cursed' : ''}`, 'data-relic': id, ...attrs }, h('span', { text: r.glyph, style: { color: r.color } }));
+  const el = h('div', { class: `${cls} ${rarityClass(r.rarity)}${r.category === 'cursed' ? ' cursed' : ''}`, 'data-relic': id, ...attrs }, relicGlyph(id));
+  addArt(el, id);
   setTip(el, () => relicTip(id, owned));
   return el;
 }
@@ -115,7 +129,10 @@ export function relicTip(id: string, owned: readonly string[] = []): HTMLElement
       h('p', { class: `small ${n >= 3 ? '' : 'muted'}`, text: t('relic.setBonus3', { text: setBonusText(r.set, 3) }) }),
     );
   }
+  const art = h('div', { class: 'tip-art relic' }, relicGlyph(id));
+  addArt(art, id);
   return h('div', null,
+    art,
     h('div', { class: 'tip-title', text: relicName(id), style: { color: r.color } }),
     h('div', { class: 'tip-sub' },
       h('span', { class: `rlabel rl-${r.rarity}`, text: t(`rarity.${r.rarity}` as StringKey) }),

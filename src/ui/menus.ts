@@ -19,7 +19,7 @@ import { icon } from './icons';
 import type { UiContext } from './context';
 import { seamTargetName } from './hearthText';
 import { heroStatRows } from './heroStats';
-import { kbd, rarityClass, relicDesc, relicName, setName, sigilCardArt, sigilChip, sigilDesc, sigilName } from './widgets';
+import { kbd, rarityClass, relicCardArt, relicDesc, relicName, setName, sigilCardArt, sigilChip, sigilDesc, sigilName } from './widgets';
 
 /** Menu screens: main menu, character select, pause, settings, run results, choices and shrine. */
 
@@ -486,7 +486,7 @@ export class ChoiceScreen implements Screen {
       if (relic) {
         const r = getRelic(id);
         card = h('button', { class: `choice-card ${rarityClass(r.rarity)}`, type: 'button', 'data-nav': true, 'data-choice': id, 'data-autofocus': i === 0 ? true : undefined },
-          h('span', { class: 'card-art relic-art', style: { color: r.color } }, h('span', { class: 'glyph', text: r.glyph })),
+          relicCardArt(id),
           h('span', { class: 'name', text: relicName(id) }),
           h('span', { class: `rlabel rl-${r.rarity}`, text: t(`rarity.${r.rarity}` as StringKey) }),
           r.category === 'cursed' ? h('span', { class: 'small cursed-tag', text: t('relic.cursed') }) : r.set ? h('span', { class: 'small muted', text: setName(r.set) }) : null,

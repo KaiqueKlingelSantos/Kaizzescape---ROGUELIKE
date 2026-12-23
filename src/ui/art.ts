@@ -1,10 +1,11 @@
 import { h } from './dom';
 
 /**
- * Painted art (public/sigils, public/keyart), made offline by `e2e/key-art.mjs`. A picture that cannot load removes
+ * Painted art (public/sigils, public/relics, public/keyart), made offline by `e2e/key-art.mjs`. A picture that cannot load removes
  * itself, and the vector icon or the plain panel below it shows instead.
  */
 export const sigilArtUrl = (id: string): string => `sigils/${id.replace(/^sigil\./, '')}.webp`;
+export const relicArtUrl = (id: string): string => `relics/${id.replace(/^relic\./, '')}.webp`;
 export const keyArtUrl = (biomeId: string): string => `keyart/${biomeId.replace(/^biome\./, '')}.webp`;
 
 function picture(src: string, cls: string, onFail: (img: HTMLImageElement) => void): HTMLImageElement {
@@ -19,10 +20,10 @@ function picture(src: string, cls: string, onFail: (img: HTMLImageElement) => vo
   return img;
 }
 
-/** Puts the painting of a sigil into `host`, over its icon. */
-export function addSigilArt(host: HTMLElement, id: string): void {
+/** Puts the painting of a sigil or relic into `host`, over its icon. */
+export function addArt(host: HTMLElement, id: string): void {
   host.classList.add('has-art');
-  host.prepend(picture(sigilArtUrl(id), 'sigil-art', (img) => {
+  host.prepend(picture(id.startsWith('relic.') ? relicArtUrl(id) : sigilArtUrl(id), 'item-art', (img) => {
     img.remove();
     host.classList.remove('has-art');
   }));

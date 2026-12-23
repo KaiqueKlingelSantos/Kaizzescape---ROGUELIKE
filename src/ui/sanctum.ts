@@ -5,11 +5,11 @@ import type { UiNav } from '../input/input';
 import { ACHIEVEMENTS, buyNode, CONSTELLATION, NODE_BY_ID, nodeState, type ConstellationNode } from '../meta/progression';
 import { clear, focusFirst, h, navButton, setTip, type Screen } from './dom';
 import { contentDescription, contentName, formatNumber, formatTime, t, type StringKey } from './i18n';
-import { addSigilArt } from './art';
+import { addArt } from './art';
 import { icon, sigilIcon } from './icons';
 import type { UiContext } from './context';
 import { seamTargetName } from './hearthText';
-import { rarityClass, relicName, relicTip, sigilName, sigilTint, sigilTip } from './widgets';
+import { rarityClass, relicGlyph, relicName, relicTip, sigilName, sigilTint, sigilTip } from './widgets';
 
 /** Sanctum: the Weaver's Constellation (skill tree), collection codex, achievements and run history. */
 export type SanctumTab = 'constellation' | 'collection' | 'achievements' | 'history';
@@ -138,7 +138,7 @@ export class SanctumScreen implements Screen {
         const tint = sigilTint(s);
         if (found && tint) ic.style.color = tint;
         el.append(ic);
-        if (found) addSigilArt(el, s.id);
+        if (found) addArt(el, s.id);
       }
       setTip(el, () => (found ? sigilTip(s.id) : t('sanctum.undiscovered')));
       sigils.append(el);
@@ -147,7 +147,8 @@ export class SanctumScreen implements Screen {
     for (const r of RELICS) {
       const found = p.discoveredRelics.includes(r.id);
       const el = h('div', { class: `coll-item ${found ? rarityClass(r.rarity) : 'rframe silhouette'}`, tabindex: 0, 'data-nav': true, 'aria-label': found ? relicName(r.id) : t('sanctum.undiscovered') },
-        h('span', { text: found ? r.glyph : '?', style: found ? { color: r.color } : undefined }));
+        found ? relicGlyph(r.id) : h('span', { text: '?' }));
+      if (found) addArt(el, r.id);
       setTip(el, () => (found ? relicTip(r.id) : t('sanctum.undiscovered')));
       relics.append(el);
     }

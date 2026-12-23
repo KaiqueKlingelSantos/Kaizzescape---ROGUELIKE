@@ -1,10 +1,12 @@
 import { existsSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SEAMS } from '../src/data/hearth';
+import { RELICS } from '../src/data/relics';
 import { SIGILS } from '../src/data/sigils';
 import { BIOME_SCENES } from '../src/dev/biomeScenes';
+import { RELIC_SCENES } from '../src/dev/relicScenes';
 import { SIGIL_SCENES } from '../src/dev/sigilScenes';
-import { keyArtUrl, sigilArtUrl } from '../src/ui/art';
+import { keyArtUrl, relicArtUrl, sigilArtUrl } from '../src/ui/art';
 
 const kb = (url: string) => statSync(`public/${url}`).size / 1024;
 
@@ -15,6 +17,15 @@ describe('Painted art', () => {
     for (const s of SIGILS) {
       expect(existsSync(`public/${sigilArtUrl(s.id)}`), s.id).toBe(true);
       expect(kb(sigilArtUrl(s.id)), s.id).toBeLessThan(60);
+    }
+  });
+
+  it('every relic has its own object and a painting of at most 60 KB', () => {
+    expect(Object.keys(RELIC_SCENES).sort()).toEqual(RELICS.map((r) => r.id).sort());
+    expect(new Set(Object.values(RELIC_SCENES).map((s) => s.map)).size).toBe(RELICS.length);
+    for (const r of RELICS) {
+      expect(existsSync(`public/${relicArtUrl(r.id)}`), r.id).toBe(true);
+      expect(kb(relicArtUrl(r.id)), r.id).toBeLessThan(60);
     }
   });
 

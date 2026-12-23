@@ -152,13 +152,13 @@ p { margin: 0; }
 .rpip { position: absolute; top: 0.12rem; right: 0.22rem; font-size: var(--fs-caption); font-weight: 800; color: var(--rc); line-height: 1; }
 
 /* ---------- painted sigils (ui/art.ts): the painting covers the icon, which stays as the fallback ---------- */
-.sigil-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 0.2rem; pointer-events: none; opacity: 0; transition: opacity var(--fast); }
-.sigil-art.ready { opacity: 1; }
-.has-art > .icon:not(.sever-scissors) { visibility: hidden; }
+.item-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 0.2rem; pointer-events: none; opacity: 0; transition: opacity var(--fast); }
+.item-art.ready { opacity: 1; }
+.has-art > :is(.icon:not(.sever-scissors), .glyph) { visibility: hidden; }
 .has-art.rframe:not(.choice-card)::before { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; box-shadow: inset 0 0 0.35rem rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
 .has-art .rpip { z-index: 2; top: 0; right: 0; padding: var(--sp-0) var(--sp-1); background: rgba(7, 8, 15, 0.86); border-bottom-left-radius: 0.25rem; }
 .has-art .slot-index { z-index: 2; left: 0; bottom: 0; padding: 0 var(--sp-1); color: var(--text); background: rgba(7, 8, 15, 0.86); border-top-right-radius: 0.25rem; }
-.severed .sigil-art { opacity: 0.28; filter: grayscale(1); }
+.severed .item-art { opacity: 0.28; filter: grayscale(1); }
 
 /* ---------- key art: a biome's painting behind a whole screen ---------- */
 .key-art { position: absolute; inset: 0; overflow: hidden; background: #05060c; }
@@ -176,7 +176,8 @@ p { margin: 0; }
 .tooltip.show { opacity: 1; }
 .tip-art { position: relative; height: 7.5rem; margin: calc(var(--sp-3) * -1) calc(var(--sp-4) * -1) var(--sp-2); display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 0.35rem 0.35rem 0 0; }
 .tip-art:not(.has-art) { display: none; }
-.tip-art .sigil-art { object-position: 50% 45%; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.tip-art.relic { height: 10.5rem; }
+.tip-art .item-art { object-position: 50% 45%; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
 .tip-title { font-family: var(--title); font-size: var(--fs-body); font-weight: 700; }
 .tip-sub { display: flex; gap: var(--sp-2); align-items: center; margin: 0.15rem 0 0.45rem; }
 .tip-desc { color: var(--muted); }
@@ -217,8 +218,8 @@ p { margin: 0; }
 .gold.bump { animation: bump var(--normal) ease-out; }
 @keyframes bump { 40% { transform: scale(1.22); } }
 .minimap { width: 11rem; height: 11rem; border: 1px solid var(--line); border-radius: 0.4rem; background: rgba(7, 8, 15, 0.6); }
-.relic-row { display: flex; flex-wrap: wrap; gap: var(--sp-1); justify-content: flex-end; max-width: 14rem; }
-.relic-chip { width: 1.9rem; height: 1.9rem; display: flex; align-items: center; justify-content: center; font-size: var(--fs-body); }
+.relic-row { display: flex; flex-wrap: wrap; gap: var(--sp-1); justify-content: flex-end; max-width: 15rem; }
+.relic-chip { width: 2.2rem; height: 2.2rem; display: flex; align-items: center; justify-content: center; font-size: var(--fs-body); }
 .hud-bottom { position: absolute; left: 50%; bottom: 1.3rem; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); }
 .loom-bar { display: flex; gap: var(--sp-3); align-items: flex-end; padding: var(--sp-2) var(--sp-3) var(--sp-2); background: rgba(7, 8, 15, 0.55); border: 1px solid var(--line); border-radius: 0.5rem; position: relative; }
 .cast-group { display: flex; gap: var(--sp-1); padding-bottom: var(--sp-2); position: relative; }
@@ -390,7 +391,7 @@ p { margin: 0; }
 .relic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--sp-3); }
 .relic-card { display: flex; gap: var(--sp-3); align-items: center; padding: var(--sp-3); background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line); border-radius: 0.4rem; outline: none; }
 .relic-card:focus { border-color: var(--accent); box-shadow: var(--focus-ring); }
-.relic-icon { width: 3rem; height: 3rem; display: flex; align-items: center; justify-content: center; font-size: var(--fs-h2); flex: none; }
+.relic-icon { width: 5rem; height: 5rem; display: flex; align-items: center; justify-content: center; font-size: var(--fs-h2); flex: none; }
 
 /* ---------- choice cards ---------- */
 .choice-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-5); }
@@ -405,14 +406,15 @@ p { margin: 0; }
 .choice-card .meta { margin-top: auto; font-size: var(--fs-small); color: var(--faint); }
 /* The picture fills the top of the card, edge to edge, and melts into the text below it. */
 .card-art { position: relative; align-self: stretch; height: 15rem; margin: calc(var(--sp-5) * -1) calc(var(--sp-4) * -1) 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.card-art .sigil-art { -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent); transition: transform var(--slow) var(--ease); border-radius: 0; }
-:is(.choice-card:focus-visible, .choice-card:hover) .sigil-art { transform: scale(1.09); }
+.card-art .item-art { -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent); transition: transform var(--slow) var(--ease); border-radius: 0; }
+:is(.choice-card:focus-visible, .choice-card:hover) .item-art { transform: scale(1.09); }
 /* One sweep of light when the card comes into focus. */
 .card-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 42%, rgba(255, 255, 255, 0.28) 50%, transparent 58%); transform: translateX(-100%); pointer-events: none; }
 :is(.choice-card:focus, .choice-card:hover) .card-art::after { transform: translateX(100%); transition: transform var(--reveal) var(--ease); }
-/* A relic floats in rays of its own color. */
+/* Until its painting is there, a relic's sign floats in rays of its own color. */
 .relic-art { background: radial-gradient(circle at 50% 52%, color-mix(in srgb, currentColor 46%, transparent), color-mix(in srgb, currentColor 12%, #0a0c18) 46%, transparent 78%); }
 .relic-art::before { content: ''; position: absolute; left: 50%; top: 52%; width: 26rem; height: 26rem; margin: -13rem 0 0 -13rem; background: repeating-conic-gradient(color-mix(in srgb, currentColor 34%, transparent) 0deg 5deg, transparent 9deg 21deg, color-mix(in srgb, currentColor 20%, transparent) 24deg 26deg, transparent 30deg 40deg); -webkit-mask-image: radial-gradient(circle, #000 8%, transparent 46%); mask-image: radial-gradient(circle, #000 8%, transparent 46%); animation: relic-rays var(--loop-rays) var(--ease-loop) infinite; }
+.relic-art.has-art::before { display: none; }
 @keyframes relic-rays { to { transform: rotate(360deg); } }
 .relic-art .glyph { position: relative; font-size: var(--fs-display); line-height: 1; transform: scale(1.5); text-shadow: 0 0 0.35rem rgba(255, 255, 255, 0.7), 0 0 1.4rem currentColor, 0 0 3rem currentColor; }
 

@@ -1,7 +1,7 @@
 # KAIZZESCAPE — Roadmap and Feature Status
 
 > **Done** = implemented and verified (test, E2E check, recorded run or reviewed screenshot; evidence listed). **Partial** = works, with known gaps listed. **Not started** = no code yet.
-> Last verification: `npm test` 690 passed, 2 opt-in probes skipped, `npm run bench` 12/12, browser flows 78/78 (run one flow at a time with `--only`). The current plan and per-area status are in `docs/studio/`.
+> Last verification: `npm test` 703 passed, 2 opt-in probes skipped, `npm run bench` 12/12, browser flows 78/78 (run one flow at a time with `--only`). The current plan and per-area status are in `docs/studio/`.
 
 ## M1 — Vertical slice (current milestone)
 

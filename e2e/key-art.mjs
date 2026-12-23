@@ -1,5 +1,6 @@
 // KAIZZESCAPE paintings: src/dev/sigilScenes.ts → public/sigils/<name>.webp, src/dev/biomeScenes.ts → public/keyart/<name>.webp.
-// Usage: node e2e/key-art.mjs sigils|biomes [--only id,id] [--size 384] [--sheet out.png]   (--sheet writes a contact sheet only)
+// relicScenes.ts → public/relics/<name>.webp.
+// Usage: node e2e/key-art.mjs sigils|relics|biomes [--only id,id] [--size 384] [--sheet out.png]   (--sheet writes a contact sheet only)
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -9,7 +10,8 @@ import path from 'node:path';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : d; };
 const biomes = process.argv[2] === 'biomes';
-if (!biomes && process.argv[2] !== 'sigils') { console.error('say what to paint: sigils or biomes'); process.exit(2); }
+const relics = process.argv[2] === 'relics';
+if (!biomes && !relics && process.argv[2] !== 'sigils') { console.error('say what to paint: sigils, relics or biomes'); process.exit(2); }
 const PORT = Number(arg('port', biomes ? 4193 : 4192));
 const W = Number(arg('size', biomes ? 1600 : 384));
 const H = biomes ? Math.round(W * 9 / 16) : W;
@@ -30,13 +32,13 @@ try {
   const page = await browser.newPage();
   await page.goto(`http://localhost:${PORT}/${PAGE}`);
   await page.waitForFunction(() => window.__kzsArt, null, { timeout: 60000 });
-  const ids = (await page.evaluate(() => window.__kzsArt.ids)).filter((id) => !only || only.some((o) => id.includes(o)));
+  const ids = (await page.evaluate(() => window.__kzsArt.ids)).filter((id) => biomes || id.startsWith(relics ? 'relic.' : 'sigil.')).filter((id) => !only || only.some((o) => id.includes(o)));
   const urls = [];
   for (const id of ids) {
     const url = await page.evaluate(([i, w, h]) => window.__kzsArt.paint(i, w, h), [id, W, H]);
     urls.push([id, url]);
     if (sheet) continue;
-    const out = path.join(root, 'public', biomes ? 'keyart' : 'sigils', `${id.replace(/^(sigil|biome)\./, '')}.webp`);
+    const out = path.join(root, 'public', biomes ? 'keyart' : relics ? 'relics' : 'sigils', `${id.replace(/^(sigil|relic|biome)\./, '')}.webp`);
     mkdirSync(path.dirname(out), { recursive: true });
     const data = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
     writeFileSync(out, data);
