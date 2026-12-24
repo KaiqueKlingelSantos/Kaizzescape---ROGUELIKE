@@ -42,7 +42,7 @@ dist-desktop/
   win-x64.files.json       lista de arquivos com tamanho e SHA-256
 ```
 
-São 25 arquivos e 343 MB (o motor ocupa quase tudo). Para testar em outro PC, compactar a pasta `win-x64` inteira em um `.zip`. Não há instalador: a Steam instala a pasta, e o teste local também não precisa.
+São 25 arquivos e 360 MB (o motor ocupa quase tudo). Para testar em outro PC, compactar a pasta `win-x64` inteira em um `.zip`. Não há instalador: a Steam instala a pasta, e o teste local também não precisa.
 
 `build-info.json` com `"uncommittedChanges": true` indica código fora do Git. Serve para teste interno; `desktop:steam` recusa esse pacote.
 

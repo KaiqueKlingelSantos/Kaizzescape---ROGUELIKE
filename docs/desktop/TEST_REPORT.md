@@ -33,6 +33,8 @@ Data: 24/12/2026. Electron 45.8.2, versão do jogo 0.1.0.
 | Conferência do pacote Windows | 12 de 12 |
 | Montar duas vezes o mesmo código | Os 25 arquivos saíram idênticos |
 
+Tudo menos a última linha foi repetido em 24/12/2026 com as Crônicas completas (commit `c18e7d1`, cópia limpa do repositório), com o mesmo resultado.
+
 As três primeiras partes dirigem o jogo não empacotado, pela porta de testes. O pacote final recusa essa porta, e isso também é testado.
 
 ## Web e desktop, lado a lado
@@ -55,7 +57,7 @@ O primeiro também pode acontecer na versão web ao fechar a aba: ali só o nave
 - **FPS:** não medido. Com desenho por software, o número não teria sentido.
 - **Memória:** de 700 a 880 MB no protótipo, em Linux com desenho por software. Não repetido.
 - **Vazamentos no desktop:** não medidos em sessão longa. Na versão web, o teste longo do Lar é estável.
-- **Disco:** 343 MB instalado.
+- **Disco:** 360 MB instalado.
 
 ## Lista para o PC com Windows
 
