@@ -44,15 +44,17 @@ There are no dates. Characters count in events, and the order never changes.
 | Biome | Before the Folding | What went wrong | What the Warden wants | Unanswered |
 |---|---|---|---|---|
 | Forgotten Forest | **Osmery** [new], a shrine-city around the first tree. Travelers hung a lamp and said where they were going | The lamp wardens were told to keep everyone safe until the Sovereign returned. They stood until trees grew through them | Thornveil: to never lose another traveler | Who lights the lamps now? |
-| Abyssal Catacombs | The Choir sang the dead to sleep | Someone rang the last note too soon | Morvane: to finish the song | Which cell knew Brann's lullaby? |
-| Crimson Citadel | Nine Regents and a wall that never fell | The watch was signed for forever, and forever arrived | Hemora: to be relieved of duty by someone worthy | What is outside the wall? |
-| Arcane Ruins | The academies | The catalogue was declared complete, so anything new had to be a mistake | The Archivist: to file the last loose page | Who wrote the page? |
+| Abyssal Catacombs | The Choir sang the dead to sleep | Someone rang the last note too soon | Morvane: to finish the song | Who sang in the cell marked empty? |
+| Crimson Citadel | Nine Regents and a wall that never fell | The watch was signed with no last line, and blood keeps its word longer than people do | Hemora: to be relieved of duty by someone worthy | Who the watch was ever meant to keep out |
+| Arcane Ruins | The academies | The catalogue was declared complete, so anything new had to be a mistake | The Archivist: to file the last loose page | Whether the page describes anyone in particular |
 | Void Dimension | Nothing. It is the gap the fold left | Torn things fall in and do not land | The Unraveler: to learn how the world was sewn, to sew it back | Can it? |
-| Prison Heart | The shelter's keystone | A king wove himself a body out of stolen threads and nothing moved in | The Sovereign: to be somebody | Whose name is he wearing? |
+| Prison Heart | The shelter's keystone | A king wove himself a body out of stolen threads and nobody moved in | The Sovereign: to be somebody | What he was called before |
 
-Only the Forest's row is final. The others are outlines for Phase 4 and may change before they are written.
+All six are written. §5 holds each one in full; §6 does the same for the heroes. Facts marked [new] there wait for the owner's review of the finished codex.
 
-## 5. The Forest in full
+## 5. The layers in full
+
+### 5.1 The Forest
 
 - **Osmery's custom.** Whoever slept there hung a lamp on the first tree and said aloud where they were going. If a lamp went dim, the city went to look for its owner.
 - **The order.** On the day of the Folding the Sovereign chose the lamp wardens and said: keep them safe until I come back. He did not come back.
@@ -62,6 +64,50 @@ Only the Forest's row is final. The others are outlines for Phase 4 and may chan
 - **Creatures** are Osmery's habits without its people (rule 3): Thornlings are the running of children, Sporecasters the lamp-lighters' round, the Barkhide a wall still being built, the Hollow Shaman a voice calling names, the Lantern Stag the city's search party. The Stag heals whoever is about to go out, and does not ask whose side they are on.
 - **Link to Orin.** Orin hung a lamp on the way in. It is the one that never dimmed.
 
+### 5.2 The Catacombs [new unless marked]
+
+- **The Choir's custom.** The dead were not buried, they were sung to sleep. It took three nights. Every family gave a piece of metal to be melted into the bells, so that the sleeper would hear something from home. The last stroke of the great bell closed the song; while it faded, the sleeper went under for good.
+- **Buried standing** [game], facing the altar, in case they were needed for a part.
+- **The early stroke.** On the day of the Folding the water came up from below during a song. Morvane, who could not sing and had been given the rope instead, saw it reach the children's row and rang the end one line early, so that it would be over sooner for them. Every sleeper heard the end of a song that had not ended, and sat up to ask.
+- **The bell has never stopped** ringing since. Morvane carries it so that it does not touch the ground and go quiet, because as long as it sounds the song can still be finished.
+- **What Morvane wants:** the missing line, and a voice to sing it.
+- **Ember and Tallow** carried the two candles of the vigil. Each swore not to go out before the other. [Agrees with the fight: both must be put out close together.]
+- **Creatures** are sleepers and servants half awake. The Echo Thief collects last words, trying each one to see if it is the missing line.
+
+### 5.3 The Citadel [new unless marked]
+
+- **The city behind the wall** had never been taken and was insufferable about it. Nine Regents governed, and each stood one hour of every night on the wall like anyone else.
+- **The contract.** The king needed a wall for his prison and asked them to extend the watch. For how long? He left that line blank. They signed in blood, as was the custom.
+- **What went wrong.** Blood keeps its word longer than people do. The garrison died at its posts, mostly of age. At the change of the hour the armor stood up. [game: nobody is left inside]
+- **Hemora** was the castellan: wells, pantry, gates, and the name of every recruit's mother. She signed first so that the rest would be ashamed not to. When the eight others gave up, she called it desertion and took their hours. She has stood all nine since. Only she still has a face [game]; she keeps it for whoever comes to relieve her.
+- **What she wants:** relief, by someone who holds a blade properly.
+- **Outside the wall** is the same courtyard. The Folding turned the place inside out, so the watch has been guarding the castle from itself.
+
+### 5.4 The Ruins [new unless marked]
+
+- **The academies** taught reality the way other places teach handwriting. On the last day every student wrote one thing nobody had written before, and it was given a drawer.
+- **Complete.** The king wanted the catalogue closed, because what cannot be added to can be owned. The Archivist, tired after forty years, wrote the word on the cover. From then on anything new was an error, and errors were corrected. The cages in the great hall [game] are labelled *pending*.
+- **The Archivist** loved one thing: handing someone the right book before they had finished asking. To keep up, the Archivist wrote a third hand, a tenth, a hundredth, until every hand was writing and none was free to give anyone a book. No pronoun is used in either language.
+- **The loose page** describes someone who is not in the catalogue, standing in that hall, reading. To the Archivist that is you. It was written by Ilunë, as a class exercise: *describe a person who does not exist yet* (§6).
+- **Creatures** are the staff, still at work.
+
+### 5.5 The Void [new unless marked]
+
+- **It has no past.** Fold a cloth and there is a place inside the crease that belongs to neither side. Nobody made it.
+- **What falls in** tore along the creases: half a stair, a door, two kitchen chairs [game: the scenery]. It has been falling since and has not arrived, because there is nowhere to arrive.
+- **The Unraveler** mended coats for the Loomkeepers and never left a knot where skin would feel it. To repair a seam one must open it; the first torn thing had been sewn badly to begin with, so the Unraveler opened the next seam to see how the world was made. Everything here was taken apart in order to be put back. Number put back so far: none. No pronoun is used.
+- **The mended cuff**, the only finished piece, is a map: five creases and a knot in the middle, chalked *do not cut*, and smaller, *yet*.
+- **Your Echo** [game] is what an escape leaves behind when it succeeds and turns round.
+
+### 5.6 The Prison Heart [new unless marked]
+
+- **The shelter** was one warm room with a chair, made for someone who was afraid.
+- **Inside out**, the way one turns a sock: everything that had been outside was now in, and the only door was in the middle with him.
+- **The king wore thin.** Whoever stands where every crease meets is rubbed by all of them. First the shadow went, then the portrait, then servants paused before his name. He built looms to weave himself again and took a thread from every world. The crown fits. The robe fits. Nobody moved in. [game: Crown and Mantle, nobody between them]
+- **What he wants:** to be somebody. He asks everyone who arrives who they are, because he needs an example.
+- **The name he is wearing** was taken from an apprentice who was out on an errand. It almost fits.
+- **There are no creatures**, only machines that were never told the cloth is finished.
+
 ## 6. The heroes
 
 | Hero | Wants | Will not say | Tied to |
@@ -70,8 +116,20 @@ Only the Forest's row is final. The others are outlines for Phase 4 and may chan
 | Brann | To open every door he locked | How many there were | The Catacombs' lullaby |
 | Vessa | To end the creed, not the people | That Hemora once praised Vessa's hands | Hemora |
 | Orin | To chart the prison's sky and find where it ends | Why the star was never reported a second time | The Archivist, Thornveil |
-| Sefa | To know whether "down" still exists for her | That she liked falling | The Archivist's shelves |
+| Sefa | To know whether "down" still exists for her | That she liked falling | The Archivist's shelves, her tower |
 | Ilunë | To unmake the prison without unmaking those inside | What the Sovereign's voice sounded like | Everyone |
+
+**Kaizz in full.** Youngest apprentice of the last hall, sent out for blue thread on the day of the Folding ("the blue, not the other blue"). The world was folded from its edges inward and Kaizz, on the road with the spool, was folded last, into what little room was left. Woke in the Forest with a cracked Loom and a name that somebody else answered to [game]. The Hearth is held open by that blue thread, tied to the fire at one end and to Kaizz's wrist at the other.
+*The name* (once the Heart is cleared): it was on the Sovereign, stretched. Kaizz got it back, and it no longer fits. The hero keeps the name the others use.
+
+**Brann in full.** He kept 188 keys and could tell them apart in the dark. The king never threatened him; he asked whether the keys were in order. They were. Brann locked every door in one day because they were doors and he was the man who locked them. In the Catacombs he heard a lullaby from his own childhood [adopted] coming from a cell that his own register, in his own writing, called *empty*. He had never looked. The key ring became the chains he wears [adopted]. The singer had already tried to leave; what sang was an Echo, which is why he follows whoever brings enough of them [adopted].
+
+**Vessa in full.** A novice who washed the tithe bowls and noticed that they never filled. One drop on a loose thread of the Weave was answered before the prayer was over: no Castellan needed, no prayer either. Vessa said so at supper, to sixty people, and nobody stood up. Hemora, who had once praised Vessa's steady hands, walked the heretic to the gate herself and handed over her own coat. Vessa has forgiven the exile, not the coat. Sixty Echoes [game] is one for each person at that table.
+
+**Sefa in full.** Nine monks, a tower and a goat. The practice was to stand on an anchor stone until one stopped thinking about falling; Sefa was bad at it, because she thought about it with interest. When the prison closed she fell upward for eleven hours and had finished being afraid by the second. The Archivist had her fetched with a ladder and a net and filed her: *Anomaly. Falls upward. See: birds* [adopted: shelved]. She read the books on either side.
+*The tower* (once the Ruins are cleared): the others had nailed eight cushions to the ceiling, so that she would have company if she came back.
+
+**Ilunë in full.** She tied the first knot that held, in rain, over somebody else's bed. The king who came to her was alone, at night, without his crown, and he was shaking; she says people leave that out. The pattern needed something at its center that could not be copied, and she gave it her face [adopted]. He turned it inside out before the thread had cooled. She wove the second pair of hands under the throne, in the dark, to have something to hold.
 
 **Orin in full.** Archivist of the Ruins; reads spells as constellations. The Archivist, Orin's superior, still had two hands then. Orin found a star that no chart held and was told to erase it, because the catalogue was complete. Orin copied it onto the inside of a sleeve instead. After the Folding the star was still there and nothing else in the sky was, so Orin followed it into the Forest.
 *The star's secret* (only once the Void is cleared): it is not a star. It is a hole, the one place where the fold does not meet. What is on the other side stays open.

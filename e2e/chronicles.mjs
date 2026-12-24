@@ -1,7 +1,8 @@
 // The Chronicles in the real build (docs/chronicles/CHRONICLES_SPEC.md §7): what the portal, the book, the lectern and the
 // hero reveal do, and a picture of every page.
-// Usage: npm run build && node e2e/chronicles.mjs [--flow [book|journey]] [--shots] [--only cfg,…] [--dist folder] [--port n] [--out folder]
-// Without --flow or --shots both run. Exit code 1 when a check fails.
+// Usage: npm run build && node e2e/chronicles.mjs [--flow [book|journey|worlds]] [--shots] [--only cfg,…] [--chapters id,…] [--no-pictures] [--dist folder] [--port n] [--out folder]
+// `worlds` opens every portal and presents every hero. `--shots` walks every chapter's pages in every window and looks for
+// words cut, covered or scrolled; `--no-pictures` keeps the look and skips the files. Without --flow or --shots both run. Exit code 1 when a check fails.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -25,11 +26,14 @@ process.on('exit', () => server.kill());
 for (let i = 0; i < 80; i++) { try { if ((await fetch(BASE)).ok) break; } catch { /* starting */ } await new Promise((r) => setTimeout(r, 250)); }
 
 /** Everything found: the book as a player sees it after a long time. */
+const WORLDS = ['forgotten_forest', 'abyssal_catacombs', 'crimson_citadel', 'arcane_ruins', 'void_dimension', 'prison_heart'];
+const HEROES = ['kaizz', 'brann', 'vessa', 'orin', 'sefa', 'ilune'];
 const FULL = {
-  unlockedCharacters: ['char.kaizz', 'char.orin'], biomesCleared: ['biome.forgotten_forest', 'biome.void_dimension'], discoveredRelics: ['relic.void_compass'],
+  unlockedCharacters: HEROES.map((h) => `char.${h}`), biomesCleared: WORLDS.map((w) => `biome.${w}`),
+  discoveredRelics: ['relic.void_compass', 'relic.debtors_chain', 'relic.loomkeeper_seal', 'relic.weaver_thimble', 'relic.hungering_crown', 'relic.phase_anklet', 'relic.crimson_grail'],
   chronicles: {
-    read: [], seen: [], heroesRevealed: ['char.orin'], bosses: ['enemy.warden', 'enemy.archivist'], secrets: ['biome.forgotten_forest'], heroRuns: { 'char.orin': 3 },
-    creatures: ['thornling', 'sporecaster', 'duskstalker', 'barkhide', 'shaman', 'gloomwing', 'bramblebomb', 'lantern_stag'].map((n) => `enemy.${n}`),
+    read: [], seen: [], heroesRevealed: HEROES.map((h) => `char.${h}`), secrets: WORLDS.map((w) => `biome.${w}`), heroRuns: Object.fromEntries(HEROES.map((h) => [`char.${h}`, 8])),
+    bosses: ['warden', 'morvane', 'hemora', 'archivist', 'unraveler', 'sovereign', 'echo'].map((n) => `enemy.${n}`), creatures: ['inverse_shard', 'light_devourer', 'unthreaded_weaver', 'broken_hourglass', 'crawler', 'lamplighter', 'echo_thief', 'carillon', 'thornling', 'sporecaster', 'duskstalker', 'barkhide', 'shaman', 'gloomwing', 'bramblebomb', 'lantern_stag', 'shieldbearer', 'gargoyle', 'standard_bearer', 'executioner', 'wandering_glyph', 'prism_sentinel', 'bibliophage', 'scribe'].map((n) => `enemy.${n}`),
   },
 };
 
@@ -216,7 +220,8 @@ const audit = () => {
     if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1) out.push(`outside: ${el.textContent.trim().slice(0, 40)}`);
     if (el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).display !== 'inline') out.push(`wide: ${el.textContent.trim().slice(0, 40)}`);
   }
-  for (const el of document.querySelectorAll('.chronicle [data-scroll]')) if (!el.closest('.leaf') && el.scrollHeight > el.clientHeight + 1) out.push(`scrolls by ${el.scrollHeight - el.clientHeight}px: ${el.textContent.trim().slice(0, 30)}`);
+  // The index is a list and may scroll; a page may not.
+  for (const el of document.querySelectorAll('.chronicle [data-scroll]:not(.codex-shelf)')) if (!el.closest('.leaf') && el.scrollHeight > el.clientHeight + 1) out.push(`scrolls by ${el.scrollHeight - el.clientHeight}px: ${el.textContent.trim().slice(0, 30)}`);
   for (const img of document.querySelectorAll('.chronicle img')) if (img.complete && !img.naturalWidth) out.push(`picture missing: ${img.src}`);
   const small = Math.min(...[...document.querySelectorAll('.book > .spread :is(p, h3, dt)')].map((e) => parseFloat(getComputedStyle(e).fontSize)));
   if (small < 11) out.push(`small text ${small.toFixed(1)}px`);
@@ -230,9 +235,9 @@ async function shots(c) {
   const problems = [];
   const shot = async (name) => {
     await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.querySelectorAll('.chronicle img')].map((i) => i.decode().catch(() => {}))]));
-    await page.waitForTimeout(260);
+    await page.waitForTimeout(120);
     for (const p of await page.evaluate(audit)) problems.push(`${name}: ${p}`);
-    await page.screenshot({ path: path.join(OUT, `${c.id}-${name}.jpg`), quality: 88, type: 'jpeg' });
+    if (!has('no-pictures')) await page.screenshot({ path: path.join(OUT, `${c.id}-${name}.jpg`), quality: 88, type: 'jpeg' });
   };
   const book = async (prefix) => {
     for (let i = 0; i < 16; i++) {
@@ -251,28 +256,73 @@ async function shots(c) {
   await page.waitForSelector('.codex-card');
   await page.waitForTimeout(300);
   await shot('codex');
-  await page.click('[data-chapter="biome.forgotten_forest"]');
-  await page.waitForTimeout(300);
-  await book('forest');
-  await page.click('#btn-book-close');
-  await page.waitForTimeout(400);
-  await page.click('#codex-tab-hero');
-  await page.click('[data-chapter="char.orin"]');
-  await page.waitForTimeout(300);
-  await book('orin');
-  await page.evaluate(() => { const c = window.__kzs.profile().chronicles; window.__kzs.patchProfile({ chronicles: { ...c, heroesRevealed: [] } }); });
+  const wanted = arg('chapters', '') ? arg('chapters', '').split(',') : [...WORLDS, ...HEROES];
+  let tab = 'biome', walked = 0;
+  for (const id of [...WORLDS, ...HEROES].filter((x) => wanted.includes(x))) {
+    const kind = WORLDS.includes(id) ? 'biome' : 'hero';
+    if (kind !== tab) { await page.click(`#codex-tab-${kind}`); await shot(`codex-${kind}`); tab = kind; }
+    await page.click(`[data-chapter="${kind === 'hero' ? 'char' : 'biome'}.${id}"]`);
+    await page.waitForSelector('.mode-codex .book');
+    await page.waitForTimeout(250);
+    await book(id);
+    walked++;
+    await page.click('#btn-book-close');
+    await g.until(() => !document.querySelector('.mode-codex'));
+  }
+  await page.evaluate(() => { const c = window.__kzs.profile().chronicles; window.__kzs.patchProfile({ chronicles: { ...c, heroesRevealed: c.heroesRevealed.filter((x) => x !== 'char.vessa') } }); });
   await page.evaluate(() => window.__kzs.startHearth('char.kaizz'));
   await page.waitForSelector('.reveal');
   await page.waitForTimeout(300);
   await shot('reveal');
-  check(`${c.id}: nothing cut, covered or missing`, problems.length === 0 && g.errors.length === 0, [...problems, ...g.errors].join(' | '));
+  check(`${c.id}: nothing cut, covered or missing in ${walked} chapters`, problems.length === 0 && g.errors.length === 0, [...problems, ...g.errors].join(' | '));
   await page.close();
+}
+
+/** Every portal opens its own chapter and starts its own world; every hero who arrives is presented once. */
+async function worlds() {
+  const names = new Set();
+  for (const w of WORLDS) {
+    const g = await open(browser, { w: 960, h: 540, still: true, patch: { biomesCleared: WORLDS.slice(0, WORLDS.indexOf(w)).map((x) => `biome.${x}`), chronicles: { ...FULL.chronicles, read: [] } } });
+    await g.hearth();
+    await g.station(`station.seam.${w}`);
+    await g.page.waitForSelector('.chronicle .book');
+    const seen = [];
+    for (let i = 0; i < 10; i++) {
+      seen.push(await g.pageId());
+      if ((await g.page.locator('#btn-book-next').getAttribute('data-last')) === 'true') break;
+      await g.page.click('#btn-book-next');
+    }
+    const boss = (await g.page.locator('.book > .spread .boss-name').first().textContent()) ?? '';
+    names.add(boss);
+    await g.page.click('#btn-book-next');
+    await g.until(() => window.__kzs.state().hub === false && window.__kzs.state().screens === 0 && !document.querySelector('.passage'), null, 40000);
+    const s = await g.state();
+    check(`${w}: six pages, then its own world`, seen.length === 6 && seen[5] === 'omen' && s.biome === `biome.${w}` && (await g.profile()).chronicles.read.includes(`biome.${w}`) && g.errors.length === 0, `${boss} → ${s.biome} ${g.errors.slice(0, 2).join(' | ')}`);
+    await g.page.close();
+  }
+  check('six different bosses close the chapters', names.size === 6);
+
+  const g = await open(browser, { w: 960, h: 540, still: true, patch: { ...FULL, chronicles: { ...FULL.chronicles, heroesRevealed: [] } } });
+  await g.page.evaluate(() => window.__kzs.startHearth('char.kaizz'));
+  const met = [];
+  for (let i = 0; i < 8; i++) {
+    const at = await g.page.waitForSelector('.reveal', { timeout: 6000 }).catch(() => null);
+    if (!at) break;
+    met.push((await g.page.locator('.reveal-name').textContent()) ?? '');
+    if (i % 2) { await g.page.click('#btn-reveal-read'); await g.page.waitForSelector('.mode-hero .book'); await g.page.click('#btn-book-skip'); }
+    else await g.page.click('#btn-reveal-skip');
+    await g.until((n) => (document.querySelector('.reveal-name')?.textContent ?? '') !== n && !document.querySelector('.mode-hero'), met.at(-1));
+  }
+  await g.until(() => window.__kzs.state().screens === 0);
+  check('five heroes are presented once each, in order, and the Hearth comes back', met.join() === 'Brann,Vessa,Orin,Sefa,Ilunë' && (await g.profile()).chronicles.heroesRevealed.length === 5, met.join());
+  check('no console error (heroes)', g.errors.length === 0, g.errors.slice(0, 3).join(' | '));
+  await g.page.close();
 }
 
 const part = arg('flow', '');
 const only = arg('only', '') ? new Set(arg('only', '').split(',')) : null;
 try {
-  if (both || has('flow')) { if (part !== 'journey') await bookFlow(); if (part !== 'book') await journey(); }
+  if (both || has('flow')) { if (!part || part === 'book') await bookFlow(); if (!part || part === 'journey') await journey(); if (!part || part === 'worlds') await worlds(); }
   if (both || has('shots')) for (const c of CONFIGS.filter((x) => !only || only.has(x.id))) await shots(c);
 } catch (e) {
   check('the script reached its end', false, e.message.split('\n')[0]);

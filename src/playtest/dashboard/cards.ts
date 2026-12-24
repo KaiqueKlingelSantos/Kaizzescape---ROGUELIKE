@@ -42,9 +42,12 @@ function table(caption: string, head: string[], rows: Cell[][]): HTMLElement {
 }
 
 function details(id: string, content: HTMLElement): HTMLElement {
-  const d = h('details', { open: opened.has(id) }, h('summary', null, 'Ver tabela'), content);
-  d.addEventListener('toggle', () => { if (d.open) opened.add(id); else opened.delete(id); });
-  return d;
+  return h('details', { open: opened.has(id), 'data-table': id }, h('summary', null, 'Ver tabela'), content);
+}
+
+/** Read from the page itself: the browser announces an opened table a moment later, after a quick filter has redrawn it. */
+function rememberOpened(root: HTMLElement): void {
+  for (const d of root.querySelectorAll<HTMLDetailsElement>('details[data-table]')) { if (d.open) opened.add(d.dataset.table!); else opened.delete(d.dataset.table!); }
 }
 
 function card(o: { id: string; title: string; question: string; sample?: string; wide?: boolean }, ...body: Array<Node | null | false>): HTMLElement {
@@ -92,6 +95,7 @@ function empty(filtered: boolean): HTMLElement {
 }
 
 export function renderCards(root: HTMLElement, m: Metrics, all: readonly SessionRecord[], f: Filter): void {
+  rememberOpened(root);
   if (m.sessions === 0) {
     root.replaceChildren(empty(all.some((s) => s.build === 'human')));
     return;

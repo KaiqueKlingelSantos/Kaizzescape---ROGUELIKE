@@ -1,119 +1,22 @@
-import * as THREE from 'three';
-import { CHARACTERS } from '../data/characters';
-import { ENEMIES } from '../data/enemies';
-import { HERO_ASSET_BY_CHARACTER } from '../data/heroAssets';
-import { buildActorModel } from '../render/actorModels';
-import { instantiateHero, setFaceShape } from '../render/heroAssets';
-import { parseHeroTemplate } from '../render/heroAssetParse';
-import { additiveClip } from '../render/heroAnimator';
 import { caps, crown, FOREST_LANDMARKS, glowing, lantern, ridgeRoot, stone, stump, tuft, wood } from '../render/kits/forestKit';
 import { box, lit, marble, openBook, page, paper, tome, walnut, brass } from '../render/kits/ruinsKit';
 import { RUINS_LANDMARKS } from '../render/kits/ruinsLandmarks';
 import { VOID_LANDMARKS } from '../render/kits/voidLandmarks';
 import { blob, block, join, limb, paint, put, turned, type Vec3 } from '../render/sculpt';
+import * as THREE from 'three';
+import { CATACOMB_PLATES } from './plates/catacombs';
+import { CITADEL_PLATES } from './plates/citadel';
+import { HEART_PLATES } from './plates/heart';
+import { HERO_PLATES_A } from './plates/heroesA';
+import { HERO_PLATES_B } from './plates/heroesB';
+import { RUINS_PLATES } from './plates/ruins';
+import { VOID_PLATES } from './plates/void';
+import { actor, add, bough, CARD, ground, hero, hung, lamplight, octa, stars, TALL, torus, trunks, WIDE, type Geo, type PlateScene } from './plates/stage';
 
-/**
- * What each page of the Chronicles shows (docs/chronicles/LORE_BIBLE.md §5–6). Every scene is staged for its page
- * with the game's own models: nothing here is a capture of a room, and nothing comes from outside the project.
- */
-export interface PlateStage { scene: THREE.Scene; camera: THREE.PerspectiveCamera }
-export interface PlateScene {
-  id: string;
-  size: readonly [number, number];
-  camera: { at: Vec3; to: Vec3; fov: number; roll?: number };
-  key: { from: Vec3; color: number; power: number };
-  fill: { sky: number; ground: number; power: number };
-  /** Ink, bare paper, middle wash and the color of light. */
-  ink: number; paper: number; wash: number; light: number;
-  /** Where the light of the page comes from, in half-heights from the middle. */
-  from: readonly [number, number];
-  far?: number; haze?: number; shafts?: number; disc?: number; exposure?: number; tint?: number; seed?: number; bleed?: boolean; glow?: boolean;
-  build(s: PlateStage): void | Promise<void>;
-}
-
-/** The game's sculpted pieces carry no texture coordinates; three's own shapes must match them to be joined. */
-const bare = (g: THREE.BufferGeometry): THREE.BufferGeometry => { g.deleteAttribute('uv'); return g; };
-const torus = (r: number, w: number, a: number, b: number) => bare(new THREE.TorusGeometry(r, w, a, b));
-const octa = (r: number, d = 0) => bare(new THREE.OctahedronGeometry(r, d));
-
-/** Painted pieces: channels above 2 are light, as in the game's surface shader. */
-function solid(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
-  m.onBeforeCompile = (s) => {
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <color_fragment>', 'vec3 kOwn = max(vColor.rgb - 2.0, 0.0); float kIs = step(2.0, max(vColor.r, max(vColor.g, vColor.b))); diffuseColor.rgb *= mix(vColor.rgb, vec3(0.0), kIs);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += kOwn * kIs * 3.0;');
-  };
-  return m;
-}
-const PAINT = solid();
-type Geo = THREE.BufferGeometry;
-function add(s: PlateStage, g: Geo, at: Vec3 = [0, 0, 0], turn = 0, k = 1): THREE.Mesh {
-  const m = new THREE.Mesh(g, PAINT);
-  m.position.set(...at); m.rotation.y = turn; m.scale.setScalar(k);
-  m.castShadow = m.receiveShadow = true;
-  s.scene.add(m);
-  return m;
-}
-function ground(s: PlateStage, color: number, bumps = 0.12, size = 60): void {
-  const g = new THREE.PlaneGeometry(size, size, 90, 90).rotateX(-Math.PI / 2);
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, (Math.sin(x * 1.7 + z) * Math.cos(z * 1.3 - x * 0.4) + Math.sin(x * 0.6) * 0.8) * bumps); }
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness: 1 }));
-  m.receiveShadow = true;
-  s.scene.add(m);
-}
-function actor(s: PlateStage, enemy: string, at: Vec3, turn = 0, k = 1): ReturnType<typeof buildActorModel> {
-  const def = ENEMIES.find((e) => e.id === enemy);
-  if (!def) throw new Error(`no enemy ${enemy}`);
-  const r = buildActorModel(def, 'char.kaizz');
-  for (const o of r.outlines) o.visible = false;
-  r.root.position.set(...at); r.root.rotation.y = turn; r.root.scale.setScalar(k);
-  s.scene.add(r.root);
-  return r;
-}
-async function hero(s: PlateStage, id: string, at: Vec3, turn: number, pose: { clip: string; t: number; over?: string; ot?: number; face?: string; k?: number }): Promise<THREE.Group> {
-  const entry = HERO_ASSET_BY_CHARACTER.get(id)!;
-  const def = CHARACTERS.find((c) => c.id === id)!;
-  const template = await parseHeroTemplate(entry, await (await fetch(`/${entry.url}`)).arrayBuffer());
-  const r = instantiateHero(template, 0, def.accent);
-  const mixer = new THREE.AnimationMixer(r.body);
-  const base = mixer.clipAction(r.clips.find((c) => c.name === pose.clip)!);
-  base.play(); base.time = pose.t;
-  if (pose.over) { const o = mixer.clipAction(additiveClip(r.clips.find((c) => c.name === pose.over)!)); o.play(); o.time = pose.ot ?? 0; }
-  mixer.update(0);
-  if (pose.face) setFaceShape(r, pose.face, 1);
-  r.root.position.set(...at); r.root.rotation.y = turn; r.root.scale.setScalar(pose.k ?? 1);
-  s.scene.add(r.root);
-  return r.root;
-}
-function lamplight(s: PlateStage, at: Vec3, color: number, power: number, reach = 9): void {
-  const l = new THREE.PointLight(color, power, reach, 1.6);
-  l.position.set(...at);
-  s.scene.add(l);
-}
-/** A lamp on its cord. */
-function hung(s: PlateStage, x: number, y: number, z: number, cord: number, k = 1): void {
-  add(s, join([...lantern(0, 0, 0, 1), paint(limb([[0, 0.44, 0], [0.01, 0.44 + cord / k, 0]], [0.014, 0.014], { sides: 4, rings: 1 }), 0x20242a)]), [x, y, z], x * 3, k);
-}
-function trunks(s: PlateStage, list: ReadonlyArray<readonly [number, number, number, number]>): void {
-  // Old trunks taller than the picture: their crowns are out of sight.
-  list.forEach(([x, z, r, lean], i) => add(s, join([
-    wood([[0, -0.3, 0], [lean * 0.4, 2, 0.1], [lean * 0.2, 5, -0.1], [lean, 10, 0], [lean * 0.6, 20, 0]], [r * 1.7, r, r * 0.86, r * 0.75, r * 0.6], 300 + i, { sides: 12, rings: 24, ridge: 0.16, ridges: 5, foot: 1.4 }),
-    ...[0, 1, 2, 3].map((k) => { const a = k * 1.6 + i; return wood([[Math.cos(a) * r * 0.6, 0.9, Math.sin(a) * r * 0.6], [Math.cos(a) * r * 1.9, 0.25, Math.sin(a) * r * 1.9], [Math.cos(a) * r * 3.2, -0.15, Math.sin(a) * r * 3.2]], [r * 0.55, r * 0.35, 0.04], 340 + i * 5 + k, { sides: 7, rings: 7 }); }),
-  ]), [x, 0, z], i));
-}
-const bough = (path: Vec3[], r0: number, seed: number): Geo => wood(path, path.map((_, i) => r0 * (1 - (i / path.length) * 0.8)), seed, { sides: 8, rings: path.length * 5, knots: 0.12 });
-const stars = (s: PlateStage, list: ReadonlyArray<readonly [number, number, number, number]>, color: number, power = 1.4): void => {
-  add(s, join(list.map(([x, y, z, r]) => paint(octa(r, 0).translate(x, y, z), glowing(color, power)))));
-};
+export type { PlateScene, PlateStage } from './plates/stage';
 
 const FOREST = { ink: 0x0a1512, paper: 0xe6d9b4, wash: 0x5f7a62, light: 0xffc56e } as const;
 const ORIN = { ink: 0x120f22, paper: 0xe6dcc6, wash: 0x6d6790, light: 0xd9b0ff } as const;
-const TALL = [900, 1200] as const;
-const WIDE = [1600, 1000] as const;
-const CARD = [360, 440] as const;
 
 function forestCard(id: string, enemy: string, look: Vec3, dist: number, turn = 0.45, lift = 0.35): PlateScene {
   return {
@@ -124,7 +27,7 @@ function forestCard(id: string, enemy: string, look: Vec3, dist: number, turn = 
   };
 }
 
-export const PLATES: readonly PlateScene[] = [
+const FOREST_AND_ORIN: readonly PlateScene[] = [
   {
     id: 'forest/discovery', size: TALL, camera: { at: [0.3, 1.25, 8.2], to: [0, 2.35, 0], fov: 46 },
     key: { from: [3, 9, -7], color: 0xffe2b0, power: 3.2 }, fill: { sky: 0x9fc4b0, ground: 0x1c2a22, power: 0.75 },
@@ -444,3 +347,6 @@ export const PLATES: readonly PlateScene[] = [
     },
   },
 ];
+
+/** Every picture of the book. A chapter's scenes live in `plates/<chapter>.ts`; the first two were staged here. */
+export const PLATES: readonly PlateScene[] = [...FOREST_AND_ORIN, ...CATACOMB_PLATES, ...CITADEL_PLATES, ...RUINS_PLATES, ...VOID_PLATES, ...HEART_PLATES, ...HERO_PLATES_A, ...HERO_PLATES_B];

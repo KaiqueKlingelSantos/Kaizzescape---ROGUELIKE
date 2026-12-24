@@ -11,10 +11,12 @@ import { PLATES, type PlateScene } from './chronicleScenes';
  * Every plate gives two pictures: the drawing, whose edge dissolves into the page, and its lights alone, which the
  * book breathes over the drawing.
  */
+/** The light above paper white, in the light's own hue: cutting each channel alone turns a warm lamp pink. */
+const OVER = 'vec3 over(vec3 c) { float m = max(c.r, max(c.g, c.b)); return c * (max(m - 1.0, 0.0) / max(m, 1e-3)); }\n';
 const RAW = (body: string) => new THREE.RawShaderMaterial({
   glslVersion: THREE.GLSL3,
   vertexShader: 'in vec3 position; in vec2 uv; out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-  fragmentShader: BRUSH.replace('#version 300 es\n', '') + body,
+  fragmentShader: BRUSH.replace('#version 300 es\n', '') + OVER + body,
   uniforms: {
     uJitter: { value: new THREE.Vector2() }, uSize: { value: new THREE.Vector2() }, uColor: { value: null }, uForm: { value: null }, uBlur: { value: null },
     uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() }, uWash: { value: new THREE.Color() }, uLight: { value: new THREE.Color() },
@@ -75,7 +77,7 @@ void main() {
   body *= mix(vec3(1.0), 0.45 + 0.75 * hue, uTint * covered * (1.0 - 0.6 * air));
   vec3 col = mix(body, uInk, sat(h * 0.62 + edge * 0.92));
   // Lights stay clean: no pen crosses them.
-  vec3 glowIn = max(raw.rgb - 1.0, 0.0); float g = max(glowIn.r, max(glowIn.g, glowIn.b));
+  vec3 glowIn = over(raw.rgb); float g = max(glowIn.r, max(glowIn.g, glowIn.b));
   vec3 halo = texture(uBlur, t).rgb; float hal = max(halo.r, max(halo.g, halo.b));
   col = mix(col, mix(glowIn / max(g, 1e-3) * 0.85 + 0.1, vec3(1.0, 0.96, 0.86), sat(g * 0.42 - 0.1)), sat(g * 2.2) * covered);
   col += halo * 0.5 * (1.0 - sat(g));
@@ -91,13 +93,15 @@ void main() {
 const GLOW = /* glsl */ `
 uniform sampler2D uColor, uBlur; uniform vec2 uSize; uniform float uBleed;
 void main() {
-  vec3 g = max(texture(uColor, vUv).rgb - 1.0, 0.0) * 0.5 + texture(uBlur, vUv).rgb * 1.5;
+  vec3 g = over(texture(uColor, vUv).rgb) * 0.5 + texture(uBlur, vUv).rgb * 1.5;
   vec2 e = 1.0 - abs(vUv * 2.0 - 1.0); g *= uBleed > 0.5 ? smoothstep(0.02, 0.2, min(e.x, e.y)) : 1.0;
   outColor = vec4(pow(sat(1.0) * min(g, 1.0), vec3(1.0 / 2.2)), 1.0);
 }`;
-const BRIGHT = `uniform sampler2D uColor; void main() { vec4 c = texture(uColor, vUv); outColor = vec4(min(max(c.rgb - 1.0, 0.0), 1.5) * c.a, 1.0); }`;
+const BRIGHT = `uniform sampler2D uColor; void main() { vec4 c = texture(uColor, vUv); outColor = vec4(min(over(c.rgb), 1.5) * c.a, 1.0); }`;
 const BLUR = `uniform sampler2D uColor; uniform vec2 uDir; void main() { vec3 s = vec3(0); float w = 0.0; for (int i = -16; i <= 16; i++) { float k = exp(-float(i * i) / 90.0); s += texture(uColor, vUv + uDir * float(i)).rgb * k; w += k; } outColor = vec4(s / w, 1.0); }`;
 
+/** Under the 260 KB the test allows. */
+const PLATE_BYTES = 250_000;
 const linear = (hex: number) => new THREE.Color(hex);
 
 export async function paintPlate(def: PlateScene, w: number, h: number): Promise<{ plate: string; glow: string | null }> {
@@ -176,7 +180,9 @@ export async function paintPlate(def: PlateScene, w: number, h: number): Promise
     uColor: color.texture, uForm: form.texture, uBlur: blurB.texture, uInk: linear(def.ink), uPaper: linear(def.paper), uWash: linear(def.wash), uLight: linear(def.light),
     uFrom: new THREE.Vector2(...def.from), uFar: def.far ?? 40, uSeed: def.seed ?? 1, uHaze: def.haze ?? 1, uShafts: def.shafts ?? 1, uDisc: def.disc ?? 0, uExposure: def.exposure ?? 1, uTint: def.tint ?? 0.35, uBleed: bleed,
   });
-  const plate = canvas.toDataURL('image/webp', 0.58);
+  // A busy picture gives up a little fineness rather than pass the page's weight limit (tests/chronicles.test.ts).
+  let plate = canvas.toDataURL('image/webp', 0.58);
+  for (let q = 0.53; plate.length * 0.75 > PLATE_BYTES && q > 0.2; q -= 0.04) plate = canvas.toDataURL('image/webp', q);
   let glow: string | null = null;
   if (def.glow !== false) {
     // Soft by nature, so a third of the size is enough.

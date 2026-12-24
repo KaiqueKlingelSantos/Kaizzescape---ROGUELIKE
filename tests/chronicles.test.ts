@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BIOME_BY_ID } from '../src/data/biomes';
-import { CHARACTER_BY_ID } from '../src/data/characters';
+import { CHARACTER_BY_ID, CHARACTERS } from '../src/data/characters';
 import { ENEMY_BY_ID } from '../src/data/enemies';
 import { SEAMS } from '../src/data/hearth';
 import { RELICS } from '../src/data/relics';
@@ -28,6 +28,13 @@ const facts = (p: Profile, o: { hero?: string; biome?: string; victory?: boolean
 };
 
 describe('Chronicles content', () => {
+  it('every world with a portal and every hero has a chapter, each with its own hand', () => {
+    expect(CHAPTERS.filter((c) => c.kind === 'biome').map((c) => c.id)).toEqual(SEAMS.map((s) => s.biomeId));
+    expect(CHAPTERS.filter((c) => c.kind === 'hero').map((c) => c.id)).toEqual(CHARACTERS.map((c) => c.id));
+    expect(new Set(CHAPTERS.map((c) => c.ornament)).size).toBe(CHAPTERS.length);
+    expect(new Set(CHAPTERS.map((c) => c.ink)).size).toBe(CHAPTERS.length);
+  });
+
   it('every chapter belongs to a real world or hero and names only things that exist', () => {
     for (const c of CHAPTERS) {
       if (c.kind === 'biome') {
@@ -97,9 +104,9 @@ describe('Chronicles content', () => {
   });
 
   it('a page never states a rule of the fight as a manual (LORE_BIBLE §7)', () => {
-    for (const lang of ['en', 'pt'] as const) {
-      const omen = forest.text[lang].pages.omen;
-      expect(`${omen.body.join(' ')} ${omen.caption}`).not.toMatch(/\d|damage|dano|weak|fraque|phase|fase/i);
+    for (const c of CHAPTERS) if (c.kind === 'biome') for (const lang of ['en', 'pt'] as const) {
+      const omen = c.text[lang].pages.omen;
+      expect(`${omen.body.join(' ')} ${omen.caption}`).not.toMatch(/\d|damage|\bdano|weak|fraque|phase|\bfase/i);
     }
   });
 });
@@ -110,7 +117,13 @@ describe('Chronicles rules', () => {
     expect(opensBook(p, FOREST)).toBe(true);
     markRead(p, FOREST);
     expect(opensBook(p, FOREST)).toBe(false);
-    for (const s of SEAMS.slice(1)) expect(opensBook(p, s.biomeId)).toBe(false); // sealed, or without a chapter
+    for (const s of SEAMS.slice(1)) expect(opensBook(p, s.biomeId)).toBe(false); // sealed
+    SEAMS.slice(1).forEach((s, i) => { // each first clear opens the next portal, and with it the next chapter
+      p.biomesCleared.push(SEAMS[i].biomeId);
+      expect([s.biomeId, opensBook(p, s.biomeId)]).toEqual([s.biomeId, true]);
+      markRead(p, s.biomeId);
+      expect(opensBook(p, s.biomeId)).toBe(false);
+    });
   });
 
   it('marks are kept once and only for chapters that exist', () => {
@@ -146,6 +159,8 @@ describe('Chronicles rules', () => {
     expect(pages.map((x) => x.id)).toEqual(['discovery', 'past', 'corruption', 'inhabitants', 'guardian', 'omen', 'springhead', 'heart', 'creatures']);
     expect(pages.filter((x) => x.sealed).map((x) => x.id)).toEqual(['springhead']);
     expect(bookPages(p, orin).some((x) => x.id === 'creatures')).toBe(false);
+    // Nobody walks in the Prison Heart but its king: no page of records with nothing on it.
+    expect(bookPages(p, biomeChapter('biome.prison_heart')!).some((x) => x.id === 'creatures')).toBe(false);
   });
 
   it('counts pages and creatures found, and marks what is new', () => {
@@ -163,9 +178,11 @@ describe('Chronicles rules', () => {
     const p = defaultProfile();
     expect(pendingReveals(p)).toEqual([]);
     p.unlockedCharacters.push('char.brann', ORIN);
-    expect(pendingReveals(p)).toEqual([ORIN]); // Brann has no chapter yet
+    expect(pendingReveals(p)).toEqual(['char.brann', ORIN]);
     p.chronicles.heroesRevealed.push(ORIN);
-    expect(pendingReveals(p)).toEqual([]);
+    expect(pendingReveals(p)).toEqual(['char.brann']);
+    p.chronicles.heroesRevealed.push('char.brann');
+    expect(pendingReveals(p)).toEqual([]); // Kaizz was never locked, so never announced
     expect(p.unlockedCharacters).toEqual(['char.kaizz', 'char.brann', ORIN]);
   });
 });

@@ -81,6 +81,7 @@ export function buildSpread(info: SpreadInfo): HTMLElement {
   const words = text.pages[def.id];
   const title = heading(info, words.title, number === 1);
   root.classList.add(`layout-${def.layout}`);
+  root.classList.toggle('opening', number === 1);
   const column = (...more: Array<Node | null>) => h('div', { class: 'page-column', 'data-scroll': '' }, title, ...paragraphs(words.body, true), ...more);
   switch (def.layout) {
     case 'plateLeft':
@@ -130,6 +131,7 @@ function craft(c: HeroChapter): HTMLElement {
 function creatures(root: HTMLElement, info: SpreadInfo, c: BiomeChapter): void {
   const notes = chapterText(c).creatures!;
   root.classList.add('layout-creatures');
+  root.classList.toggle('few', c.creatures.length <= 4);
   const card = (i: number) => {
     const { id, plate: name } = c.creatures[i];
     const met = info.profile.chronicles.creatures.includes(id);

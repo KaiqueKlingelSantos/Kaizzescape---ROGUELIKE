@@ -194,11 +194,11 @@ export class BookScreen implements Screen {
 
   /** Sets a page's text as large as it fits. */
   private fit(spread: HTMLElement): void {
-    for (const el of spread.querySelectorAll<HTMLElement>('.page-column, .creature-list')) {
-      for (const k of FITS) {
-        el.style.setProperty('--fit', String(k));
-        if (el.scrollHeight <= el.clientHeight + 1) break;
-      }
+    // Both sides of a spread are set in the same size.
+    const columns = [...spread.querySelectorAll<HTMLElement>('.page-column, .creature-list')];
+    for (const k of FITS) {
+      for (const el of columns) el.style.setProperty('--fit', String(k));
+      if (columns.every((el) => el.scrollHeight <= el.clientHeight + 1)) break;
     }
   }
 

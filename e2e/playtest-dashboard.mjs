@@ -138,8 +138,12 @@ try {
       check('the same sessions in a second file are not counted twice', (await page.textContent('.tiles')).includes('Participantes14'));
       await page.focus('#biomes .bar');
       check('keyboard focus opens the tooltip', await page.isVisible('.tip'));
-      await page.click('#biomes summary');
-      await page.selectOption('.filters select >> nth=0', 'A');
+      // In one step: the browser reports an opened table a moment later, and the filter must not depend on that.
+      await page.evaluate(() => {
+        document.querySelector('#biomes summary').click();
+        const group = document.querySelector('.filters select');
+        group.value = 'A'; group.dispatchEvent(new Event('change', { bubbles: true }));
+      });
       check('the group filter applies, and an open table stays open', (await page.textContent('.tiles')).includes('Participantes5') && await page.$eval('#biomes details', (d) => d.open));
       check('five people are too few runs for a biome rate', (await page.textContent('#biomes')).includes('Dados insuficientes'));
       await page.click('text=Limpar filtros');

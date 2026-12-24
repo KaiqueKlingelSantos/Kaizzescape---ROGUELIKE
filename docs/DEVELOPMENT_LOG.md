@@ -2,6 +2,21 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-24 — The Chronicles, every world and hero
+
+**Status: Implemented, awaiting the owner's review.** The owner approved the prototype the same day. State per item: `docs/chronicles/IMPLEMENTATION_STATUS.md`; tests: `docs/chronicles/QA_REPORT.md`.
+
+**Built:**
+- **Five more worlds and five more heroes**, in English and Portuguese: 81 pages, 16 creature records and 97 new pictures made from the game's own models. Each chapter has its own ink, ornaments and divider.
+- **Each world tells one part of the same story**, and pages opened by play answer each other across chapters. The facts are in `docs/chronicles/LORE_BIBLE.md` §5 and §6; new ones are marked.
+- **All unlocked heroes are now presented** on the return to the Hearth, once each. No unlock, reward or number changed, and the save keeps version 5.
+
+**Found by looking at every page and fixed:** two bosses hidden behind their own text, two opening pages that lost a line, half-empty creature pages, two pages too long for a phone held sideways. In the playtest dashboard, a table opened in the same instant as a filter change closed again.
+
+**Verified:** Type check clean; 1,363 unit tests (8 opt-in skipped); benchmark 12/12; the seven browser flows of the game 78/78; Chronicles flows `journey` 15/15, `book` 8/8 and `worlds` 9/9; all twelve chapters read page by page in six windows with nothing cut; playtest dashboard 32/32 and playtest build 23/23. Render budgets and soak were not repeated: nothing drawn in the 3D world changed.
+
+**Not verified:** sound by ear, a native reader, real players. The download grows by about 16 MB.
+
 ## 2026-12-24 — Windows version
 
 **Status: Implemented, tested on Linux only. The Windows executable has never been opened on Windows.** Guide, results and limits: `docs/desktop/` (in Portuguese).

@@ -32,7 +32,7 @@ export interface CreatureDef {
 }
 
 /** The hand that drew the ornaments, one per chapter (borders, corners, dividers, page mark). */
-export type OrnamentId = 'roots' | 'stars';
+export type OrnamentId = 'roots' | 'bells' | 'ramparts' | 'script' | 'shards' | 'warp' | 'thread' | 'chain' | 'stitches' | 'stars' | 'orbits' | 'knots';
 
 interface ChapterBase {
   /** The biome or hero id (spec R1). */

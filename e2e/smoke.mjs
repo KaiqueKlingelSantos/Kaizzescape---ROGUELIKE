@@ -513,7 +513,7 @@ async function expeditionFlow(browser) {
   await close();
   const next = await seam('abyssal_catacombs');
   await close();
-  check('the Forest seam is cleared and the Catacombs seam is new', cleared === 'cleared' && next === 'new', `${cleared}, ${next}`);
+  check('the Forest seam shows its panel, and the Catacombs open with their own chronicle', cleared === 'cleared' && next === 'chronicle', `${cleared}, ${next}`);
 
   await station(page, 'station.forge');
   await page.waitForSelector('.upgrade-card');
@@ -547,7 +547,7 @@ async function expeditionFlow(browser) {
 
   // Leaving the page mid-run ends it like "Abandon": it counts, pays what it earned and is saved.
   await seam('abyssal_catacombs');
-  await page.click('#btn-enter-seam');
+  await page.click('#btn-book-skip');
   s = await waitState(state, (x) => x.state === 'run' && x.hub === false, 8000);
   check('the Catacombs expedition starts with its catch-up gold', s.biome === 'biome.abyssal_catacombs' && s.gold === 40, `${s.biome} · ${s.gold} gold`);
   await page.reload({ waitUntil: 'load' });

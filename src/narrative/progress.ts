@@ -51,7 +51,7 @@ export function opensBook(profile: Profile, target: string): boolean {
 /** The whole chapter as the codex binds it: the story, the pages play opens, then the creatures. */
 export function bookPages(profile: Profile, chapter: ChapterDef): BookPage[] {
   const pages: BookPage[] = [...chapter.pages, ...chapter.extras].map((def) => ({ id: def.id, def, sealed: def.unlock !== undefined && !unlockMet(profile, def.unlock) }));
-  if (chapter.kind === 'biome') pages.push({ id: CREATURES_PAGE, def: null, sealed: false });
+  if (chapter.kind === 'biome' && chapter.creatures.length > 0) pages.push({ id: CREATURES_PAGE, def: null, sealed: false });
   return pages;
 }
 

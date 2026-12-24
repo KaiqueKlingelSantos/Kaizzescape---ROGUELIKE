@@ -170,7 +170,7 @@ Common criteria: every screen operable by mouse, keyboard and gamepad; no hover-
 
 ### The Chronicles
 
-The first visit to a portal opens an illustrated codex that tells the world's story and presents its guardian; a hero's unlock opens theirs. It is short, skippable at any moment, and changes no stat, reward or run. The lectern in the Hearth keeps every chapter found. Prototype: the Forgotten Forest and Orin (`docs/chronicles/CHRONICLES_SPEC.md`).
+The first visit to a portal opens an illustrated codex that tells the world's story and presents its guardian; a hero's unlock opens theirs. It is short, skippable at any moment, and changes no stat, reward or run. The lectern in the Hearth keeps every chapter found. Every world and hero has a chapter (`docs/chronicles/CHRONICLES_SPEC.md`).
 
 ## 11. Art Direction
 
