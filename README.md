@@ -78,7 +78,7 @@ Known limits: FPS on a real GPU and on a Steam Deck hasn't been measured (the de
 
 ## Tech
 
-TypeScript 7 · three.js 0.187 (WebGL 2) · Vite 8 · Vitest 5 · Playwright. The planned desktop/Steam build is an Electron wrapper with steamworks.js (not implemented yet).
+TypeScript 7 · three.js 0.187 (WebGL 2) · Vite 8 · Vitest 5 · Playwright. The Windows version is the same game in an Electron shell (`desktop/`, guide in `docs/desktop/BUILD_GUIDE.md`); Steam features are not implemented.
 
 ## License
 

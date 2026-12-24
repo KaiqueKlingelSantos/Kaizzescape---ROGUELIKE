@@ -10,6 +10,7 @@ import { CONTENT_PT } from '../data/contentText';
 const EN = {
   'app.loading': 'Weaving the world…',
   'app.webglError': 'Your browser could not start WebGL. KAIZZESCAPE needs hardware-accelerated graphics.',
+  'app.webglErrorDesktop': 'The graphics card could not start. Update its driver and try again.',
   'app.tagline': 'Weave your escape from the prison between worlds',
   'menu.play': 'Play',
   'menu.sanctum': 'Sanctum',
@@ -181,6 +182,8 @@ const EN = {
   'settings.hitStop': 'Hit stop',
   'settings.damageNumbers': 'Damage numbers',
   'settings.aimAssist': 'Gamepad aim assist',
+  'settings.fullscreen': 'Full screen (F11)',
+  'settings.windowSize': 'Window size',
   'settings.quality': 'Quality preset',
   'settings.quality.low': 'Low',
   'settings.quality.medium': 'Medium',
@@ -453,6 +456,7 @@ export type StringKey = keyof typeof EN;
 const PT: Record<StringKey, string> = {
   'app.loading': 'Tecendo o mundo…',
   'app.webglError': 'Seu navegador não conseguiu iniciar o WebGL. KAIZZESCAPE precisa de aceleração gráfica.',
+  'app.webglErrorDesktop': 'A placa de vídeo não conseguiu iniciar. Atualize o driver dela e tente de novo.',
   'app.tagline': 'Teça sua fuga da prisão entre mundos',
   'menu.play': 'Jogar',
   'menu.sanctum': 'Santuário',
@@ -624,6 +628,8 @@ const PT: Record<StringKey, string> = {
   'settings.hitStop': 'Pausa de impacto',
   'settings.damageNumbers': 'Números de dano',
   'settings.aimAssist': 'Assistência de mira (controle)',
+  'settings.fullscreen': 'Tela cheia (F11)',
+  'settings.windowSize': 'Tamanho da janela',
   'settings.quality': 'Qualidade',
   'settings.quality.low': 'Baixa',
   'settings.quality.medium': 'Média',

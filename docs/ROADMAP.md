@@ -64,7 +64,7 @@
 
 ## M2 — Steam-ready demo (next)
 
-1. Desktop wrapper (Electron recommended), with window mode, resolution and V-sync options.
+1. Desktop wrapper (Electron): built, with full screen and window sizes (`docs/desktop/`). Left: play it on Windows. No V-sync option: the engine always syncs.
 2. `SteamPlatform`: achievements, Steam Cloud, rich presence, Steam Input config. Needs the owner's App ID.
 3. Hardware performance pass: discrete GPU, integrated GPU and Steam Deck. Then lock the quality presets.
 4. Physical gamepad pass (Xbox, DualSense, Deck).

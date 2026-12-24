@@ -1,3 +1,4 @@
+import { checksum, type Envelope } from './envelope';
 import { ACTIONS, cloneBindings, DEFAULT_BINDINGS, type Bindings } from '../input/input';
 import { QUALITY_PRESETS, type QualityPreset } from '../data/quality';
 import { CHARACTER_BY_ID } from '../data/characters';
@@ -11,6 +12,7 @@ import { chapterOf } from '../narrative/chapters';
  * wrapper later). Writes keep the previous good save as a backup; loads verify the checksum and fall
  * back to the backup, then to a fresh profile, never crashing on corrupt data. Migrations run in order.
  */
+export { checksum };
 export const SAVE_VERSION = 5;
 const KEY = 'kaizzescape.profile';
 const BACKUP_KEY = 'kaizzescape.profile.bak';
@@ -131,24 +133,6 @@ export class MemoryStore implements KeyValueStore {
   getItem(key: string): string | null { return this.data.get(key) ?? null; }
   setItem(key: string, value: string): void { this.data.set(key, value); }
   removeItem(key: string): void { this.data.delete(key); }
-}
-
-/** FNV-1a 32-bit over the serialized data (detects truncation and accidental edits). */
-export function checksum(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(16).padStart(8, '0');
-}
-
-interface Envelope {
-  format: 'kzs';
-  version: number;
-  savedAt: string;
-  checksum: string;
-  data: unknown;
 }
 
 type Migration = (data: Record<string, unknown>) => Record<string, unknown>;

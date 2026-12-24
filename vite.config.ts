@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 
@@ -12,6 +13,8 @@ export default defineConfig(({ mode }) => {
   if (mode === 'playtest') requireOrganizer();
   return {
     base: './',
+    // One version for the menu, the packages and the build information.
+    define: { __APP_VERSION__: JSON.stringify((JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version) },
     build: {
       target: 'es2022', chunkSizeWarningLimit: 1500, sourcemap: false,
       // The organizer's dashboard goes out with the playtest build only.

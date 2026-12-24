@@ -36,10 +36,11 @@ As of 2026-12-24. Status words are defined in `QUALITY_GATES.md` §1.
 | 5 | Health, mana and boss bars | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/UI_UX_AUDIT.md`, "Bars" |
 | 5 | The Chronicles: codex, Forest chapter, Orin's chapter and reveal | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/chronicles/`; `tests/chronicles.test.ts`, `e2e/chronicles.mjs` |
 | 7 | Playtest recorder and dashboard | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/playtest/`; no real person has used it |
-| 8 | Windows version: audit and recommendation (Electron) | BLOQUEADA | `docs/desktop/`; waits for the owner's approval |
+| 8 | Windows version: shell, saves in files, package, Steam script | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/desktop/TEST_REPORT.md`; tested on Linux, never opened on Windows |
+| 8 | Steamworks features | BLOQUEADA | Needs the owner's App ID |
 | 8 | Legal and store compliance: audit | PARCIAL | `docs/compliance/`; no professional review |
 | 3 | Biome exploration: audit and Forest plan | PARCIAL | `docs/biome-exploration/`; nothing built |
-| 5 | The Chronicles: five worlds and five heroes left | NÃO INICIADA | Waits for the prototype's approval |
+| 5 | The Chronicles: five worlds and five heroes left | NÃO INICIADA | Prototype approved on 2026-12-24; next in line |
 | 5 | Onboarding, accessibility gaps | NÃO INICIADA | |
 | 6 | Measurements on a real GPU and a Steam Deck | BLOQUEADA | Needs the hardware |
 | 7 | CI, error handling, final QA | NÃO INICIADA | |

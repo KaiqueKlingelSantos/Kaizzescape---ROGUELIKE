@@ -20,6 +20,7 @@ import { cloneBindings, InputManager } from '../input/input';
 import { enterSeam, seamOpen, traversalOpen } from '../meta/hearth';
 import { characterUnlocked, metaModifiers, metaUnlockedSigils } from '../meta/progression';
 import { makeExpeditionRun, makeTraversalRun, settleRun } from '../meta/runSetup';
+import { desktopBridge } from '../platform/desktop';
 import { NullPlatform, type PlatformServices } from '../platform/platform';
 import { HERO_ASSET_BY_CHARACTER, HERO_ASSETS } from '../data/heroAssets';
 import { HEARTH_PLAN, HEARTH_STATION_BY_ID, TRAVERSAL } from '../data/hearth';
@@ -70,7 +71,7 @@ import { openConsent, playtestRows, RecordingBadge, type PlaytestUi } from '../p
  * Composition root and game-flow state machine (menu → Hearth → expedition → results → Hearth). Owns the fixed-step loop:
  * the simulation advances at exactly 60 Hz (accumulator) while rendering runs at display rate.
  */
-const VERSION = '0.1.0';
+const VERSION = __APP_VERSION__;
 const DT = 1 / 60;
 /** How long a portal flares before its chronicle opens over it. */
 const PORTAL_ANSWER_MS = 420;
@@ -104,6 +105,8 @@ class LocalStore implements KeyValueStore {
   }
 }
 
+/** The desktop shell around the page (`desktop/`), or null in a browser. */
+const desktop = desktopBridge();
 const params = new URLSearchParams(location.search);
 const DEBUG = import.meta.env.DEV || params.has('debug');
 /** Playtest recorder (docs/playtest/SPEC.md): only in `vite build --mode playtest`. A normal build drops the code. */
@@ -113,7 +116,8 @@ class App implements UiContext {
   readonly version = VERSION;
   readonly input: InputManager;
   readonly stack: ScreenStack;
-  readonly quit = null;
+  readonly quit = desktop && (() => desktop.quit());
+  readonly window = desktop?.window ?? null;
   private readonly playtestUi: PlaytestUi | null = playtest && {
     playtest, stack: undefined as unknown as ScreenStack, profile: () => this.profile, toast: (text, warn) => this.hud.toast(text, warn ? 'warn' : 'good'),
     newParticipant: () => {
@@ -134,7 +138,7 @@ class App implements UiContext {
   profile: Profile;
   private readonly renderer: GameRenderer;
   private readonly audio = new AudioEngine();
-  private readonly saves = new SaveStore(new LocalStore());
+  private readonly saves = new SaveStore(desktop?.saves ?? new LocalStore());
   private readonly platform: PlatformServices = new NullPlatform();
   private hud: Hud;
   private readonly numbers: DamageNumbers;
@@ -244,12 +248,17 @@ class App implements UiContext {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'run' && this.stack.size === 0) this.openPause();
     });
+    // A window that loses the focus stays in sight, so the page is not "hidden": alt-tab must pause all the same.
+    this.window?.onBlur(() => { if (this.state === 'run' && this.stack.size === 0) this.openPause(); });
+    this.window?.onChange(() => { if (this.stack.top instanceof SettingsScreen) this.stack.top.refreshWindow(); });
     // Closing or reloading the page mid-run ends it like "Abandon": what it earned is paid and saved, never lost.
-    window.addEventListener('pagehide', () => {
+    const leaving = () => {
       const s = this.session;
       if (this.state === 'run' && s && !s.demo && !s.world.hub) this.finishRun(s.world.victory, 'closed');
       playtest?.close(); // after the run has ended
-    });
+    };
+    window.addEventListener('pagehide', leaving);
+    this.window?.onClose(leaving);
     // The browser may bring the same page back: a new session then.
     if (playtest) window.addEventListener('pageshow', (e) => { if (e.persisted) playtest.open(this.profile); });
     this.applySettings();
@@ -1141,7 +1150,16 @@ function debugRunPlan(): FloorPlan[] {
   return n ? Array.from({ length: n }, (_, i) => active[i % active.length]) : active;
 }
 
+/** Errors nobody would see in a window without developer tools go to the shell's log file, a few per session. */
+function logErrors(write: (message: string) => void): void {
+  let left = 20;
+  const line = (what: string, e: unknown) => { if (left-- > 0) write(`${what}: ${e instanceof Error ? e.stack ?? e.message : String(e)}`); };
+  window.addEventListener('error', (e) => line('error', e.error ?? e.message));
+  window.addEventListener('unhandledrejection', (e) => line('rejection', e.reason));
+}
+
 function boot(): void {
+  if (desktop) logErrors((m) => desktop.log(m));
   const canvas = document.getElementById('game') as HTMLCanvasElement;
   const ui = document.getElementById('ui') as HTMLElement;
   const loading = document.getElementById('loading');
@@ -1152,7 +1170,10 @@ function boot(): void {
     console.error(e);
     const lang = detectLanguage();
     setLanguage(lang);
-    document.body.append(h('div', { class: 'fatal', text: `${t('app.webglError')} (${(e as Error).message})` }));
+    const why = (e as Error).message;
+    desktop?.log(`could not start: ${why}`);
+    document.body.append(h('div', { class: 'fatal col', style: { gap: 'var(--sp-4)' } }, h('p', { text: `${t(desktop ? 'app.webglErrorDesktop' : 'app.webglError')} (${why})` }),
+      desktop ? h('button', { class: 'btn', text: t('menu.quit'), onclick: () => desktop.quit() }) : null));
     loading?.remove();
     return;
   }

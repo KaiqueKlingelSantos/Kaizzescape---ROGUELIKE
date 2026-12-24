@@ -130,6 +130,13 @@ bun scripts/print-floor.ts 1234
 
 Prints an ASCII dump of a generated floor for the given seed.
 
-## Desktop / Steam build (not implemented yet)
+## Desktop build (Windows)
 
-The planned path is an Electron or Tauri wrapper around `dist/`, plus steamworks.js. See `STEAM_PREP.md`. It requires the project owner's Steamworks App ID and credentials. Nothing in this repository talks to Steam today.
+```bash
+npm run desktop:install
+npm run desktop:build
+```
+
+This writes `dist-desktop/win-x64/`, checks it, and leaves `dist/` alone. Commands, contents and known problems: `desktop/BUILD_GUIDE.md` (in Portuguese). The package has not been opened on Windows yet: `desktop/TEST_REPORT.md`.
+
+`npm run e2e:desktop` drives the shell and the Linux package on a private display. Nothing in this repository talks to Steam; that needs the owner's App ID (`STEAM_PREP.md`).

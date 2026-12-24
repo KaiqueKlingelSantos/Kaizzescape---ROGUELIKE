@@ -14,3 +14,7 @@ __pycache__/
 # The playtest build and who runs the playtest (docs/playtest/PROTOCOLO.md)
 dist-playtest/
 .env*.local
+
+# Desktop packages and what they are made from (docs/desktop/BUILD_GUIDE.md)
+dist-desktop/
+desktop/.stage/

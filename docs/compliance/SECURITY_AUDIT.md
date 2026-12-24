@@ -17,7 +17,7 @@ Jogo estático, sem servidor, conta, segredo, pagamento ou entrada de outros usu
 | SEC-05 | Média (disponibilidade) | Progresso só em `localStorage`, sem exportação | `src/app/main.ts:74-85` | REC-11 |
 | SEC-06 | Média (processo) | Sem CI: testes e `npm audit` dependem de alguém lembrar | não há `.github/` | REC-15 |
 | SEC-07 | Informativa | A soma do save (FNV-1a) detecta defeito, não fraude. Aceitável: um jogador, sem ranking. Rever se houver placar online | `src/save/save.ts` | Nenhuma agora |
-| SEC-08 | Alta **quando existir** | A versão desktop ainda não tem definição de segurança | não existe | REC-16 |
+| SEC-08 | Tratada em 24/12/2026 | Versão desktop isolada, sem rede, com CSP e ponte de quatro funções. Faltam assinatura do executável, teste em Windows e revisão externa | `desktop/src/main.ts`, `e2e/desktop.mjs` | REC-16 |
 
 Nenhum achado crítico no estado atual (offline, sem servidor).
 

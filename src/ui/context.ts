@@ -1,4 +1,5 @@
 import type { InputManager } from '../input/input';
+import type { DesktopWindow } from '../platform/desktop';
 import type { Profile } from '../save/save';
 import type { ScreenStack, UiSound } from './dom';
 
@@ -21,6 +22,8 @@ export interface UiContext {
   resetProgress(): void;
   /** Playtest builds only: extra rows for Settings → Gameplay. */
   readonly playtestSettings: ((refresh: (focusId?: string) => void) => HTMLElement[]) | null;
+  /** Desktop builds only: full screen and window size, for Settings → Video. */
+  readonly window: DesktopWindow | null;
   /** Desktop builds only (browser tabs cannot close themselves). */
   readonly quit: (() => void) | null;
 }

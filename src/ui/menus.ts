@@ -346,6 +346,7 @@ export class SettingsScreen implements Screen {
         this.body.append(...(this.ctx.playtestSettings?.((id) => this.render(id)) ?? []));
         break;
       case 'video':
+        this.windowRows();
         this.choice('quality', 'settings.quality', () => s.quality, (v) => { s.quality = v as Settings['quality']; }, QUALITY_PRESETS.map((q): [string, string] => [q, t(`settings.quality.${q}`)]));
         this.slider('resolutionScale', 'settings.resolution', () => s.resolutionScale, (v) => { s.resolutionScale = v; }, 0.5, 1, 0.125, pct);
         this.toggle('bloom', 'settings.bloom', () => s.bloom, (v) => { s.bloom = v; });
@@ -360,6 +361,20 @@ export class SettingsScreen implements Screen {
         break;
     }
     if (focusId) this.body.querySelector<HTMLElement>(`#${focusId}`)?.focus({ preventScroll: true });
+  }
+
+  /** The window belongs to the machine: the shell keeps it, not the profile. A size makes sense only outside full screen. */
+  private windowRows(): void {
+    const win = this.ctx.window;
+    if (!win) return;
+    const now = win.info();
+    this.toggle('fullscreen', 'settings.fullscreen', () => now.fullscreen, (v) => { win.setFullscreen(v); now.fullscreen = v; });
+    if (!now.fullscreen) this.choice('windowSize', 'settings.windowSize', () => now.size, (v) => win.setSize(v), now.sizes.map((s): [string, string] => [s, s.replace('x', ' × ')]));
+  }
+
+  /** The window changed, by these controls or by any other means. */
+  refreshWindow(): void {
+    if (this.tab === 'video' && !this.ctx.input.rebinding) this.render(this.body.contains(document.activeElement) ? document.activeElement?.id : undefined);
   }
 
   private row(labelKey: StringKey, control: HTMLElement): void {

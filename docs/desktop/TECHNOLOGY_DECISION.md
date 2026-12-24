@@ -1,6 +1,6 @@
 # Decisão de tecnologia desktop
 
-Data: 24/12/2026. Status: **recomendação, aguardando aprovação do dono.** Marcas: **[V]** verificado aqui · **[O]** fonte oficial lida · **[B]** só resumo de busca, página não aberta · **[N]** não verificado.
+Data: 24/12/2026. Status: **Electron, aprovado pelo dono em 24/12/2026.** Marcas: **[V]** verificado aqui · **[O]** fonte oficial lida · **[B]** só resumo de busca, página não aberta · **[N]** não verificado.
 
 ## Recomendação: Electron
 

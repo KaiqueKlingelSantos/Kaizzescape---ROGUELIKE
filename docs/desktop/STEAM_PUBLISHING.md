@@ -41,7 +41,7 @@ Data: 24/12/2026. **Nada foi enviado, comprado ou registrado.** Este projeto nã
 
 ## Arquivos do SteamPipe
 
-São dois scripts VDF: um do app, que lista os depots, e um de cada depot, que aponta os arquivos. [T] Os nomes exatos dos campos **não foram confirmados na fonte**. Os modelos serão escritos na fase 9, com a página `sdk/uploading` aberta.
+São dois scripts VDF: um do app, que lista os depots, e um de cada depot, que aponta os arquivos. [T] Os nomes exatos dos campos **não foram confirmados na fonte**. O modelo está em `desktop/steam/`, sai com `Preview` ligado e `SetLive` vazio, e precisa ser conferido com a página `sdk/uploading` aberta.
 
 Devem ir para o depot: a pasta win-x64 inteira, com licenças e `build-info.json`.
 

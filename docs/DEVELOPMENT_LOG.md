@@ -2,6 +2,24 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-24 — Windows version
+
+**Status: Implemented, tested on Linux only. The Windows executable has never been opened on Windows.** Guide, results and limits: `docs/desktop/` (in Portuguese).
+
+**Built:**
+- **The same game in its own window** (`desktop/`, Electron, approved by the owner): full screen or window (F11, Alt+Enter, Settings → Video), one instance, an original icon, and Quit in the menu. The run pauses when the player goes to another window.
+- **Saves as files in the player's own folder.** Same format and version. Writes are atomic, the last five sessions are kept, and a damaged save comes back from them.
+- **A closed page.** No network, no system access, no debugging port in the finished package, and a four-part bridge typed in `src/platform/desktop.ts`.
+- **One command to build and check** `dist-desktop/win-x64/`, and one that prepares the SteamPipe script without sending anything.
+
+The web version, the balance and the pictures are unchanged. The version number now comes from `package.json` alone.
+
+**Found by the tests and fixed:** closing the window in the middle of a run lost its reward in two tries of three, because the page is not always given time to save. The shell now waits for the game.
+
+**Verified:** type check; 1,362 unit tests (8 opt-in skipped); benchmark 12/12; the seven browser flows 78/78; Chronicles journey 15/15; playtest dashboard 32/32 and playtest build 23/23; desktop (Linux, software drawing) shell 20/20, saves 9/9, worlds 9/9, package 7/7; the Windows package checked file by file 12/12. Render budgets and the soak test were not repeated: nothing that is drawn changed.
+
+**Not verified:** Windows, real graphics cards, frame rate, physical gamepad, sound by ear.
+
 ## 2026-12-24 — Playtest recorder and dashboard
 
 **Status: Implemented, not yet used by a real person.** Spec, protocol, dashboard guide and limits: `docs/playtest/`.

@@ -1,6 +1,6 @@
 # Plano de migração para Windows e Steam
 
-Tecnologia proposta: Electron (`TECHNOLOGY_DECISION.md`). **Nada deste plano foi implementado no projeto.** A implementação começa depois da aprovação do dono.
+Tecnologia: Electron (`TECHNOLOGY_DECISION.md`), aprovada pelo dono em 24/12/2026. Implementada em `desktop/`; montagem em `BUILD_GUIDE.md`, resultados em `TEST_REPORT.md`.
 
 ## Regras em todas as fases
 
@@ -13,8 +13,15 @@ Tecnologia proposta: Electron (`TECHNOLOGY_DECISION.md`). **Nada deste plano foi
 | Fase | Situação |
 |---|---|
 | 1 Diagnóstico | Feita: `ARCHITECTURE_AUDIT.md` |
-| 2 Tecnologia | Protótipo feito; falta a aprovação do dono |
-| 3 a 10 | Não iniciadas |
+| 2 Tecnologia | Feita e aprovada |
+| 3 Ambiente | Feita |
+| 4 Versão Windows | Implementada e testada no Linux; **falta testar em Windows** |
+| 5 Saves | Implementada e testada no Linux; falta testar em Windows. Disco cheio só foi simulado como erro de gravação |
+| 6 Steamworks | Bloqueada: precisa do App ID |
+| 7 Otimização e testes | Bloqueada: precisa de PCs reais |
+| 8 Build de produção | Implementada; falta abrir em Windows limpo |
+| 9 Pacote Steam | Modelo e comando prontos; campos não conferidos na página oficial |
+| 10 Validação final | Não iniciada |
 
 ## Fase 1 — Diagnóstico
 
@@ -120,9 +127,11 @@ Tecnologia proposta: Electron (`TECHNOLOGY_DECISION.md`). **Nada deste plano foi
 
 **Versão:** continua o envelope atual, com `SAVE_VERSION`, migrações em ordem e checksum. O shell não interpreta o conteúdo.
 
+**Fechamento:** ao fechar a janela, o shell espera o jogo concluir e salvar a partida, por até 3 segundos.
+
 **Gravação:** arquivo temporário, descarga em disco e troca de nome. Uma queda deixa o arquivo antigo ou o novo, nunca metade. Se o Windows negar a troca, algumas tentativas e depois o aviso de falha que o jogo já tem.
 
-**Recuperação:** principal → `.bak` → cópias de sessão → perfil novo. A cópia de sessão é nova: ao abrir, guardar o save válido em `saves\backups\`, mantendo as últimas cinco.
+**Recuperação:** principal → `.bak` → cópias de sessão → perfil novo. Save apagado de propósito não volta sozinho. Se o Windows não deixar ler o arquivo, o jogo avisa e oferece tentar de novo, em vez de começar do zero. A cópia de sessão é nova: ao abrir, guardar o save válido em `saves\backups\`, mantendo as últimas cinco.
 
 **Sem sobrescrever por acidente:**
 
@@ -151,7 +160,6 @@ Tecnologia proposta: Electron (`TECHNOLOGY_DECISION.md`). **Nada deste plano foi
 
 ## O que preciso do dono
 
-1. Aprovar o Electron.
-2. Um PC com Windows 10 ou 11 para a fase 4. Sem ele, nada além da montagem pode ser aprovado.
-3. Definir PC mínimo e metas de desempenho antes da fase 7.
-4. Conta Steamworks e App ID, só na fase 6.
+1. Um PC com Windows 10 ou 11 para a lista do `TEST_REPORT.md`. Sem ele, nada além da montagem pode ser aprovado.
+2. PC mínimo e metas de desempenho, antes da fase 7.
+3. Conta Steamworks e App ID, só na fase 6.
