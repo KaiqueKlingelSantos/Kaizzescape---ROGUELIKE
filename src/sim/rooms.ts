@@ -1,3 +1,4 @@
+import { rearmFusion } from './traits';
 import { CHEST_REWARDS, ECONOMY, FEEL, HEART, ROOMS } from '../data/balance';
 import { bossTitleOf, getEnemy, type EnemyDef } from '../data/enemies';
 import { onBossPhase, pairPartner } from './bossRules';
@@ -153,6 +154,7 @@ export class RoomDirector {
     const p = w.player;
     const wave = room.waves[index];
     if (!wave) return;
+    rearmFusion(w);
     const far = room.spawnPoints.filter((sp) => length(sp.x - p.x, sp.y - p.y) >= ROOMS.spawnMinPlayerDistance);
     wave.forEach((slot, i) => {
       let x = slot.x;
@@ -644,6 +646,7 @@ export class RoomDirector {
     // No 'shake' here since Phase 6: the view's boss-phase feedback tier (FEEDBACK.tiers.bossPhase) owns the shake,
     // so the two no longer add up to a maxed-out camera.
     w.events.emit('bossPhase', { phase: boss.phase });
+    rearmFusion(w);
     onBossPhase(w, boss);
   }
 

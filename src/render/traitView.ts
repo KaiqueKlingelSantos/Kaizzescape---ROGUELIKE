@@ -149,6 +149,9 @@ export class TraitView {
         this.particles.ring(p.x, p.y, 0.8, 2.5, gravity, 24, { out: -6, up: 0.3, life: 0.35, size: 0.2, drag: 2 }, 2.2);
         break;
       }
+      case 'fusionReady': // four hands close: motes fall inward, the opposite of the fusion's burst
+        this.particles.ring(p.x, p.y, 1.2, 1.5, accent, 16, { out: -3.2, up: 0.4, life: 0.45, size: 0.18, drag: 1.5 }, 2.2);
+        break;
       case 'hybridWeave':
         this.fx.shockwave(p.x, p.y, 1.6, accent, false, true);
         this.particles.burst(p.x, p.y, 1.2, accent, { count: 22, speed: 3, life: 0.5, size: 0.22, drag: 2.5, up: 1 }, 2.6);

@@ -28,20 +28,25 @@ export interface TraitState {
   readonly threads: FloorThread[];
   /** Kaizz: fraction cut from the next Loom recharge by the threads pulled since the last one. */
   rechargeCut: number;
+  /** Kaizz: length of the recharge under way before any cut, and the fraction cut from it so far. */
+  rechargeBase: number;
+  rechargeLost: number;
   /** Brann: ids of bound foes (oldest first) and the time left on the binding. */
   readonly bound: number[];
   boundTimer: number;
   /** Orin: aligned stars and the time since the last cast. */
   stars: number;
   idle: number;
-  /** Ilunë: room index where the hybrid weave was last spent (-2 = never). */
+  /** Ilunë: room index where the hybrid weave was last spent (`NEVER_FUSED` = ready). */
   hybridRoom: number;
   /** Orin: critical chance added to the packets of the cast being spawned (0 outside a cast). */
   castCritBonus: number;
 }
 
+const NEVER_FUSED = -2;
+
 export function createTraitState(): TraitState {
-  return { threads: [], rechargeCut: 0, bound: [], boundTimer: 0, stars: 0, idle: 0, hybridRoom: -2, castCritBonus: 0 };
+  return { threads: [], rechargeCut: 0, rechargeBase: 0, rechargeLost: 0, bound: [], boundTimer: 0, stars: 0, idle: 0, hybridRoom: NEVER_FUSED, castCritBonus: 0 };
 }
 
 function trait(world: World): HeroTrait {
@@ -168,6 +173,59 @@ export function onDashStart(world: World): void {
   if (turned > 0) world.events.emit('trait', { kind: 'gravityTurn', x: p.x, y: p.y, value: turned });
 }
 
+/** Kaizz: called every dash tick; winds in the threads beside the path. While the Loom recharges they shorten that recharge. */
+export function onDashTick(world: World): void {
+  const t = trait(world);
+  if (t.kind !== 'threads' || world.traits.threads.length === 0) return;
+  const s = world.traits;
+  const ps = world.ps;
+  const wound = takeThreads(world, t.windRadius);
+  if (wound === 0) return;
+  const cut = wound * t.rechargeCutPerThread;
+  if (ps.recharge <= 0) {
+    s.rechargeCut = Math.min(t.maxRechargeCut, s.rechargeCut + cut);
+    return;
+  }
+  if (s.rechargeBase <= 0) s.rechargeBase = ps.rechargeTotal;
+  const spent = Math.min(cut, t.maxRechargeCut - s.rechargeLost);
+  if (spent <= 0) return;
+  s.rechargeLost += spent;
+  ps.recharge = Math.max(0, ps.recharge - s.rechargeBase * spent);
+  world.events.emit('trait', { kind: 'threadRecharge', x: world.player.x, y: world.player.y, value: Math.round(spent * 100) });
+}
+
+/** Takes the threads within `radius` of the player off the floor and returns how many. */
+function takeThreads(world: World, radius: number): number {
+  const s = world.traits;
+  const p = world.player;
+  let taken = 0;
+  for (let i = s.threads.length - 1; i >= 0; i--) {
+    const th = s.threads[i];
+    if ((th.x - p.x) ** 2 + (th.y - p.y) ** 2 > radius * radius) continue;
+    world.events.emit('trait', { kind: 'threadPull', x: th.x, y: th.y, value: 1 });
+    s.threads.splice(i, 1);
+    taken++;
+  }
+  return taken;
+}
+
+/** Orin: a Weave Strike that lands aligns a star at once (one per swing). */
+export function onStrike(world: World, hits: number): void {
+  const t = trait(world);
+  const s = world.traits;
+  if (t.kind !== 'constellation' || hits <= 0 || s.stars >= t.maxStars) return;
+  s.stars++;
+  world.events.emit('trait', { kind: 'starAligned', x: world.player.x, y: world.player.y, value: s.stars });
+}
+
+/** Ilunë: a wave arrived or a boss changed phase; the fusion is ready again. Unused ones do not add up. */
+export function rearmFusion(world: World): void {
+  const s = world.traits;
+  if (trait(world).kind !== 'hybridWeave' || s.hybridRoom === NEVER_FUSED) return;
+  s.hybridRoom = NEVER_FUSED;
+  world.events.emit('trait', { kind: 'fusionReady', x: world.player.x, y: world.player.y, value: 1 });
+}
+
 /** Called every dash tick with the foes the player is passing through. */
 export function onDashContact(world: World, e: Actor): void {
   const t = trait(world);
@@ -273,15 +331,7 @@ export function beginCast(world: World, plan: CastPlan): number {
   let scale = plan.scale;
   switch (t.kind) {
     case 'threads': {
-      const r2 = t.pullRadius * t.pullRadius;
-      let pulled = 0;
-      for (let i = s.threads.length - 1; i >= 0; i--) {
-        const th = s.threads[i];
-        if ((th.x - p.x) ** 2 + (th.y - p.y) ** 2 > r2) continue;
-        world.events.emit('trait', { kind: 'threadPull', x: th.x, y: th.y, value: 1 });
-        s.threads.splice(i, 1);
-        pulled++;
-      }
+      const pulled = takeThreads(world, t.pullRadius);
       if (pulled > 0) s.rechargeCut = Math.min(t.maxRechargeCut, s.rechargeCut + pulled * t.rechargeCutPerThread);
       break;
     }
@@ -313,8 +363,10 @@ export function endCast(world: World): void {
 /** Kaizz: shortens a Loom recharge that is starting by the threads pulled since the last one. */
 export function adjustRecharge(world: World, duration: number): number {
   const s = world.traits;
-  if (s.rechargeCut <= 0) return duration;
   const cut = s.rechargeCut;
+  s.rechargeBase = duration;
+  s.rechargeLost = cut;
+  if (cut <= 0) return duration;
   s.rechargeCut = 0;
   world.events.emit('trait', { kind: 'threadRecharge', x: world.player.x, y: world.player.y, value: Math.round(cut * 100) });
   return duration * (1 - cut);

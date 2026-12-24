@@ -8,7 +8,7 @@ import { processReactions } from '../src/combat/reactions';
 import { ACHIEVEMENTS, applyRun, buyCharacter } from '../src/meta/progression';
 import { defaultProfile, MemoryStore, SaveStore } from '../src/save/save';
 import { RunState } from '../src/sim/run';
-import { fuseCasts, onDashContact } from '../src/sim/traits';
+import { fuseCasts, onDashContact, rearmFusion } from '../src/sim/traits';
 import { TEAM_ENEMY, TEAM_PLAYER, type Projectile } from '../src/sim/types';
 import type { World } from '../src/sim/world';
 import { DT, makeWorld, readyEnemy, record, step } from './helpers';
@@ -239,6 +239,106 @@ describe('Orin: Constellation', () => {
     expect(charged.packet.amount / plain.packet.amount).toBeCloseTo(1.75, 5);
     expect(charged.packet.critChance - plain.packet.critChance).toBeCloseTo(0.15, 5);
     expect(w.traits.castCritBonus).toBe(0);
+  });
+});
+
+describe('Traits that answer an action (LOOM_2 §4)', () => {
+  const thread = (w: World, dx: number, dy: number) => w.traits.threads.push({ id: w.nextId(), x: w.player.x + dx, y: w.player.y + dy, life: 99, angle: 0 });
+
+  it('Kaizz: a dash winds in the threads beside its path and shortens the recharge under way by 6% each', () => {
+    const w = makeWorld(5, { character: 'char.kaizz' });
+    w.ps.rechargeTotal = w.ps.recharge = 10;
+    for (const [dx, dy] of [[1, 0.5], [2, -0.8], [2, 3]]) thread(w, dx, dy);
+    step(w, 20, { dashPressed: false, moveX: 0 });
+    const before = w.ps.recharge;
+    step(w, 1, { dashPressed: true, moveX: 1 });
+    step(w, 20);
+    expect(w.traits.threads).toHaveLength(1); // the one 3 m aside stays
+    expect(before - w.ps.recharge).toBeCloseTo(21 * DT + 1.2, 3);
+  });
+
+  it('Kaizz: one recharge never loses more than 60%, and threads wound between recharges count for the next', () => {
+    const w = makeWorld(5, { character: 'char.kaizz' });
+    w.ps.rechargeTotal = w.ps.recharge = 10;
+    for (let i = 0; i < 14; i++) thread(w, 0.6, 0);
+    step(w, 1, { dashPressed: true, moveX: 1 });
+    step(w, 20);
+    expect(w.ps.recharge).toBeCloseTo(10 - 6 - 21 * DT, 3);
+    const v = makeWorld(5, { character: 'char.kaizz' });
+    thread(v, 0.6, 0);
+    step(v, 1, { dashPressed: true, moveX: 1 });
+    step(v, 20);
+    expect(v.traits.rechargeCut).toBeCloseTo(0.06, 5);
+  });
+
+  it('Kaizz: a recharge already cut in full by the last cast has nothing left to lose', () => {
+    const w = makeWorld(5, { character: 'char.kaizz' });
+    for (let i = 0; i < 10; i++) thread(w, 1, 0);
+    castUntilRecharge(w);
+    for (let i = 0; i < 4; i++) thread(w, 0.6, 0);
+    const before = w.ps.recharge;
+    step(w, 1, { dashPressed: true, moveX: 1 });
+    expect(w.ps.recharge).toBeCloseTo(before - DT, 4);
+  });
+
+  it('Orin: a strike that lands aligns one star, however many foes it struck; a miss aligns none', () => {
+    const w = makeWorld(7, { character: 'char.orin' });
+    const strike = () => { w.ps.strikeCooldown = 0; w.traits.idle = 0; step(w, 1, { strikePressed: true, aimX: w.player.x + 5, aimY: w.player.y }); };
+    strike();
+    expect(w.traits.stars).toBe(0);
+    for (const dy of [-0.4, 0.4]) readyEnemy(w, 'enemy.barkhide', 1.4, dy);
+    step(w, 1);
+    strike();
+    expect(w.traits.stars).toBe(1);
+    for (let i = 0; i < 4; i++) strike();
+    expect(w.traits.stars).toBe(3);
+  });
+
+  it('only Orin aligns stars with a strike', () => {
+    const w = makeWorld(7, { character: 'char.kaizz' });
+    readyEnemy(w, 'enemy.barkhide', 1.4, 0);
+    step(w, 2, { strikePressed: true, aimX: w.player.x + 5, aimY: w.player.y });
+    expect(w.traits.stars).toBe(0);
+  });
+
+  it('Ilunë: the fusion is ready again with every wave and every boss phase, and does not add up', () => {
+    const w = makeWorld(61, { character: 'char.ilune' });
+    const ev = record(w, ['trait']);
+    const count = (kind: string) => ev.trait.filter((t) => (t as { kind: string }).kind === kind).length;
+    const cast = () => {
+      w.ps.recharge = w.ps.castCooldown = w.ps.castIndex = 0;
+      w.ps.mana = w.stats.maxMana;
+      step(w, 1, { castHeld: true, aimX: w.player.x + 5, aimY: w.player.y });
+    };
+    cast();
+    cast();
+    expect(count('hybridWeave')).toBe(1);
+    rearmFusion(w);
+    rearmFusion(w);
+    expect(count('fusionReady')).toBe(1);
+    cast();
+    cast();
+    expect(count('hybridWeave')).toBe(2);
+  });
+
+  it('Ilunë: a room calls for it when a wave arrives', () => {
+    const w = makeWorld(61, { character: 'char.ilune' });
+    const room = w.floor.rooms.find((r) => r.type === 'combat' && r.waves.length > 1)!;
+    w.player.x = room.x + room.w / 2;
+    w.player.y = room.y + room.h / 2;
+    let waves = 0;
+    for (let i = 0; i < 60 / DT && waves < room.waves.length; i++) {
+      w.player.hp = w.player.maxHp;
+      w.traits.hybridRoom = room.index;
+      const before = w.rooms.state[room.index].wave;
+      step(w, 1);
+      if (w.rooms.state[room.index].wave > before) {
+        expect(w.traits.hybridRoom).toBe(-2);
+        waves++;
+      }
+      for (const a of [...w.actors]) if (a !== w.player && a.alive) hit(w, a, 1e6);
+    }
+    expect(waves).toBe(room.waves.length);
   });
 });
 

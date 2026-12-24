@@ -90,3 +90,23 @@ Interactions with the other elements follow from the statuses: a root from Winte
 **Measured** (pack of six walking, `simulateLoom`): against the better element alone, Briar Conduit 0.8 to 1.0 times, Gilded Blight 0.7 to 1.1, Winter Briar 0.9 to 1.0, Ashen Mirror 1.1 to 1.2, Debt Current 1.2 on one arc and 1.4 with Multishot (a third more casts, for 3.7 health per second). None is a damage build in disguise. The random Looms did not move (99th percentile 587, strongest 916).
 
 **Checked in pictures** (`node e2e/synergies.mjs`): all seven shapes are distinct. Fixed on the way: a Light lance whited out the foes it struck, so a wide lance now spreads the light of a narrow one instead of multiplying it. Sound was not judged by ear (no audio output here).
+
+## 4. Heroes: the same Loom, played another way
+
+Three traits worked by themselves: nothing the player did with the body changed them. Each now answers an action the hero already has; no trait number was raised.
+
+| Hero | Before | Now | Limits |
+|---|---|---|---|
+| **Kaizz**, threads and recharge | The next cast pulls in the threads within 4 m. While the Loom recharges there is no cast, so threads just lie there | A dash winds in every thread within 1.2 m of its path. While the Loom recharges, each one shortens **that** recharge by 6 % | One recharge never loses more than 60 % in all, however the threads were taken |
+| **Orin**, constellations | A star only for each 0.8 s without casting: the best play was to wait | A Weave Strike that lands aligns a star at once | One star per swing, three in all, none against an immune foe or an object |
+| **Ilunë**, spell fusion | One fusion per room, even in a room of three waves or a boss of three phases | The fusion is ready again with every wave and every boss phase | Not for summoned foes; unused fusions do not add up |
+
+Brann, Vessa and Sefa already act through the body (dash through foes, pay with health, dash through shots) and stay as they are. The new synergies fall differently on them because of it:
+
+- *Winter Briar* gives back half a dash: a new chain for Brann, another turned volley for Sefa, more threads for Kaizz; Orin gets only distance.
+- *Debt Current* returns mana for health: for Vessa, who pays the shortfall in health, it is the cheaper of two prices; for Orin, with 140 mana, it is a cost with little return.
+- *Nightfall Anchor* removes shots that Sefa would rather catch: with her it is a choice, with the others a shelter.
+- *Briar Conduit* and Brann's chain: the arc strikes one bound foe, the chain hands half of it to the others.
+
+**Acceptance.** (a) A test per row and per limit, in `tests/traits.test.ts`; (b) the gate of §1 still holds for Orin and Ilunë; (c) the trait text on the hero screen says it, in both languages; (d) each new moment can be seen and heard.
+

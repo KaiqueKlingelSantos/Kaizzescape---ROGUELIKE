@@ -78,7 +78,7 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   // Hero traits
   'trait.threads': {
     name: 'Fios',
-    description: 'Acertos podem deixar um fio brilhante no chão. Seu próximo lançamento puxa os fios a até 4 m; cada um corta 6% da próxima recarga do Tear.',
+    description: 'Acertos podem deixar um fio brilhante no chão. Seu próximo lançamento puxa os fios a até 4 m; cada um corta 6% da próxima recarga do Tear. Avance sobre os fios durante a recarga para encurtá-la na hora.',
   },
   'trait.chain_links': {
     name: 'Elos de Corrente',
@@ -90,7 +90,7 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   },
   'trait.constellation': {
     name: 'Constelação',
-    description: 'A cada 0,8 s sem lançar, uma estrela se alinha (até 3). Seu próximo lançamento as gasta: +25% de dano e +5% de chance crítica por estrela.',
+    description: 'A cada 0,8 s sem lançar, e a cada Golpe de trama que acerta, uma estrela se alinha (até 3). Seu próximo lançamento as gasta: +25% de dano e +5% de chance crítica por estrela.',
   },
   'trait.inverted_gravity': {
     name: 'Gravidade Invertida',
@@ -98,7 +98,7 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   },
   'trait.hybrid_weave': {
     name: 'Trama Híbrida',
-    description: 'Uma vez por sala, seus dois primeiros lançamentos se fundem: disparam juntos, levam os elementos dos dois grupos e custam 80% da soma.',
+    description: 'Em cada sala, e de novo a cada onda e fase de chefe, seus dois primeiros lançamentos se fundem: disparam juntos, levam os elementos dos dois grupos e custam 80% da soma.',
   },
 
   // Enemies and bosses

@@ -864,6 +864,9 @@ export class AudioEngine {
         this.hiss(this.sfxBus, 0.3, { gain: 0.12, type: 'bandpass', freq: 3000, endFreq: 400, q: 2 });
         this.tone(this.sfxBus, 90, 0.35, { wave: 'sawtooth', gain: 0.06, filter: 600, endFreq: 60 });
         break;
+      case 'fusionReady':
+        for (const [i, n] of [0, 7].entries()) this.tone(this.uiBus, 392 * Math.pow(2, n / 12), 0.3, { wave: 'sine', gain: 0.035, delay: i * 0.08 });
+        break;
       case 'hybridWeave':
         for (const n of [0, 7, 12]) this.tone(this.sfxBus, 392 * Math.pow(2, n / 12), 0.45, { wave: 'triangle', gain: 0.04, attack: 0.02 });
         break;

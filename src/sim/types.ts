@@ -488,7 +488,7 @@ export type TraitEventKind =
   | 'bloodPrice' | 'bloodHeal'
   | 'starAligned' | 'starsSpent'
   | 'gravityTurn'
-  | 'hybridWeave';
+  | 'hybridWeave' | 'fusionReady';
 
 /** `mana` and `boon` only drop from destructible objects (sim/props.ts). */
 export type PickupKind = 'gold' | 'heal' | 'mana' | 'boon';

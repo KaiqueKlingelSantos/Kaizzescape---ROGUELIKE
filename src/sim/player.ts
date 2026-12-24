@@ -8,7 +8,7 @@ import { moveActor, moveActorWith } from './motion';
 import { hitPropsArc, pushOffProps, shatterPropsAround } from './props';
 import { inBubble, inRootPatch, settleAfterDash } from './arena';
 import { spawnCast } from './spells';
-import { adjustRecharge, beginCast, dashContactReach, endCast, onDashContact, onDashStart, payShortfall, planCast } from './traits';
+import { adjustRecharge, beginCast, dashContactReach, endCast, onDashContact, onDashStart, onDashTick, onStrike, payShortfall, planCast } from './traits';
 import { DMG_DOT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER, type Actor } from './types';
 import { QueryBuffer } from '../core/spatialHash';
 import type { SimInput, World } from './world';
@@ -165,6 +165,7 @@ function updateDash(world: World, dt: number): void {
   p.vy = ps.dashDirY * world.stats.moveSpeed;
   ps.dashTime -= dt;
   if (ps.dashTime <= 0) settleAfterDash(world, p, ps.dashDirX, ps.dashDirY, ps.dashStartX, ps.dashStartY);
+  onDashTick(world);
   const reach = dashContactReach(world);
   if (reach > 0) {
     const near = world.queryTeamInto(TEAM_ENEMY, p.x, p.y, p.radius + reach, dashScratch);
@@ -201,6 +202,7 @@ function weaveStrike(world: World): void {
   // Objects give no strike mana: only a fight does.
   hitPropsArc(world, p.x, p.y, FEEL.strikeReach, p.facing, half, world.stats.strikeDamage * world.stats.damageMul);
   if (hits > 0) ps.mana = Math.min(world.stats.maxMana, ps.mana + FEEL.strikeManaPerHit * hits);
+  onStrike(world, hits);
   // Environmental interaction: strikes crack secret walls.
   world.rooms.tryRevealSecret(p.x + Math.cos(p.facing) * 1.2, p.y + Math.sin(p.facing) * 1.2, 1.4);
   world.events.emit('playerStrike', { x: p.x, y: p.y, angle: p.facing, hits });

@@ -7,7 +7,7 @@ import type { PlayerStats } from './relics';
  */
 export type HeroTrait =
   /** Kaizz: hits may leave glowing floor threads; the next cast pulls nearby threads to shorten the next Loom recharge. */
-  | { kind: 'threads'; dropChance: number; pullRadius: number; rechargeCutPerThread: number; maxRechargeCut: number; maxThreads: number; life: number }
+  | { kind: 'threads'; dropChance: number; pullRadius: number; windRadius: number; rechargeCutPerThread: number; maxRechargeCut: number; maxThreads: number; life: number }
   /** Brann: a dash through foes binds them; damage dealt to one bound foe is shared with the others. */
   | { kind: 'chainLinks'; maxBound: number; duration: number; share: number; reach: number }
   /** Vessa: a cast that lacks mana is paid in HP (never below 1); her Blood reactions heal her. */
@@ -64,10 +64,10 @@ export const CHARACTERS: CharacterDef[] = [
     startBag: ['sigil.multishot', 'sigil.glyph_mine'],
     complexity: 1,
     unlock: { kind: 'default' },
-    trait: { kind: 'threads', dropChance: 0.2, pullRadius: 4, rechargeCutPerThread: 0.06, maxRechargeCut: 0.6, maxThreads: 10, life: 8 },
+    trait: { kind: 'threads', dropChance: 0.2, pullRadius: 4, windRadius: 1.2, rechargeCutPerThread: 0.06, maxRechargeCut: 0.6, maxThreads: 10, life: 8 },
     traitText: {
       id: 'trait.threads', name: 'Threads',
-      description: 'Hits may leave a glowing thread on the floor. Your next cast pulls in threads within 4 m; each one cuts your next Loom recharge by 6%.',
+      description: 'Hits may leave a glowing thread on the floor. Your next cast pulls in threads within 4 m; each one cuts your next Loom recharge by 6%. Dash over threads while the Loom recharges to shorten that recharge at once.',
     },
   },
   {
@@ -109,7 +109,7 @@ export const CHARACTERS: CharacterDef[] = [
     trait: { kind: 'constellation', alignTime: 0.8, maxStars: 3, damagePerStar: 0.25, critPerStar: 0.05 },
     traitText: {
       id: 'trait.constellation', name: 'Constellation',
-      description: 'Every 0.8 s without casting aligns a star (up to 3). Your next cast spends them: +25% damage and +5% critical chance per star.',
+      description: 'Every 0.8 s without casting, and every Weave strike that lands, aligns a star (up to 3). Your next cast spends them: +25% damage and +5% critical chance per star.',
     },
   },
   {
@@ -137,7 +137,7 @@ export const CHARACTERS: CharacterDef[] = [
     trait: { kind: 'hybridWeave', costMul: 0.8 },
     traitText: {
       id: 'trait.hybrid_weave', name: 'Hybrid Weave',
-      description: 'Once per room, your first two casts fuse: they fire together, carry the elements of both groups and cost 80% of their sum.',
+      description: 'In each room, and again with every wave and boss phase, your first two casts fuse: they fire together, carry the elements of both groups and cost 80% of their sum.',
     },
   },
 ];
