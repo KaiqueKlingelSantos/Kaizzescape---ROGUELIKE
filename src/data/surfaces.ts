@@ -177,6 +177,7 @@ export const HEARTH_GROUND_LIGHT = {
   hallFacade: { radius: 5.5, strength: 0.8, warm: true },
   seamVeil: { radius: 3.6, strength: 0.7, warm: false },
   starTable: { radius: 3.6, strength: 0.7, warm: false },
+  lectern: { radius: 3.8, strength: 1, warm: true },
 } as const;
 
 export type LandmarkId =

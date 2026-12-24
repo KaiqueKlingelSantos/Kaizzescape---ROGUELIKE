@@ -1,5 +1,6 @@
 import type { Unsubscribe } from '../core/events';
 import type { RunFacts } from '../meta/progression';
+import { TEAM_ENEMY } from '../sim/types';
 import type { World } from '../sim/world';
 
 /**
@@ -13,6 +14,8 @@ export class RunTracker {
   shrinesAccepted = 0;
   maxGold = 0;
   loomFilled = false;
+  private readonly creatures = new Set<string>();
+  private readonly secretBiomes = new Set<string>();
   private trackingRoom = -1;
   private hurtInRoom = false;
   private readonly subs: Unsubscribe[] = [];
@@ -40,7 +43,7 @@ export class RunTracker {
         if (e.room === this.trackingRoom && !this.hurtInRoom) this.flawlessRooms++;
         this.trackingRoom = -1;
       }),
-      ev.on('secretRevealed', () => { this.secretsFound++; }),
+      ev.on('secretRevealed', () => { this.secretsFound++; this.secretBiomes.add(world.biome.id); }),
     );
   }
 
@@ -54,12 +57,15 @@ export class RunTracker {
     const run = this.world.run;
     if (run.gold > this.maxGold) this.maxGold = run.gold;
     if (!this.loomFilled && run.loom.length > 0 && run.loom.every(Boolean)) this.loomFilled = true;
+    // The codex writes down who was met, not who was beaten.
+    for (const a of this.world.actors) if (a.team === TEAM_ENEMY && a.def && !this.creatures.has(a.def.id)) this.creatures.add(a.def.id);
   }
 
   facts(victory: boolean): RunFacts {
     return {
       run: this.world.run, victory, secretsFound: this.secretsFound, flawlessRooms: this.flawlessRooms,
       shrinesAccepted: this.shrinesAccepted, maxGold: this.maxGold, loomFilled: this.loomFilled,
+      creaturesMet: [...this.creatures], secretBiomes: [...this.secretBiomes],
     };
   }
 

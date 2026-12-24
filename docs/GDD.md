@@ -168,6 +168,10 @@ Graph-first: critical path start → 4–6 combat rooms → boss; branches: shop
 
 Common criteria: every screen operable by mouse, keyboard and gamepad; no hover-only info; text ≥ 18 px at 1080p and UI scale 80–150%; all strings from the localization table (EN + PT-BR); rarity shown by color **and** frame/label.
 
+### The Chronicles
+
+The first visit to a portal opens an illustrated codex that tells the world's story and presents its guardian; a hero's unlock opens theirs. It is short, skippable at any moment, and changes no stat, reward or run. The lectern in the Hearth keeps every chapter found. Prototype: the Forgotten Forest and Orin (`docs/chronicles/CHRONICLES_SPEC.md`).
+
 ## 11. Art Direction
 
 - **Look:** stylized low-poly 3D built procedurally in code (no third-party art assets), saturated magic against a desaturated, foggy forest; strong rim/emissive accents on actors; HDR bloom only on magic and threats.

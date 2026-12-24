@@ -6,7 +6,7 @@ import type { Floor } from '../world/dungeon';
 import { applyActorShader, createActorUniforms } from './actorShader';
 import { disposeTree } from './dispose';
 import { GATE_STRETCH, gatePieces, windowPane, type GateId } from './kits/hearthGates';
-import { anvil, armillary, cabin, crates, festoon, fireWheel, flames, forge, hall, hearthFire, stall, starTable } from './kits/hearthStations';
+import { anvil, armillary, cabin, crates, festoon, fireWheel, flames, forge, hall, hearthFire, lectern, stall, starTable } from './kits/hearthStations';
 import { breath, hammerCycle } from './procAnim';
 import { hubInlay } from './hubInlay';
 import { join } from './sculpt';
@@ -74,6 +74,9 @@ class Batch {
   }
 }
 
+/** A seam's answer when its chronicle opens. */
+const SURGE = { seconds: 2.4, gain: 1.6 } as const;
+
 /** Places pieces in a local frame: origin on the floor, +z the front, turned by `yaw` about y. */
 class Frame {
   private readonly base = new THREE.Matrix4();
@@ -123,6 +126,7 @@ export class HearthView {
   private rings: THREE.Mesh | null = null;
   private readonly fine: boolean;
   private time = 0;
+  private surging: { cell: number; left: number } | null = null;
   /** The middle of the stations (sim tiles): the center of the menu backdrop's camera loop. */
   private readonly plaza = { x: 0, y: 0 };
 
@@ -163,6 +167,25 @@ export class HearthView {
     for (const v of this.veils) this.lights.open.value[v.cell] = open(v.target) ? 1 : 0;
   }
 
+  /** One swell of light in a seam's window and thread as its chronicle opens. Steady with "Reduce flashing". */
+  surge(target: string): void {
+    const v = this.veils.find((x) => x.target === target);
+    if (!v || this.reduceFlashing) return;
+    this.surging = { cell: v.cell, left: SURGE.seconds };
+  }
+
+  private updateSurge(dt: number): void {
+    const s = this.surging;
+    if (!s) return;
+    s.left = Math.max(0, s.left - dt);
+    const k = 1 - s.left / SURGE.seconds;
+    // Rises in the first third and settles over the rest: one swell, never a flicker.
+    const lift = k < 0.33 ? k / 0.33 : 1 - (k - 0.33) / 0.67;
+    const veil = this.veils.find((v) => v.cell === s.cell)!;
+    this.lights.color.value[s.cell].setHex(veil.color).multiplyScalar(1 + SURGE.gain * lift * lift * (3 - 2 * lift));
+    if (s.left === 0) this.surging = null;
+  }
+
   /**
    * The menu backdrop's camera offset from the hero (`px`, `py`) at time `t` (sim tiles), written into `out`: a loop
    * of `HEARTH_LOOK.backdrop.radius` around the middle of the stations (spec D14). Allocates nothing; pass a fixed
@@ -190,6 +213,7 @@ export class HearthView {
     this.veilMaterial.color.setScalar(1 + pulse(t, 'seamVeil', rf));
     this.glowMaterial.color.setScalar(1 + pulse(t, 'decorGlow', rf));
     this.lights.time.value = t;
+    this.updateSurge(dt);
     if (!rf) this.lights.flow.value = t * SEAM_WINDOW.flow;
     // The flames lick upward (shape, not brightness): two slow sines under 1.5 Hz.
     if (this.flames) {
@@ -259,6 +283,9 @@ export class HearthView {
         return 0;
       case 'crate':
         return 0.35;
+      case 'lectern':
+        return yawToward(-0.35, 1); // toward its reader, with the open pages still in the camera's view
+
       default: {
         const s = this.stationCenter(p.station!);
         return yawToward(s.x - x, s.z - z);
@@ -280,6 +307,7 @@ export class HearthView {
       case 'crate': return this.place(crates(), x, z, yaw);
       case 'hallFacade': return this.place(hall(this.fine), x, z, yaw);
       case 'starTable': return this.place(starTable(this.fine), x, z, yaw);
+      case 'lectern': return this.place(lectern(), x, z, yaw);
       case 'hearthFire': return this.place(hearthFire(this.fine), x, z, yaw);
       case 'threadsmith': return this.garrow(x, z, yaw);
       case 'peddler': return this.sel(x, z, yaw);

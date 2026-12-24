@@ -107,11 +107,11 @@ async function keyboardMouseFlow(browser) {
   await page.click('#btn-start-run');
   let s = await waitState(state, (x) => x.state === 'run' && x.hub === true, 5000);
   check('choosing a hero returns to the Hearth', s.state === 'run' && s.hub === true && s.hero === 'char.kaizz', `${s.state} · ${s.hero}`);
+  // The first visit reads the Forest's chronicle; its last page starts the expedition (docs/chronicles/CHRONICLES_SPEC.md).
   await station(page, 'station.seam.forgotten_forest');
-  await page.waitForSelector('.seam-panel');
-  await page.waitForTimeout(400);
+  await page.waitForSelector('.chronicle.opened');
   await page.screenshot({ path: path.join(artifacts, '02b-seam.png') });
-  await page.click('#btn-enter-seam');
+  await page.click('#btn-book-skip');
   s = await waitState(state, (x) => x.state === 'run' && x.hub === false, 6000);
   check('the Forest seam starts an expedition', s.state === 'run' && s.expedition === 'biome.forgotten_forest' && s.floors === 1, `room ${s.room} · ${s.expedition}`);
 
@@ -251,9 +251,13 @@ async function gamepadFlow(browser) {
   await page.evaluate(() => window.__kzs.stage.station('station.seam.forgotten_forest'));
   await page.waitForTimeout(250);
   await press(GAMEPAD_INTERACT);
-  await page.waitForSelector('.seam-panel');
-  await page.waitForTimeout(300);
-  await press(0); // A on "Begin the expedition" (autofocused)
+  await page.waitForSelector('.chronicle.opened');
+  // A reads the Forest's chronicle page by page; on the last one it begins the expedition.
+  for (let i = 0; i < 6; i++) {
+    await page.waitForFunction(() => document.querySelectorAll('.book > .spread').length === 1);
+    await press(0);
+    await page.waitForTimeout(200);
+  }
   s = await waitState(state, (x) => x.state === 'run' && x.hub === false, 8000);
   check('gamepad: A goes menu → Hearth → hero select → Hearth → seam → expedition', s.state === 'run' && s.hub === false, `${s.state} · ${s.expedition}`);
   const start = await state();
@@ -474,8 +478,10 @@ async function expeditionFlow(browser) {
   const profile = () => page.evaluate(() => window.__kzs.profile());
   const seam = async (id) => {
     await station(page, `station.seam.${id}`);
-    await page.waitForSelector('.seam-panel');
+    await page.waitForSelector('.seam-panel, .chronicle.opened');
     await page.waitForTimeout(300);
+    // An open world whose chronicle was never read opens the codex in place of its panel (CHRONICLES_SPEC R3).
+    if (await page.locator('.chronicle.opened').count()) return 'chronicle';
     return page.locator('[data-seam-state]').getAttribute('data-seam-state');
   };
   const close = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(350); };
@@ -489,9 +495,9 @@ async function expeditionFlow(browser) {
   await close();
   const traversal = await seam('traversal');
   await close();
-  check('fresh profile: only the Forest seam is open', forest === 'new' && catacombs === 'sealed' && traversal === 'sealed' && enter === 0, `${forest}, ${catacombs}, ${traversal}`);
+  check('fresh profile: only the Forest seam is open', forest === 'chronicle' && catacombs === 'sealed' && traversal === 'sealed' && enter === 0, `${forest}, ${catacombs}, ${traversal}`);
   await seam('forgotten_forest');
-  await page.click('#btn-enter-seam');
+  await page.click('#btn-book-skip');
   await waitState(state, (x) => x.state === 'run' && x.hub === false, 8000);
   await page.evaluate(() => window.__kzs.clear());
   let s = await waitState(state, (x) => x.state === 'results', 20000);

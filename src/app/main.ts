@@ -3,9 +3,15 @@ import '@fontsource/cinzel/700.css';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/inter/800.css';
+import '@fontsource/eb-garamond/500.css';
+import '@fontsource/eb-garamond/500-italic.css';
+import '@fontsource/eb-garamond/600.css';
+import '@fontsource/eb-garamond/600-italic.css';
 import '../ui/styles.css';
+import '../ui/chronicles/chronicles.css';
 import { AudioEngine } from '../audio/audio';
 import { ECONOMY, ROOMS } from '../data/balance';
+import { BIOME_BY_ID } from '../data/biomes';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { bossTitleOf, getEnemy } from '../data/enemies';
 import { Autopilot } from '../dev/autopilot';
@@ -37,7 +43,15 @@ import { MapScreen } from '../ui/map';
 import { CharacterSelect, ChoiceScreen, loomPadHint, MainMenu, PauseScreen, ResultScreen, SettingsScreen, ShrineScreen } from '../ui/menus';
 import { PathScreen } from '../ui/path';
 import { FusionScreen } from '../ui/fusion';
-import { SeamScreen, VendorScreen } from '../ui/hearthScreens';
+import { seamKitText, SeamScreen, VendorScreen } from '../ui/hearthScreens';
+import { chapterOf } from '../narrative/chapters';
+import { markRead, opensBook, pendingReveals } from '../narrative/progress';
+import type { ChapterDef, HeroChapter } from '../narrative/types';
+import { BookScreen, type BookOptions } from '../ui/chronicles/book';
+import { CodexScreen, type CodexShelf } from '../ui/chronicles/codex';
+import { chapterName } from '../ui/chronicles/pages';
+import { startPassage, type Passage } from '../ui/chronicles/passage';
+import { HeroRevealScreen } from '../ui/chronicles/reveal';
 import { seamTargetName } from '../ui/hearthText';
 import { SanctumScreen, type SanctumTab } from '../ui/sanctum';
 import type { UiContext } from '../ui/context';
@@ -54,6 +68,8 @@ import { DRAW_BUDGET, TRIANGLE_BUDGET } from '../data/quality';
  */
 const VERSION = '0.1.0';
 const DT = 1 / 60;
+/** How long a portal flares before its chronicle opens over it. */
+const PORTAL_ANSWER_MS = 420;
 
 type AppState = 'menu' | 'run' | 'results';
 
@@ -122,6 +138,10 @@ class App implements UiContext {
   });
   /** Only the latest run start goes ahead (a second click while a hero file loads replaces the first). */
   private runStartToken = 0;
+  /** The picture between a chronicle's last page and the floor it opens on, while it covers the window. */
+  private passage: Passage | null = null;
+  /** The canvas was cleared by a resize: draw the next frame even behind a book. */
+  private redraw = true;
   private acc = 0;
   private last = performance.now();
   private time = 0;
@@ -348,6 +368,7 @@ class App implements UiContext {
     const biome = world.biome;
     this.hud.toast(contentName(biome.id, biome.name), 'good big');
     this.platform.setPresence(contentName(biome.id, biome.name));
+    this.greetNewHeroes();
   }
 
   /** Builds the next floor from the same RunState and presents it, keeping the run tracker. */
@@ -417,7 +438,7 @@ class App implements UiContext {
     const current = this.menuCharacter;
     const select = new CharacterSelect(this, {
       preview: (id) => this.lineup?.focus(id),
-      unlocked: () => this.lineup?.refreshUnlocks(),
+      unlocked: () => { this.lineup?.refreshUnlocks(); this.revealHeroes(() => {}); },
       choose: (id) => { void this.startHearth(id, 'station.hall'); },
       // Browsing does not change the hero: only "choose" does. This also replaces a choice still loading.
       back: () => { void this.startHearth(current, 'station.hall'); },
@@ -577,9 +598,112 @@ class App implements UiContext {
       this.closeModal(screen);
     };
     if (def.kind === 'starTable') screen = new SanctumScreen(this, 'constellation', leave);
-    else if (def.kind === 'seam') screen = new SeamScreen(this, def.target!, hero, () => this.enterSeam(def.target!, hero), leave);
+    else if (def.kind === 'codex') { this.openCodex(); return; }
+    else if (def.kind === 'seam') {
+      const target = def.target!;
+      const chapter = chapterOf(target);
+      if (chapter && seamOpen(this.profile, target) && opensBook(this.profile, target)) { this.openChronicle(chapter, hero); return; }
+      const reread = chapter && seamOpen(this.profile, target) ? () => { this.closeModal(screen); this.openChronicle(chapter, hero); } : undefined;
+      screen = new SeamScreen(this, target, hero, () => this.enterSeam(target, hero), leave, reread);
+    }
     else screen = new VendorScreen(this, def.kind, hero, leave);
     this.openModal(screen);
+  }
+
+  // ---------------------------------------------------------------- chronicles (spec docs/chronicles/CHRONICLES_SPEC.md)
+  private newBook(chapter: ChapterDef, opt: Pick<BookOptions, 'mode' | 'facts' | 'begin' | 'leave'>): BookScreen {
+    const still = prefersReducedMotion();
+    const m = (BIOME_BY_ID.get(chapter.id) ?? BIOME_BY_ID.get('biome.hearth')!).music;
+    this.audio.readingMusic(m);
+    return new BookScreen(chapter, { ...opt, profile: this.profile, sound: (cue) => this.audio.book(cue), still, dust: this.profile.settings.quality !== 'low' });
+  }
+
+  /** The portal's ceremony: its chronicle, then the expedition it stands for. Closing the book changes nothing (R4). */
+  private openChronicle(chapter: ChapterDef, hero: string): void {
+    this.session?.view.hearth?.surge(chapter.id);
+    let book: BookScreen;
+    const close = () => {
+      this.runStartToken++;
+      this.audio.readingMusic(null);
+      this.closeModal(book);
+    };
+    book = this.newBook(chapter, {
+      mode: 'portal', facts: seamKitText(this.profile, chapter.id), leave: close,
+      begin: (picture) => this.beginFromBook(chapter, hero, picture),
+    });
+    this.input.gameplayEnabled = false;
+    // The portal answers first; then the codex rises over it.
+    const s = this.session;
+    window.setTimeout(() => {
+      if (this.state === 'run' && this.session === s && this.stack.size === 0) this.stack.push(book);
+      else this.audio.readingMusic(null);
+    }, prefersReducedMotion() ? 0 : PORTAL_ANSWER_MS);
+  }
+
+  /** The last picture fills the window, the floor is built behind it, and the picture lets it through. */
+  private beginFromBook(chapter: ChapterDef, hero: string, picture: HTMLElement | null): void {
+    if (this.passage || !enterSeam(this.profile, chapter.id)) return;
+    markRead(this.profile, chapter.id);
+    this.saveProfile();
+    this.audio.book('passage');
+    this.audio.readingMusic(null);
+    const last = chapter.pages[chapter.pages.length - 1].plate;
+    const passage = startPassage(document.body, last, picture?.getBoundingClientRect() ?? null, chapterName(chapter), chapter.light, prefersReducedMotion());
+    this.passage = passage;
+    // The covered window hides the exchange of worlds; two frames later the new one has been drawn.
+    void passage.covered.then(() => this.startExpedition(hero, chapter.id)).finally(() => {
+      requestAnimationFrame(() => requestAnimationFrame(() => { passage.release(); this.passage = null; }));
+    });
+  }
+
+  private openCodex(shelf: CodexShelf = 'biome'): void {
+    this.audio.readingMusic(BIOME_BY_ID.get('biome.hearth')!.music);
+    this.audio.book('rise');
+    let index: CodexScreen;
+    index = new CodexScreen(this.profile, shelf, (chapter) => {
+      const book = this.newBook(chapter, {
+        mode: 'codex',
+        leave: () => {
+          book.noteCreatures();
+          markRead(this.profile, chapter.id);
+          this.saveProfile();
+          this.stack.remove(book);
+          index.refresh();
+        },
+      });
+      this.stack.push(book);
+    }, () => { this.audio.readingMusic(null); this.closeModal(index); });
+    this.input.gameplayEnabled = false;
+    this.stack.push(index);
+  }
+
+  /** Heroes who joined since the codex was last opened, one after the other (R9). `done` runs when none is left. */
+  private revealHeroes(done: () => void): void {
+    const id = pendingReveals(this.profile)[0];
+    const chapter = id ? chapterOf(id) as HeroChapter : null;
+    if (!chapter) { this.audio.readingMusic(null); done(); return; }
+    this.audio.readingMusic(BIOME_BY_ID.get('biome.hearth')!.music);
+    this.audio.book('reveal');
+    let screen: Screen;
+    const next = () => { this.saveProfile(); this.stack.remove(screen); this.revealHeroes(done); };
+    screen = new HeroRevealScreen(chapter, this.profile, prefersReducedMotion(), () => {
+      this.saveProfile();
+      this.stack.remove(screen);
+      screen = this.newBook(chapter, { mode: 'hero', leave: () => { markRead(this.profile, chapter.id); next(); } });
+      this.stack.push(screen);
+    }, next);
+    this.input.gameplayEnabled = false;
+    this.stack.push(screen);
+  }
+
+  /** On arrival in the Hearth, after the floor is on screen. */
+  private greetNewHeroes(): void {
+    if (!pendingReveals(this.profile).length) return;
+    this.revealHeroes(() => {
+      if (this.stack.size || this.state !== 'run') return;
+      this.input.gameplayEnabled = true;
+      this.input.flush();
+    });
   }
 
   private enterSeam(target: string, hero: string): void {
@@ -672,6 +796,7 @@ class App implements UiContext {
   // ---------------------------------------------------------------- frame loop
   private resize(): void {
     this.renderer.resize(window.innerWidth, window.innerHeight);
+    this.redraw = true;
     this.updateUiScale();
   }
 
@@ -784,6 +909,8 @@ class App implements UiContext {
     this.input.update(rawDt);
     this.handleGlobalInput();
     const s = this.session;
+    // Behind an open book the last frame stays on the canvas: nothing to draw until it closes or the window changes.
+    const held = !this.redraw && !!this.stack.top?.hidesWorld;
     if (s) {
       const w = s.world;
       const frozen = !s.demo && !!this.stage?.frozen;
@@ -829,17 +956,18 @@ class App implements UiContext {
       }
       // A frozen capture stage keeps rendering the exact same frame.
       const viewDt = frozen ? 0 : rawDt;
-      s.view.update(viewDt, this.aim.x, this.aim.y);
+      if (!held) s.view.update(viewDt, this.aim.x, this.aim.y);
       s.binder?.update();
       if (!s.demo && this.state === 'run') this.hud.update(viewDt, this.renderer.iso, window.innerWidth, window.innerHeight, this.rootPx);
-    } else if (this.lineup) {
+    } else if (this.lineup && !held) {
       this.lineup.update(rawDt);
       this.renderer.update(rawDt);
     }
     this.hud.updateToasts(s && !s.demo && this.stage?.frozen ? 0 : rawDt);
     this.numbers.update(s && !s.demo && this.stage?.frozen ? 0 : rawDt, this.renderer.iso, window.innerWidth, window.innerHeight);
     this.stack.update(rawDt);
-    this.renderer.render();
+    if (!held) this.renderer.render();
+    this.redraw = false;
     this.perf?.frame(wallDt);
   };
 
@@ -909,9 +1037,10 @@ class App implements UiContext {
   }
 
   /** Debug (?debug=1): takes the exit portal of the current floor, so the end of a run can be checked quickly. */
-  debugClear(): boolean {
+  debugClear(boss = false): boolean {
     const w = this.session?.world;
     if (!w || this.session!.demo || w.hub) return false;
+    if (boss) w.run.noteBossDefeated(w.biome.bossId);
     w.rooms.interact({ id: w.nextId(), kind: 'exitPortal', x: w.player.x, y: w.player.y, room: w.floor.bossRoom, used: false, price: 0, itemId: null, choices: [], paid: false });
     return true;
   }
@@ -972,7 +1101,7 @@ function boot(): void {
     return;
   }
   if (DEBUG) {
-    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET, triangles: { ...TRIANGLE_BUDGET } }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: () => app.debugClear(), profile: () => structuredClone(app.profile), relicIds: () => RELICS.map((r) => r.id) };
+    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET, triangles: { ...TRIANGLE_BUDGET } }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: (boss?: boolean) => app.debugClear(boss), profile: () => structuredClone(app.profile), patchProfile: (patch: Partial<Profile>) => { Object.assign(app.profile, structuredClone(patch)); }, relicIds: () => RELICS.map((r) => r.id) };
   }
   if (loading) {
     loading.classList.add('hide');

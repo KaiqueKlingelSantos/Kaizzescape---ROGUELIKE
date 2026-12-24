@@ -82,6 +82,7 @@
   - one seam per biome, opened in order by first clears, with tiered difficulty and a catch-up kit;
   - today's six-floor run kept as the Traversal;
   - save schema v3 with a migration that keeps reached content.
+- **The Chronicles** (`docs/chronicles/`): an illustrated codex per world and hero. **Partial:** prototype with the Forest and Orin; five worlds and five heroes wait for the owner's approval.
 - Relic synergies, events, curses and a heat/difficulty ladder.
 - Daily seeded run and leaderboards (Steam).
 

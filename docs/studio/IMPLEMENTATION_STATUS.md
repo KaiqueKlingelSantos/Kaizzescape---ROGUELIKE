@@ -34,6 +34,8 @@ As of 2026-12-24. Status words are defined in `QUALITY_GATES.md` §1.
 | 5 | Visual overhaul, boss arenas (a figure in the floor of each) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/`; owner's review |
 | 5 | Visual overhaul, Prison Heart (rooms, arena, throne, the Hollow Sovereign) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/`; owner's review |
 | 5 | Health, mana and boss bars | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/UI_UX_AUDIT.md`, "Bars" |
+| 5 | The Chronicles: codex, Forest chapter, Orin's chapter and reveal | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/chronicles/`; `tests/chronicles.test.ts`, `e2e/chronicles.mjs` |
+| 5 | The Chronicles: five worlds and five heroes left | NÃO INICIADA | Waits for the prototype's approval |
 | 5 | Onboarding, accessibility gaps | NÃO INICIADA | |
 | 6 | Measurements on a real GPU and a Steam Deck | BLOQUEADA | Needs the hardware |
 | 7 | CI, error handling, final QA | NÃO INICIADA | |

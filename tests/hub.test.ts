@@ -130,12 +130,12 @@ describe("The Weavers' Hearth floor (spec H3, D11)", () => {
     for (let y = 0; y < a.height; y++) expect([a.map.get(0, y), a.map.get(a.width - 1, y)]).toEqual([Tile.Wall, Tile.Wall]);
   });
 
-  it('holds exactly one station per definition: Forge, Peddler, Star Table, Hall and a seam per biome plus the Traversal', () => {
+  it('holds exactly one station per definition: Forge, Peddler, Star Table, Hall, Codex and a seam per biome plus the Traversal', () => {
     const floor = hearthFloor();
     const ids = floor.stations!.map((s) => s.id).sort();
     expect(ids).toEqual(HEARTH_STATIONS.map((s) => s.id).sort());
     const kinds = HEARTH_STATIONS.map((s) => s.kind);
-    for (const k of ['forge', 'peddler', 'starTable', 'hall'] as const) expect(kinds.filter((x) => x === k)).toHaveLength(1);
+    for (const k of ['forge', 'peddler', 'starTable', 'hall', 'codex'] as const) expect(kinds.filter((x) => x === k)).toHaveLength(1);
     const seamTargets = HEARTH_STATIONS.filter((s) => s.kind === 'seam').map((s) => s.target);
     expect(seamTargets).toEqual([...SEAMS.map((s) => s.biomeId), TRAVERSAL.id]);
   });

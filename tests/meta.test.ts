@@ -42,7 +42,7 @@ describe('Save system', () => {
     const body = JSON.stringify(v1data);
     store.setItem('kaizzescape.profile', JSON.stringify({ format: 'kzs', version: 1, savedAt: '2026-01-01', checksum: checksum(body), data: v1data }));
     const loaded = new SaveStore(store).load();
-    expect(SAVE_VERSION).toBe(4);
+    expect(SAVE_VERSION).toBe(5);
     expect(loaded.echoes).toBe(33);
     expect(loaded.history).toEqual([]);
     expect(loaded.settings.music).toBe(0.2);

@@ -3,11 +3,12 @@ import { HEARTH_STATION_BY_ID, TRAVERSAL, type HearthUpgrade } from '../data/hea
 import { HERO_STATS } from './heroStats';
 import { contentName, t, type StringKey } from './i18n';
 
-const KIND_KEY: Record<'forge' | 'peddler' | 'starTable' | 'hall', StringKey> = {
+const KIND_KEY: Record<'forge' | 'peddler' | 'starTable' | 'hall' | 'codex', StringKey> = {
   forge: 'station.forge',
   peddler: 'station.peddler',
   starTable: 'station.starTable',
   hall: 'station.hall',
+  codex: 'station.codex',
 };
 
 /**

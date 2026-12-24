@@ -173,6 +173,8 @@ export interface Screen {
   readonly root: HTMLElement;
   /** Gameplay simulation keeps running under this screen (e.g. none of the current screens). */
   readonly passThrough?: boolean;
+  /** The screen covers the world: its last frame stays on the canvas and nothing is drawn behind (long reads). */
+  readonly hidesWorld?: boolean;
   onShow?(): void;
   onHide?(): void;
   /** Return true when the screen consumed the navigation event. */

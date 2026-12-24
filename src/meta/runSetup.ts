@@ -1,3 +1,4 @@
+import { noteRun } from '../narrative/progress';
 import { EXPEDITION, expeditionPlan, SEAM_BY_BIOME } from '../data/hearth';
 import type { FloorPlan } from '../data/runPlan';
 import type { Profile } from '../save/save';
@@ -42,6 +43,7 @@ export interface SettledRun {
 export function settleRun(profile: Profile, facts: RunFacts): SettledRun {
   const biomeId = facts.run.expeditionBiome;
   const outcome = applyRun(profile, facts);
+  noteRun(profile, facts);
   if (biomeId === null) return { outcome, expedition: null };
   const seam = SEAM_BY_BIOME.get(biomeId);
   const paid = facts.victory && seam !== undefined && seamOpen(profile, biomeId);

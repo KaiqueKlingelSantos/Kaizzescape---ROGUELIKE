@@ -2,6 +2,20 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-24 — The Chronicles, prototype
+
+**Status: Implemented, awaiting the owner's approval before the other chapters.** Spec: `docs/chronicles/CHRONICLES_SPEC.md`. State per item: `docs/chronicles/IMPLEMENTATION_STATUS.md`.
+
+**Built:**
+- **A codex that opens at the portal.** On the first visit the Forest tells its story in six illustrated spreads, ends on Thornveil, and its last picture becomes the real floor. It can be skipped at any moment; later visits show the usual panel.
+- **Hero chapters.** Defeating Thornveil unlocks Orin as before, and the return to the Hearth now reveals the hero and opens the chapter.
+- **A lectern in the Hearth** with the chapters, creature records and sealed pages that open from what the player did.
+- **Pictures drawn from the game's own models**, with a separate layer for their lights.
+
+Save version 5, migrated from 4 with nothing lost. New font: EB Garamond (OFL). No balance change.
+
+**Verified:** typecheck clean; 1,271 unit tests passed (8 opt-in probes skipped); bench 12/12; build OK; the seven browser flows of the game 78/78; the Chronicles flows and page audits with no failure (journey 15/15, book 8/8, six windows); 28 scenes within the render budgets; Hearth soak stable over 3 runs.
+
 ## 2026-12-24 — Fair combat
 
 **Status: Implemented, awaiting the owner's review.** Spec and measurements: `docs/specs/FAIR_COMBAT.md`.

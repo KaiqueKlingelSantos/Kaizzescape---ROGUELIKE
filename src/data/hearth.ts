@@ -137,7 +137,7 @@ export function expeditionPlan(biomeId: string): FloorPlan[] {
 /** The hub's run plan: one floor of kind 'hub' (a World needs a RunState; nothing in the Hearth ends a run). */
 export const HEARTH_PLAN: FloorPlan[] = [{ biomeId: HEARTH_BIOME_ID, kind: 'hub' }];
 
-export type HearthStationKind = 'forge' | 'peddler' | 'starTable' | 'hall' | 'seam';
+export type HearthStationKind = 'forge' | 'peddler' | 'starTable' | 'hall' | 'codex' | 'seam';
 
 /** A place in the Hearth the player walks up to: Interact there opens its screen (presentation, steps H3b–H5). */
 export interface HearthStationDef {
@@ -159,6 +159,7 @@ export const HEARTH_STATIONS: readonly HearthStationDef[] = [
   { id: 'station.peddler', kind: 'peddler', glyph: 'P', target: null },
   { id: 'station.star_table', kind: 'starTable', glyph: 'S', target: null },
   { id: 'station.hall', kind: 'hall', glyph: 'H', target: null },
+  { id: 'station.codex', kind: 'codex', glyph: 'C', target: null },
   ...SEAMS.map((s, i) => ({ id: `station.seam.${s.biomeId.replace(/^biome\./, '')}`, kind: 'seam' as const, glyph: String(i + 1), target: s.biomeId })),
   { id: 'station.seam.traversal', kind: 'seam', glyph: 'T', target: TRAVERSAL.id },
 ];
@@ -199,8 +200,8 @@ export const HEARTH_LAYOUT: readonly string[] = [
   '###o.3........................#######',
   '###........................##########',
   '###.........................#########',
-  '###o........................#########',
-  '###o2.......................#....####',
+  '###o.....................o..#########',
+  '###o2..................C....#....####',
   '###o.............oo..............####',
   '##...............oo..............####',
   '##...........................H..ooo##',
@@ -222,7 +223,7 @@ export const HEARTH_LAYOUT: readonly string[] = [
 ];
 
 export type HearthPropKind =
-  | 'seamVeil' | 'forge' | 'anvil' | 'cabin' | 'stall' | 'crate' | 'hallFacade' | 'starTable' | 'hearthFire' | 'threadsmith' | 'peddler' | 'gateFoot';
+  | 'seamVeil' | 'forge' | 'anvil' | 'cabin' | 'stall' | 'crate' | 'hallFacade' | 'starTable' | 'hearthFire' | 'threadsmith' | 'peddler' | 'gateFoot' | 'lectern';
 
 /** What stands on a block of `o` tiles in `HEARTH_LAYOUT` (presentation: render/hearthView.ts builds it). */
 export interface HearthPropDef {
@@ -272,5 +273,6 @@ export const HEARTH_PROPS: readonly HearthPropDef[] = [
   { kind: 'peddler', x: 28, y: 9, w: 1, h: 1, station: 'station.peddler' },
   { kind: 'hallFacade', x: 32, y: 19, w: 3, h: 3, station: 'station.hall' },
   { kind: 'starTable', x: 19, y: 31, w: 2, h: 2, station: 'station.star_table' },
+  { kind: 'lectern', x: 25, y: 15, w: 1, h: 1, station: 'station.codex' },
   { kind: 'hearthFire', x: 17, y: 17, w: 2, h: 2, station: null },
 ];

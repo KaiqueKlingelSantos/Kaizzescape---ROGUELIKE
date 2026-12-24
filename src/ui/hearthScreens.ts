@@ -1,3 +1,4 @@
+import type { Profile } from '../save/save';
 import { BIOME_BY_ID } from '../data/biomes';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { ENEMY_BY_ID } from '../data/enemies';
@@ -114,7 +115,7 @@ const STATE_ICON: Record<SeamState, string> = { sealed: 'lock', new: 'star', ope
 export class SeamScreen implements Screen {
   readonly root: HTMLElement;
 
-  constructor(ctx: UiContext, target: string, heroId: string, enter: () => void, private readonly leave: () => void) {
+  constructor(ctx: UiContext, target: string, heroId: string, enter: () => void, private readonly leave: () => void, read?: () => void) {
     const p = ctx.profile;
     const traversal = target === TRAVERSAL.id;
     const state: SeamState = traversal ? (!traversalOpen(p) ? 'sealed' : p.wins > 0 ? 'cleared' : 'open') : seamState(p, target);
@@ -131,7 +132,7 @@ export class SeamScreen implements Screen {
       const cleared = state === 'cleared';
       const boss = ENEMY_BY_ID.get(BIOME_BY_ID.get(target)?.bossId ?? '');
       fact('seam.depth', t('seam.depthValue', { n: seam.tier + 1, total: SEAMS.length }));
-      fact('seam.boss', cleared && boss ? contentName(boss.id, boss.name) : t('seam.bossUnknown'));
+      fact('seam.boss', boss && (cleared || p.chronicles.read.includes(target)) ? contentName(boss.id, boss.name) : t('seam.bossUnknown'));
       if (p.biomeBest[target] !== undefined) fact('seam.best', formatTime(p.biomeBest[target]));
       fact('seam.reward', cleared ? t('seam.rewardPaid') : t('seam.rewardValue', { n: seam.firstClearEchoes }));
       if (seam.tier > 0) fact('seam.clearBonus', t('seam.rewardValue', { n: EXPEDITION.clearPerTier * seam.tier }));
@@ -154,6 +155,7 @@ export class SeamScreen implements Screen {
         ),
         h('div', { class: 'row end' },
           navButton(t('common.back'), leave, 'btn ghost', sealed ? { 'data-autofocus': true } : {}),
+          read ? navButton(t('book.readAgain'), read, 'btn', { id: 'btn-read-chronicle' }) : null,
           sealed ? null : navButton(t(traversal ? 'seam.enterTraversal' : 'seam.enter'), enter, 'btn primary big', { id: 'btn-enter-seam', 'data-autofocus': true }),
         ),
       ),
@@ -164,6 +166,9 @@ export class SeamScreen implements Screen {
     this.leave();
   }
 }
+
+/** What an expedition through this seam starts with, for the chronicle's last page. */
+export const seamKitText = (p: Profile, target: string): string => t('seam.kitLine', { kit: kitText(expeditionKit(p, target)) });
 
 function kitText(kit: RunKit): string {
   const parts: string[] = [];

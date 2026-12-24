@@ -1,0 +1,89 @@
+# The Chronicles — Lore Bible
+
+> Phase 2. Rules for every text of the codex. **[game]** is already in the game or its approved documents. **[adopted]** comes from the proposal in `CHARACTER_LORE.md` and is used here. **[new]** is written for the Chronicles. The owner's review of the prototype is also the review of the [adopted] and [new] facts used in it.
+
+## 1. The world in one page
+
+- **The Weave** is what reality is made of. Magic is pulling a thread of it. [game]
+- **The Loomkeepers** wove spells into objects that could be handed to someone else: **sigils**. [game]
+- **What frightened a king** was not power. It was that a sigil works for anyone who holds it. [new]
+- **The shelter.** Ilunë, the first Weaver, was asked for a place that nothing could enter. She wove it and gave her face to the pattern as its keystone. [adopted]
+- **The Folding.** The Hollow Sovereign turned the shelter inside out: a place that nothing can leave. He folded five places into it as walls, and wound his own heart in the middle. This is **the Unwoven**. [game + new]
+- **Wardens.** Each layer was given a keeper who already loved it, because no other jailer never sleeps. [new] Every boss is someone who would not leave.
+- **Echoes** are memories of escapes. [game] Every escape that failed left one.
+- **The Hearth** is the one pocket the Folding missed. Kaizz keeps it open. [game + new]
+
+## 2. Timeline
+
+There are no dates. Characters count in events, and the order never changes.
+
+| Order | Event | Who knows |
+|---|---|---|
+| 1 | The Weave; the first tree of the Forest grows | Ilunë |
+| 2 | Ilunë teaches; the academies of the Ruins are built | Ilunë, the Archivist |
+| 3 | Osmery hangs its first lamp; the Choir tunes its first bell; the Regents sign for their watch | Thornveil, Morvane, Hemora |
+| 4 | Orin finds a star that is in no chart | Orin, the Archivist |
+| 5 | The Sovereign asks for a shelter | Ilunë |
+| 6 | **The Folding.** Kaizz, away on an errand, is folded last | All |
+| 7 | Wardens are appointed. Brann carries the keys in | Brann |
+| 8 | Each layer goes wrong in its own way (§4) | The Wardens |
+| 9 | Orin walks into the Forest after the star; the roots close | Orin, Thornveil |
+| 10 | Brann hears a lullaby in the Catacombs and lays the keys down | Brann |
+| 11 | Kaizz wakes. The game begins | The player |
+
+## 3. Rules of the world
+
+1. Magic always takes something: attention, blood, a name, a face. No free miracle.
+2. The Unwoven keeps things as they were on the day they were folded. That is why the bells still answer and the machines still run.
+3. It cannot make anything new. Every creature is something that was there, put to another use.
+4. A Warden who falls comes back, because the layer remembers its keeper. What stays changed is the road behind. [new] This is why bosses can be fought again and portals stay open.
+5. Nobody in the Unwoven knows everything. When two characters disagree, both versions are kept and the codex says whose each one is.
+
+## 4. The layers
+
+| Biome | Before the Folding | What went wrong | What the Warden wants | Unanswered |
+|---|---|---|---|---|
+| Forgotten Forest | **Osmery** [new], a shrine-city around the first tree. Travelers hung a lamp and said where they were going | The lamp wardens were told to keep everyone safe until the Sovereign returned. They stood until trees grew through them | Thornveil: to never lose another traveler | Who lights the lamps now? |
+| Abyssal Catacombs | The Choir sang the dead to sleep | Someone rang the last note too soon | Morvane: to finish the song | Which cell knew Brann's lullaby? |
+| Crimson Citadel | Nine Regents and a wall that never fell | The watch was signed for forever, and forever arrived | Hemora: to be relieved of duty by someone worthy | What is outside the wall? |
+| Arcane Ruins | The academies | The catalogue was declared complete, so anything new had to be a mistake | The Archivist: to file the last loose page | Who wrote the page? |
+| Void Dimension | Nothing. It is the gap the fold left | Torn things fall in and do not land | The Unraveler: to learn how the world was sewn, to sew it back | Can it? |
+| Prison Heart | The shelter's keystone | A king wove himself a body out of stolen threads and nothing moved in | The Sovereign: to be somebody | Whose name is he wearing? |
+
+Only the Forest's row is final. The others are outlines for Phase 4 and may change before they are written.
+
+## 5. The Forest in full
+
+- **Osmery's custom.** Whoever slept there hung a lamp on the first tree and said aloud where they were going. If a lamp went dim, the city went to look for its owner.
+- **The order.** On the day of the Folding the Sovereign chose the lamp wardens and said: keep them safe until I come back. He did not come back.
+- **The cut.** Thornveil, the last of them, cut the first tree. With no tree to remember them, the lost might be allowed to go home. The tree's memory needed somewhere to live and moved into the one who held the axe.
+- **The cage.** The ribs are not armor for his heart. The heart is the tree's. It shows only when he calls on it: the cage opens while he casts.
+- **What he wants.** He is not keeping the way out from the travelers. He is keeping the travelers from the way out, because the last one he let go never sent word.
+- **Creatures** are Osmery's habits without its people (rule 3): Thornlings are the running of children, Sporecasters the lamp-lighters' round, the Barkhide a wall still being built, the Hollow Shaman a voice calling names, the Lantern Stag the city's search party. The Stag heals whoever is about to go out, and does not ask whose side they are on.
+- **Link to Orin.** Orin hung a lamp on the way in. It is the one that never dimmed.
+
+## 6. The heroes
+
+| Hero | Wants | Will not say | Tied to |
+|---|---|---|---|
+| Kaizz | The way out and the name back | That every rescue makes leaving harder | Ilunë (teacher's teacher), Your Echo |
+| Brann | To open every door he locked | How many there were | The Catacombs' lullaby |
+| Vessa | To end the creed, not the people | That Hemora once praised Vessa's hands | Hemora |
+| Orin | To chart the prison's sky and find where it ends | Why the star was never reported a second time | The Archivist, Thornveil |
+| Sefa | To know whether "down" still exists for her | That she liked falling | The Archivist's shelves |
+| Ilunë | To unmake the prison without unmaking those inside | What the Sovereign's voice sounded like | Everyone |
+
+**Orin in full.** Archivist of the Ruins; reads spells as constellations. The Archivist, Orin's superior, still had two hands then. Orin found a star that no chart held and was told to erase it, because the catalogue was complete. Orin copied it onto the inside of a sleeve instead. After the Folding the star was still there and nothing else in the sky was, so Orin followed it into the Forest.
+*The star's secret* (only once the Void is cleared): it is not a star. It is a hole, the one place where the fold does not meet. What is on the other side stays open.
+
+## 7. Writing guide
+
+- Six short pages at most, 45 to 80 words each. One idea per page. A page must survive being skipped.
+- Begin with a thing, a person or an act. Never with an evil, a darkness, a destiny or a prophecy.
+- One concrete detail nobody would guess, on every page.
+- State a sad thing plainly and move on. No adjective does the work of a fact.
+- End every chapter on a line that changes what the player will look at when the portal opens.
+- Bosses: what they love comes before what they do. Never give a weakness or an attack the fight does not have, and never explain the fight like a manual.
+- Portuguese is written, not translated: same facts, its own rhythm.
+- Banned: ancient evil, darkness consumed, chosen one, "your destiny awaits", "legend says", rhetorical questions in a row.
+- Two chapters never share an opening pattern, a closing pattern or a central image.

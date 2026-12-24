@@ -8,7 +8,7 @@ import type { DeliveryKind } from '../data/sigils';
  * and cooldowns, a bus mixer (master → compressor; music / sfx / ui), and a generative adaptive
  * soundtrack whose layers crossfade by game state. Everything is created lazily after a user gesture.
  */
-export type MusicState = 'silent' | 'menu' | 'explore' | 'combat' | 'boss' | 'victory' | 'defeat';
+export type MusicState = 'silent' | 'menu' | 'explore' | 'combat' | 'boss' | 'victory' | 'defeat' | 'codex';
 
 export interface AudioVolumes {
   master: number;
@@ -29,6 +29,9 @@ const ELEMENT_TINT: Record<ElementId, { freq: number; wave: OscillatorType; nois
   blood: { freq: 146, wave: 'sine', noise: 0.3, filter: 800 },
   gravity: { freq: 70, wave: 'sine', noise: 0.15, filter: 500 },
 };
+
+/** The codex (see AudioEngine.book). */
+export type BookCue = 'rise' | 'open' | 'turn' | 'reveal' | 'close' | 'passage';
 
 interface Voice { until: number }
 
@@ -106,6 +109,46 @@ export class AudioEngine {
 
   setMusic(state: MusicState, rootMidi = 50, bpm = 92): void {
     this.music?.setState(state, rootMidi, bpm);
+  }
+
+  /** The quiet reading of the codex, in the key of the chapter's world; null gives the room its music back. */
+  readingMusic(at: { root: number; bpm: number } | null): void {
+    this.music?.read(at);
+  }
+
+  /** The codex (Chronicles spec §2): leather, parchment and a low chord. Noise and sine only, on the interface volume. */
+  book(cue: BookCue): void {
+    if (!this.allow(`book-${cue}`, 2, 0.08, 0.6)) return;
+    const bus = this.uiBus;
+    const paper = (delay: number, gain: number) => {
+      this.hiss(bus, 0.34, { gain, freq: 900, endFreq: 5200, q: 0.7, attack: 0.09, delay });
+      this.hiss(bus, 0.09, { gain: gain * 0.8, freq: 2600, endFreq: 900, q: 0.8, delay: delay + 0.36 });
+    };
+    switch (cue) {
+      case 'rise':
+        this.hiss(bus, 0.9, { gain: 0.05, type: 'lowpass', freq: 240, endFreq: 900, attack: 0.4 });
+        for (const [i, n] of [0, 7, 12].entries()) this.tone(bus, 147 * Math.pow(2, n / 12), 1.5, { wave: 'sine', gain: 0.05, attack: 0.25, delay: i * 0.09 });
+        break;
+      case 'open':
+        this.tone(bus, 120, 0.16, { wave: 'triangle', gain: 0.12, endFreq: 60, filter: 500 });
+        this.tone(bus, 2100, 0.07, { wave: 'triangle', gain: 0.025 });
+        paper(0.12, 0.1);
+        break;
+      case 'turn': paper(0, 0.12); break;
+      case 'reveal':
+        paper(0, 0.1);
+        this.tone(bus, 55, 1.6, { wave: 'sine', gain: 0.17, attack: 0.05, endFreq: 41, delay: 0.24 });
+        for (const [i, n] of [0, 3, 7, 14].entries()) this.tone(bus, 147 * Math.pow(2, n / 12), 1.5, { wave: 'triangle', gain: 0.045, attack: 0.18, filter: 1600, delay: 0.24 + i * 0.07 });
+        break;
+      case 'close':
+        this.hiss(bus, 0.16, { gain: 0.07, freq: 1600, endFreq: 500 });
+        this.tone(bus, 98, 0.24, { wave: 'triangle', gain: 0.15, endFreq: 48, filter: 420, delay: 0.1 });
+        break;
+      case 'passage':
+        this.hiss(bus, 1.5, { gain: 0.09, freq: 260, endFreq: 1900, q: 0.6, attack: 0.7 });
+        for (const [i, n] of [0, 7, 12, 19].entries()) this.tone(bus, 110 * Math.pow(2, n / 12), 1.9, { wave: 'sine', gain: 0.05, attack: 0.5, delay: i * 0.1 });
+        break;
+    }
   }
 
   /** Voice limiting: max concurrent instances and minimum spacing per sound key. */
@@ -913,14 +956,32 @@ class GenerativeMusic {
     this.layers = { pad: mk(), bass: mk(), arp: mk(), drums: mk() };
   }
 
+  /** The room's music, kept while a chronicle is read over it. */
+  private room: { state: MusicState; root: number; bpm: number } | null = null;
+
+  read(at: { root: number; bpm: number } | null): void {
+    if (at) {
+      const room = this.room ?? { state: this.state, root: this.root, bpm: this.bpm };
+      this.room = null;
+      this.setState('codex', at.root, at.bpm);
+      this.room = room;
+      return;
+    }
+    const room = this.room;
+    if (!room) return;
+    this.room = null;
+    this.setState(room.state, room.root, room.bpm);
+  }
+
   setState(state: MusicState, root: number, bpm: number): void {
+    if (this.room) { this.room = { state, root, bpm }; return; }
     this.root = root;
     this.bpm = bpm;
     if (state === this.state) return;
     this.state = state;
     const levels: Record<MusicState, [number, number, number, number]> = {
       silent: [0, 0, 0, 0], menu: [0.5, 0, 0.25, 0], explore: [0.45, 0.15, 0.3, 0.08],
-      combat: [0.35, 0.5, 0.4, 0.45], boss: [0.4, 0.6, 0.45, 0.6], victory: [0.5, 0.2, 0.4, 0.1], defeat: [0.35, 0, 0.1, 0],
+      combat: [0.35, 0.5, 0.4, 0.45], boss: [0.4, 0.6, 0.45, 0.6], victory: [0.5, 0.2, 0.4, 0.1], defeat: [0.35, 0, 0.1, 0], codex: [0.42, 0, 0.12, 0],
     };
     const [pad, bass, arp, drums] = levels[state];
     const t = this.ctx.currentTime;

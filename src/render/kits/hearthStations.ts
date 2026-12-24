@@ -286,3 +286,22 @@ export function festoon(from: Vec3, to: Vec3, colors: readonly [number, number])
   }
   return out;
 }
+
+/** The codex on its lectern: a root-carved post, a sloping desk, the open book and the lamp that is always left on. */
+export function lectern(): Geo[] {
+  const tilt: Vec3 = [0.52, 0, 0];
+  const page = (s: number): Geo => put(paint(block(0.33, 0.035, 0.44, { seed: 4 + s }), surface({ base: 0xd9c08c, mottle: 0xa88a57, mottleSize: 5, edge: 0.3, seed: 6 })), [0.17 * s, 1.265, 0.03], [0.52, 0, -0.1 * s]);
+  const pieces = [
+    stone(turned([[0, 0], [0.46, 0], [0.46, 0.09], [0.34, 0.15], [0, 0.15]], 9, { wobble: 0.03, seed: 8 }), 5),
+    wood(limb([[0, 0.12, 0], [0.05, 0.5, -0.03], [-0.03, 0.82, 0.02], [0, 1.12, 0]], [0.15, 0.09, 0.1, 0.17], { sides: 7, rings: 9 }), 9),
+    ...[0.4, 2.5, 4.6].map((a, i) => wood(limb([[0.05 * Math.cos(a), 0.5, 0.05 * Math.sin(a)], [0.17 * Math.cos(a), 0.3, 0.17 * Math.sin(a)], [0.36 * Math.cos(a), 0.13, 0.36 * Math.sin(a)]], [0.05, 0.05, 0.02], { sides: 5, rings: 5 }), 10 + i)),
+    put(wood(block(0.92, 0.06, 0.66, { seed: 3 }), 3, 0.9), [0, 1.17, 0], tilt),
+    put(wood(block(0.92, 0.07, 0.05, { seed: 5 }), 5), [0, 1.05, 0.31], tilt),
+    put(paint(block(0.74, 0.03, 0.5, { seed: 2 }), surface({ base: 0x5a3324, mottle: 0x2c1812, edge: 0.6, seed: 2 })), [0, 1.225, 0.01], tilt),
+    page(-1), page(1),
+    brass(limb([[0.42, 1.2, -0.2], [0.56, 1.5, -0.3], [0.5, 1.86, -0.24], [0.3, 1.92, -0.12]], [0.026, 0.022, 0.02, 0.018], { sides: 5, rings: 8 })),
+    ...lamp(0.3, 1.93, -0.12, WINDOW, 1.3),
+  ];
+  // A little larger than life: it is found by its lamp and its open pages from across the plaza.
+  return pieces.map((g) => g.scale(1.28, 1.2, 1.28));
+}

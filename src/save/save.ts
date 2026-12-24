@@ -1,7 +1,9 @@
 import { ACTIONS, cloneBindings, DEFAULT_BINDINGS, type Bindings } from '../input/input';
 import { QUALITY_PRESETS, type QualityPreset } from '../data/quality';
 import { CHARACTER_BY_ID } from '../data/characters';
+import { ENEMY_BY_ID } from '../data/enemies';
 import { HEARTH_UPGRADE_BY_ID, SEAM_BY_BIOME } from '../data/hearth';
+import { chapterOf } from '../narrative/chapters';
 
 /**
  * Profile persistence: versioned envelope { format, version, savedAt, checksum, data } in a key-value
@@ -9,7 +11,7 @@ import { HEARTH_UPGRADE_BY_ID, SEAM_BY_BIOME } from '../data/hearth';
  * wrapper later). Writes keep the previous good save as a backup; loads verify the checksum and fall
  * back to the backup, then to a fresh profile, never crashing on corrupt data. Migrations run in order.
  */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 const KEY = 'kaizzescape.profile';
 const BACKUP_KEY = 'kaizzescape.profile.bak';
 /** A save written by a newer version of the game, set aside before this version writes its own. */
@@ -80,7 +82,25 @@ export interface Profile {
   hearth: Record<string, number>;
   /** The hero of the last run started, preselected on the hero select; null before the first run. */
   lastCharacter: string | null;
+  /** What the codex knows (spec docs/chronicles/CHRONICLES_SPEC.md §5). */
+  chronicles: ChroniclesSave;
   settings: Settings;
+}
+
+/** Facts the codex reads its pages from (`narrative/progress.ts`): ids and counts only. */
+export interface ChroniclesSave {
+  /** Chapters finished, skipped or started from: their portal no longer opens the book by itself. */
+  read: string[];
+  /** Extra pages and creature records already looked at, as `<chapter>/<page>` (the others are marked new). */
+  seen: string[];
+  heroesRevealed: string[];
+  /** Enemy ids of the bosses defeated and of the creatures met. */
+  bosses: string[];
+  creatures: string[];
+  /** Biomes in which a secret room was found. */
+  secrets: string[];
+  /** Runs with at least one room cleared, per hero. */
+  heroRuns: Record<string, number>;
 }
 
 export function defaultSettings(language: Language = 'en'): Settings {
@@ -95,7 +115,8 @@ export function defaultProfile(language: Language = 'en'): Profile {
   return {
     echoes: 0, totalEchoes: 0, runs: 0, wins: 0, bestTime: 0, totalKills: 0, unlockedCharacters: ['char.kaizz'],
     constellation: [], discoveredSigils: [], discoveredRelics: [], achievements: [], history: [],
-    biomesCleared: [], biomeBest: {}, seamsEntered: [], hearth: {}, lastCharacter: null, settings: defaultSettings(language),
+    biomesCleared: [], biomeBest: {}, seamsEntered: [], hearth: {}, lastCharacter: null,
+    chronicles: { read: [], seen: [], heroesRevealed: [], bosses: [], creatures: [], secrets: [], heroRuns: {} }, settings: defaultSettings(language),
   };
 }
 
@@ -155,6 +176,22 @@ const MIGRATIONS: Record<number, Migration> = {
     const inferred = inferCleared(d);
     const add = (v: unknown) => [...new Set([...inferred, ...(Array.isArray(v) ? v : [])])];
     return { ...d, biomesCleared: add(d.biomesCleared), seamsEntered: add(d.seamsEntered) };
+  },
+  // v4 had no codex. Heroes already unlocked are not news; bosses and expeditions are read from what the save proves.
+  // Creatures and secrets start empty: an older save cannot say which ones it met.
+  4: (d) => {
+    const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+    const bossOf: Record<string, string> = {
+      'ach.warden_slain': 'enemy.warden', 'ach.archivist_slain': 'enemy.archivist', 'ach.sovereign_slain': 'enemy.sovereign',
+      'biome.forgotten_forest': 'enemy.warden', 'biome.abyssal_catacombs': 'enemy.morvane', 'biome.crimson_citadel': 'enemy.hemora',
+      'biome.arcane_ruins': 'enemy.archivist', 'biome.void_dimension': 'enemy.unraveler', 'biome.prison_heart': 'enemy.sovereign',
+    };
+    const bosses = [...list(d.biomesCleared), ...list(d.achievements)].map((id) => bossOf[id as string]).filter(Boolean);
+    const heroRuns: Record<string, number> = {};
+    for (const r of list(d.history) as Array<Partial<RunRecord> | null>) {
+      if (r && typeof r.character === 'string' && (r.rooms ?? 0) > 0) heroRuns[r.character] = (heroRuns[r.character] ?? 0) + 1;
+    }
+    return { ...d, chronicles: { read: [], seen: [], heroesRevealed: list(d.unlockedCharacters), bosses, creatures: [], secrets: [], heroRuns } };
   },
 };
 
@@ -305,6 +342,7 @@ function sanitize(d: Record<string, unknown>): Profile {
     seamsEntered: unique(strs(d.seamsEntered, []).filter((id) => SEAM_BY_BIOME.has(id))),
     hearth: sanitizeHearth(d.hearth),
     lastCharacter: typeof d.lastCharacter === 'string' && CHARACTER_BY_ID.has(d.lastCharacter) ? d.lastCharacter : null,
+    chronicles: sanitizeChronicles(d.chronicles),
     settings: {
       master: range(s.master, ds.master, 0, 1), music: range(s.music, ds.music, 0, 1), sfx: range(s.sfx, ds.sfx, 0, 1), ui: range(s.ui, ds.ui, 0, 1),
       shake: range(s.shake, ds.shake, 0, 1.5), hitStop: typeof s.hitStop === 'boolean' ? s.hitStop : ds.hitStop,
@@ -350,6 +388,25 @@ function sanitizeRecord(v: unknown): RunRecord | null {
 
 function unique(list: string[]): string[] {
   return [...new Set(list)];
+}
+
+/** Known ids only, each once; expedition counts as whole numbers above zero. */
+function sanitizeChronicles(v: unknown): ChroniclesSave {
+  const c = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const ids = (key: string, known: (id: string) => boolean) => unique((Array.isArray(c[key]) ? c[key] : []).filter((x): x is string => typeof x === 'string' && known(x)));
+  const enemy = (id: string) => ENEMY_BY_ID.has(id);
+  const heroRuns: Record<string, number> = {};
+  for (const [id, n] of Object.entries((c.heroRuns && typeof c.heroRuns === 'object' ? c.heroRuns : {}) as Record<string, unknown>)) {
+    if (CHARACTER_BY_ID.has(id) && typeof n === 'number' && Number.isFinite(n) && n >= 1) heroRuns[id] = Math.floor(n);
+  }
+  return {
+    read: ids('read', (id) => chapterOf(id) !== null),
+    seen: ids('seen', (id) => chapterOf(id.split('/')[0]) !== null),
+    heroesRevealed: ids('heroesRevealed', (id) => CHARACTER_BY_ID.has(id)),
+    bosses: ids('bosses', enemy), creatures: ids('creatures', enemy),
+    secrets: ids('secrets', (id) => SEAM_BY_BIOME.has(id)),
+    heroRuns,
+  };
 }
 
 /** Best times for known biomes only, positive finite seconds. */

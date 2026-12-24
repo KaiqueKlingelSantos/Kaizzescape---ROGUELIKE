@@ -15,3 +15,7 @@ own source code.
 3. Inter (weights 400, 600, 800), via @fontsource/inter 5.3.0 — UI typeface
    Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
    License: SIL Open Font License 1.1 — see Inter-OFL-1.1.txt
+
+4. EB Garamond (weights 500, 600, with italics), via @fontsource/eb-garamond 5.3.1 — typeface of the codex
+   Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)
+   License: SIL Open Font License 1.1 — see EB-Garamond-OFL-1.1.txt
