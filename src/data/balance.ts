@@ -59,6 +59,32 @@ export const COMBAT = {
   orbitalCap: 96,
 } as const;
 
+/** Limits and prices of the synergies that change what a spell does (docs/specs/LOOM_2.md §3; rules in sim/synergies.ts). */
+export const SYNERGY = {
+  /** Briar Conduit: part of the discharging hit that each rooted foe takes. */
+  conduitDamage: 1,
+  /** Gilded Blight: venom stacks taken, seconds between harvests. */
+  harvestStacks: 5,
+  harvestPause: 0.5,
+  /** Nightfall Anchor: seconds between two blasts that swallow shots. */
+  swallowPause: 1.5,
+  /** Winter Briar: seconds rooted, part of a dash given back, seconds between two of those, pause per foe after the root. */
+  thornRoot: 2,
+  thornDash: 0.5,
+  thornPause: 1,
+  thornFoePause: COMBAT.freezeImmunity,
+  /** Debt Current: most mana and the health one returning arc is worth. */
+  returnMax: 8,
+  returnHealth: 2,
+  /** Ashen Mirror: part of the lance's damage per tick, seconds per tick, half width (m), lines alive at once. */
+  lineDamage: 0.2,
+  lineTick: 0.5,
+  lineWidth: 0.45,
+  maxLines: 3,
+  /** Silent Command: how far from the aim a foe can stand and still be the target (m). */
+  commandRadius: 4,
+} as const;
+
 export const ECONOMY = {
   sigilPrice: { common: 35, uncommon: 60, rare: 100, epic: 160, legendary: 240 } as Record<Rarity, number>,
   relicPrice: 140,

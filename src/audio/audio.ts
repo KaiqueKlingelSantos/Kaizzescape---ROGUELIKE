@@ -238,6 +238,41 @@ export class AudioEngine {
     this.hiss(this.sfxBus, 0.4, { gain: 0.1, type: 'bandpass', freq: 800, endFreq: 4000, attack: 0.1 });
   }
 
+  /** A synergy did something (LOOM_2 §3): short, and quieter than a reaction. */
+  synergy(id: string): void {
+    if (!this.allow(id, 1, 0.12, 0.3)) return;
+    switch (id) {
+      case 'syn.briar_conduit': // wood cracking over a spark
+        this.hiss(this.sfxBus, 0.07, { gain: 0.14, type: 'bandpass', freq: 900, q: 5 });
+        this.hiss(this.sfxBus, 0.05, { gain: 0.1, type: 'bandpass', freq: 1500, q: 6, delay: 0.06 });
+        this.tone(this.sfxBus, 1500, 0.09, { wave: 'square', gain: 0.025, endFreq: 600 });
+        break;
+      case 'syn.gilded_blight':
+        for (const [i, n] of [0, 7].entries()) this.tone(this.sfxBus, 1175 * Math.pow(2, n / 12), 0.3, { wave: 'sine', gain: 0.045, delay: i * 0.07 });
+        break;
+      case 'syn.nightfall_anchor': // everything drops away
+        this.tone(this.sfxBus, 190, 0.4, { wave: 'sine', gain: 0.13, endFreq: 42 });
+        this.hiss(this.sfxBus, 0.3, { gain: 0.08, type: 'lowpass', freq: 1400, endFreq: 120 });
+        break;
+      case 'syn.winter_briar': // glass under strain
+        for (const [i, f] of [2350, 2780, 2090].entries()) this.tone(this.sfxBus, f, 0.12, { wave: 'triangle', gain: 0.03, delay: i * 0.045, endFreq: f * 1.06 });
+        this.hiss(this.sfxBus, 0.16, { gain: 0.05, type: 'highpass', freq: 5200 });
+        break;
+      case 'syn.debt_current': // one heartbeat
+        this.tone(this.sfxBus, 74, 0.12, { wave: 'sine', gain: 0.16, endFreq: 50 });
+        this.tone(this.sfxBus, 66, 0.16, { wave: 'sine', gain: 0.12, endFreq: 44, delay: 0.13 });
+        break;
+      case 'syn.ashen_mirror':
+        this.hiss(this.sfxBus, 0.7, { gain: 0.07, type: 'highpass', freq: 3200, endFreq: 1800, attack: 0.05 });
+        break;
+      case 'syn.silent_command':
+        this.tone(this.sfxBus, 988, 0.35, { wave: 'sine', gain: 0.035 });
+        break;
+      default:
+        break;
+    }
+  }
+
   kill(elite: boolean, boss: boolean): void {
     if (boss) {
       // A boss pair falls on the same tick: one death knell, not two stacked.

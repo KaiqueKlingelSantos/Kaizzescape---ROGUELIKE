@@ -3,6 +3,7 @@ import { COMBAT, FEEL } from '../data/balance';
 import type { World } from '../sim/world';
 import { length } from '../core/math';
 import { onPlayerHitEnemy } from '../sim/traits';
+import { harvestVenom, rootInThorns } from '../sim/synergies';
 import { crownGuarded, onArchivistHit, onHemoraHit } from '../sim/bossRules';
 import { applyLinkShares, onAdoptingHit, onMendHit, resistOf, shareLinkedDamage } from '../sim/enemyRules';
 import {
@@ -17,7 +18,7 @@ import {
 export function makePacket(p: Partial<DamagePacket> & { amount: number; sourceTeam: number }): DamagePacket {
   return {
     elements: [], potency: 1, critChance: 0, critMul: 2, sourceX: 0, sourceY: 0, knockback: 0,
-    lifesteal: 0, chillBonus: 0, root: false, flags: 0, ...p,
+    lifesteal: 0, chillBonus: 0, root: false, flags: 0, weave: null, ...p,
   };
 }
 
@@ -103,6 +104,8 @@ export interface QueuedReaction {
   distinct: number;
   /** Incoming element that set the reaction off (null for shock arcs). */
   element: ElementId | null;
+  /** Shock arcs: radius within which every Rooted foe is reached (0: the nearest foes, as usual). */
+  conduit: number;
 }
 
 function findReaction(target: Actor, element: ElementId): ReactionDef | null {
@@ -138,6 +141,10 @@ export function applyStatus(world: World, target: Actor, element: ElementId, p: 
       if (st.stacks[S.chilled] >= 5) {
         st.stacks[S.chilled] = 0;
         st.time[S.chilled] = 0;
+        if (p.weave?.thornFreeze) {
+          rootInThorns(world, target, c);
+          break;
+        }
         setTime(target, 'frozen', 1.4 * c);
         st.power[S.frozen] = 1.4 * c + COMBAT.freezeImmunity; // internal cooldown, decays in tickStatuses
         world.events.emit('status', { targetId: target.id, status: 'frozen' });
@@ -255,6 +262,8 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   // A weaver's thread spreads player damage over the linked allies (the shares land after this hit).
   if (fromPlayer && target.rule?.linkOwner) amount = shareLinkedDamage(world, target, amount, p);
 
+  if (p.weave && p.weave.harvestMana > 0 && !(p.flags & DMG_DOT)) harvestVenom(world, target, p.weave.harvestMana);
+
   // Reactions (at most one per hit, queued to avoid recursion).
   if (!(p.flags & DMG_NO_REACT) && target.reactionCd <= 0) {
     for (const e of p.elements) {
@@ -266,7 +275,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
         target.status.time[S[c]] = 0;
         target.status.stacks[S[c]] = 0;
       }
-      world.reactionQueue.push({ def: r, kind: 'reaction', targetId: target.id, x: target.x, y: target.y, base: amount / luck, team: p.sourceTeam, stacks, distinct, element: e });
+      world.reactionQueue.push({ def: r, kind: 'reaction', targetId: target.id, x: target.x, y: target.y, base: amount / luck, team: p.sourceTeam, stacks, distinct, element: e, conduit: 0 });
       target.reactionCd = COMBAT.reactionCooldown;
       break;
     }
@@ -274,7 +283,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   // Damage passed along Brann's chains never discharges: the arc would be shared again, without end.
   if (hasStatus(target, 'shocked') && !(p.flags & (DMG_SHOCK_ARC | DMG_REACTION | DMG_DOT | DMG_LINKED))) {
     target.status.time[S.shocked] = 0; // consumed: one arc per application
-    world.reactionQueue.push({ def: null, kind: 'shockArc', targetId: target.id, x: target.x, y: target.y, base: amount, team: p.sourceTeam, stacks: 0, distinct: 0, element: null });
+    world.reactionQueue.push({ def: null, kind: 'shockArc', targetId: target.id, x: target.x, y: target.y, base: amount, team: p.sourceTeam, stacks: 0, distinct: 0, element: null, conduit: p.weave?.conduitRadius ?? 0 });
   }
 
   if (!(p.flags & DMG_NO_STATUS)) for (const e of p.elements) applyStatus(world, target, e, p, p.amount);

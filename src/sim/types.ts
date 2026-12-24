@@ -1,3 +1,4 @@
+import type { SynergyEffects } from '../data/synergies';
 import type { ElementId, ReactionId, StatusId } from '../data/elements';
 import { STATUS_IDS } from '../data/elements';
 import type { AttackDef, EnemyDef } from '../data/enemies';
@@ -302,6 +303,15 @@ export interface DamagePacket {
   chillBonus: number;
   root: boolean;
   flags: number;
+  /** Synergies of the cast this damage comes from (null for everything else, so a synergy cannot set off another). */
+  weave: Readonly<Required<SynergyEffects>> | null;
+}
+
+/** A burning line on the ground (Ashen Mirror). */
+export interface EmberLine extends BeamSegment {
+  life: number;
+  maxLife: number;
+  packet: DamagePacket;
 }
 
 export const DMG_NO_REACT = 1;
@@ -341,6 +351,8 @@ export interface Projectile {
    * copied element); its core stays dark, so it still reads as a threat. Player projectiles ignore it.
    */
   tint: boolean;
+  /** Fired by a boss: no synergy of the player removes it. */
+  boss: boolean;
   pullRadius: number;
   bounceBurst: number;
   areaMul: number;
@@ -428,6 +440,9 @@ export interface Summon {
   detonate: boolean;
   /** Widens what it leaves behind (Expansion). */
   areaMul: number;
+  /** Shoots at the foe nearest to the weaver's aim (Silent Command), and the last one it was told to. */
+  obeyAim: boolean;
+  commandedId: number;
   /** Stays where it was placed instead of circling the player (totems). */
   anchored?: boolean;
   /** Projectiles per shot, fanned out (default 1). */
@@ -529,6 +544,8 @@ export interface SimEvents {
   /** One per foe that set the reaction off; `lead` marks the first of those that share one burst. */
   reaction: { x: number; y: number; id: ReactionId; name: string; color: number; radius: number; lead: boolean };
   /** `gain` dims a fan of beams that share one origin, whose light adds up (1 when absent). */
+  /** A synergy did something, from (x, y) to (toX, toY); `value` is the mana, radius or seconds it was worth. */
+  synergy: { id: string; x: number; y: number; toX: number; toY: number; value: number };
   beam: { segments: BeamSegment[]; color: number; width: number; gain?: number };
   chainArc: { points: Array<{ x: number; y: number }>; color: number };
   status: { targetId: number; status: StatusId };

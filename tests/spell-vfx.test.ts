@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { cappedHdr, VFX } from '../src/data/artDirection';
 import { ELEMENT_IDS, ELEMENTS, REACTIONS } from '../src/data/elements';
-import { ELEMENT_VFX, HIT_READS, RAW_VFX, REACTION_VFX, type EmitterSpec } from '../src/data/spellVfx';
+import { ELEMENT_VFX, HIT_READS, RAW_VFX, REACTION_VFX, SYNERGY_VFX, type EmitterSpec } from '../src/data/spellVfx';
+import { getSynergy } from '../src/data/synergies';
 import { applyDamage, makePacket } from '../src/combat/damage';
 import { contactPoint, hitRead, ResidueBudget } from '../src/render/spellVfx';
 import { DMG_NO_STATUS, TEAM_PLAYER } from '../src/sim/types';
@@ -70,6 +71,18 @@ describe('spell VFX catalog (Phase 5, art bible §8.1)', () => {
       if (r.radius >= 1.5) expect(v.clearCenter, `${r.id} keeps the target visible`).toBeGreaterThanOrEqual(0.2);
     }
     expect(shapes.size).toBe(REACTIONS.length);
+  });
+
+  it('every synergy that announces itself has its own motion, inside the budget (LOOM_2 §3)', () => {
+    const cues = Object.entries(SYNERGY_VFX);
+    expect(cues).toHaveLength(7);
+    for (const [id, v] of cues) {
+      expect(getSynergy(id).id).toBe(id);
+      expect(v.count, id).toBeLessThanOrEqual(B.reaction.count);
+      expect(v.life * 1.1, id).toBeLessThanOrEqual(B.reaction.life);
+      expect(cappedHdr(v.color, v.hdr), id).toBeLessThanOrEqual(v.hdr);
+    }
+    expect(new Set(cues.map(([, v]) => v.motion)).size).toBe(cues.length);
   });
 
   it('every reaction stays far below the old blob (50 particles at size 0.32, HDR 2.8): audit R1', () => {

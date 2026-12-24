@@ -16,6 +16,7 @@ import { createPlayerState, updatePlayer, type PlayerState } from './player';
 import { updateProjectiles } from './projectiles';
 import { createProps, updateProps, type Prop } from './props';
 import { RoomDirector } from './rooms';
+import { createWeaveState, updateWeave, type WeaveState } from './synergies';
 import { createTraitState, updateTraits, type TraitState } from './traits';
 import { updateArena } from './arena';
 import { cycleSeverMark, rulePreventsDeath, severMarking, updateBossRules } from './bossRules';
@@ -63,6 +64,8 @@ export class World {
   readonly rngProps: Rng;
   /** State of the hero's trait on this floor (sim/traits.ts). */
   readonly traits: TraitState = createTraitState();
+  /** Cooldowns and burning lines of the synergies (sim/synergies.ts). */
+  readonly weave: WeaveState = createWeaveState();
   time = 0;
   tick = 0;
   readonly actors: Actor[] = [];
@@ -449,6 +452,7 @@ export class World {
 
     if (this.player.alive) updatePlayer(this, input, dt);
     updateTraits(this, dt);
+    updateWeave(this, dt);
     updateEnemies(this, dt);
     updateEnemyRules(this, dt);
     updateBossRules(this, dt);
@@ -519,15 +523,15 @@ export class World {
 const PROJECTILE_DEFAULTS: Readonly<Omit<Projectile, 'packet' | 'hitIds'>> = {
   active: false, id: 0, team: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 0, radius: 0.2, life: 1, maxLife: 1, pierce: 0,
   bounces: 0, homing: 0, homingTarget: 0, homingTimer: 0, splits: 0, generation: 0, detonate: false, shape: 'orb',
-  color: 0xffffff, tint: false, pullRadius: 0, bounceBurst: 0, areaMul: 1, boomerang: false, returning: false, wave: 0, wavePhase: 0,
+  color: 0xffffff, boss: false, tint: false, pullRadius: 0, bounceBurst: 0, areaMul: 1, boomerang: false, returning: false, wave: 0, wavePhase: 0,
 };
 
 function emptyProjectile(): Projectile {
   return {
     active: false, id: 0, team: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 0, radius: 0.2, life: 1, maxLife: 1, pierce: 0,
     bounces: 0, homing: 0, homingTarget: 0, homingTimer: 0, splits: 0, generation: 0, detonate: false, shape: 'orb',
-    color: 0xffffff, tint: false, pullRadius: 0, bounceBurst: 0, areaMul: 1, boomerang: false, returning: false, wave: 0, wavePhase: 0,
-    packet: { amount: 0, elements: [], potency: 1, critChance: 0, critMul: 2, sourceTeam: 0, sourceX: 0, sourceY: 0, knockback: 0, lifesteal: 0, chillBonus: 0, root: false, flags: 0 },
+    color: 0xffffff, tint: false, boss: false, pullRadius: 0, bounceBurst: 0, areaMul: 1, boomerang: false, returning: false, wave: 0, wavePhase: 0,
+    packet: { amount: 0, elements: [], potency: 1, critChance: 0, critMul: 2, sourceTeam: 0, sourceX: 0, sourceY: 0, knockback: 0, lifesteal: 0, chillBonus: 0, root: false, flags: 0, weave: null },
     hitIds: [],
   };
 }

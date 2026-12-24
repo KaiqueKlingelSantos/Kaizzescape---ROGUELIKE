@@ -171,3 +171,25 @@ export const HIT_READS = {
   normalScale: 0.7,
   fusedScale: 0.6,
 } as const;
+
+/** Cue of a synergy that did something (docs/specs/LOOM_2.md §3): one motion each, readable without its color. */
+export type SynergyMotion = 'splinters' | 'harvest' | 'swallow' | 'thorns' | 'return' | 'embers' | 'rune';
+
+export interface SynergyVfx {
+  motion: SynergyMotion;
+  color: number;
+  count: number;
+  life: number;
+  size: number;
+  hdr: number;
+}
+
+export const SYNERGY_VFX: Readonly<Record<string, SynergyVfx>> = {
+  'syn.briar_conduit': { motion: 'splinters', color: 0xc6d94a, count: 14, life: 0.5, size: 0.15, hdr: 1.8 },
+  'syn.gilded_blight': { motion: 'harvest', color: 0xe8c04a, count: 10, life: 0.5, size: 0.17, hdr: 1.6 },
+  'syn.nightfall_anchor': { motion: 'swallow', color: 0x9a6cf0, count: 18, life: 0.45, size: 0.2, hdr: 1.8 },
+  'syn.winter_briar': { motion: 'thorns', color: 0x8fe8cf, count: 26, life: 0.75, size: 0.24, hdr: 1.6 },
+  'syn.debt_current': { motion: 'return', color: 0xff3d5a, count: 14, life: 0.45, size: 0.18, hdr: 2 },
+  'syn.ashen_mirror': { motion: 'embers', color: 0xff7a2a, count: 16, life: 0.8, size: 0.14, hdr: 1.8 },
+  'syn.silent_command': { motion: 'rune', color: 0xb06bff, count: 0, life: 0.45, size: 0, hdr: 1.6 },
+};

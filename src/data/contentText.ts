@@ -300,6 +300,13 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   'syn.shade_pact': { name: 'Pacto das Sombras', description: 'Familiares de sombra drenam a vida dos alvos.' },
   'syn.thermal_flux': { name: 'Fluxo Térmico', description: 'Fogo e Gelo tecidos juntos: efeitos de status 50% mais potentes e +10% de dano.' },
   'syn.cluster_storm': { name: 'Tempestade de Fragmentos', description: 'Explosões divididas causam +20% de dano.' },
+  'syn.briar_conduit': { name: 'Raiz Condutora', description: 'O arco de um inimigo Eletrizado corre pelas raízes: alcança todos os Enraizados a até 6 m e os solta.' },
+  'syn.gilded_blight': { name: 'Praga Dourada', description: 'Acertos colhem 5 acúmulos de veneno do inimigo como 6 de mana.' },
+  'syn.nightfall_anchor': { name: 'Âncora do Anoitecer', description: 'Explosões engolem disparos inimigos, menos os de chefes. Uma vez a cada 1,5 s.' },
+  'syn.winter_briar': { name: 'Sarça de Inverno', description: 'O quinto frio enraíza o inimigo por 2 s em vez de congelar e devolve meia esquiva.' },
+  'syn.debt_current': { name: 'Corrente de Dívida', description: 'O arco volta com 2 de mana por inimigo além do primeiro (até 8) e cobra 2 de vida.' },
+  'syn.ashen_mirror': { name: 'Espelho de Cinzas', description: 'Lanças deixam uma linha em chamas no chão por 2 s. No máximo três linhas.' },
+  'syn.silent_command': { name: 'Comando Silencioso', description: 'Familiares atiram no inimigo mais próximo da sua mira.' },
 
   // Reactions (the id in data is camelCase; the key is react.<id>)
   'react.steamBurst': { name: 'Explosão de Vapor', description: 'Gelo num inimigo em chamas irrompe em vapor escaldante, que atordoa os inimigos próximos.' },

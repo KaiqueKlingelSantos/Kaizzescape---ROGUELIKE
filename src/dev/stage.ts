@@ -1,9 +1,11 @@
+import { makePacket } from '../combat/damage';
 import { BOSS_RULES, ROOMS } from '../data/balance';
 import type { QualityPreset } from '../data/quality';
 import { getSigil, SIGILS } from '../data/sigils';
 import { echoState, isMantle, startReel } from '../sim/bossRules';
 import { hitPropsCircle } from '../sim/props';
 import { EMPTY_INPUT, type SimInput, type World } from '../sim/world';
+import { TEAM_ENEMY } from '../sim/types';
 import type { Actor } from '../sim/types';
 import type { DoorDef, Room, RoomType } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
@@ -158,6 +160,17 @@ export class Stage {
     }
   }
 
+  /** Steps until a synergy shows itself, then `after` steps more. Returns the steps taken, or -1 when none did in `max`. */
+  untilSynergy(id: string, after = 4, max = 400): number {
+    let seen = false;
+    const off = this.world().events.on('synergy', (e) => { seen ||= e.id === id; });
+    let n = 0;
+    while (!seen && n < max) { this.step(1); n++; }
+    off();
+    this.step(after);
+    return seen ? n : -1;
+  }
+
   seconds(s: number): void {
     this.step(Math.round(s * STEPS_PER_SECOND));
   }
@@ -263,6 +276,28 @@ export class Stage {
   holdEnemies(): void {
     const w = this.world();
     for (const a of w.actors) if (a.alive && a !== w.player) a.speedMul = 0;
+  }
+
+  /** Slow enemy shots around a point relative to the player: something for a blast to swallow. */
+  shots(count: number, dx: number, dy: number, radius = 1.5): void {
+    const w = this.world();
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      w.spawnProjectile({
+        team: TEAM_ENEMY, x: w.player.x + dx + Math.cos(a) * radius, y: w.player.y + dy + Math.sin(a) * radius, vx: Math.cos(a) * 0.3, vy: Math.sin(a) * 0.3,
+        radius: 0.24, life: 8, shape: 'orb', packet: makePacket({ amount: 1, sourceTeam: TEAM_ENEMY }),
+      });
+    }
+  }
+
+  /** Enemies with this much health and no attacks: targets for pictures of spells. */
+  dummies(hp = 1e6): void {
+    const w = this.world();
+    for (const a of w.actors) if (a.alive && a !== w.player && a.def) {
+      a.def = { ...a.def, attacks: [] };
+      a.hp = a.maxHp = a.poise = a.maxPoise = hp;
+      a.speedMul = 0;
+    }
   }
 
   setPlayerHp(fraction: number): void {

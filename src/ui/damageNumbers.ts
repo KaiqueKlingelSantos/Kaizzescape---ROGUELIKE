@@ -36,7 +36,7 @@ export class DamageNumbers {
     }
   }
 
-  spawn(x: number, y: number, amount: number, opts: { crit?: boolean; color?: string; targetId?: number; toPlayer?: boolean; text?: string; big?: boolean; dot?: boolean }): void {
+  spawn(x: number, y: number, amount: number, opts: { crit?: boolean; color?: string; targetId?: number; toPlayer?: boolean; text?: string; big?: boolean; dot?: boolean; lift?: number }): void {
     if (!this.enabled && !opts.text) return;
     if (opts.targetId && !opts.text) {
       const merge = this.pool.find((n) => n.active && n.targetId === opts.targetId && n.age < 0.1 && !opts.crit);
@@ -51,7 +51,7 @@ export class DamageNumbers {
     n.active = true;
     n.x = x + (Math.random() - 0.5) * 0.4;
     n.y = y + (Math.random() - 0.5) * 0.4;
-    n.h = 1.6;
+    n.h = 1.6 + (opts.lift ?? 0);
     n.life = opts.text ? 1.2 : LIFE;
     n.age = 0;
     n.vx = (Math.random() - 0.5) * 30;

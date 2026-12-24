@@ -1,5 +1,5 @@
 import { STATUS_INDEX, type ElementId, type ReactionDef } from '../data/elements';
-import { COMBAT, FEEL } from '../data/balance';
+import { COMBAT, FEEL, SYNERGY } from '../data/balance';
 import type { World } from '../sim/world';
 import { DMG_GUARANTEED_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC, type Actor } from '../sim/types';
 import { applyDamage, hasStatus, makePacket, type QueuedReaction } from './damage';
@@ -26,7 +26,7 @@ export function processReactions(world: World): void {
   for (let i = 0; i < pending.length; i++) {
     const q = pending[i];
     if (q.kind === 'shockArc') {
-      shockArc(world, q.x, q.y, q.base, q.team, q.targetId);
+      if (!(q.conduit > 0 && rootConduit(world, q))) shockArc(world, q.x, q.y, q.base, q.team, q.targetId);
       continue;
     }
     if (pending.findIndex((o) => sameGroup(o, q)) < i) continue; // resolved with the first of its kind
@@ -123,6 +123,20 @@ function burst(world: World, team: number, elements: ElementId[], extraFlags = 0
     applyDamage(world, a, makePacket({ amount: b.amount, sourceTeam: team, elements, flags: DMG_NO_REACT | DMG_REACTION | extraFlags, sourceX: b.x, sourceY: b.y, knockback }));
   }
   strongest.clear();
+}
+
+/** Briar Conduit: the arc runs through the roots to every Rooted foe around, and tears them out. False when there is none. */
+function rootConduit(world: World, q: QueuedReaction): boolean {
+  let reached = 0;
+  for (const t of world.queryEnemiesOfTeam(q.team, q.x, q.y, q.conduit)) {
+    if (t.id === q.targetId || !hasStatus(t, 'rooted')) continue;
+    t.status.time[STATUS_INDEX.rooted] = 0;
+    reached++;
+    world.events.emit('chainArc', { points: [{ x: q.x, y: q.y }, { x: t.x, y: t.y }], color: 0xc6d94a });
+    applyDamage(world, t, makePacket({ amount: q.base * SYNERGY.conduitDamage, sourceTeam: q.team, elements: ['lightning'], flags: DMG_SHOCK_ARC | DMG_NO_REACT }));
+  }
+  if (reached > 0) world.events.emit('synergy', { id: 'syn.briar_conduit', x: q.x, y: q.y, toX: q.x, toY: q.y, value: reached });
+  return reached > 0;
 }
 
 function shockArc(world: World, x: number, y: number, base: number, team: number, sourceId: number): void {

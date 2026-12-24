@@ -146,6 +146,7 @@ export function neutralEffects(): Required<SynergyEffects> {
   return {
     bounceBurst: 0, chillOnHit: 0, extraJumps: 0, pullRadius: 0, areaGrowth: 0, potencyMul: 1,
     lifesteal: 0, widthMul: 1, rootOnBlast: false, echoDamageMul: 1, damageMul: 1, critBonus: 0,
+    conduitRadius: 0, harvestMana: 0, swallowShots: false, thornFreeze: false, returnMana: 0, emberLine: 0, obeyAim: false,
   };
 }
 
@@ -162,6 +163,13 @@ function mergeEffects(into: Required<SynergyEffects>, e: SynergyEffects): void {
   into.echoDamageMul *= e.echoDamageMul ?? 1;
   into.damageMul *= e.damageMul ?? 1;
   into.critBonus += e.critBonus ?? 0;
+  into.conduitRadius = Math.max(into.conduitRadius, e.conduitRadius ?? 0);
+  into.harvestMana = Math.max(into.harvestMana, e.harvestMana ?? 0);
+  into.swallowShots ||= !!e.swallowShots;
+  into.thornFreeze ||= !!e.thornFreeze;
+  into.returnMana = Math.max(into.returnMana, e.returnMana ?? 0);
+  into.emberLine = Math.max(into.emberLine, e.emberLine ?? 0);
+  into.obeyAim ||= !!e.obeyAim;
 }
 
 export function synergyMatches(syn: SynergyDef, kind: DeliveryKind, elements: readonly ElementId[], tags: readonly string[]): boolean {

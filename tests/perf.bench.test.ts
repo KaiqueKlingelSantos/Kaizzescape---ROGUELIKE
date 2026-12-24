@@ -273,7 +273,7 @@ describe('Simulation performance benchmark', () => {
         const team = rng.next() < 0.5 ? TEAM_PLAYER : TEAM_ENEMY;
         w.spawnProjectile({ team, x: room.cx + (rng.next() - 0.5) * (room.w - 4), y: room.cy + (rng.next() - 0.5) * (room.h - 4),
           vx: Math.cos(ang) * 9, vy: Math.sin(ang) * 9, life: 1.5, radius: 0.2, bounces: 2,
-          packet: { amount: 1, elements: [], potency: 1, critChance: 0, critMul: 2, sourceTeam: team, sourceX: p.x, sourceY: p.y, knockback: 0, lifesteal: 0, chillBonus: 0, root: false, flags: 0 } });
+          packet: { amount: 1, elements: [], potency: 1, critChance: 0, critMul: 2, sourceTeam: team, sourceX: p.x, sourceY: p.y, knockback: 0, lifesteal: 0, chillBonus: 0, root: false, flags: 0, weave: null } });
       }
     };
     fill();
@@ -316,7 +316,7 @@ describe('Simulation performance benchmark', () => {
         const r = 1.5 + rng.next() * 5;
         w.spawnProjectile({ team: TEAM_PLAYER, x: h.x + Math.cos(ang) * r, y: h.y + Math.sin(ang) * r,
           vx: Math.cos(ang + 1.6) * 9, vy: Math.sin(ang + 1.6) * 9, life: 1.5, radius: 0.2,
-          packet: { amount: 1, elements: [], potency: 1, critChance: 0, critMul: 2, sourceTeam: TEAM_PLAYER, sourceX: p.x, sourceY: p.y, knockback: 0, lifesteal: 0, chillBonus: 0, root: false, flags: 0 } });
+          packet: { amount: 1, elements: [], potency: 1, critChance: 0, critMul: 2, sourceTeam: TEAM_PLAYER, sourceX: p.x, sourceY: p.y, knockback: 0, lifesteal: 0, chillBonus: 0, root: false, flags: 0, weave: null } });
       }
     };
     fill();

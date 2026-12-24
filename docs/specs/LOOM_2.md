@@ -2,7 +2,7 @@
 
 > Owner's request: make magic one of the game's greatest differentials. Simple to understand, deep to master, interesting to experiment with. The existing system is kept; nothing is added only to raise a number.
 
-Status per stage: §2 balance and rules **implemented**; §3 synergies, §4 heroes, §5 interface: see each section; §6 sigil paths **not started**.
+Status per stage: §2 balance and rules, §3 synergies **implemented**; §4 heroes, §5 interface: see each section; §6 sigil paths **not started**.
 
 ## 1. How it is measured
 
@@ -56,3 +56,37 @@ The medians did not move: ordinary Looms play as they did.
 | Expansion on lances, shards and familiars | Did not widen their delayed blast; did nothing for familiars | Widens both the blast and the shots |
 | Inward Pull with Gravity | Hidden behind the larger pull | Adds to it |
 | An Echo of Orin's cast | Lost the stars' critical chance | Keeps it |
+
+## 3. Seven synergies that change what a spell does
+
+Six sit on pairs of elements that gave nothing when woven together (0.75 to 1.1 times the better element, §1); the seventh gives Arcane a use that is not a number. None of them is a damage multiplier. The numbers live in `src/data/synergies.ts` and `SYNERGY` in `src/data/balance.ts`; the rules in `src/sim/synergies.ts`.
+
+| Synergy | Woven from | What happens | Price and limits |
+|---|---|---|---|
+| **Briar Conduit** | Nature + Lightning, any delivery | When a Shocked foe discharges, the arc runs through the roots: it reaches every Rooted foe within 6 m, not the two nearest | The arc tears the roots out: those foes can move again. A foe is rooted at most every 4 s, so it takes one such arc per root |
+| **Gilded Blight** | Poison + Light; projectile, lance or chain | A hit on a foe with 5 stacks of venom harvests them as 6 mana | The venom is spent (its damage is lost). Once every 0.5 s |
+| **Nightfall Anchor** | Shadow + Gravity; blast or trap | The blast swallows enemy shots inside it | Once every 1.5 s; never the shots of a boss |
+| **Winter Briar** | Ice + Nature, any delivery | The fifth chill roots the foe for 2 s instead of freezing it, and gives back half a dash | A rooted foe can still attack, and cannot be shattered. Same pause per foe as freezing; the dash once a second |
+| **Debt Current** | Blood + Lightning; chain | The arc comes back to the weaver with 2 mana for every foe after the first, up to 8 | 2 health each time it returns with mana; never lethal |
+| **Ashen Mirror** | Fire + Light; lance | The lance leaves a burning line on the ground for 2 s | Three lines at most. A foe in several lines takes one: 20 % of the lance every half second |
+| **Silent Command** | Arcane; familiar or totem | Familiars shoot at the foe nearest to the weaver's aim (within 4 m of it), not at the one nearest to themselves | With no foe near the aim they choose for themselves, as before |
+
+Interactions with the other elements follow from the statuses: a root from Winter Briar feeds Briar Conduit's arc and Wildfire; the burning line sets off Wildfire, Toxic Blaze and Thermal Shock; the anchor's blast still curses for Eclipse and weighs down for Storm Core; the harvest gives up a Toxic Blaze.
+
+**Feedback.** Each one has its own shape, color and sound, played only when something happened (a harvest, a swallowed shot), and the synergy's name appears over the place, at most once every 4 s per synergy. With *Reduce flashing* the shapes stay and no screen effect is added.
+
+| Synergy | Seen | Heard |
+|---|---|---|
+| Briar Conduit | Green-gold arcs, splinters where the roots were | Wooden crack over a spark |
+| Gilded Blight | Gold spores fly from the foe to the weaver | Two small bells |
+| Nightfall Anchor | A dark violet ring falls inward; each swallowed shot goes out as a wisp | A muffled drop |
+| Winter Briar | Frosted thorns stand up around the foe | Creaking glass |
+| Debt Current | A red arc back to the weaver | One heartbeat |
+| Ashen Mirror | A line of embers on the ground | A long hiss |
+| Silent Command | A small rune closes on the foe when the order changes | One soft bell |
+
+**Acceptance.** (a) One test per rule and per limit of the table, in `tests/synergies.test.ts`; (b) none of them can feed itself: arcs, burning lines and reactions carry no synergy; (c) same seed, same result; (d) the gate of §1 holds with all seven; (e) no pair among the six gives more than 2 times its better element; (f) worst-case Looms stay inside the benchmark's budget; (g) names and texts in English and Portuguese.
+
+**Measured** (pack of six walking, `simulateLoom`): against the better element alone, Briar Conduit 0.8 to 1.0 times, Gilded Blight 0.7 to 1.1, Winter Briar 0.9 to 1.0, Ashen Mirror 1.1 to 1.2, Debt Current 1.2 on one arc and 1.4 with Multishot (a third more casts, for 3.7 health per second). None is a damage build in disguise. The random Looms did not move (99th percentile 587, strongest 916).
+
+**Checked in pictures** (`node e2e/synergies.mjs`): all seven shapes are distinct. Fixed on the way: a Light lance whited out the foes it struck, so a wide lance now spreads the light of a narrow one instead of multiplying it. Sound was not judged by ear (no audio output here).

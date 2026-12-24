@@ -1,3 +1,5 @@
+import { SYNERGY_VFX } from '../data/spellVfx';
+import { getSynergy } from '../data/synergies';
 import type * as THREE from 'three';
 import { biomeLook, FEEDBACK, hdrFor, POST, ROLE_COLORS, VFX, type BiomeLook, type RoomMood, UI_TOKENS } from '../data/artDirection';
 import { ELEMENTS, STATUS_INDEX } from '../data/elements';
@@ -38,6 +40,11 @@ export interface FeelSettings {
   colorblindTelegraphs: boolean;
   reduceFlashing: boolean;
 }
+
+/** Seconds between two showings of the same synergy's name. */
+const SYNERGY_NAME_EVERY = 4;
+/** Metres it stands above the damage numbers. */
+const SYNERGY_NAME_LIFT = 1.1;
 
 export class WorldView {
   readonly level: LevelView;
@@ -103,6 +110,8 @@ export class WorldView {
     this.telegraphs.endPrewarm();
   }
 
+  /** World time each synergy's name was last shown. */
+  private readonly synergyNamed = new Map<string, number>();
   private readonly shaderSamples: ModelRig[];
   private readonly fxSamples: THREE.Object3D[];
 
@@ -143,6 +152,14 @@ export class WorldView {
       if (!e.lead) return; // a shared burst says its name once
       this.numbers.spawn(e.x, e.y, 0, { text: contentName(`react.${e.id}`, e.name), color: hexToCss(e.color), big: true });
       this.r.kickAberration(POST.aberration.reaction);
+    }));
+    s.push(ev.on('synergy', (e) => {
+      this.vfx.synergy(e);
+      // Its name, so the player learns what did that; seldom enough not to cover the fight.
+      const v = SYNERGY_VFX[e.id];
+      if (!v || w.time - (this.synergyNamed.get(e.id) ?? -SYNERGY_NAME_EVERY) < SYNERGY_NAME_EVERY) return;
+      this.synergyNamed.set(e.id, w.time);
+      this.numbers.spawn(e.x, e.y, 0, { text: contentName(e.id, getSynergy(e.id).name), color: hexToCss(v.color), lift: SYNERGY_NAME_LIFT });
     }));
     s.push(ev.on('beam', (e) => this.fx.beam(e.segments, e.color, e.width, e.gain)));
     s.push(ev.on('chainArc', (e) => this.fx.arc(e.points, e.color)));

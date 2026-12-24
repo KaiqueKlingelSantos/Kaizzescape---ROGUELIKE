@@ -1,6 +1,6 @@
 import { hdrFor, VFX } from '../data/artDirection';
 import { ELEMENTS, type ElementId, type ReactionId } from '../data/elements';
-import { ELEMENT_VFX, HIT_READS, RAW_VFX, REACTION_VFX, type ElementVfx, type EmitterSpec, type TrailSpec } from '../data/spellVfx';
+import { ELEMENT_VFX, HIT_READS, RAW_VFX, REACTION_VFX, SYNERGY_VFX, type ElementVfx, type EmitterSpec, type TrailSpec } from '../data/spellVfx';
 import { TEAM_ENEMY, type Projectile } from '../sim/types';
 import type { World } from '../sim/world';
 import type { FxView } from './fx';
@@ -85,6 +85,8 @@ export class SpellVfx {
   private readonly residue = new ResidueBudget(VFX.residuePerSecond);
   private time = 0;
   private toggle = false;
+  /** When the last swallowing ring was drawn: one per blast, however many shots it took. */
+  private swallowAt = -1;
 
   constructor(private readonly particles: ParticleSystem, private readonly fx: FxView) {}
 
@@ -160,6 +162,60 @@ export class SpellVfx {
     if (radius < 0.8) return;
     const s = this.spec(element).impact;
     this.emitSpec(s, color, x, y, 0.6, Math.min(2, 0.6 + radius * 0.5), VFX.budget.impact.count);
+  }
+
+  /** A synergy did something, from (x, y) to (toX, toY): each has its own motion (LOOM_2 §3). */
+  synergy(e: { id: string; x: number; y: number; toX: number; toY: number; value: number }): void {
+    const v = SYNERGY_VFX[e.id];
+    if (!v) return;
+    const p = this.particles;
+    const hdr = hdrFor(v.color, v.hdr);
+    const n = Math.max(1, Math.round(v.count * p.density));
+    const dx = e.toX - e.x;
+    const dy = e.toY - e.y;
+    const rnd = Math.random;
+    switch (v.motion) {
+      case 'splinters': // roots tear: chips thrown up and falling back
+        for (let i = 0; i < n; i++) {
+          const a = rnd() * Math.PI * 2;
+          p.emit(e.x + Math.cos(a) * 0.5, e.y + Math.sin(a) * 0.5, 0.1, Math.cos(a) * 2.4, Math.sin(a) * 2.4, 4 + rnd() * 2, v.color, v.life * (0.7 + rnd() * 0.3), v.size, v.size * 0.6, 14, 0.6, hdr);
+        }
+        break;
+      case 'harvest': // spores drawn to the weaver, one after the other
+        for (let i = 0; i < n; i++) {
+          const life = v.life * (0.6 + (0.4 * i) / n);
+          p.emit(e.x + (rnd() - 0.5) * 0.5, e.y + (rnd() - 0.5) * 0.5, 0.7 + rnd() * 0.5, dx / life, dy / life, 0.3, v.color, life, v.size, v.size * 0.4, 0, 0, hdr);
+        }
+        break;
+      case 'swallow':
+        // The shot goes out as a wisp falling into the blast; the ring closes once per blast.
+        for (let i = 0; i < 4; i++) p.emit(e.toX, e.toY, 0.8, (-dx / v.life) * (0.7 + i * 0.1), (-dy / v.life) * (0.7 + i * 0.1), -0.6, v.color, v.life, v.size * 1.2, 0.03, 0, 0, hdr);
+        if (this.swallowAt !== this.time) {
+          this.swallowAt = this.time;
+          p.ring(e.x, e.y, 0.25, e.value, v.color, v.count, { out: (-e.value * 0.85) / v.life, up: 0, life: v.life, size: v.size, endSize: 0.04, drag: 0 }, hdr);
+        }
+        break;
+      case 'thorns': // stand up around the foe and stay a moment
+        p.ring(e.x, e.y, 0.1, 0.7, v.color, v.count * 0.6, { out: -0.2, up: 3.4, life: v.life, size: v.size, endSize: v.size * 0.7, drag: 4 }, hdr);
+        p.ring(e.x, e.y, 0.1, 0.95, v.color, v.count * 0.4, { out: 0.5, up: 1.4, life: v.life * 0.8, size: v.size * 0.8, drag: 4 }, hdr);
+        break;
+      case 'return':
+        this.fx.arc([{ x: e.x, y: e.y }, { x: e.toX, y: e.toY }], v.color);
+        for (let i = 0; i < n; i++) { // drops along the arc, all arriving together
+          const k = i / n;
+          p.emit(e.x + dx * k, e.y + dy * k, 0.9, (dx * (1 - k)) / v.life, (dy * (1 - k)) / v.life, 0, v.color, v.life, v.size, v.size * 0.5, 0, 0, hdr);
+        }
+        break;
+      case 'embers': // the whole line catches at once; FxView keeps it burning
+        for (let i = 0; i < n; i++) {
+          const k = (i + rnd()) / n;
+          p.emit(e.x + dx * k, e.y + dy * k, 0.1, 0, 0, 1 + rnd() * 1.4, v.color, v.life * (0.6 + rnd() * 0.4), v.size, v.size * 0.3, -1.5, 1.2, hdr);
+        }
+        break;
+      case 'rune':
+        this.fx.hexMark(e.toX, e.toY, Math.max(0.7, e.value * 1.4), v.color, v.hdr, v.life, 'glyph');
+        break;
+    }
   }
 
   /** One shape program per reaction (art bible §8.1): center kept clear, no filled disc, HDR capped (audit R1). */

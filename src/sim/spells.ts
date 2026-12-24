@@ -31,6 +31,7 @@ export function buildPacket(world: World, node: CastNode, scale: number): Damage
     lifesteal: node.effects.lifesteal,
     chillBonus: node.effects.chillOnHit,
     root: !!node.delivery.stats!.root,
+    weave: node.synergies.length > 0 ? node.effects : null,
     knockback: node.delivery.stats!.shape === 'heavyOrb' ? 7 : 1.5,
   });
 }

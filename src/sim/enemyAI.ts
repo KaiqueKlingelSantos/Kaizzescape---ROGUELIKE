@@ -387,7 +387,7 @@ function spawnEnemyProjectiles(world: World, a: Actor, atk: AttackDef, baseAngle
     world.spawnProjectile({
       team: TEAM_ENEMY, x: a.x + Math.cos(ang) * (a.radius + 0.2), y: a.y + Math.sin(ang) * (a.radius + 0.2),
       vx: Math.cos(ang) * spec.speed, vy: Math.sin(ang) * spec.speed, radius: spec.radius, life: spec.life,
-      homing: spec.homing ?? 0, shape: 'orb', color, tint, packet: enemyPacket(a, atk),
+      homing: spec.homing ?? 0, shape: 'orb', color, tint, boss: a.def!.archetype === 'boss', packet: enemyPacket(a, atk),
     });
   }
 }

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { throneModel } from './kits/prisonKit';
 import { hdrFor, ROLE_COLORS } from '../data/artDirection';
-import { BOSS_RULES, COMBAT, ENEMY_RULES } from '../data/balance';
+import { BOSS_RULES, COMBAT, ENEMY_RULES, SYNERGY } from '../data/balance';
+import { SYNERGY_VFX } from '../data/spellVfx';
 import { ISO } from './isoCamera';
 import { TEAM_ENEMY, type BeamSegment } from '../sim/types';
 import type { World } from '../sim/world';
@@ -16,6 +17,9 @@ import { fieldSheet, fxClock, fxMaterial, glyphSheet, tailCone, waveSheet } from
  * never read like player spells.
  */
 const HOSTILE_RIM = new THREE.Color(2.6, 0.25, 0.75);
+/** Half width (m) up to which a beam glows at full strength. */
+const BEAM_FULL_WIDTH = 0.3;
+const EMBER_COLOR = SYNERGY_VFX['syn.ashen_mirror'].color;
 const tmpColor = new THREE.Color();
 const tmpObj = new THREE.Object3D();
 /** A bolt's tail: how much of its path it still holds, in seconds, and its length limits (m). */
@@ -94,6 +98,7 @@ export class FxView {
   private readonly orbitals: InstancedPool;
   private readonly wisps: InstancedPool;
   private readonly areaPool: THREE.Mesh[] = [];
+  private readonly linePool: THREE.Mesh[] = [];
   private readonly trapPool: THREE.Mesh[] = [];
   /** Hostile floor glyphs (Ruins scribes, Archivist): dark core disc + magenta hex rim, one pair per glyph. */
   private readonly glyphCorePool: THREE.Mesh[] = [];
@@ -171,6 +176,8 @@ export class FxView {
   }
 
   beam(segments: BeamSegment[], color: number, width: number, gain = 1): void {
+    // A wide lance spreads the light of a narrow one: at full strength it whited out the foes it struck.
+    const spread = Math.min(1, BEAM_FULL_WIDTH / width);
     for (const s of segments) {
       const len = Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
       if (len < 0.05) continue;
@@ -180,11 +187,11 @@ export class FxView {
           g.rotateZ(Math.PI / 2);
           return new THREE.Mesh(g, additiveMaterial());
         });
-        const w = layer === 0 ? width : width * 0.35;
+        const w = layer === 0 ? width : Math.min(width, BEAM_FULL_WIDTH) * 0.35;
         m.position.set((s.x0 + s.x1) / 2, 0.9, (s.y0 + s.y1) / 2);
         m.rotation.set(0, -Math.atan2(s.y1 - s.y0, s.x1 - s.x0), 0);
         m.scale.set(len, w, w);
-        (m.material as THREE.MeshBasicMaterial).color.copy(layer === 0 ? hdr(color, 2.2 * gain) : hdr(0xffffff, 3 * gain));
+        (m.material as THREE.MeshBasicMaterial).color.copy(layer === 0 ? hdr(color, 2.2 * gain * spread * spread) : hdr(0xffffff, 3 * gain * spread));
         this.transients.push({ obj: m, life: 0.16, maxLife: 0.16, kind: 'beam', radius: w });
       }
       this.particles.burst(s.x1, s.y1, 0.9, color, { count: 5, speed: 4, life: 0.25, size: 0.2, drag: 3 });
@@ -397,6 +404,24 @@ export class FxView {
       }
     });
     for (let i = world.areas.length; i < this.areaPool.length; i++) this.areaPool[i].visible = false;
+    // Burning lines (Ashen Mirror): the field sheet stretched along the lance's path, with a few rising embers.
+    world.weave.lines.forEach((l, i) => {
+      const m = this.zoneMesh(this.linePool, i, false);
+      const dx = l.x1 - l.x0;
+      const dy = l.y1 - l.y0;
+      m.visible = true;
+      m.position.set((l.x0 + l.x1) / 2, 0.04 + i * 0.001, (l.y0 + l.y1) / 2);
+      m.rotation.y = -Math.atan2(dy, dx);
+      m.scale.set(Math.hypot(dx, dy) / 2 + 0.2, 1, SYNERGY.lineWidth * 1.25);
+      const mat = m.material as THREE.MeshBasicMaterial;
+      mat.color.copy(hdr(EMBER_COLOR, 1.3));
+      mat.opacity = 0.8 * Math.min(1, l.life * 1.5);
+      if (Math.random() < 0.5) {
+        const k = Math.random();
+        this.particles.emit(l.x0 + dx * k, l.y0 + dy * k, 0.1, 0, 0, 0.9 + Math.random(), EMBER_COLOR, 0.6, 0.14, 0.03, -1, 1, 1.7);
+      }
+    });
+    for (let i = world.weave.lines.length; i < this.linePool.length; i++) this.linePool[i].visible = false;
     world.traps.forEach((t, i) => {
       const m = this.zoneMesh(this.trapPool, i, true);
       m.visible = true;

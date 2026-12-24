@@ -20,6 +20,7 @@ export class AudioBinder {
       ev.on('hit', (e) => { if (!e.dot) a.hit(e.crit, e.element, e.toPlayer); }),
       ev.on('explosion', (e) => a.explosion(e.radius, e.enemy)),
       ev.on('reaction', (e) => a.reaction(e.id)),
+      ev.on('synergy', (e) => a.synergy(e.id)),
       ev.on('kill', (e) => a.kill(e.elite, e.boss)),
       ev.on('playerDash', () => a.dash()),
       ev.on('playerStrike', (e) => a.strike(e.hits)),

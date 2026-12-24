@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SYNERGIES } from '../src/data/synergies';
 import { AudioEngine } from '../src/audio/audio';
 
 // Regression (KZS-022): event-driven sounds that skip voice limiting called tone()/hiss() on a null
@@ -19,6 +20,7 @@ describe('AudioEngine before unlock', () => {
       a.pickup('gold');
       a.pickup('boon');
       for (const m of ['silk', 'sap', 'spore'] as const) for (const c of ['hit', 'fuse', 'break'] as const) a.prop(m, c);
+      for (const s of SYNERGIES) a.synergy(s.id);
       a.noMana();
       a.ui('confirm');
       a.stinger(true);
