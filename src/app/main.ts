@@ -35,6 +35,7 @@ import { contentName, detectLanguage, setLanguage, t } from '../ui/i18n';
 import { LoomScreen } from '../ui/loom';
 import { MapScreen } from '../ui/map';
 import { CharacterSelect, ChoiceScreen, loomPadHint, MainMenu, PauseScreen, ResultScreen, SettingsScreen, ShrineScreen } from '../ui/menus';
+import { PathScreen } from '../ui/path';
 import { FusionScreen } from '../ui/fusion';
 import { SeamScreen, VendorScreen } from '../ui/hearthScreens';
 import { seamTargetName } from '../ui/hearthText';
@@ -539,6 +540,16 @@ class App implements UiContext {
       this.openModal(screen);
       return;
     }
+    if (it.kind === 'pathKnot') {
+      const screen = new PathScreen(s.world.run, (path) => {
+        if (rooms.choosePath(it.id, path)) {
+          this.audio.ui('confirm');
+          this.closeModal(screen);
+        } else this.audio.ui('error');
+      }, this.sound, () => this.closeModal(screen));
+      this.openModal(screen);
+      return;
+    }
     if (it.kind === 'sigilChoice' || it.kind === 'relicChoice' || (it.kind === 'shrine' && it.paid && !it.used)) {
       const screen = new ChoiceScreen(it, (pick) => {
         if (rooms.choose(it.id, pick)) this.audio.ui('confirm');
@@ -880,7 +891,7 @@ class App implements UiContext {
    * Debug (?debug=1): grants sigils, relics and fusion catalysts and places a Fusion Loom beside the
    * player, so the fusion flow and its screen can be checked in the real build without playing to a shop.
    */
-  debugLoot(o: { sigils?: string[]; relics?: string[]; catalysts?: number; open?: boolean; offer?: { kind: 'sigilChoice' | 'relicChoice'; choices: string[] } }): boolean {
+  debugLoot(o: { sigils?: string[]; relics?: string[]; catalysts?: number; open?: boolean; offer?: { kind: 'sigilChoice' | 'relicChoice' | 'pathKnot'; choices: string[] } }): boolean {
     const s = this.session;
     if (!s || s.demo) return false;
     const w = s.world;

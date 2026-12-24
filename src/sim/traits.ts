@@ -266,6 +266,27 @@ export function planCast(world: World, casts: readonly CompiledCast[], index: nu
   return { cast, consumed: 1, manaCost: manaCostOf(cast, stats), scale: 1 };
 }
 
+/** Whether the hero can pay for a cast now: with mana, with health (Vessa), or not. Allocates nothing: the HUD asks every frame. */
+export function castAffordability(world: World, casts: readonly CompiledCast[], index: number): 'mana' | 'blood' | 'no' {
+  const t = trait(world);
+  const ps = world.ps;
+  let mana = casts[index].mana;
+  if (t.kind === 'hybridWeave' && casts.length >= 2 && world.traits.hybridRoom !== currentRoom(world)) {
+    // The next two casts leave as one, at their joint price.
+    const first = ps.castIndex % casts.length;
+    const second = (first + 1) % casts.length;
+    if (index === first || index === second) mana = (casts[first].mana + casts[second].mana) * t.costMul;
+  }
+  const cost = mana * world.stats.manaCostMul;
+  if (ps.mana >= cost) return 'mana';
+  return t.kind === 'bloodPrice' && world.player.hp - bloodFor(world, cost, t.hpPerMana) >= 1 ? 'blood' : 'no';
+}
+
+/** Health that covers what is missing of `cost`. */
+function bloodFor(world: World, cost: number, hpPerMana: number): number {
+  return Math.ceil((cost - world.ps.mana) * hpPerMana);
+}
+
 /** The room the player stands in (the last room entered while in a corridor). */
 function currentRoom(world: World): number {
   const r = world.map.roomAt(world.player.x, world.player.y);
@@ -310,7 +331,7 @@ export function payShortfall(world: World, manaCost: number): boolean {
   if (t.kind !== 'bloodPrice') return false;
   const p = world.player;
   const ps = world.ps;
-  const hp = Math.ceil((manaCost - ps.mana) * t.hpPerMana);
+  const hp = bloodFor(world, manaCost, t.hpPerMana);
   if (hp <= 0 || p.hp - hp < 1) return false;
   ps.mana = 0;
   p.hp -= hp;

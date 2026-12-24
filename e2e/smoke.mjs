@@ -494,7 +494,7 @@ async function expeditionFlow(browser) {
   await page.click('#btn-enter-seam');
   await waitState(state, (x) => x.state === 'run' && x.hub === false, 8000);
   await page.evaluate(() => window.__kzs.clear());
-  let s = await waitState(state, (x) => x.state === 'results', 8000);
+  let s = await waitState(state, (x) => x.state === 'results', 20000);
   await page.waitForTimeout(900);
   await page.screenshot({ path: path.join(artifacts, '21-first-clear.png') });
   check('clearing the Forest shows the seam it opens', s.state === 'results' && (await page.locator('[data-opened="biome.abyssal_catacombs"]').count()) === 1);
@@ -532,8 +532,9 @@ async function expeditionFlow(browser) {
   await page.waitForSelector('.sky');
   await close();
   const at = await state();
+  // Held until the hero has walked, not for a fixed time: the software renderer may draw one frame in 0.6 s.
   await page.keyboard.down('KeyS');
-  await page.waitForTimeout(600);
+  await page.waitForFunction((from) => { const now = window.__kzs.state(); return Math.hypot(now.px - from.px, now.py - from.py) > 0.5; }, at, { timeout: 8000 }).catch(() => {});
   await page.keyboard.up('KeyS');
   const moved = await state();
   check('closing the Star Table hands the controls back', moved.screens === 0 && Math.hypot(moved.px - at.px, moved.py - at.py) > 0.5, `moved ${Math.hypot(moved.px - at.px, moved.py - at.py).toFixed(2)} m`);

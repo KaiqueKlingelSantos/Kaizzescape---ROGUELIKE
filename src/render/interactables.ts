@@ -528,6 +528,15 @@ function healItem(): THREE.BufferGeometry[] {
   ];
 }
 
+/** A knot in the Weave: one thread tied in three loops, one per path, its two ends left loose. */
+function knotItem(): THREE.BufferGeometry[] {
+  return [
+    piece(new THREE.TorusKnotGeometry(0.15, 0.036, 42, 5, 2, 3), (p, _n, out) => out.setScalar(0.22 + 0.5 * smooth(Math.hypot(p.x, p.y) * 6 - 0.6)), 1, 60),
+    piece(limb([[0.02, -0.2, 0.02], [0.05, -0.27, 0.03], [0.02, -0.33, 0.0]], [0.022, 0.018, 0.005], { sides: 4, rings: 4 }), (_p, _n, out) => out.setScalar(0.6), 1),
+    piece(limb([[-0.03, -0.19, -0.02], [-0.07, -0.25, -0.04], [-0.05, -0.31, -0.02]], [0.022, 0.018, 0.005], { sides: 4, rings: 4 }), (_p, _n, out) => out.setScalar(0.6), 1),
+  ];
+}
+
 /** Three splinters circling a legendary offer. */
 const crown = () => [0, 1, 2].map((i) => piece(blob([0.028, 0.09, 0.02], { detail: 0, lump: 0.2, seed: i + 2 }), (_p, _n, out) => out.setScalar(0.8), 1, 10).rotateZ(0.35).translate(0.31, 0.02 + (i - 1) * 0.07, 0).rotateY((i / 3) * Math.PI * 2 + 0.4));
 
@@ -535,7 +544,7 @@ const crown = () => [0, 1, 2].map((i) => piece(blob([0.028, 0.09, 0.02], { detai
 function pedestalSet(): Pieces {
   return {
     ...pedestalPieces(),
-    sigil: put(join(sigilItem()), [0, 0.01, 0], [0, 0, 0], 1.12), relic: join(relicItem()), heal: join(healItem()), sigilCrowned: put(join([...sigilItem(), ...crown()]), [0, 0.01, 0], [0, 0, 0], 1.12), relicCrowned: join([...relicItem(), ...crown()]),
+    sigil: put(join(sigilItem()), [0, 0.01, 0], [0, 0, 0], 1.12), relic: join(relicItem()), heal: join(healItem()), knot: join(knotItem()), sigilCrowned: put(join([...sigilItem(), ...crown()]), [0, 0.01, 0], [0, 0, 0], 1.12), relicCrowned: join([...relicItem(), ...crown()]),
   };
 }
 
@@ -543,7 +552,7 @@ function pedestal(r: ModelRig, kind: string, color: number, glow: THREE.MeshStan
   const [painted, metal] = [paintedMat(), metalMat()];
   track(r, painted, metal);
   const g = sculpted('pedestal', pedestalSet);
-  const item = kind === 'shopHeal' ? 'heal' : `${kind === 'relicChoice' || kind === 'shopRelic' ? 'relic' : 'sigil'}${color === LEGENDARY_LIGHT ? 'Crowned' : ''}`;
+  const item = kind === 'shopHeal' ? 'heal' : kind === 'pathKnot' ? 'knot' : `${kind === 'relicChoice' || kind === 'shopRelic' ? 'relic' : 'sigil'}${color === LEGENDARY_LIGHT ? 'Crowned' : ''}`;
   const float = mesh(g[item], glow, 0, 1.0, 0);
   const ember = mesh(g.ember, glow);
   ember.castShadow = false;

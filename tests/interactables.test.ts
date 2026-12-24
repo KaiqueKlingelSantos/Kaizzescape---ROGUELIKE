@@ -7,7 +7,7 @@ import { disposeRig } from '../src/render/dispose';
 
 /** Meshes per kind: at most one more than the primitives they replaced. */
 const MESHES: Record<string, number> = {
-  chest: 5, shrine: 4, exitPortal: 3, fusionLoom: 10, sigilChoice: 4, relicChoice: 4, shopSigil: 4, shopRelic: 4, shopHeal: 4,
+  chest: 5, shrine: 4, exitPortal: 3, fusionLoom: 10, sigilChoice: 4, relicChoice: 4, shopSigil: 4, shopRelic: 4, shopHeal: 4, pathKnot: 4,
 };
 const KINDS = Object.keys(MESHES);
 /** Half-width on the floor and top, in meters, of the model at rest. */
@@ -49,6 +49,10 @@ describe('interactables', () => {
     expect(box.min.y).toBeGreaterThan(-0.15);
     expect(box.max.y).toBeGreaterThan(top[0]);
     expect(box.max.y).toBeLessThan(top[1]);
+  });
+
+  it('the knot of paths floats its own thing, not a sigil', () => {
+    expect(geometryOf(buildProp('pathKnot', 0x7cf3ff).parts.float)).not.toBe(geometryOf(buildProp('sigilChoice', 0x7cf3ff).parts.float));
   });
 
   it('keeps the parts the view animates, at their pivots', () => {

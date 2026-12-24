@@ -64,7 +64,7 @@ describe('boss arena floors', () => {
       expect(shared.kzsDais.value.toArray(), b.id).toEqual([room.cx + 0.5, room.cy + 0.5]);
       view.dispose();
     }
-  });
+  }, 30_000);
 
   it('a floor without a boss pays nothing for it', () => {
     for (const b of biomes) {

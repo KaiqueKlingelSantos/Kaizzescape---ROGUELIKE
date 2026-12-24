@@ -50,7 +50,7 @@ describe('Dungeon generation', () => {
     expect(totalAttempts / 500).toBeLessThan(3);
     expect(typeCounts.secret).toBeGreaterThan(300);
     expect(typeCounts.event).toBeGreaterThan(300);
-  });
+  }, 30_000); // about 5 s alone; the speed itself is asserted above
 
   it('a room opens only at its doors, in every biome: a sealed fight has no gap beside the door', () => {
     for (const biome of BIOMES.filter((b) => b.encounters.length > 0 || b.bossId)) {

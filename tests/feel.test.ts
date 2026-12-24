@@ -148,7 +148,7 @@ describe('reward pillars', () => {
     expect(rewardTier(prop('relicChoice', [plain.id]))).toBe(plain.rarity);
     expect(rewardTier(prop('shopRelic', [], plain.id))).toBe(plain.rarity);
     expect(rewardTier(prop('chest'))).toBe('uncommon');
-    for (const k of ['shopHeal', 'shrine', 'exitPortal', 'fusionLoom'] as const) expect(rewardTier(prop(k))).toBeNull();
+    for (const k of ['shopHeal', 'shrine', 'exitPortal', 'fusionLoom', 'pathKnot'] as const) expect(rewardTier(prop(k))).toBeNull();
   });
 });
 

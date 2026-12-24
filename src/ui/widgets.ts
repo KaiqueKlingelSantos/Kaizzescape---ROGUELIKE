@@ -2,6 +2,7 @@ import { ELEMENTS } from '../data/elements';
 import { FUSION_RECIPES } from '../data/fusions';
 import { getRelic, RELIC_SET_BY_ID } from '../data/relics';
 import { getSigil, type SigilDef } from '../data/sigils';
+import { getPath, onPath } from '../data/sigilPaths';
 import { addArt } from './art';
 import { h, setTip } from './dom';
 import { contentDescription, contentName, t, type StringKey } from './i18n';
@@ -10,6 +11,8 @@ import { sigilIcon } from './icons';
 /** Localized sigil / relic / relic-set text (English from the catalogs, PT-BR from CONTENT_PT). */
 export const sigilName = (id: string): string => contentName(id, getSigil(id).name);
 export const sigilDesc = (id: string): string => contentDescription(id, getSigil(id).description);
+export const pathName = (id: string): string => contentName(id, getPath(id).name);
+export const pathDesc = (id: string): string => contentDescription(id, getPath(id).description);
 export const relicName = (id: string): string => contentName(id, getRelic(id).name);
 export const relicDesc = (id: string): string => contentDescription(id, getRelic(id).description);
 export function setName(setId: string): string {
@@ -35,13 +38,17 @@ export function sigilTint(s: SigilDef): string | null {
   return null;
 }
 
-export function sigilChip(id: string, cls: string, tag: 'div' | 'button' = 'div', attrs: Record<string, unknown> = {}): HTMLElement {
+export function sigilChip(id: string, cls: string, tag: 'div' | 'button' = 'div', attrs: Record<string, unknown> = {}, path?: string): HTMLElement {
   const s = getSigil(id);
   const el = h(tag, { class: `${cls} ${rarityClass(s.rarity)}`, 'data-sigil': id, ...attrs }, sigilIcon(id), h('span', { class: 'rpip', text: PIP[s.rarity] }));
   const tint = sigilTint(s);
   if (tint) (el.querySelector('svg') as SVGElement).style.color = tint;
   addArt(el, id);
-  setTip(el, () => sigilTip(id));
+  if (path) {
+    el.classList.add('on-path');
+    el.dataset.path = path;
+  }
+  setTip(el, () => sigilTip(id, path));
   return el;
 }
 
@@ -59,8 +66,8 @@ function fmt(n: number, digits = 1): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(digits);
 }
 
-export function sigilTip(id: string): HTMLElement {
-  const s = getSigil(id);
+export function sigilTip(id: string, path?: string): HTMLElement {
+  const s = path ? onPath(getPath(path)) : getSigil(id);
   const kindKey = `kind.${s.kind}` as StringKey;
   const stats: Array<[string, string]> = [[t('stat.mana'), fmt(s.mana)]];
   if (s.castDelay !== 0) stats.push([t('stat.castDelay'), `${s.castDelay > 0 ? '+' : ''}${fmt(s.castDelay, 2)}s`]);
@@ -84,6 +91,7 @@ export function sigilTip(id: string): HTMLElement {
       h('span', { class: 'small muted', text: s.fusion ? t('fusion.badge') : t(kindKey) }),
     ),
     h('p', { class: 'tip-desc', text: sigilDesc(id) }),
+    path ? h('p', { class: 'tip-path' }, h('b', { text: t('path.on', { name: pathName(path) }) }), ` ${pathDesc(path)}`) : null,
     grid,
     fusionLine(id),
   );

@@ -59,6 +59,12 @@ export const ELEMENTS: Record<ElementId, ElementDef> = {
   gravity: { id: 'gravity', name: 'Gravity', color: 0x4b6bff, core: 0xc9d4ff, status: 'heavy', statusDuration: 2.5, blurb: 'Weighs foes down and drags them to the impact.' },
 };
 
+/** Color of each status in the HUD and over foes: its element's, or its own where no element applies it. */
+export const STATUS_COLOR = {
+  frozen: 0x9fe8ff, vulnerable: 0xff8a5b, stunned: 0xfff1c1,
+  ...Object.fromEntries(Object.values(ELEMENTS).map((e) => [e.status, e.color])),
+} as Record<StatusId, number>;
+
 export type ReactionId =
   | 'steamBurst'
   | 'thermalShock'

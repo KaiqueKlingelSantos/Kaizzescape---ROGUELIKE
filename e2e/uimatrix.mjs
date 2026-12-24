@@ -281,6 +281,13 @@ async function runConfig(browser, cfg) {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(500);
   }
+  // The knot of paths: three cards for a sigil of this Loom, then the Loom with the marked sigil (LOOM_2 §6).
+  await page.evaluate(() => window.__kzs.debugLoot({ offer: { kind: 'pathKnot', choices: [] } }));
+  await page.waitForSelector('.path-card');
+  await page.waitForTimeout(700);
+  await shot(page, cfg, 'path');
+  await page.click('[data-choice="path.spark_bolt.chain_reaction"]');
+  await page.waitForTimeout(700);
   await stage(page, 'open', 'loom');
   await page.waitForTimeout(700);
   await shot(page, cfg, 'loom');

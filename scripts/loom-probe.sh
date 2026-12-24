@@ -1,6 +1,6 @@
 #!/bin/sh
-# The five parts of the Loom balance report, side by side (docs/specs/LOOM_2.md). Usage: npm run probe:loom [-- random best parts pairs heroes]
-[ $# -eq 0 ] && set -- random best parts pairs heroes
+# The six parts of the Loom balance report, side by side (docs/specs/LOOM_2.md). Usage: npm run probe:loom [-- random best parts pairs heroes paths]
+[ $# -eq 0 ] && set -- random best parts pairs heroes paths
 dir=$(mktemp -d)
 status=0
 pids=""

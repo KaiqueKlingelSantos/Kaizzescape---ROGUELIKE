@@ -15,6 +15,8 @@ export interface LoomSimOptions {
   hero?: string;
   /** Six foes standing close together instead of one. */
   pack?: boolean;
+  /** Six foes in a ring around the hero, `distance` metres away. */
+  surround?: boolean;
   /** The foes keep walking up to the player and back (2 to 6 m) instead of holding a post: zones and slow bolts miss. */
   walking?: boolean;
   /** Metres to the first foe (default 5, or 1.8 when the Loom has shards that circle the player). */
@@ -29,6 +31,8 @@ export interface LoomSimOptions {
   /** Dash every n ticks (0 = never). */
   dashEvery?: number;
   relics?: string[];
+  /** Sigil paths taken before the measurement. */
+  paths?: string[];
 }
 
 export interface LoomSimResult {
@@ -54,12 +58,14 @@ export function simulateLoom(loom: ReadonlyArray<string | null>, o: LoomSimOptio
   if (o.noTrait) (w.run as { character: unknown }).character = { ...w.run.character, trait: { kind: 'none' } };
   for (const r of o.relics ?? []) w.run.addRelic(r);
   w.run.loom = [...loom];
+  for (const id of o.paths ?? []) if (!w.run.takePath(id)) throw new Error(`Cannot take ${id}`);
   w.run.recompile();
   const p = w.player;
   if (!o.realHealth) p.maxHp = p.hp = 1e7;
   const orbits = w.run.compiled.casts.some((c) => c.nodes.some((n) => n.kind === 'orbital'));
   const distance = o.distance ?? (orbits ? 1.8 : 5);
-  const foes = (o.pack ? PACK : PACK.slice(0, 1)).map(([dx, dy]) => {
+  const ring = PACK.map((_, i) => [Math.cos((i * Math.PI) / 3) * distance - distance, Math.sin((i * Math.PI) / 3) * distance] as const);
+  const foes = (o.surround ? ring : o.pack ? PACK : PACK.slice(0, 1)).map(([dx, dy]) => {
     const a: Actor = readyEnemy(w, 'enemy.thornling', distance + dx, dy);
     a.def = { ...a.def!, resist: {}, knockbackResist: 0, attacks: [] };
     a.hp = a.maxHp = 1e12;

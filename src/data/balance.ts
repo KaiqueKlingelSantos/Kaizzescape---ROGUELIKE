@@ -143,6 +143,8 @@ export const ROOMS = {
   roomGoldBase: 18,
   roomGoldPerDepth: 5,
   chestGold: 25,
+  /** The knot that sets a sigil on a path (LOOM_2 §6) waits after this many cleared fights of a floor. */
+  pathKnotAfter: 2,
   healRewardFraction: 0.25,
   /** Start-kit choices (spec HUB_AND_PROGRESSION D4b) stand in a row this far from the spawn, past the prompt radius. */
   kitOfferDistance: 2.6,

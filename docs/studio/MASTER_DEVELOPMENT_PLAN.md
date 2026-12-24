@@ -51,6 +51,8 @@ Deterministic simulation, spell compiler, six heroes, six floors, eight boss fig
 
 ## 5. Phase 4 in order
 
+Steps 1 to 5 are implemented (`docs/specs/LOOM_2.md`) and await the owner's review; step 4 became seven synergies with Silent Command. Left in this phase: attacks that ignore walls and a mark for threats off screen.
+
 1. One shared burst per reaction and tick, then rerun the Loom simulator.
 2. Remaining compiler and interface errors: synergies not recomputed by Hybrid Weave, mana shown without relic multipliers, missing warnings.
 3. Hero changes: Ilunë rearms per wave, Orin's strikes align stars, Kaizz's dash gathers threads.

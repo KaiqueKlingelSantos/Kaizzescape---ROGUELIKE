@@ -37,6 +37,7 @@ Every hero gets their own procedural model, idle and cast poses, a rim accent, t
 
 **As built in C3 (differences from the table above, decided during implementation):**
 - **Vessa's trait name.** Vessa's trait is called "Paid in Blood" ("Pago em Sangue"), because the achievement "Blood Price" already exists. "Blood reactions" means a reaction set off by Blood, or one that consumed Bleeding.
+- **Changed by The Loom 2.0** (`LOOM_2.md` §4): Kaizz's dash also winds in threads and shortens a recharge under way; Orin's strike that lands aligns a star; Ilunë's fusion is ready again with every wave and boss phase.
 - **Kaizz's recharge cut.** It applies to the next Loom recharge. A recharge cannot be running while you cast, so the "current" recharge in the table becomes the next one. The cut is capped at 60%, and threads are capped at 10 on the floor, each lasting 8 s.
 - **Ilunë's elements.** "Both groups' elements" means one element of each group first, then the rest, capped at 2. The 2-element cap of the compiler stays.
 - **Sefa's projectiles.** Turned projectiles deal 120% of the enemy projectile's damage, scaled by the player's damage. They fly at 15 m/s or faster, along the aim, fanned 9° apart.

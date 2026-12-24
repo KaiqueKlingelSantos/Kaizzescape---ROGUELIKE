@@ -1,3 +1,4 @@
+import { pathsOf } from '../data/sigilPaths';
 import { hasLineOfSight } from '../sim/motion';
 import { crownGuarded } from '../sim/bossRules';
 import { FlowField } from '../sim/flowField';
@@ -21,6 +22,8 @@ export class Autopilot {
   private readonly step = { x: 0, y: 0 };
   private pendingChoice: Interactable | null = null;
   private goal: Interactable | null = null;
+  /** Knots with nothing to offer. */
+  private readonly ignored = new Set<number>();
   private stuckTimer = 0;
   private lastX = 0;
   private lastY = 0;
@@ -34,7 +37,11 @@ export class Autopilot {
     world.events.on('secretRevealed', () => this.nav.invalidate());
     world.events.on('arenaChanged', () => this.nav.invalidate());
     world.events.on('interact', ({ interactable }) => {
-      if (interactable.kind === 'sigilChoice' || interactable.kind === 'relicChoice') this.pendingChoice = interactable;
+      if (interactable.kind === 'pathKnot') {
+        const [sigil] = world.run.pathOptions();
+        if (sigil) world.rooms.choosePath(interactable.id, pathsOf(sigil)[0].id);
+        else this.ignored.add(interactable.id);
+      } else if (interactable.kind === 'sigilChoice' || interactable.kind === 'relicChoice') this.pendingChoice = interactable;
     });
     this.weaveBag();
   }
@@ -182,12 +189,13 @@ export class Autopilot {
   private nearestReward(): Interactable | null {
     const w = this.world;
     const p = w.player;
-    if (this.goal && !this.goal.used) return this.goal;
+    if (this.goal && !this.goal.used && !this.ignored.has(this.goal.id)) return this.goal;
     let best: Interactable | null = null;
     let bestD = Infinity;
     for (const it of w.interactables) {
       if (it.used) continue;
-      if (it.kind !== 'sigilChoice' && it.kind !== 'relicChoice' && it.kind !== 'chest' && it.kind !== 'exitPortal') continue;
+      if (it.kind !== 'sigilChoice' && it.kind !== 'relicChoice' && it.kind !== 'chest' && it.kind !== 'exitPortal' && it.kind !== 'pathKnot') continue;
+      if (this.ignored.has(it.id)) continue;
       if (it.kind !== 'exitPortal' && !w.rooms.state[it.room].visited) continue;
       const d = Math.hypot(it.x - p.x, it.y - p.y);
       if (d < bestD) {

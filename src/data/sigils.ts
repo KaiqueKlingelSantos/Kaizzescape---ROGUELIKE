@@ -95,6 +95,8 @@ export interface SigilDef {
   builtInElements?: ElementId[];
   /** Made only at a Fusion Loom (data/fusions.ts), never dropped, sold or rolled as a choice. */
   fusion?: boolean;
+  /** The path this delivery took in the run under way (data/sigilPaths.ts). */
+  path?: string;
 }
 
 const ALL: DeliveryKind[] = DELIVERY_KINDS;

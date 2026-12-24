@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { poseDrift } from './creatures/drift';
+import { StatusPips } from './statusPips';
 import { ACTOR_LOOK, ANIMATION, FEEDBACK, hdrFor, pulse, ROLE_COLORS, STATUS_OVERLAY, VFX, type StatusOverlay } from '../data/artDirection';
 import { COMBAT, BOSS_RULES, ENEMY_RULES } from '../data/balance';
 import { guardUp } from '../combat/damage';
@@ -181,11 +182,13 @@ export class EntityView {
     // Over an authored hero's head when it stands taller than the light (see ACTOR_LOOK.playerLight).
     this.playerLightY = Math.max(PL.height, heroTemplate ? heroTemplate.entry.top * ACTOR_LOOK.playerScale + PL.headClearance : 0);
     this.playerLight = new THREE.PointLight(playerAccent, PL.intensity * (this.playerLightY / PL.height) ** 2, PL.distance, PL.decay);
-    this.group.add(this.playerRing, this.reticle, this.playerLight);
+    this.group.add(this.playerRing, this.reticle, this.playerLight, this.pips.mesh);
     this.playerAccent = playerAccent;
   }
 
   private readonly playerAccent: number;
+  /** Status icons over the health bars. */
+  private readonly pips = new StatusPips();
 
   private create(a: Actor, world: World): ActorView {
     const isPlayer = a.id === world.player.id;
@@ -279,7 +282,7 @@ export class EntityView {
     // owns its geometry and borrows the shared bar materials. Samples are disposed only when the floor ends,
     // together with the view (`WorldView.dispose`), which releases those bar materials anyway.
     const bars = new THREE.Group();
-    bars.add(new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), this.barBg), new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), this.barFg));
+    bars.add(new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), this.barBg), new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), this.barFg), this.pips.sample());
     rigs.push({ root: bars, body: bars, materials: [], glow: [], parts: {}, outlines: [], top: 0 });
     return rigs;
   }
@@ -362,6 +365,7 @@ export class EntityView {
       this.castPending = false;
       this.strikePending = false;
     }
+    this.pips.begin();
     for (const v of this.actors.values()) {
       const a = v.actor;
       const D = ACTOR_LOOK.dissolve;
@@ -387,6 +391,7 @@ export class EntityView {
         if (v.dying <= 0) this.remove(v);
       }
     }
+    this.pips.end();
     // Hearth stations are dressed by render/hearthView.ts (forge, stall, veils...): no pedestal or pillar for them.
     for (const it of world.interactables) if (it.kind !== 'station' && !this.props.has(it.id)) this.createProp(it);
     for (const p of this.props.values()) this.animateProp(p, dt);
@@ -664,6 +669,7 @@ export class EntityView {
         const k = Math.max(0, a.hp / a.maxHp);
         v.barFill.scale.x = 0.86 * k;
         v.barFill.position.x = -0.43 * (1 - k);
+        this.pips.add(a.status, a.x, v.bar.position.y + 0.3, a.y, this.camera.quaternion);
       }
     }
   }
@@ -679,6 +685,7 @@ export class EntityView {
         return cat === 'cursed' ? 0xc0405f : cat === 'boss' ? 0xffe9a8 : 0xffd27a;
       }
       case 'fusionLoom': return 0xd59cff;
+      case 'pathKnot': return 0x7cf3ff;
       case 'shopSigil': return it.itemId ? sigilColor(it.itemId) : 0xffffff;
       case 'shopRelic': return it.itemId ? parseInt(getRelic(it.itemId).color.slice(1), 16) : 0xffd27a;
       case 'shopHeal': return 0x5cff8a;
@@ -801,6 +808,7 @@ export class EntityView {
     disposeTree(this.group);
     for (const g of [this.shadowGeo, this.pillarGeo, this.pillarRingGeo, this.barGeo, this.rallyGeo]) g?.dispose();
     for (const m of [this.shadowMat, this.barBg, this.barFg]) m.dispose();
+    this.pips.dispose();
   }
 }
 

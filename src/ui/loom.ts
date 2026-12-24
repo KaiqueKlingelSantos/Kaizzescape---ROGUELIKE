@@ -1,7 +1,9 @@
 import { LOOM } from '../data/balance';
 import { getRelic, setProgress } from '../data/relics';
 import { getSigil, RARITIES, type SigilKind } from '../data/sigils';
-import type { SynergyDef } from '../data/synergies';
+import { ELEMENTS, type ReactionDef } from '../data/elements';
+import { getSynergy } from '../data/synergies';
+import { possibleReactions, synergiesWithinReach, synergySources } from '../magic/insight';
 import { castDelayOf, manaCostOf, type CompiledCast } from '../magic/compiler';
 import type { UiNav } from '../input/input';
 import type { RunState } from '../sim/run';
@@ -177,7 +179,7 @@ export class LoomScreen implements Screen {
     const diagSlots = new Set(compiled.diagnostics.filter((d) => d.slot >= 0).map((d) => d.slot));
 
     // Slots grouped by cast.
-    const sigilAt = (s: number) => (run.loom[s] ? getSigil(run.loom[s]!) : null);
+    const sigilAt = (s: number) => (run.loom[s] ? run.sigilDef(run.loom[s]!) : null);
     const threads = compiled.casts.map((c) => castThreads(c, sigilAt, compiled.diagnostics));
     const payloads = new Set(compiled.casts.flatMap((c) => c.nodes.map((n) => n.slot)));
     const feeds = new Map(threads.flat().map((th) => [th.from, th.to]));
@@ -190,7 +192,7 @@ export class LoomScreen implements Screen {
         const inner = h('div', { class: 'slots-inner' });
         const c: CompiledCast | null = cast >= 0 ? compiled.casts[cast] : null;
         const label: HTMLElement = c
-          ? h('div', { class: 'group-label' }, h('b', { text: t('loom.cast', { n: cast + 1 }) }), h('span', { text: t('loom.mana', { n: Math.round(manaCostOf(c, run.getStats())) }) }), h('span', { text: t('loom.delay', { n: castDelayOf(c, run.getStats()).toFixed(2) }) }))
+          ? h('div', { class: 'group-label' }, h('b', { text: t('loom.cast', { n: cast + 1 }) }), h('span', { text: t('loom.mana', { n: Math.round(manaCostOf(c, run.getStats())) }) }), h('span', { text: t('loom.delay', { n: castDelayOf(c, run.getStats()).toFixed(2) }) }), c.hpCost > 0 ? h('span', { class: 'health', text: t('loom.health', { n: c.hpCost }) }) : null)
           : h('div', { class: 'group-label', style: { visibility: run.loom[s] ? 'visible' : 'hidden' } }, h('span', { text: '—' }));
         const plan: Element = c ? threadPlan([...castOfSlot.keys()].filter((x) => castOfSlot.get(x) === cast), threads[cast]) : h('div', { class: 'peg-threads' });
         group = { el: h('div', { class: `group-wrap${c ? '' : ' wasted'}` }, plan, inner, label), inner, cast };
@@ -201,7 +203,7 @@ export class LoomScreen implements Screen {
       const into = feeds.get(s);
       let el: HTMLElement;
       if (id) {
-        el = sigilChip(id, `slot${payloads.has(s) ? ' payload' : ''}${held ? ' held' : ''}${diagSlots.has(s) ? ' diag' : ''}`, 'button', { type: 'button', 'data-nav': true, 'data-slot': s, 'aria-label': `${s + 1}: ${sigilName(id)}${into?.length ? `, ${t('loom.feeds', { list: into.map((x) => x + 1).join(', ') })}` : ''}`, 'data-autofocus': s === 0 && !this.held ? true : undefined });
+        el = sigilChip(id, `slot${payloads.has(s) ? ' payload' : ''}${held ? ' held' : ''}${diagSlots.has(s) ? ' diag' : ''}`, 'button', { type: 'button', 'data-nav': true, 'data-slot': s, 'aria-label': `${s + 1}: ${sigilName(id)}${into?.length ? `, ${t('loom.feeds', { list: into.map((x) => x + 1).join(', ') })}` : ''}`, 'data-autofocus': s === 0 && !this.held ? true : undefined }, run.paths.get(id));
         this.draggable(el, { from: 'slot', index: s });
       } else {
         el = h('button', { class: 'slot empty', type: 'button', 'data-nav': true, 'data-slot': s, 'aria-label': `${s + 1}: ${t('loom.empty')}`, 'data-autofocus': s === 0 && !this.held ? true : undefined }, icon('mana'));
@@ -232,7 +234,7 @@ export class LoomScreen implements Screen {
     if (run.bag.length === 0) bag.append(h('p', { class: 'small muted', text: t('loom.bagEmpty') }));
     for (const e of entries) {
       const held = this.held?.from === 'bag' && this.held.index === e.index;
-      const el = sigilChip(e.id, `slot${held ? ' held' : ''}`, 'button', { type: 'button', 'data-nav': true, 'data-bag': e.index, 'aria-label': sigilName(e.id) });
+      const el = sigilChip(e.id, `slot${held ? ' held' : ''}`, 'button', { type: 'button', 'data-nav': true, 'data-bag': e.index, 'aria-label': sigilName(e.id) }, run.paths.get(e.id));
       el.addEventListener('click', () => this.clickBag(e.index));
       this.draggable(el, { from: 'bag', index: e.index });
       bag.append(h('div', { class: 'peg' }, el));
@@ -249,11 +251,30 @@ export class LoomScreen implements Screen {
     for (const d of compiled.diagnostics) {
       diag.append(h('div', { class: `diag-item ${d.severity}` }, icon(d.severity === 'warning' ? 'warning' : 'info'), t(`diag.${d.code}` as StringKey, { slot: d.slot + 1 })));
     }
-    const synergies = new Map<string, SynergyDef>();
-    for (const c of compiled.casts) for (const n of c.nodes) for (const syn of n.synergies) synergies.set(syn.id, syn);
     const syn = h('div', null, h('div', { class: 'section-title', text: t('loom.synergies') }));
-    if (synergies.size === 0) syn.append(h('p', { class: 'small muted', text: t('loom.noSynergies') }));
-    for (const s of synergies.values()) syn.append(h('div', { class: 'syn-item' }, h('b', { text: contentName(s.id, s.name) }), h('span', { text: contentDescription(s.id, s.description) })));
+    const sources = synergySources(compiled, run.loom.map((_, i) => sigilAt(i)));
+    if (sources.length === 0) syn.append(h('p', { class: 'small muted', text: t('loom.noSynergies') }));
+    for (const id of new Set(sources.map((x) => x.synergy))) {
+      const s = getSynergy(id);
+      const wove = sources.filter((x) => x.synergy === id).map((x) => t('loom.wove', { cast: x.cast + 1, slots: x.slots.map((i) => i + 1).join(', ') })).join(' · ');
+      syn.append(h('div', { class: 'syn-item' }, h('b', { text: contentName(id, s.name) }), h('span', { text: contentDescription(id, s.description) }), h('span', { class: 'wove', text: wove })));
+    }
+    const notes = [diag, syn];
+    const reach = synergiesWithinReach(run.loom.map((_, i) => sigilAt(i)), run.bag, (id) => run.sigilDef(id), 2, (s) => run.slotLocked(s));
+    if (reach.length > 0) {
+      notes.push(h('div', null, h('div', { class: 'section-title', text: t('loom.reach') }), ...reach.map((r) =>
+        h('div', { class: 'reach-item' }, h('b', { text: contentName(r.synergy, getSynergy(r.synergy).name) }), `: ${t('loom.reachMove', { sigil: sigilName(r.sigil), slot: r.slot + 1 })}`))));
+    }
+    const reactions = possibleReactions(compiled);
+    if (reactions.length > 0) {
+      const list = h('div', { class: 'react-list' });
+      for (const r of reactions) {
+        const chip = h('span', { class: 'react-chip', tabindex: 0, 'data-nav': true, 'data-react': r.id, text: contentName(`react.${r.id}`, r.name), style: { '--rc': `#${r.color.toString(16).padStart(6, '0')}` } });
+        setTip(chip, () => h('div', null, h('p', { class: 'small muted', text: reactionRecipe(r) }), h('p', { class: 'tip-desc', text: contentDescription(`react.${r.id}`, r.description) })));
+        list.append(chip);
+      }
+      notes.push(h('div', null, h('div', { class: 'section-title', text: t('loom.reactions') }), list));
+    }
 
     const filled = run.loom.filter(Boolean).length;
     const recharge = (LOOM.baseRecharge + 0.03 * filled) * run.getStats().rechargeMul;
@@ -279,7 +300,7 @@ export class LoomScreen implements Screen {
           bag,
           filters, // under the bag, so "down" from the pegs above it lands on a sigil
         ),
-        h('div', { class: 'loom-notes' }, diag, syn),
+        h('div', { class: 'loom-notes' }, ...notes),
       ),
     );
   }
@@ -312,4 +333,11 @@ export class LoomScreen implements Screen {
       ));
     }
   }
+}
+
+/** "Ice on a Burning foe": what sets a reaction off, in the words of the game. */
+function reactionRecipe(r: ReactionDef): string {
+  const status = t(`status.${r.requires}` as StringKey);
+  if (r.incoming === '*') return t('loom.recipeAny', { status });
+  return t('loom.recipe', { list: r.incoming.map((e) => contentName(`sigil.element.${e}`, ELEMENTS[e].name)).join(' / '), status });
 }

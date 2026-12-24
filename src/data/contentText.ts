@@ -101,6 +101,26 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
     description: 'Em cada sala, e de novo a cada onda e fase de chefe, seus dois primeiros lançamentos se fundem: disparam juntos, levam os elementos dos dois grupos e custam 80% da soma.',
   },
 
+  // Sigil paths (data/sigilPaths.ts)
+  'path.spark_bolt.overcharge': { name: 'Sobrecarga', description: 'O projétil incha e termina em uma explosão retardada. Voa mais devagar, acerta mais fraco e ocupa o Tear por mais tempo.' },
+  'path.spark_bolt.chain_reaction': { name: 'Reação em Cadeia', description: 'O projétil se parte em 3 no impacto. Cada acerto é mais fraco.' },
+  'path.spark_bolt.arcane_precision': { name: 'Precisão Arcana', description: 'Uma agulha: muito mais rápida, o dobro do alcance, +35% de chance crítica. Tão fina que exige mira certeira.' },
+  'path.heavy_orb.undertow': { name: 'Ressaca', description: 'O orbe arrasta os inimigos e atravessa o primeiro. Mais lento e mais leve.' },
+  'path.heavy_orb.cannonade': { name: 'Canhonada', description: 'O orbe se estilhaça em 5 pedaços no impacto. O orbe em si acerta mais fraco.' },
+  'path.heavy_orb.millstone': { name: 'Mó', description: 'O orbe segue rolando: 4 rebatidas nas paredes, mais 4 inimigos, o dobro da duração. Cada acerto tem um terço da força.' },
+  'path.prism_lance.spectrum': { name: 'Espectro', description: 'Três lanças estreitas em leque. Cada uma causa dois terços do dano.' },
+  'path.prism_lance.hall_of_mirrors': { name: 'Sala de Espelhos', description: 'A lança vai metade mais longe e rebate duas vezes nas paredes. Custa mais 3 de mana.' },
+  'path.prism_lance.broadside': { name: 'Bordada', description: 'Uma lança curta com mais que o dobro da largura. Alcança menos da metade da distância.' },
+  'path.arc_chain.far_thread': { name: 'Fio Distante', description: 'Alcança 12 m e salta 8 m entre inimigos. Um salto a menos.' },
+  'path.arc_chain.lightning_rod': { name: 'Para-raios', description: 'Sem saltos: o inimigo atingido vira o para-raios, e uma explosão vem sobre ele.' },
+  'path.arc_chain.swarm': { name: 'Enxame', description: 'Salta para 7 inimigos próximos entre si. Saltos mais curtos, um pouco mais fracos.' },
+  'path.orbit_shards.wide_ring': { name: 'Anel Largo', description: 'O anel se abre para 3,4 m com fragmentos maiores e mais lentos. Cortam menos, e nada protege seus pés.' },
+  'path.orbit_shards.parting_volley': { name: 'Salva de Despedida', description: 'Os fragmentos giram por 2 s e então voam nos inimigos mais próximos. Abrigo mais curto.' },
+  'path.orbit_shards.bulwark': { name: 'Baluarte', description: 'Seis fragmentos junto ao corpo: um muro contra disparos. Alcançam menos longe.' },
+  'path.boomerang_blade.twin_edge': { name: 'Fio Duplo', description: 'Uma segunda lâmina voa para trás de você. As duas são mais fracas.' },
+  'path.boomerang_blade.great_wheel': { name: 'Grande Roda', description: 'Uma roda grande e lenta que varre uma faixa larga. Demora a voltar.' },
+  'path.boomerang_blade.quick_wrist': { name: 'Pulso Rápido', description: 'Lançamentos curtos e rápidos por pouca mana. Volta na metade do caminho e corta menos inimigos.' },
+
   // Enemies and bosses
   'enemy.thornling': { name: 'Espinhelo' },
   'enemy.sporecaster': { name: 'Esporista' },

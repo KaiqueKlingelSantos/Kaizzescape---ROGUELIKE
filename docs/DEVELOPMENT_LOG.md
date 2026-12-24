@@ -2,6 +2,21 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-24 — The Loom 2.0
+
+**Status: Implemented, awaiting the owner's review.** Spec, measurements and acceptance: `docs/specs/LOOM_2.md`.
+
+**Built:**
+- **Balance and rules (§2).** A simulator in the project (`npm run probe:loom`). Reactions of a pack share one burst; damage bonuses add up; a hang caused by Brann's chains and Shocked foes is fixed.
+- **Seven synergies that change what a spell does (§3)**, each with its own visual cue and sound.
+- **Heroes (§4).** Kaizz's dash winds in threads, Orin's strikes align stars, Ilunë's fusion returns with every wave and boss phase.
+- **Interface (§5).** Which slots wove a synergy, at most two synergies within reach, the reactions a Loom can set off, health costs, statuses over foes and under the boss's bar, and casts marked by what they would cost this hero.
+- **Sigil paths (§6).** Eighteen paths for six deliveries, chosen at a knot once per floor.
+
+No external asset, no change to saves: paths live and end with the run.
+
+**Verified:** typecheck clean; 1,227 unit tests passed, 8 opt-in measurements skipped; `npm run bench` 12/12; browser flows 78/78; `renderstats --check` OK for five biomes; `soak --hearth` OK; 50 screens in ten sizes, scales and languages, none failing (`docs/visual/paths/`); `probe:loom` in six parts. Two slow tests got a 30 s limit because they passed 5 s when the machine was busy; what they expect did not change. In the software renderer the new build takes 0.96 times the old frame in a room and 1.10 times in a fight with statuses on screen; only the ratio means anything. The `expedition` flow failed twice on fixed waits that were too short for that renderer (a different step each time); its waits now follow the game, its conditions did not change. No real GPU or device was measured, no sound was judged by ear, and no person has played it.
+
 ## 2026-12-24 — Visual overhaul: a floor for every boss
 
 **Status: Implemented, awaiting the owner's review.**

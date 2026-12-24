@@ -5,6 +5,7 @@ import { getBoon, type BoonDef } from '../data/props';
 import { activeRunPlan, floorSeed, type FloorPlan } from '../data/runPlan';
 import { applyModifiers, relicCategory, relicModifiers, RELICS, type PlayerStats, type RelicCategory, type StatModifier } from '../data/relics';
 import { LOOT_SIGILS, RARITIES, getSigil, type Rarity, type SigilDef } from '../data/sigils';
+import { getPath, onPath, pathsOf } from '../data/sigilPaths';
 import { availableFusions, fusionOf, type FusionRecipe } from '../data/fusions';
 import { Rng, streamFor } from '../core/rng';
 import { compileLoom, type CompileResult } from '../magic/compiler';
@@ -77,6 +78,8 @@ export class RunState {
   readonly startChoices = { sigil: 0, relic: 0 };
   /** Loom slot cut by the Unraveler's sever (compiled as empty until restored); never saved, never outlives a floor. */
   severedSlot: number | null = null;
+  /** Paths taken this run, by sigil id (data/sigilPaths.ts). */
+  readonly paths = new Map<string, string>();
   compiled: CompileResult;
   private stats: PlayerStats;
   private readonly unlocked: Set<string>;
@@ -245,8 +248,29 @@ export class RunState {
     this.recompile();
   }
 
+  /** The sigil as this run plays it: on the path it took, if any. */
+  sigilDef(id: string): SigilDef {
+    const path = this.paths.get(id);
+    return path ? onPath(getPath(path)) : getSigil(id);
+  }
+
+  /** Held sigils that can still take a path, the Loom's first. */
+  pathOptions(): string[] {
+    const held = new Set([...this.loom.filter((x): x is string => !!x), ...this.bag]);
+    return [...held].filter((id) => pathsOf(id).length > 0 && !this.paths.has(id));
+  }
+
+  /** Sets a held sigil on a path for the rest of the run. A path is never changed for another. */
+  takePath(pathId: string): boolean {
+    const path = getPath(pathId);
+    if (!this.pathOptions().includes(path.sigil)) return false;
+    this.paths.set(path.sigil, path.id);
+    this.recompile();
+    return true;
+  }
+
   recompile(): CompileResult {
-    this.compiled = compileLoom(this.loom.map((id, i) => (id && i !== this.severedSlot ? getSigil(id) : null)));
+    this.compiled = compileLoom(this.loom.map((id, i) => (id && i !== this.severedSlot ? this.sigilDef(id) : null)));
     return this.compiled;
   }
 
@@ -365,6 +389,8 @@ export class RunState {
     if (loomSlot >= 0) this.loom[loomSlot] = recipe.result;
     else this.bag.push(recipe.result);
     this.fusionsMade.push(recipe.result);
+    // A path belongs to the sigil that took it: with its last copy gone, it is gone too.
+    for (const id of [a, b]) if (!this.ownedSigils().includes(id)) this.paths.delete(id);
     this.recompile();
     return recipe.result;
   }

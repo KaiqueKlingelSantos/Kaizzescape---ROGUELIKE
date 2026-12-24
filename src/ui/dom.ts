@@ -15,7 +15,13 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs?: Attrs |
       if (v === undefined || v === null || v === false) continue;
       if (k === 'class') el.className = String(v);
       else if (k === 'text') el.textContent = String(v);
-      else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+      else if (k === 'style' && typeof v === 'object') {
+        // Custom properties are not fields of the style object: they need setProperty.
+        for (const [name, value] of Object.entries(v as Record<string, string>)) {
+          if (name.startsWith('--')) el.style.setProperty(name, value);
+          else (el.style as unknown as Record<string, string>)[name] = value;
+        }
+      }
       else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v as EventListener);
       else if (v === true) el.setAttribute(k, '');
       else el.setAttribute(k, String(v));

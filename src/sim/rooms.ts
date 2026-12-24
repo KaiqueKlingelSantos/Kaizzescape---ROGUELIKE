@@ -1,3 +1,4 @@
+import { getPath } from '../data/sigilPaths';
 import { rearmFusion } from './traits';
 import { CHEST_REWARDS, ECONOMY, FEEL, HEART, ROOMS } from '../data/balance';
 import { bossTitleOf, getEnemy, type EnemyDef } from '../data/enemies';
@@ -44,6 +45,8 @@ const introOf = bossTitleOf;
 
 export class RoomDirector {
   readonly state: RoomRuntime[];
+  /** Fights won on this floor. */
+  private fightsCleared = 0;
   /** Last room the player stood in (corridors keep the previous value). */
   current = -1;
   private promptId: number | null = null;
@@ -178,6 +181,10 @@ export class RoomDirector {
     w.run.roomsCleared++;
     w.events.emit('roomCleared', { room: room.index, reward: room.reward });
     this.grantClearReward(room);
+    if (++this.fightsCleared === ROOMS.pathKnotAfter) {
+      const s = this.freeSpotNear(room.cx + 2.6, room.cy + 0.5);
+      this.addInteractable('pathKnot', room, s.x, s.y);
+    }
   }
 
   // ------------------------------------------------------------------ rewards
@@ -376,6 +383,10 @@ export class RoomDirector {
       case 'shopHeal':
         this.buy(it);
         break;
+      case 'pathKnot':
+        // The presentation layer opens the path screen and calls choosePath().
+        w.events.emit('interact', { interactable: it });
+        break;
       case 'fusionLoom':
         // The presentation layer opens the Fusion Loom screen and calls fuse().
         w.events.emit('interact', { interactable: it });
@@ -432,6 +443,16 @@ export class RoomDirector {
       w.events.emit('loot', { kind: 'relic', id: pick, amount: 1, x: it.x, y: it.y });
     } else return false;
     it.used = true;
+    return true;
+  }
+
+  /** Sets a held sigil on one of its paths at a knot; the knot is then used up. */
+  choosePath(id: number, pathId: string): boolean {
+    const w = this.world;
+    const it = this.interactableById(id);
+    if (!it || it.kind !== 'pathKnot' || it.used || !w.run.takePath(pathId)) return false;
+    it.used = true;
+    w.events.emit('pathTaken', { path: pathId, sigil: getPath(pathId).sigil, x: it.x, y: it.y });
     return true;
   }
 

@@ -62,6 +62,9 @@ const P: Record<string, string> = {
   nature: 'M5 19 C5 9 11 4 20 4 C20 13 15 19 5 19 Z M5 19 L14 10',
   blood: 'M12 2 C12 2 5 10 5 15 A7 7 0 0 0 19 15 C19 10 12 2 12 2 Z M9 15 A3 3 0 0 0 12 18',
   gravity: 'M12 12 m-1 0 a1 1 0 1 0 2 0 a1 1 0 1 0 -2 0 M12 12 C12 8 16 7 18 9 C20 12 18 17 13 18 C7 19 3 15 4 10 C5 5 10 2 15 3',
+  // statuses without an element of their own shape: a block of ice, a cracked shield
+  frozen: 'M5 8 L12 4 L19 8 V16 L12 20 L5 16 Z M5 8 L12 12 L19 8 M12 12 V20',
+  vulnerable: 'M12 3 L19 6 V12 C19 17 15 20 12 21 C9 20 5 17 5 12 V6 Z M13 5 L10 11 L14 13 L11 19',
   // ui
   gold: 'M12 4 A8 8 0 1 1 11.99 4 Z M12 7 V17 M9 9.5 C9 8 15 8 15 10 C15 12 9 12 9 14 C9 16 15 16 15 14.5',
   echoes: 'M12 3 L14 10 L21 12 L14 14 L12 21 L10 14 L3 12 L10 10 Z',
@@ -190,7 +193,7 @@ export function heroIcon(characterId: string, accent: number, cls = 'icon'): SVG
   return svg;
 }
 
-/** Raw path data (also used with Path2D on the map canvas). */
+/** Raw path data (also used with Path2D: the map canvas, render/statusPips.ts). */
 export function iconPath(key: string): string {
   return P[key] ?? P.info;
 }

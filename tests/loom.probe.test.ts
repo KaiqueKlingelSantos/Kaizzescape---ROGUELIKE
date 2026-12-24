@@ -2,6 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { Rng } from '../src/core/rng';
+import { pathsOf } from '../src/data/sigilPaths';
 import { CHARACTERS } from '../src/data/characters';
 import { ELEMENT_IDS } from '../src/data/elements';
 import { LOOT_SIGILS, SIGILS, type SigilDef } from '../src/data/sigils';
@@ -134,4 +135,28 @@ it.skipIf(part !== 'heroes')('loom probe: the same Looms in six pairs of hands',
     say(`  ${c.id.replace('char.', '').padEnd(12)}${cells.join('')}`);
   }
   flush('heroes', rows);
+}, LONG);
+
+it.skipIf(part !== 'paths')('loom probe: random Looms with their sigils on a path', () => {
+  const rng = new Rng(20261224);
+  const rows: Array<{ loom: string[]; paths: string[]; one: number; pack: number; plainOne: number; plainPack: number }> = [];
+  while (rows.length < 400) {
+    const loom = Array.from({ length: rng.int(4, 7) }, () => rng.pick(LOOT_SIGILS).id);
+    const paths = [...new Set(loom)].filter((id) => pathsOf(id).length > 0).map((id) => rng.pick(pathsOf(id)).id);
+    if (paths.length === 0) continue;
+    const dps = (pack: boolean, p?: string[]) => simulateLoom(loom, { pack, paths: p }).dps;
+    rows.push({ loom, paths, one: dps(false, paths), pack: dps(true, paths), plainOne: dps(false), plainPack: dps(true) });
+  }
+  for (const key of ['plainOne', 'one', 'plainPack', 'pack'] as const) {
+    const d = rows.map((r) => r[key]);
+    say(`${key.padEnd(10)} median${n0(at(d, 0.5))}  p90${n0(at(d, 0.9))}  p99${n0(at(d, 0.99))}  max${n0(at(d, 1))}`);
+  }
+  for (const key of ['one', 'pack'] as const) for (const r of [...rows].sort((a, b) => b[key] - a[key]).slice(0, 5)) say(`   ${key.padEnd(5)}${n0(r[key])}  ${shortLoom(r.loom)}  | ${r.paths.map((p) => p.replace('path.', '')).join(' ')}`);
+  const all = [...new Set(rows.flatMap((r) => r.paths))].sort();
+  for (const p of all) {
+    const own = rows.filter((r) => r.paths.length === 1 && r.paths[0] === p && r.plainOne > 1 && r.plainPack > 1);
+    const x = (a: 'one' | 'pack', b: 'plainOne' | 'plainPack') => own.map((r) => r[a] / r[b]);
+    say(`  ${p.padEnd(34)} n${String(own.length).padStart(3)}  one ${at(x('one', 'plainOne'), 0.5).toFixed(2)} (max ${at(x('one', 'plainOne'), 1).toFixed(2)})  pack ${at(x('pack', 'plainPack'), 0.5).toFixed(2)} (max ${at(x('pack', 'plainPack'), 1).toFixed(2)})`);
+  }
+  flush('paths', rows);
 }, LONG);

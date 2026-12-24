@@ -26,7 +26,7 @@ const heroesOnly = new URLSearchParams(location.search).get('only') === 'heroes'
 const items = heroesOnly ? CHARACTERS.map((c) => buildHero(c.id)) : [
   ...CHARACTERS.map((c) => buildHero(c.id)),
   ...ENEMIES.map((e) => buildActorModel(e, 'char.kaizz')),
-  buildProp('chest', 0xffd36b), buildProp('shrine', 0xff4d6d), buildProp('exitPortal', 0x7cf3ff), buildProp('fusionLoom', 0xd59cff),
+  buildProp('chest', 0xffd36b), buildProp('shrine', 0xff4d6d), buildProp('exitPortal', 0x7cf3ff), buildProp('fusionLoom', 0xd59cff), buildProp('pathKnot', 0x7cf3ff),
 ];
 const perRow = 6;
 items.forEach((rig, i) => {

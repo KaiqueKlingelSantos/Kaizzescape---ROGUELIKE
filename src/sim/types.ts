@@ -464,7 +464,7 @@ export interface GroundStrike {
 }
 
 /** `station`: a Weavers' Hearth station (spec H3); `itemId` is its `HearthStationDef` id, and it is never used up. */
-export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal' | 'fusionLoom' | 'station';
+export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal' | 'fusionLoom' | 'pathKnot' | 'station';
 
 export interface Interactable {
   id: number;
@@ -595,6 +595,8 @@ export interface SimEvents {
   /** A Fusion Loom turned two sigils into `result`. `free` when a catalyst paid for it. */
   fusion: { a: string; b: string; result: string; free: boolean; x: number; y: number };
   purchaseFailed: { id: number; reason: 'gold' | 'full' | 'owned' };
+  /** A knot set a sigil on a path (data/sigilPaths.ts). */
+  pathTaken: { path: string; sigil: string; x: number; y: number };
   fusionFailed: { id: number; reason: 'gold' | 'recipe' };
   /** A hero trait did something worth showing (`value` is a count or amount, per kind). */
   trait: { kind: TraitEventKind; x: number; y: number; value: number };

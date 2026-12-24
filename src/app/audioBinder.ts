@@ -105,6 +105,7 @@ export class AudioBinder {
         if (e.exposed && world.actors.some((x) => x.alive && x.def?.boss?.rules === 'warden')) a.forestCue('cageOpen');
       }),
       ev.on('uproot', () => a.forestCue('uproot')),
+      ev.on('pathTaken', () => a.loot(RARITIES.indexOf('epic'))),
       ev.on('loot', (e) => {
         if (e.kind === 'sigil' && e.id) a.loot(RARITIES.indexOf(getSigil(e.id).rarity));
         else if (e.kind === 'relic' && e.id) a.loot(RARITIES.indexOf(getRelic(e.id).rarity));

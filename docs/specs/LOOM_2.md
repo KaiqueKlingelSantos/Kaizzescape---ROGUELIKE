@@ -2,11 +2,11 @@
 
 > Owner's request: make magic one of the game's greatest differentials. Simple to understand, deep to master, interesting to experiment with. The existing system is kept; nothing is added only to raise a number.
 
-Status per stage: §2 balance and rules, §3 synergies **implemented**; §4 heroes, §5 interface: see each section; §6 sigil paths **not started**.
+Status: §2 balance and rules, §3 synergies, §4 heroes, §5 interface and §6 sigil paths **implemented**, awaiting the owner's review. Nobody has played them yet and no sound was judged by ear.
 
 ## 1. How it is measured
 
-`npm run probe:loom` (about 75 s, `tests/loom.probe.test.ts`, `tests/loomSim.ts`) plays Looms with the real compiler and the real `World` against dummies that cannot die. Every draw is seeded: same code, same numbers. Five reports: 800 random Looms, a hill climb for the strongest, each modifier and element on each delivery, the 45 pairs of elements, and the six heroes.
+`npm run probe:loom` (about 75 s, `tests/loom.probe.test.ts`, `tests/loomSim.ts`) plays Looms with the real compiler and the real `World` against dummies that cannot die. Every draw is seeded: same code, same numbers. Six reports: 800 random Looms, a hill climb for the strongest, each modifier and element on each delivery, the 45 pairs of elements, the six heroes, and random Looms with their sigils on a path.
 
 Three targets: one foe; a pack of six that holds its post; the same pack walking up to the player and back. What it cannot tell: how a Loom feels, how safe it keeps the player, or how much damage is lost on foes that do die (immortal packs flatter area effects and damage over time).
 
@@ -110,3 +110,74 @@ Brann, Vessa and Sefa already act through the body (dash through foes, pay with 
 
 **Acceptance.** (a) A test per row and per limit, in `tests/traits.test.ts`; (b) the gate of §1 still holds for Orin and Ilunë; (c) the trait text on the hero screen says it, in both languages; (d) each new moment can be seen and heard.
 
+## 5. The interface answers six questions
+
+Added only where a question had no answer; nothing new is on screen when it has nothing to say.
+
+| Question | Where it is answered |
+|---|---|
+| What does this sigil do? | Its tooltip, as before; with a path, the tooltip shows the path and the changed numbers |
+| In what order is it compiled? | The numbered pegs, the threads between them and the notes under them, as before |
+| Which combinations are possible? | **"Within reach"**, in the Loom: at most two moves with a sigil from the bag that weave a synergy, as "*Frost Nova*: put *Ice* in slot 2". Each move is tried in the real compiler; it is shown only if it loses no delivery and no synergy. **"Reactions"**: the reactions the elements in the Loom can set off between them; the recipe and its effect are in the tooltip |
+| Why did a synergy wake up? | Each active synergy names the cast and the slots that wove it. In the fight its name appears over the foe, as before |
+| What is active on the enemy? | Small icons over the foe's health bar, one per status, four at most, shape and color. Under a boss's bar: the names, with stacks |
+| What does a cast cost? | Mana and delay, as before, plus **health** (Blood Tithe). In the fight, a cast that cannot be paid turns grey; one that Vessa would pay with health gets a red line instead; with Ilunë's fusion ready, the two casts that fuse are judged by their joint price |
+
+**Limits.** Two moves and no more, only from what the player carries: the rest is left to be found. The icons over all foes are one draw. No text is written while nothing changes.
+
+**Acceptance.** `tests/loom-insight.test.ts`: every hint, applied, gives the synergy it promised and loses none; no hint for a fuller element limit; reactions match the reaction table; sources name the right pegs; the affordability of each cast equals what the simulation then does, for all six heroes. Screens pass the matrix of sizes in both languages.
+
+## 6. Sigil paths: one delivery, three futures
+
+A run often keeps the same delivery from the first room to the last. A path changes what that delivery **is**, once, by the player's choice.
+
+**Rules.**
+- Six deliveries have three paths each. They were chosen so that every hero's starting Loom holds at least one: Spark Bolt, Heavy Orb, Prism Lance, Arc Chain, Orbit Shards, Boomerang Blade.
+- A **knot in the Weave** stands in the room after the second fight won on each floor (`ROOMS.pathKnotAfter`). It costs nothing, uses no loot draw and waits if left.
+- At the knot the player picks one held sigil and one of its three paths. It holds for every copy of that sigil until the run ends. It cannot be changed or taken twice.
+- Fusing the last copy ends the path; fusions have no paths.
+- No tree, no levels, no currency. A sigil on a path wears a small mark, and its tooltip says which.
+
+**Measured** (damage per second alone in the Loom, Kaizz; `KZS_PATH_TABLE=1 npx vitest run tests/sigil-paths.test.ts`):
+
+| Sigil and path | One foe | Pack of 6 | Pack walking | Pack close | Surrounded | Pack far |
+|---|---|---|---|---|---|---|
+| **Spark Bolt** | 21 | 21 | 21 | 20 | 21 | 21 |
+| Overcharge | 23 | 48 | 45 | 45 | 23 | 44 |
+| Chain Reaction | 23 | 32 | 32 | 30 | 38 | 32 |
+| Arcane Precision | 29 | 29 | 29 | 28 | 28 | 29 |
+| **Heavy Orb** | 56 | 56 | 56 | 54 | 56 | 52 |
+| Undertow | 45 | 90 | 90 | 87 | 47 | 87 |
+| Cannonade | 53 | 101 | 83 | 99 | 88 | 87 |
+| Millstone | 51 | 88 | 86 | 85 | 83 | 85 |
+| **Prism Lance** | 29 | 74 | 69 | 74 | 29 | 74 |
+| Spectrum | 19 | 97 | 104 | 102 | 53 | 40 |
+| Hall of Mirrors | 29 | 74 | 69 | 74 | 29 | 74 |
+| Broadside | 29 | 84 | 81 | 81 | 29 | 0 |
+| **Arc Chain** | 25 | 80 | 78 | 80 | 80 | 0 |
+| Far Thread | 25 | 62 | 62 | 62 | 62 | 62 |
+| Lightning Rod | 34 | 54 | 60 | 81 | 34 | 0 |
+| Swarm | 22 | 85 | 90 | 97 | 22 | 0 |
+| **Orbit Shards** | 81 | 217 | 150 | 217 | 0 | 0 |
+| Wide Ring | 0 | 182 | 344 | 182 | 362 | 0 |
+| Parting Volley | 112 | 256 | 135 | 256 | 53 | 53 |
+| Bulwark | 71 | 141 | 80 | 141 | 0 | 0 |
+| **Boomerang Blade** | 54 | 124 | 109 | 106 | 56 | 78 |
+| Twin Edge | 47 | 108 | 95 | 93 | 92 | 68 |
+| Great Wheel | 47 | 129 | 130 | 129 | 45 | 88 |
+| Quick Wrist | 58 | 104 | 107 | 112 | 58 | 0 |
+
+In whole Looms (`npm run probe:loom -- paths`, 400 random Looms that hold at least one such sigil, each set on a random path):
+
+| Damage per second | Median | p99 | Highest |
+|---|---|---|---|
+| One foe, no path | 46 | 125 | 144 |
+| One foe, on paths | 44 | 141 | 157 |
+| Pack, no path | 148 | 584 | 902 |
+| Pack, on paths | 144 | 523 | 679 |
+
+A path moves a Loom sideways, not up: the gate of §1 holds. The largest typical gain is *Overcharge* against packs (median 1.38 times, 12 Looms); *Wide Ring* is the one most easily wasted, because nothing it holds reaches a foe that is close.
+
+What the table cannot show: *Hall of Mirrors* earns its price near walls, which this empty arena does not have; *Undertow* gathers foes for the next cast; *Bulwark* stops shots.
+
+**Acceptance** (`tests/sigil-paths.test.ts`). Every path changes the shape of the delivery and never only its damage; on one foe at most 1.4 times the plain sigil, in no scene more than 2.4 times; for each two paths of a sigil, each is better than the other somewhere; it reaches its own delivery and no sibling in the cast; a modifier of the same kind still adds up; once, held sigils only, ends with fusion; the knot appears once per floor and only opens an offered path.

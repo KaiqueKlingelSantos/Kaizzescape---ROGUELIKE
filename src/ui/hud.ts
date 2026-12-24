@@ -2,13 +2,14 @@ import { BOSS_RULES, FEEL, ROOMS } from '../data/balance';
 import { getBoon } from '../data/props';
 import { bossTitleOf, getEnemy } from '../data/enemies';
 import { bossBarHp, crownGuarded } from '../sim/bossRules';
-import { ELEMENTS, STATUS_IDS, type StatusId } from '../data/elements';
+import { STATUS_COLOR, STATUS_IDS, type StatusId } from '../data/elements';
 import { HERO_ASSET_BY_CHARACTER } from '../data/heroAssets';
 import { getSigil } from '../data/sigils';
 import type { Unsubscribe } from '../core/events';
 import type { InputManager } from '../input/input';
 import type { IsoCamera } from '../render/isoCamera';
-import { manaCostOf, type CompileResult } from '../magic/compiler';
+import type { CompileResult } from '../magic/compiler';
+import { castAffordability } from '../sim/traits';
 import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
 import type { World } from '../sim/world';
 import { BossCard, phaseNumeral } from './bossCard';
@@ -18,17 +19,13 @@ import { stationName } from './hearthText';
 import { heroIcon, icon } from './icons';
 import { Minimap } from './map';
 import { castSpans } from './weave';
-import { kbd, relicChip, relicName, sigilChip, sigilName } from './widgets';
+import { kbd, pathName, relicChip, relicName, sigilChip, sigilName } from './widgets';
 
 /**
  * Combat HUD. Event-driven where possible; per-frame work only touches values that changed (bar
  * transforms, cooldown sweeps), so steady-state frames do no DOM text writes.
  */
-const STATUS_COLOR: Partial<Record<StatusId, number>> = {};
-for (const e of Object.values(ELEMENTS)) STATUS_COLOR[e.status] = e.color;
-STATUS_COLOR.frozen = 0x9fe8ff;
-STATUS_COLOR.vulnerable = 0xff8a5b;
-STATUS_COLOR.stunned = 0xfff1c1;
+const statusColor = (id: StatusId): string => `#${STATUS_COLOR[id].toString(16).padStart(6, '0')}`;
 
 /** Thread wound in a metal channel. The winding slides back as the value falls; the numbers stand on it. */
 class ResourceBar {
@@ -119,6 +116,9 @@ export class Hud {
   private readonly boss = h('div', { class: 'boss' });
   private readonly bossName = h('div', { class: 'boss-name' });
   private readonly bossBar = new ResourceBar('boss-hp', true);
+  /** What the player's elements left on the boss: names with stacks, rebuilt only when they change. */
+  private readonly bossStatus = h('div', { class: 'statuses boss-status' });
+  private lastBossStatus = 0;
   private readonly bossPhase = h('div', { class: 'boss-phase' });
   private readonly toasts = h('div', { class: 'toasts' });
   private readonly top = h('div', { class: 'hud-top' });
@@ -138,7 +138,7 @@ export class Hud {
   private groupEls: Array<{ el: HTMLElement; cast: number }> = [];
   private lastCast = -1;
   private lastRecharge = -1;
-  private lastAfford = '';
+  private lastAfford = -1;
   private lastGold = -1;
   private relicCount = -1;
   private dashCount = -1;
@@ -156,8 +156,7 @@ export class Hud {
   constructor(private readonly input: InputManager) {
     this.gold.append(icon('gold'), this.goldText);
     for (const id of STATUS_IDS) {
-      const color = `#${(STATUS_COLOR[id] ?? 0xffffff).toString(16).padStart(6, '0')}`;
-      const el = h('div', { class: 'status-chip', style: { color, display: 'none' } });
+      const el = h('div', { class: 'status-chip', style: { '--sc': statusColor(id), display: 'none' } });
       this.statusEls.push(el);
       this.statuses.append(el);
     }
@@ -165,7 +164,7 @@ export class Hud {
     for (const f of [0.66, 0.33]) this.studs.push(h('div', { class: 'stud', style: { left: `${f * 100}%` } }));
     this.bossBar.root.append(h('div', { class: 'stud end', style: { left: '0' } }), h('div', { class: 'stud end', style: { left: '100%' } }), ...this.studs);
     this.vitals.append(h('div', { class: 'medal' }, this.face), h('div', { class: 'vital-bars' }, this.hp.root, this.mana.root, h('div', { class: 'hud-sub' }, this.dashPips, this.revive, this.statuses, this.boons)));
-    this.boss.append(this.bossName, this.bossBar.root, this.bossPhase);
+    this.boss.append(this.bossName, this.bossBar.root, this.bossPhase, this.bossStatus);
     this.top.append(this.boss, this.toasts);
     this.root = h('div', { id: 'hud' },
       this.vignette,
@@ -263,6 +262,7 @@ export class Hud {
         else if (e.kind === 'echoes') this.toast(t('toast.echoCache', { n: e.amount }), 'good');
         else if (e.kind === 'gold') this.toast(t('toast.purse'), 'good');
       }),
+      ev.on('pathTaken', (e) => this.toast(t('toast.pathTaken', { sigil: sigilName(e.sigil), path: pathName(e.path) }), 'good')),
       ev.on('fusionFailed', (e) => { if (e.reason === 'gold') this.toast(t('toast.fusionNoGold'), 'warn'); }),
       ev.on('playerDeath', (e) => { if (e.revived) this.toast(t('toast.revived'), 'good big'); }),
       ev.on('bossIntro', (e) => {
@@ -465,12 +465,12 @@ export class Hud {
         this.loomBar.insertBefore(current.el, this.rechargeOverlay);
       }
       const id = run.loom[s];
-      const slot = id ? sigilChip(id, 'hud-slot') : h('div', { class: 'hud-slot empty' });
+      const slot = id ? sigilChip(id, 'hud-slot', 'div', {}, run.paths.get(id)) : h('div', { class: 'hud-slot empty' });
       this.slotEls.push(slot);
       current.el.append(slot);
     }
     this.lastCast = -1;
-    this.lastAfford = '';
+    this.lastAfford = -1;
   }
 
   private bossActor(world: World): Actor | null {
@@ -483,6 +483,20 @@ export class Hud {
       ?? world.actors.find((a) => a.alive && a.def?.archetype === 'boss');
     this.bossId = b ? b.id : -1;
     return b ?? null;
+  }
+
+  private updateBossStatus(b: Actor): void {
+    // A small rolling code of "which status, how many stacks", so quiet frames build no text.
+    let code = 1;
+    for (let i = 0; i < STATUS_IDS.length; i++) code = (Math.imul(code, 31) + (b.status.time[i] > 0 ? 1 + b.status.stacks[i] : 0)) | 0;
+    if (code === this.lastBossStatus) return;
+    this.lastBossStatus = code;
+    clear(this.bossStatus);
+    STATUS_IDS.forEach((id, i) => {
+      if (b.status.time[i] <= 0) return;
+      const n = b.status.stacks[i];
+      this.bossStatus.append(h('div', { class: 'status-chip', style: { '--sc': statusColor(id) }, text: `${t(`status.${id}` as StringKey)}${n > 1 ? ` ×${n}` : ''}` }));
+    });
   }
 
   private promptText(it: Interactable, world: World): string {
@@ -609,11 +623,16 @@ export class Hud {
       this.lastCast = active;
       for (const g of this.groupEls) g.el.classList.toggle('active', g.cast === active);
     }
-    let afford = '';
-    for (const c of casts) afford += ps.mana >= manaCostOf(c, stats) ? '1' : '0';
+    // One base-3 digit per cast: paid in mana, paid in health (Vessa), or not at all.
+    let afford = 1;
+    for (let i = casts.length - 1; i >= 0; i--) { const a = castAffordability(world, casts, i); afford = afford * 3 + (a === 'mana' ? 0 : a === 'blood' ? 1 : 2); }
     if (afford !== this.lastAfford) {
       this.lastAfford = afford;
-      for (const g of this.groupEls) g.el.classList.toggle('unaffordable', g.cast >= 0 && afford[g.cast] === '0');
+      for (const g of this.groupEls) {
+        const digit = g.cast >= 0 ? Math.floor(afford / 3 ** g.cast) % 3 : 0;
+        g.el.classList.toggle('blood-paid', digit === 1);
+        g.el.classList.toggle('unaffordable', digit === 2);
+      }
     }
     // The recharge winds a thread under the slots; nothing is written while the Loom is ready.
     const recharge = ps.recharge > 0 ? Math.round((ps.recharge / Math.max(0.01, ps.rechargeTotal)) * 1000) : 0;
@@ -630,6 +649,7 @@ export class Hud {
         // A boss pair shares one bar (a snuffed twin counts as empty until it relights).
         const bar = bossBarHp(world, b);
         this.bossBar.set(bar.hp, bar.maxHp, dt);
+        this.updateBossStatus(b);
         this.boss.classList.toggle('immune', b.ai?.state === 'transition' || crownGuarded(world, b));
       }
     }

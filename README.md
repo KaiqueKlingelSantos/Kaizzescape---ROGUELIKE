@@ -55,11 +55,11 @@ Then open http://localhost:5173. Production build, tests and debug options: [`do
 | Check | Command | Latest result |
 |---|---|---|
 | Types | `npm run typecheck` | clean |
-| Unit + simulation tests | `npm test` | 1,117 passed, 2 opt-in probes skipped |
+| Unit + simulation tests | `npm test` | 1,227 passed, 8 opt-in measurements skipped |
 | Simulation benchmark | `npm run bench` | 12/12 within budget |
 | E2E on the production bundle | `npm run build && npm run e2e` | 78/78: keyboard/mouse, virtual gamepad, six heroes, Hearth, expedition loop, full autopilot run |
 
-Known limits: FPS on a real GPU and on a Steam Deck hasn't been measured (the development container renders in software); audio hasn't been reviewed by ear; synergy, reaction and Constellation texts are English-only. See [`docs/BUG_TRACKER.md`](docs/BUG_TRACKER.md).
+Known limits: FPS on a real GPU and on a Steam Deck hasn't been measured (the development container renders in software); audio hasn't been reviewed by ear. See [`docs/BUG_TRACKER.md`](docs/BUG_TRACKER.md).
 
 ## Documentation
 
