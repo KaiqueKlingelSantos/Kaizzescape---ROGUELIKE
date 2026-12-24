@@ -23,7 +23,7 @@ As of 2026-12-24. Status words are defined in `QUALITY_GATES.md` §1.
 | 4 | Loom 2.0: seven synergies | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/LOOM_2.md` §3; `e2e/synergies.mjs` |
 | 4 | Loom 2.0: Kaizz, Orin and Ilunë answer the player's actions | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/LOOM_2.md` §4; `tests/traits.test.ts` |
 | 4 | Loom 2.0: interface answers and 18 sigil paths | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/LOOM_2.md` §5–6; `tests/loom-insight.test.ts`, `tests/sigil-paths.test.ts`, `e2e/loom-ux.mjs` |
-| 4 | Enemy attacks that ignore walls; threats off screen | NÃO INICIADA | |
+| 4 | Enemy attacks that ignore walls; threats off screen | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/FAIR_COMBAT.md`; `tests/fair-combat.test.ts`, `tests/threats.test.ts` |
 | 5 | Painted sigils, seams and results | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual/art80/`; owner's review |
 | 5 | Painted relics (42) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual/relics/`; owner's review |
 | 5 | Visual overhaul, first slice (Forest, Hearth, four creatures, interface) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/`; owner's review |

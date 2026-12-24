@@ -1,13 +1,13 @@
 import { QueryBuffer } from '../core/spatialHash';
 import { BOSS_RULES, COMBAT, ENEMY_RULES } from '../data/balance';
-import type { AttackDef, EnemyDef } from '../data/enemies';
+import { SHELTERED_KINDS, type AttackDef, type EnemyDef } from '../data/enemies';
 import { applyDamage, canAct, hasStatus, inFront, inflictStatus, makePacket, speedFactor } from '../combat/damage';
 import { ELEMENTS } from '../data/elements';
 import { addBubble, drawGlyphs, raiseWax, segmentDistance, startRingWaves, tilesAlong, tracePrism } from './arena';
 import { landCut, landSever, onArchivistRead, onEchoCast, planRootwall, raiseRootwall, recordMark, severAvailable, startEchoReplay, startReel, startSever } from './bossRules';
 import { explode } from './deliveries';
 import { damageMulOf, imposedElement, isFleeing, playerHeld, ruleState, spendCharges, startLatch, stealEchoes } from './enemyRules';
-import { hasLineOfSight, moveActor } from './motion';
+import { canReach, hasLineOfSight, moveActor, slideAlongWalls } from './motion';
 import { hitPropsArc, hitPropsCircle, hitPropsSegment, shatterPropsAround } from './props';
 import { DMG_NO_STATUS, TEAM_ENEMY, type Actor, type AIState } from './types';
 import type { World } from './world';
@@ -67,6 +67,13 @@ function cooldownReady(world: World, ai: AIState, attackId: string): boolean {
 function meleeOnly(def: EnemyDef): boolean {
   for (const atk of def.attacks) if (atk.token !== 'melee') return false;
   return true;
+}
+
+/** Longest range of an attack that walls stop (0 without one). */
+function closeRange(def: EnemyDef): number {
+  let r = 0;
+  for (const atk of def.attacks) if (SHELTERED_KINDS.has(atk.kind)) r = Math.max(r, atk.maxRange);
+  return r;
 }
 
 function isBoss(a: Actor): boolean {
@@ -195,6 +202,11 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
   if (!p.alive || isFleeing(a)) return;
   const d = length(p.x - a.x, p.y - a.y);
   const def = a.def!;
+  const reached = canReach(world.map, a.x, a.y, p);
+  if (reached) ai.hiddenSince = -1;
+  else if (ai.hiddenSince < 0) ai.hiddenSince = world.time;
+  const waited = !reached && def.archetype !== 'boss' && def.archetype !== 'support' && world.time - ai.hiddenSince > ENEMY_RULES.patience;
+  ai.walled = waited || (!reached && d <= closeRange(def) + 1);
   // A shield-bearer turns slowly and only attacks what stands in front of its shield.
   if (def.guard && !inFront(a, p.x, p.y, def.guard.arcDeg)) return;
   // Fixed scratch arrays indexed by an explicit count (no `length = 0`, which drops V8's backing store).
@@ -208,6 +220,7 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
     if (atk.mimic && (a.rule?.mimic ?? null) !== atk.mimic) continue;
     if (atk.kind === 'sever' && !severAvailable(world)) continue;
     if (atk.kind === 'mend' && !mendWanted(world, a, atk.radius)) continue;
+    if (!reached && SHELTERED_KINDS.has(atk.kind)) continue;
     if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive' || atk.kind === 'beamSweep' || atk.kind === 'charge' || atk.kind === 'prism' || atk.kind === 'bubble') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
     OPTIONS[n] = atk;
     WEIGHTS[n] = atk.weight;
@@ -246,7 +259,7 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
   ai.aimY = p.y;
   a.facing = ang;
   ai.telegraphId = world.nextId();
-  const base = { id: ai.telegraphId, x: a.x, y: a.y, angle: ang, duration: ai.timer, actorId: a.id, width: 0, arcDeg: 0, radius: 0 };
+  const base = { id: ai.telegraphId, x: a.x, y: a.y, angle: ang, duration: ai.timer, actorId: a.id, width: 0, arcDeg: 0, radius: 0, sheltered: SHELTERED_KINDS.has(atk.kind) };
   switch (atk.kind) {
     case 'swipe': world.events.emit('telegraph', { ...base, kind: 'cone', radius: atk.radius, arcDeg: atk.arcDeg }); break;
     case 'lunge':
@@ -366,11 +379,17 @@ function enemyPacket(a: Actor, atk: AttackDef, x = a.x, y = a.y) {
 function hitPlayerIfInCone(world: World, a: Actor, atk: AttackDef): void {
   const p = world.player;
   const d = length(p.x - a.x, p.y - a.y);
-  if (d > atk.radius + p.radius) return;
+  if (d > atk.radius + p.radius || !canReach(world.map, a.x, a.y, p)) return;
   const ang = Math.atan2(p.y - a.y, p.x - a.x);
   let diff = Math.abs(ang - Math.atan2(a.ai!.dirY, a.ai!.dirX)) % (Math.PI * 2);
   if (diff > Math.PI) diff = Math.PI * 2 - diff;
   if (diff <= (atk.arcDeg * Math.PI) / 360 + 0.15) applyDamage(world, p, enemyPacket(a, atk));
+}
+
+/** A burst around the attacker's body hits the player inside its radius, unless a wall stands between them. */
+function burstHit(world: World, a: Actor, atk: AttackDef): void {
+  const p = world.player;
+  if (p.alive && length(p.x - a.x, p.y - a.y) <= atk.radius + p.radius && canReach(world.map, a.x, a.y, p)) applyDamage(world, p, enemyPacket(a, atk));
 }
 
 function spawnEnemyProjectiles(world: World, a: Actor, atk: AttackDef, baseAngle: number, spreadTotalDeg: number, count = atk.projectile!.count): void {
@@ -407,7 +426,7 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
     case 'slam':
       world.events.emit('explosion', { x: a.x, y: a.y, radius: atk.radius, color: a.def!.accent, element: null, enemy: true });
       world.events.emit('shake', { trauma: 0.25 });
-      if (length(world.player.x - a.x, world.player.y - a.y) <= atk.radius + world.player.radius) applyDamage(world, world.player, enemyPacket(a, atk));
+      burstHit(world, a, atk);
       hitPropsCircle(world, a.x, a.y, atk.radius, atk.damage, [], a.x, a.y);
       break;
     case 'explode':
@@ -450,8 +469,7 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
     case 'implode': {
       world.events.emit('explosion', { x: a.x, y: a.y, radius: atk.radius, color: a.def!.accent, element: null, enemy: true });
       world.events.emit('shake', { trauma: 0.2 });
-      const p = world.player;
-      if (p.alive && length(p.x - a.x, p.y - a.y) <= atk.radius + p.radius) applyDamage(world, p, enemyPacket(a, atk));
+      burstHit(world, a, atk);
       hitPropsCircle(world, a.x, a.y, atk.radius, atk.damage, [], a.x, a.y);
       break;
     }
@@ -498,7 +516,7 @@ function implodePull(world: World, a: Actor, dt: number): void {
   const dx = a.x - p.x;
   const dy = a.y - p.y;
   const d = length(dx, dy);
-  if (d > I.pullRadius || d < a.radius + p.radius + 0.1) return;
+  if (d > I.pullRadius || d < a.radius + p.radius + 0.1 || !canReach(world.map, a.x, a.y, p)) return;
   moveActor(world.map, p, (dx / d) * I.pullSpeed * dt, (dy / d) * I.pullSpeed * dt);
 }
 
@@ -728,7 +746,7 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
   if (fleeing) { minR = ENEMY_RULES.thiefFleeRange[0]; maxR = ENEMY_RULES.thiefFleeRange[1]; }
   let mx = 0;
   let my = 0;
-  if (d > maxR) {
+  if (d > maxR || (ai.walled && !fleeing)) {
     if (def.flying || !world.flow.direction(a.x, a.y, tmp)) { tmp.x = dx / d; tmp.y = dy / d; }
     mx = tmp.x;
     my = tmp.y;
@@ -757,6 +775,13 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
   }
   const len = length(mx, my);
   if (len > 1) { mx /= len; my /= len; }
+  if (!def.flying && a.radius > 0.5) {
+    tmp.x = mx;
+    tmp.y = my;
+    slideAlongWalls(world.map, a, tmp);
+    mx = tmp.x;
+    my = tmp.y;
+  }
   const base = uprooted ? up.speed : def.speed * (isBoss(a) && a.phase >= 3 ? 1.25 : 1);
   const speed = base * a.speedMul * speedFactor(a) * (fleeing ? ENEMY_RULES.thiefFleeSpeedMul : 1)
     * (a.rally > 0 ? ENEMY_RULES.rally.speedMul : 1);

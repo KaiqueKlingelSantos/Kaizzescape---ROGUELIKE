@@ -367,6 +367,15 @@ p { margin: 0; }
 .hurt-flash.on { animation: hurt var(--slow) ease-out; }
 @keyframes hurt { 0% { opacity: 1; } 100% { opacity: 0; } }
 
+/* A travelling attack begun outside the screen (docs/specs/FAIR_COMBAT.md §3): an arrowhead on the edge that fills toward
+   its point with the windup. Same red, and same colorblind yellow, as the shapes on the ground. It never blinks. */
+.threat { --threat: #ff4a3d; position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity var(--fast); }
+.colorblind .threat { --threat: #ffe14d; }
+.threat.on { opacity: 1; }
+.threat > i { position: absolute; left: -2.8rem; top: -1.6rem; width: 3.2rem; height: 3.2rem; background: rgba(8, 7, 12, 0.92); clip-path: polygon(0 0, 100% 50%, 0 100%, 26% 50%); }
+.threat i i { position: absolute; inset: 0; background: color-mix(in srgb, var(--threat) 35%, var(--ink)); clip-path: polygon(9% 11%, 91% 50%, 9% 89%, 33% 50%); }
+.threat b { position: absolute; inset: 0; background: var(--threat); transform-origin: left; }
+
 /* ---------- damage numbers ---------- */
 .dmg-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .dmg { position: absolute; left: 0; top: 0; font-family: var(--body); font-weight: 800; font-size: var(--fs-body); color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.75), 0 0 6px rgba(0, 0, 0, 0.6); white-space: nowrap; will-change: transform, opacity; display: none; }

@@ -541,6 +541,6 @@ function createAI(phase: number): AIState {
     state: 'spawning', timer: COMBAT.spawnPortalTime, brainTimer: phase * 0.1, attack: null, cooldowns: new Map(),
     aimX: 0, aimY: 0, dirX: 0, dirY: 1, strafeSign: phase > 0.5 ? 1 : -1, strafeTimer: 1 + phase, hitDone: false,
     tokenHeld: false, telegraphId: 0, repeatsLeft: 0, emitTimer: 0, emitAngle: 0, anchored: false, anchorX: 0, anchorY: 0,
-    reach: 0, chainLeft: 0, extraTelegraphs: 0,
+    reach: 0, hiddenSince: -1, walled: false, chainLeft: 0, extraTelegraphs: 0,
   };
 }

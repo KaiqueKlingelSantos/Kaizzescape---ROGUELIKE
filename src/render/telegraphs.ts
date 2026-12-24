@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { TelegraphShape } from '../sim/types';
 import type { World } from '../sim/world';
+import { shelteredReach } from '../sim/motion';
 import { disposeTree } from './dispose';
 
 /**
@@ -23,6 +24,8 @@ uniform float uAlpha;
 uniform float uStripes;
 uniform float uTime;
 uniform float uSoft;
+uniform float uSheltered;
+uniform vec4 uReach[16];      // 64 directions, 4 to a vector: how far the attack gets before a wall (share of the radius)
 void main() {
   vec2 p = vUv * 2.0 - 1.0;
   float d = length(p);
@@ -46,6 +49,10 @@ void main() {
     edge = inside;
     fill = step(ang, uProgress);
   }
+  if (uSheltered > 0.5) {
+    int i = int(floor(atan(-p.y, p.x) / 6.2831853 * 64.0 + 64.5)) % 64;
+    inside *= step(d, uReach[i / 4][i % 4]);
+  }
   if (inside < 0.5) discard;
   float stripes = uStripes > 0.5 ? step(0.5, fract((p.x + p.y) * 4.0 - uTime * 2.0)) * 0.5 + 0.5 : 1.0;
   float a = (edge * 0.95 + fill * 0.42 * stripes + 0.1) * uAlpha * (uSoft > 0.5 ? 0.55 : 1.0);
@@ -64,12 +71,21 @@ const THREAT_CB = new THREE.Color(1.6, 1.5, 0.9);
 const SUPPORT = new THREE.Color(0.3, 0.55, 0.35);
 const SUPPORT_CB = new THREE.Color(0.35, 0.6, 0.95);
 
+/** Directions sampled around a sheltered shape (the shader's 16 vectors of 4). */
+const REACH_DIRS = 64;
+/** The shape follows its attacker: its reach is traced again once that has moved this far (m). */
+const REACH_MOVED = 0.15;
+const TRACED = new Float32Array(REACH_DIRS);
+
 interface Live {
   id: number;
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   shape: TelegraphShape;
   elapsed: number;
   flash: number;
+  /** Where the reach was last traced (NaN before the first time). */
+  tracedX: number;
+  tracedY: number;
 }
 
 export class TelegraphView {
@@ -86,7 +102,7 @@ export class TelegraphView {
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.NormalBlending,
-      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 } },
+      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 }, uSheltered: { value: 0 }, uReach: { value: new Float32Array(REACH_DIRS).fill(1) } },
     });
     const mesh = new THREE.Mesh(geo, mat);
     // Telegraphs draw after every player effect (particles 10, transients 0): a spell never covers a threat (§8).
@@ -116,8 +132,9 @@ export class TelegraphView {
     const support = shape.support === true;
     u.uStripes.value = this.colorblind && !support ? 1 : 0;
     u.uSoft.value = support ? 1 : 0;
+    u.uSheltered.value = shape.sheltered ? 1 : 0;
     (u.uColor.value as THREE.Color).copy(support ? (this.colorblind ? SUPPORT_CB : SUPPORT) : this.colorblind ? THREAT_CB : THREAT);
-    this.live.push({ id: shape.id, mesh, shape: { ...shape }, elapsed: 0, flash: 0 });
+    this.live.push({ id: shape.id, mesh, shape: { ...shape }, elapsed: 0, flash: 0, tracedX: NaN, tracedY: NaN });
     this.place(this.live[this.live.length - 1], shape.x, shape.y);
   }
 
@@ -142,6 +159,15 @@ export class TelegraphView {
     }
   }
 
+  /** Cuts the shape where walls shelter: the same rays as the hit test, turned into the shape's own frame. */
+  private trace(l: Live, world: World, x: number, y: number): void {
+    if (Math.hypot(x - l.tracedX, y - l.tracedY) < REACH_MOVED) return;
+    l.tracedX = x;
+    l.tracedY = y;
+    shelteredReach(world.map, x, y, l.shape.radius, TRACED, l.shape.angle);
+    (l.mesh.material.uniforms.uReach.value as Float32Array).set(TRACED);
+  }
+
   update(dt: number, world: World): void {
     this.time += dt;
     for (let i = this.live.length - 1; i >= 0; i--) {
@@ -160,7 +186,8 @@ export class TelegraphView {
       if (l.shape.actorId) {
         const a = world.actorById(l.shape.actorId);
         if (a) this.place(l, a.x, a.y);
-      }
+        if (a && l.shape.sheltered) this.trace(l, world, a.x, a.y);
+      } else if (l.shape.sheltered) this.trace(l, world, l.shape.x, l.shape.y);
       if (t >= 1) l.flash = 0.12;
     }
   }

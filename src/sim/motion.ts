@@ -22,6 +22,37 @@ export function moveActorWith(map: TileMap, a: Actor, dx: number, dy: number, pa
   }
 }
 
+/** How close to a tile (m) a body counts as touching it. */
+const TOUCH = 0.08;
+
+/**
+ * Turns a wished direction along the walls the body touches, in place: the part that pushes into a tile is dropped and
+ * the rest keeps the wished length. Routes run through tile centers, where a body wider than a tile does not fit beside a
+ * corner; without this it pushed against the corner for good.
+ */
+export function slideAlongWalls(map: TileMap, a: Actor, dir: { x: number; y: number }): void {
+  const wish = length(dir.x, dir.y);
+  if (wish < 1e-4) return;
+  const r = a.radius + TOUCH;
+  for (let ty = Math.floor(a.y - r); ty <= Math.floor(a.y + r); ty++) {
+    for (let tx = Math.floor(a.x - r); tx <= Math.floor(a.x + r); tx++) {
+      if (map.isWalkableTile(map.get(tx, ty))) continue;
+      const nx = a.x - Math.max(tx, Math.min(a.x, tx + 1));
+      const ny = a.y - Math.max(ty, Math.min(a.y, ty + 1));
+      const d = length(nx, ny);
+      if (d < 1e-4 || d >= r) continue;
+      const into = (dir.x * nx + dir.y * ny) / d;
+      if (into >= 0) continue;
+      dir.x -= (into * nx) / d;
+      dir.y -= (into * ny) / d;
+    }
+  }
+  const left = length(dir.x, dir.y);
+  if (left < 0.05 * wish) return;
+  dir.x *= wish / left;
+  dir.y *= wish / left;
+}
+
 /** Marches along a ray until a solid tile; returns the free distance (capped at maxDist). */
 export function rayFreeDistance(map: TileMap, x: number, y: number, dirX: number, dirY: number, maxDist: number, step = 0.2): number {
   for (let d = step; d <= maxDist; d += step) {
@@ -31,6 +62,7 @@ export function rayFreeDistance(map: TileMap, x: number, y: number, dirX: number
 }
 
 const COVER_STEP = 0.2;
+const LOS_STEP = 0.3;
 
 /**
  * How far one must go from (x, y) toward (tx, ty) to leave the cover right under it: 0 on open ground, the obstacle's
@@ -97,7 +129,24 @@ export function hasLineOfSight(map: TileMap, x0: number, y0: number, x1: number,
   const dy = y1 - y0;
   const dist = length(dx, dy);
   if (dist < 1e-4) return true;
-  return rayFreeDistance(map, x0, y0, dx / dist, dy / dist, dist, 0.3) >= dist - 0.31;
+  return rayFreeDistance(map, x0, y0, dx / dist, dy / dist, dist, LOS_STEP) >= dist - LOS_STEP - 0.01;
+}
+
+/**
+ * How far a burst at (x, y) gets in each direction before a wall, as a share of `radius`: out[i] is the angle
+ * `turn` + 2π·i / out.length. The same ray as `hasLineOfSight`, so what is drawn with it is what is hit. The cover right under a
+ * flyer does not count.
+ */
+export function shelteredReach(map: TileMap, x: number, y: number, radius: number, out: Float32Array, turn = 0): void {
+  for (let i = 0; i < out.length; i++) {
+    const ang = turn + (i / out.length) * Math.PI * 2;
+    const ux = Math.cos(ang);
+    const uy = Math.sin(ang);
+    const from = Math.max(0, coverUnder(map, x, y, ux, uy, radius));
+    const left = radius - from;
+    const free = rayFreeDistance(map, x + ux * from, y + uy * from, ux, uy, left, LOS_STEP);
+    out[i] = free >= left ? 1 : (from + free + LOS_STEP) / radius;
+  }
 }
 
 /** Distance from a point to a beam segment. */

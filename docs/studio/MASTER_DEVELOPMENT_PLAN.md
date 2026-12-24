@@ -15,7 +15,7 @@ Deterministic simulation, spell compiler, six heroes, six floors, eight boss fig
 | Loom | Area reactions grow with the square of the number of foes. The best Looms reach 109 times the median against a pack; 6 % of random Looms exceed 3 times. | 4 |
 | Loom | Only 18 of 45 element pairs react or combine, nine of them through Arcane alone. Resonance, Cluster Storm and Thermal Flux only multiply numbers. | 4 |
 | Heroes | Kaizz's trait is nearly invisible; Ilunë's fused casts are 1–3 % of casts; Orin loses damage by waiting; Brann is weak against single bosses; Vessa's blood heal never fires with the starting kit. | 4 |
-| Combat | Some enemy attacks ignore walls and nothing marks a threat off screen. | 4 |
+| Combat | Some enemy attacks ignored walls and nothing marked a threat off screen (done, `docs/specs/FAIR_COMBAT.md`). | 4 |
 | Hub | Complete loop, but silent and without its final effects. | 2 |
 | Onboarding | The first run explains no control and no rule. | 5 |
 | Accessibility | No text size, high contrast, cast toggle or mono audio. Colorblind modes cover telegraphs only. | 5 |
@@ -51,7 +51,7 @@ Deterministic simulation, spell compiler, six heroes, six floors, eight boss fig
 
 ## 5. Phase 4 in order
 
-Steps 1 to 5 are implemented (`docs/specs/LOOM_2.md`) and await the owner's review; step 4 became seven synergies with Silent Command. Left in this phase: attacks that ignore walls and a mark for threats off screen.
+Steps 1 to 5 are implemented (`docs/specs/LOOM_2.md`) and await the owner's review; step 4 became seven synergies with Silent Command. Attacks that ignored walls and a mark for threats off screen are implemented too (`docs/specs/FAIR_COMBAT.md`).
 
 1. One shared burst per reaction and tick, then rerun the Loom simulator.
 2. Remaining compiler and interface errors: synergies not recomputed by Hybrid Weave, mana shown without relic multipliers, missing warnings.

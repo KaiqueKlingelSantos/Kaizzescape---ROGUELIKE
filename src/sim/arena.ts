@@ -1,3 +1,4 @@
+import { canReach } from './motion';
 import { length } from '../core/math';
 import { inflictStatus, applyDamage, makePacket } from '../combat/damage';
 import { BOSS_RULES, ENEMY_RULES } from '../data/balance';
@@ -307,7 +308,7 @@ function updateGlyphs(world: World, dt: number): void {
       // The blast resolves where the player is when the fuse runs out: stepping clear in time avoids it.
       world.glyphs.splice(i, 1);
       world.events.emit('glyph', { id: g.id, x: g.x, y: g.y, radius: g.blast, state: 'struck' });
-      if (p.alive && length(p.x - g.x, p.y - g.y) <= g.blast + p.radius) applyDamage(world, p, g.packet);
+      if (p.alive && length(p.x - g.x, p.y - g.y) <= g.blast + p.radius && canReach(world.map, g.x, g.y, p)) applyDamage(world, p, g.packet);
       continue;
     }
     const owner = world.actorById(g.ownerId);
@@ -324,7 +325,7 @@ function updateGlyphs(world: World, dt: number): void {
     if (!p.alive || length(p.x - g.x, p.y - g.y) > g.trigger + p.radius) continue;
     g.fuse = ENEMY_RULES.glyph.fuse;
     g.telegraphId = world.nextId();
-    world.events.emit('telegraph', { id: g.telegraphId, kind: 'circle', x: g.x, y: g.y, radius: g.blast, angle: 0, arcDeg: 360, width: 0, duration: g.fuse, actorId: 0 });
+    world.events.emit('telegraph', { id: g.telegraphId, kind: 'circle', x: g.x, y: g.y, radius: g.blast, angle: 0, arcDeg: 360, width: 0, duration: g.fuse, actorId: 0, sheltered: true });
     world.events.emit('glyph', { id: g.id, x: g.x, y: g.y, radius: g.blast, state: 'fused' });
   }
 }

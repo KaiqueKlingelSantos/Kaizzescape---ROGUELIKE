@@ -183,6 +183,8 @@ export const FLOORS = {
  * Attack timelines live in `data/enemies.ts`; these are the numbers of the rules around them.
  */
 export const ENEMY_RULES = {
+  /** Seconds a foe (never a boss or a healer) holds its distance with a wall between it and the hero before it comes around. */
+  patience: 3,
   /** Enemies spawned by a death split (Vertebra Crawler) skip the portal but keep a short grace. */
   splitGrace: 0.75,
   splitSpread: 0.7,

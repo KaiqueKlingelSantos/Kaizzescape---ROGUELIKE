@@ -103,10 +103,12 @@ Lightning's *shocked* status arcs to 2 nearby enemies on the next hit and is con
 - **Poise & stagger:** non-DoT damage depletes poise; at 0 the enemy is staggered (attack cancelled, telegraph removed). Bosses expose their core while staggered.
 - **Feel:** input buffer 0.15 s, acceleration 0.07 s, hit stop on crits/reactions/elite kills/boss phases (rate-limited), trauma-based screen shake (scalable / off in settings), hit flash.
 - **Environment:** thornbramble hazard tiles (DoT + slow), cracked walls hiding secret rooms (any spell, explosion, beam or strike breaks them), doors that seal during fights, arena hazards during the boss fight.
+- **Fairness (`docs/specs/FAIR_COMBAT.md`):** walls stop every blow and burst, and the red shape on the ground is cut where they shelter. Foes come around a wall instead of waiting behind it. An attack that travels and begins outside the screen has a mark on the screen's edge.
 
 ### Acceptance criteria (combat)
 - [x] Every enemy attack emits a telegraph from the attacker before damage (test: `combat.test.ts › every enemy attack is telegraphed`).
 - [x] At most 2 melee and 3 ranged attackers act simultaneously (attack tokens; test).
+- [x] No swipe, slam, implosion or glyph hurts through a wall, and cover never freezes a fight (`tests/fair-combat.test.ts`).
 - [x] Dash i-frames make the player immune (test).
 - [x] Reactions never chain; ICD respected; shock arcs consume shocked (tests).
 - [ ] Hit feedback (flash, numbers, sound, shake) visible and audible for every hit type — verified in the browser build (see DEVELOPMENT_LOG for the latest E2E evidence).
@@ -153,7 +155,7 @@ Graph-first: critical path start → 4–6 combat rooms → boss; branches: shop
 | Character select | Weaver portrait/model, stats, starting Loom, lock state + unlock condition |
 | Hero select, 3D (built, H2) | All six heroes on pedestals, the focused one animated; locked heroes as statues with the condition and progress; stat bars with numbers; Echo unlocks |
 | Weavers' Hearth (H3a–H3b: floor, stations, look, keepers, prompts and menu backdrop built; H4–H5: station screens and the full loop built; owner review pending) | Walkable hub; seams with Sealed / Open / New / Cleared states (icon + text); Forge and Peddler screens with exact before → after values |
-| HUD | HP with delayed damage trail, mana, dash charges, Loom slots with active cast highlight + recharge, gold, relic row, boss bar with phase notches and the statuses on the boss, status icons over foes' health bars, casts marked when they cannot be paid or would be paid in health, room objective toasts, interact prompt, damage numbers (capped, toggleable), low-HP vignette |
+| HUD | HP with delayed damage trail, mana, dash charges, Loom slots with active cast highlight + recharge, gold, relic row, boss bar with phase notches and the statuses on the boss, status icons over foes' health bars, casts marked when they cannot be paid or would be paid in health, room objective toasts, interact prompt, damage numbers (capped, toggleable), low-HP vignette, edge marks for travelling attacks begun off screen |
 | Loom (crafting) | Slots in cast order with group brackets; bag of sigils; drag & drop (mouse) and select-and-place (keyboard/gamepad); per-cast mana, cast delay, recharge; compiler diagnostics; active synergies with the pegs that wove them; at most two synergies within reach of the bag; reactions the Loom can set off; health cost; tooltips with stats and path |
 | Inventory | Sigils by kind/element/rarity, relics with descriptions |
 | Relic & sigil collection | All relics/sigils, undiscovered as silhouettes |

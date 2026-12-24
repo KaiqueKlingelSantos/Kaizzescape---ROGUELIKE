@@ -52,6 +52,9 @@ export interface AIState {
   anchorY: number;
   /** `charge`: distance to the first wall along the charge, fixed when the windup starts. */
   reach: number;
+  /** World time since which a wall hides the player from it (-1 while it sees them), and whether it now walks around that wall. */
+  hiddenSince: number;
+  walled: boolean;
   /** Chained attacks: links left after the current one. */
   chainLeft: number;
   /** Extra telegraphs of the current attack, with the ids right after `telegraphId` (a prism beam's segments). */
@@ -520,6 +523,8 @@ export interface TelegraphShape {
   actorId: number;
   /** A support telegraph (the Lantern Stag's Mend ring): drawn in the caster's accent, never in the threat colors. */
   support?: boolean;
+  /** Walls stop this attack: the shape is drawn only where it can reach. */
+  sheltered?: boolean;
 }
 
 export interface BeamSegment {

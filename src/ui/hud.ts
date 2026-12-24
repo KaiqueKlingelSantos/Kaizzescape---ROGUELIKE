@@ -14,6 +14,7 @@ import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
 import type { World } from '../sim/world';
 import { BossCard, phaseNumeral } from './bossCard';
 import { clear, h } from './dom';
+import { ThreatMarks } from './threats';
 import { contentDescription, contentName, formatNumber, t, type StringKey } from './i18n';
 import { stationName } from './hearthText';
 import { heroIcon, icon } from './icons';
@@ -153,6 +154,8 @@ export class Hud {
   private noManaToast = 0;
   private readonly screenPos = { x: 0, y: 0 };
 
+  private readonly threats = new ThreatMarks();
+
   constructor(private readonly input: InputManager) {
     this.gold.append(icon('gold'), this.goldText);
     for (const id of STATUS_IDS) {
@@ -169,6 +172,7 @@ export class Hud {
     this.root = h('div', { id: 'hud' },
       this.vignette,
       this.hurt,
+      this.threats.root,
       this.card.root,
       h('div', { class: 'hud-tl' },
         this.vitals,
@@ -406,6 +410,7 @@ export class Hud {
     for (const u of this.subs) u();
     this.subs.length = 0;
     this.world = null;
+    this.threats.clear();
   }
 
   toast(text: string, kind = ''): void {
@@ -548,7 +553,8 @@ export class Hud {
     this.trait.classList.toggle('active', code > 0);
   }
 
-  update(dt: number, cam: IsoCamera, width: number, height: number): void {
+  /** `rem`: the UI's root font size in px, for what is placed by position rather than by style. */
+  update(dt: number, cam: IsoCamera, width: number, height: number, rem: number): void {
     const world = this.world;
     if (!world) return;
     this.time += dt;
@@ -558,6 +564,7 @@ export class Hud {
     const ps = world.ps;
     const stats = world.stats;
     const run = world.run;
+    this.threats.update(world, cam, width, height, rem);
     this.hp.set(p.hp, p.maxHp, dt);
     this.mana.set(ps.mana, stats.maxMana, dt);
 

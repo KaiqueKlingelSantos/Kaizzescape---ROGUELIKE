@@ -256,6 +256,19 @@ export class Stage {
     return w.spawnEnemy(enemyId, p.x + dx, p.y + dy, { elite, room: w.rooms.current }).id;
   }
 
+  /** A foe beside a pillar with the hero in the open next to it, so its next blow is cut by the pillar (FAIR_COMBAT.md §2). */
+  besidePillar(enemyId: string): number {
+    const w = this.world();
+    const { map } = w;
+    const open = (x: number, y: number): boolean => map.circleFree(x, y, 0.95, (t) => t === Tile.Floor);
+    for (const room of w.floor.rooms) for (let ty = room.y; ty < room.y + room.h; ty++) for (let tx = room.x; tx < room.x + room.w; tx++) {
+      if (map.get(tx, ty) !== Tile.Obstacle || !open(tx + 2, ty + 0.5) || !open(tx + 2, ty + 2.5) || !open(tx - 1, ty + 0.5)) continue;
+      this.teleport(room.index, { quiet: true, dx: tx + 2 - room.cx, dy: ty + 2.6 - room.cy });
+      return this.spawn(enemyId, 0, -2.1);
+    }
+    throw new Error('stage: no free-standing pillar on this floor');
+  }
+
   /** Replaces the Loom (missing slots become empty) and recompiles. Unknown ids throw. */
   loom(ids: Array<string | null>): number {
     const run = this.world().run;

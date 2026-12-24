@@ -131,6 +131,8 @@ class App implements UiContext {
   private readonly simInput: SimInput = { ...EMPTY_INPUT };
   private timeScale = DEBUG ? Math.max(0.25, Math.min(8, Number(params.get('speed') ?? 1) || 1)) : 1;
   private language: string;
+  /** The UI's root font size (px), from the window's height and the UI scale. */
+  private rootPx = 16;
   private frames = 0;
   private fpsTime = 0;
   fps = 0;
@@ -225,6 +227,7 @@ class App implements UiContext {
     this.audio.applyVolumes(s);
     // CSS pulses (low-HP vignette, hurt flash, rarity glow) read this class: see ART_BIBLE §11.
     document.documentElement.classList.toggle('reduce-flashing', s.reduceFlashing);
+    document.documentElement.classList.toggle('colorblind', s.colorblind);
     if (!this.input.rebinding) this.input.bindings = cloneBindings(s.bindings);
     if (this.session) {
       this.session.view.applyFeel(this.feel());
@@ -673,7 +676,8 @@ class App implements UiContext {
   }
 
   private updateUiScale(): void {
-    document.documentElement.style.fontSize = `${uiRootPx(window.innerHeight, this.profile.settings.uiScale).toFixed(2)}px`;
+    this.rootPx = uiRootPx(window.innerHeight, this.profile.settings.uiScale);
+    document.documentElement.style.fontSize = `${this.rootPx.toFixed(2)}px`;
   }
 
   private buildInput(world: World): SimInput {
@@ -827,7 +831,7 @@ class App implements UiContext {
       const viewDt = frozen ? 0 : rawDt;
       s.view.update(viewDt, this.aim.x, this.aim.y);
       s.binder?.update();
-      if (!s.demo && this.state === 'run') this.hud.update(viewDt, this.renderer.iso, window.innerWidth, window.innerHeight);
+      if (!s.demo && this.state === 'run') this.hud.update(viewDt, this.renderer.iso, window.innerWidth, window.innerHeight, this.rootPx);
     } else if (this.lineup) {
       this.lineup.update(rawDt);
       this.renderer.update(rawDt);
@@ -861,7 +865,7 @@ class App implements UiContext {
     if (w.gameOver && s.endTimer < 0) s.endTimer = 1.8;
     s.view.update(DT, this.aim.x, this.aim.y);
     s.binder?.update();
-    this.hud.update(DT, this.renderer.iso, window.innerWidth, window.innerHeight);
+    this.hud.update(DT, this.renderer.iso, window.innerWidth, window.innerHeight, this.rootPx);
     this.hud.updateToasts(DT);
     this.numbers.update(DT, this.renderer.iso, window.innerWidth, window.innerHeight);
   }

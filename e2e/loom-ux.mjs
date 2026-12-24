@@ -1,5 +1,5 @@
 // What the Loom and the fight tell the player (docs/specs/LOOM_2.md §5, §6), one picture per answer.
-// Usage: npm run build && node e2e/loom-ux.mjs --out <folder> [--only statuses,boss,…] [--dist folder] [--port n]
+// Usage: npm run build && node e2e/loom-ux.mjs --out <folder> [--only statuses,boss,…] [--dist folder] [--port n] [--locale pt-BR] [--scale 1.5] [--colorblind]
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -35,6 +35,24 @@ const SCENES = {
     await p.stage('seconds', 2.5);
     await p.stage('script', null);
   },
+  /** A boss attack begun outside the screen: the mark on its edge (docs/specs/FAIR_COMBAT.md §3). */
+  async threat(p) {
+    await p.stage('boss', 2);
+    await p.stage('teleport', 'boss', { dx: 8, dy: 9.5 });
+    const filled = () => p.page.evaluate(() => { const b = document.querySelector('.threat.on b'); return b ? new DOMMatrix(getComputedStyle(b).transform).a : 0; });
+    for (let i = 0; i < 400 && (await filled()) < 0.5; i++) await p.stage('step', 3);
+    if ((await filled()) < 0.5) throw new Error('no attack from outside the screen in 20 s');
+    await p.page.waitForTimeout(400);
+  },
+  /** A slam beside a pillar: the ground is marked only where it can hit (FAIR_COMBAT.md §2). */
+  async pillar(p) {
+    await p.stage('besidePillar', 'enemy.barkhide');
+    for (let i = 0; i < 200; i++) {
+      await p.stage('step', 3);
+      if ((await p.stage('enemies')).some((e) => e.state === 'windup')) break;
+    }
+    await p.stage('step', 30);
+  },
   async knot(p) {
     await p.page.evaluate(() => window.__kzs.debugLoot({ open: false, offer: { kind: 'pathKnot', choices: [] } }));
     await p.stage('seconds', 1);
@@ -63,6 +81,8 @@ async function capture(id) {
   await stage('start', 'char.kaizz');
   await stage('freeze', true);
   await stage('setGod', true);
+  if (process.argv.includes('--colorblind')) await page.evaluate(() => document.documentElement.classList.add('colorblind'));
+  if (arg('scale', '')) await stage('uiScale', Number(arg('scale', '')));
   await SCENES[id]({ page, stage });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.screenshot({ path: path.join(OUT, `${id}.png`) });
@@ -71,5 +91,6 @@ async function capture(id) {
 const queue = [...ONLY];
 await Promise.all([0, 1, 2].map(async () => { while (queue.length) await capture(queue.shift()); }));
 await browser.close();
+server.kill();
 if (errors.length) { console.error(errors.join('\n')); process.exitCode = 1; }
 else console.log(`${ONLY.length} pictures → ${OUT}`);

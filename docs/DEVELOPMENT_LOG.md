@@ -2,6 +2,19 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-24 — Fair combat
+
+**Status: Implemented, awaiting the owner's review.** Spec and measurements: `docs/specs/FAIR_COMBAT.md`.
+
+**Built:**
+- **Walls shelter.** Swipes, slams, implosions and glyph blasts no longer hurt through a wall, none is begun through one, and their red shape on the ground is cut where the wall protects.
+- **Cover no longer freezes a fight.** An old bug: wide foes pushed against corners for good, and ranged ones waited behind walls. In 675 random placements, 60 used to stop attacking; now 1, in a passage narrower than its body.
+- **A mark for what comes from outside the screen.** An arrowhead on the edge that fills with the windup, four at most, yellow in the colorblind mode, never blinking.
+
+No external asset, no change to saves, damage or timings.
+
+**Verified:** typecheck clean; 1,253 unit tests passed (8 opt-in probes skipped); bench 12/12; build OK; browser flows 78/78; render budgets within limits in five biomes; Hearth soak stable. The `autopilot` flow failed twice at its 9-minute wall limit while other jobs shared the machine (242 s of a 264 s run, same numbers both times); the same run wins without a browser, and the flow passed 8/8 alone (516 s wall). No real GPU and no player has tested this yet.
+
 ## 2026-12-24 — The Loom 2.0
 
 **Status: Implemented, awaiting the owner's review.** Spec, measurements and acceptance: `docs/specs/LOOM_2.md`.
