@@ -12,15 +12,23 @@
 | 5c | Void: kit, eleven focal pieces, shattered floor over a sky, Null Rift and chasm, three objects, four enemies, the Unraveler | Implemented, awaiting the owner's review |
 | 5d | Prison Heart: kit, four focal pieces, woven floor, the arena's reel, throne, closing hand, the Hollow Crown and Mantle | Implemented, awaiting the owner's review |
 | 5e | Health, mana and boss bars with the hero's medallion | Implemented, awaiting the owner's review |
+| 5f | The five other boss arenas: a great figure set into each floor | Implemented, awaiting the owner's review |
 | 6 | Remaining screens: shop, map, results, settings | Restyled by shared styles only |
 | 7 | Measurement on a real GPU and a Steam Deck | Blocked: needs the hardware |
 
 A step is done when its captures were looked at, its budgets hold (`RENDER_BUDGET.md`) and every check in `VISUAL_QA.md` passes.
 
+## What the boss arenas added
+
+- **Files:** `render/arenaFloors.ts` (six figures as shader code, the Prison Heart's reel moved there unchanged), `SurfaceLook.dais` in `data/surfaces.ts` (figure, radius, two tones, light), `tests/arena-floors.test.ts`, `e2e/arena-capture.mjs` (each boss in its arena, phase by phase).
+- **Cost:** no draw call, no triangle, no texture. It is work per pixel inside the ground's own program, one program per biome as before; the Hearth's has none of it.
+- **Unchanged:** room layouts, collision, boss rules, hazards, saves.
+- **Follow-up:** the arenas' walls and obstacles are still the biome's ordinary ones.
+
 ## What the Prison Heart added
 
 - **Files:** `render/kits/prisonKit.ts` (walls, cliffs, spools, gears, obstacles, door, the closing hand, the throne, the machines beyond), `prisonLandmarks.ts`; `render/creatures/prison.ts` (both halves of the Sovereign); the `woven` paving and the reel (`SurfaceLook.dais`) in `render/surfaceShader.ts`; `LandmarkSpec.second` in `render/landmarks.ts`.
-- **Reusable:** `dais` is data. The other boss floors, still plain, can each get their own rings without new code.
+- **Reusable:** `dais` is data; the other boss arenas use it now.
 - **Removed:** the primitive Crown, Mantle, throne and thread walls.
 - **Follow-up:** every biome now has a kit, so the older primitive builders in `render/level.ts` (`buildPillars`, `buildSpires`, `buildShards`, `buildSpools`, `buildShelves` and the box versions of the raised walls) are never used. Remove them in a commit of their own.
 - **Unchanged:** room layouts, collision, the throne's height and place, the reel, the closing rings and their timing, boss rules, saves. Your Echo keeps the hero's approved model.

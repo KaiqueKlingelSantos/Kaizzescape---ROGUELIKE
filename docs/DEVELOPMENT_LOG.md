@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-24 — Visual overhaul: a floor for every boss
+
+**Status: Implemented, awaiting the owner's review.**
+
+**Built** (`docs/visual-overhaul/BIOME_REDESIGN.md` §11): Thornveil fights on the petrified stump of the first tree, Morvane on a wheel of tombs, Lady Hemora on the court's eight-pointed rose, the Archivist on an astrolabe the size of the hall, the Unraveler on a slab that turns apart around one point. The Hollow Sovereign's reel did not change. Drawn by the ground's shader: no draw call, no triangle, no external asset. Layouts, collision, boss rules and saves did not change.
+
+**Verified:** typecheck clean; 1,117 unit tests passed, 2 opt-in skipped; `npm run bench` 12/12; browser flows 78/78; `renderstats --check` OK for five biomes on four presets; `soak --hearth` OK; each boss captured in its arena, phase by phase. No real GPU or device was measured, and no person has played it.
+
 ## 2026-12-23 — Visual overhaul, sixth slice: the Prison Heart, and new HUD bars
 
 **Status: Implemented, awaiting the owner's review.** With this slice every biome has its own architecture.

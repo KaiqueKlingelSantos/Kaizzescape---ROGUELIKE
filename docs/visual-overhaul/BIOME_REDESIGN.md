@@ -237,3 +237,25 @@ The arena is the only room of the game with two focal pieces (`LandmarkSpec.seco
 **Not changed.** Room layouts, the throne's height and position, the reel, the closing rings and their timing, and every collision.
 
 **Acceptance.** As §7, and: both far walls of the arena carry their piece on all 40 test seeds, two different ones (the entrance sits on a far wall in some seeds; the bobbin stand then takes the smaller space); the pattern of the arena is centered on `world.heart`; no wall holds a light.
+
+## 11. The boss arenas: a floor for every warden
+
+Until now five of the six boss rooms had the paving of any other room, so the last fight of a biome read as a larger one. Each gets one great figure set into its floor, centered on the room (`SurfaceLook.dais`). It is a different form each time, not the Prison Heart's reel in other colors.
+
+| Arena | Figure | What it says |
+|---|---|---|
+| Forest, Thornveil | `heartwood`: the stump of the first tree, turned to stone and cut flat. Uneven growth rings, five cracks that widen outward, a rim of bark; old sap glows in the cracks | The shrine-city was built around a tree, and this is what it guards |
+| Catacombs, Morvane | `graves`: a wheel of tombs, heads outward, around the ring of a bell's mouth; two bands of inscription between them | The choir is buried in a circle around the bell it sang to |
+| Citadel, Lady Hemora | `rose`: the court's eight-pointed rose, every point split into a light and a dark half, edged in brass, in a border of cut stone | A throne room's floor, made to be looked down on from the seat |
+| Ruins, the Archivist | `astrolabe`: a graduated rim, twelve signs, an off-center ecliptic with its own scale, and a pointer across it all | An instrument for reading the world, the size of a hall |
+| Void, the Unraveler | `whirl`: the slab broken in long curved shards that turn around one point and part more the farther out they lie, with the light under the floor between them | The place where it started to come apart |
+| Prison Heart, the Hollow Sovereign | `reel` (§10), unchanged | |
+
+**Rules for all.**
+- The figure ends before the walls (outer radius 8.5 to 10 m in a 22 m room), so it frames the fight and never meets a door.
+- It is paint: no height, no collider, no draw call, no triangle. The seed, the layout and the rules do not change.
+- Its light stays under half of a telegraph's, and its color is at least 25° of hue from the reds and oranges of danger, or nearly gray (brass). No figure has a lit full circle more than 1.5 m in radius, so nothing on the floor looks like a ring wave.
+- Its two tones stay close enough to the biome's paving that a fighter, a telegraph and a hazard read on both.
+- Nothing in it looks like a hole. The Unraveler's chasm must stay the only one.
+
+**Acceptance.** Every biome with a boss has a figure, no two the same; a floor without one pays nothing for it; the center is the one the simulation uses; the rules above hold in tests; each arena is looked at empty and in a fight, in color and in gray.

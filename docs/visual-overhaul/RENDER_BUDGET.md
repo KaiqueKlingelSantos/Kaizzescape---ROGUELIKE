@@ -78,7 +78,13 @@ All 16 scenes are within the limits of §1. Ten Void enemies are the most draws 
 | Medium | 41 / 199,834 | 78 / 222,195 | 77 / 272,817 |
 | High, Ultra | 52 / 275,870 | 102 / 316,254 | 103 / 410,592 |
 
-All 12 scenes are within the limits of §1. The closed hand is the scene with the most triangles in the game: 340 blocks of thread on top of over a thousand machines around the arena. A first version reached 491,016 (98 % of the High limit). The machines were cut to at most 470 triangles each, and a test holds them there; the scene is now at 82 %.
+All 12 scenes are within the limits of §1. The closed hand is one of the scenes with the most triangles (Thornveil's phase 3 has more, §2): 340 blocks of thread on top of over a thousand machines around the arena. A first version reached 491,016 (98 % of the High limit). The machines were cut to at most 470 triangles each, and a test holds them there; the scene is now at 82 %.
+
+### 2.6 The boss arenas' floors
+
+No draw call and no triangle: Thornveil's phase 3 on High is 101 / 494,460, the very numbers of §2. That scene is at 98.9 % of the High limit, from the Forest slice and not from the floor; nothing can be added to it before something is cut. 60 scenes of the five biomes were measured on four presets, all within the limits of §1.
+
+The cost is per pixel, in the ground's own program. Software renderer, boss room, median of 11 frames, old build then new, High: Forest 241 → 250 ms, Catacombs 244 → 270, Citadel 287 → 299, Ruins 253 → 246, Void 236 → 214; Forest on Low 123 → 131. That is 9 % less to 11 % more, and says nothing about a real GPU.
 
 ## 3. Where the cost goes
 

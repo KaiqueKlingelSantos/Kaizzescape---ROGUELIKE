@@ -2,6 +2,25 @@
 
 > A change is approved after its captures were looked at and the checks below pass.
 
+## 000000. Boss arenas (2026-12-24)
+
+| Check | Result |
+|---|---|
+| Types, build | Clean |
+| Unit tests | 1,117 passed, 2 opt-in skipped, in two halves |
+| Benchmark | 12/12 |
+| Browser flows | 78/78, the expedition flow alone on the machine |
+| Render budget | OK, 60 scenes of the five biomes on four presets; the empty arenas have the same draws and triangles as before |
+| Stability | `soak --hearth` OK, 21 floor visits. Map edges and HUD layout were not run again: nothing in them changed |
+| Frame cost, old build against new | Software renderer, boss room, median of 11 frames, old build then new, High: Forest 241 → 250 ms, Catacombs 244 → 270, Citadel 287 → 299, Ruins 253 → 246, Void 236 → 214; Forest on Low 123 → 131. That is 9 % less to 11 % more, and says nothing about a real GPU |
+| Captures | Each arena empty, before and after (`captures/arenas.jpg`), and in a fight in phases 1 to 3 on High and 1 and 2 on Low (`captures/arenas-fight.jpg`); one fight of each also in gray |
+
+**Found in captures and fixed.** The Catacombs' first carving, a circle and a stem, read as a pin; the second as a road sign. It is now a figure wound in cloth, worn away in places. The Forest's stump was the brightest thing in the biome. The light under the Void's slab was stronger than the cracks around it. The Ruins' pointer was near white and could pass for a beam.
+
+**Test that changed subject.** `prison-kit.test.ts` demanded that no other biome have a figure. That was true only while the others were plain. `arena-floors.test.ts` now demands one per boss and none in the Hearth.
+
+Still open: in the Void, dark shards are hard to tell from the chasm's rim at a glance in gray, though the chasm itself is black and unmistakable; the Black Water hides half of the Catacombs' wheel from phase 2, by the rules of that fight.
+
 ## 00000. Prison Heart and the HUD bars (2026-12-23)
 
 | Check | Result |

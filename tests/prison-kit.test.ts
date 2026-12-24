@@ -10,7 +10,6 @@ import { throneModel } from '../src/render/kits/prisonKit';
 import { planLandmarks } from '../src/render/landmarks';
 import { LevelView } from '../src/render/level';
 import { triangles } from '../src/render/sculpt';
-import { applySurface, surfaceShared } from '../src/render/surfaceShader';
 import { generateFloor } from '../src/world/dungeon';
 
 /** The Prison Heart's building pieces and the throne arena (docs/visual-overhaul/BIOME_REDESIGN.md §10). */
@@ -88,6 +87,7 @@ describe('the throne arena', () => {
 
   it('has a reel set into its floor, centered under the throne, with no ring where the reel telegraph lies', () => {
     const dais = look.dais!;
+    if (dais.figure !== 'reel') throw new Error('the Prison Heart keeps its reel');
     expect(dais.rings.at(-1)!).toBeGreaterThan(8);
     expect(dais.rings.at(-1)!).toBeLessThanOrEqual(10);
     for (const r of dais.rings) expect(Math.abs(r - BOSS_RULES.sovereign.throne.reelRadius)).toBeGreaterThan(0.6);
@@ -98,16 +98,6 @@ describe('the throne arena', () => {
     // The simulation hangs the throne over the middle of the room's center tile (sim/arena.ts lowerThrone).
     expect(shared.kzsDais.value.toArray()).toEqual([room.cx + 0.5, room.cy + 0.5]);
     view.dispose();
-  });
-
-  it('no other biome pays for it: their ground code has no reel in it', () => {
-    for (const [id, l] of Object.entries(SURFACE_LOOK)) {
-      const shared = surfaceShared({ data: new Uint8Array(4), width: 1, height: 1 } as never, 1, 1, l, { x: 3, y: 4 });
-      const m = applySurface(new THREE.MeshStandardMaterial(), shared, l, 'ground');
-      const shader = { uniforms: {} as Record<string, unknown>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
-      m.onBeforeCompile(shader as never, null as never);
-      expect(shader.fragmentShader.includes('kzsDais'), id).toBe(id === ID);
-    }
   });
 });
 

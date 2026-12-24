@@ -27,6 +27,7 @@ As of 2026-12-23. Status words are defined in `QUALITY_GATES.md` §1.
 | 5 | Visual overhaul, Citadel (rooms, objects, five enemies, Lady Hemora) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/`; owner's review |
 | 5 | Visual overhaul, Ruins (rooms, objects, five enemies, the Archivist) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/`; owner's review |
 | 5 | Visual overhaul, Void (rooms, hazard, objects, four enemies, the Unraveler) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/`; owner's review |
+| 5 | Visual overhaul, boss arenas (a figure in the floor of each) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/`; owner's review |
 | 5 | Visual overhaul, Prison Heart (rooms, arena, throne, the Hollow Sovereign) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/`; owner's review |
 | 5 | Health, mana and boss bars | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/UI_UX_AUDIT.md`, "Bars" |
 | 5 | Onboarding, accessibility gaps | NÃO INICIADA | |

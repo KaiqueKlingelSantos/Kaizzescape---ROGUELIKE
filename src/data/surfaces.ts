@@ -4,6 +4,16 @@ import type { RoomType } from '../world/dungeon';
  * Sculpted environments (docs/visual-overhaul/BIOME_REDESIGN.md): how a biome's ground is made, what its localized
  * light looks like and which focal piece stands behind each room. A biome without a row keeps the older flat look.
  */
+/**
+ * A boss arena's floor (docs/visual-overhaul/BIOME_REDESIGN.md §11): one great figure centered on the room.
+ * `radius`: where it ends (m). `tones`: its dark and pale stone, when not the biome's own `slab`. `inlay`: its light.
+ */
+export type ArenaFloor = { radius: number; tones?: readonly [number, number]; inlay: { color: number; strength: number } } & (
+  /** Rings of plates (outer radii, m; plates per ring; which rings are wound with cable). */
+  | { figure: 'reel'; rings: readonly number[]; plates: readonly number[]; wound: readonly number[] }
+  | { figure: 'heartwood' | 'graves' | 'rose' | 'astrolabe' | 'whirl' }
+);
+
 export interface SurfaceLook {
   /** Loose ground: two tones it drifts between, and what grows on it. */
   earth: readonly [number, number];
@@ -14,8 +24,8 @@ export interface SurfaceLook {
   laid?: 'field' | 'dressed' | 'inlaid' | 'shattered' | 'woven';
   /** Light from under the floor, in patches of its joints. */
   seam?: { color: number; strength: number };
-  /** A great reel set into the boss room's floor: rings of plates (outer radii, m; plates per ring; which rings are wound with cable) and thin threads of light drawn to its middle. */
-  dais?: { rings: readonly number[]; plates: readonly number[]; wound: readonly number[]; inlay: { color: number; strength: number } };
+  /** The great figure set into the boss room's floor (render/arenaFloors.ts). */
+  dais?: ArenaFloor;
   /** There is no ground beyond the rooms: a slow sky of clouds and stars lies there instead, unlit and without shadows. */
   abyss?: { deep: number; cloud: number; flare: number; star: number };
   /** Share of stray slabs away from any path (0–1). */
@@ -54,6 +64,7 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     decorLight: { radius: 2.4, strength: 0.75 },
     air: 0x18292a,
     shaft: { color: 0xffe2b0, opacity: 0.11 },
+    dais: { figure: 'heartwood', radius: 9.8, tones: [0x48483a, 0x7b7862], inlay: { color: 0xa6e86a, strength: 0.42 } },
   },
   // A paved crypt under a skin of bone dust. Candle light is violet and stays low; Black Water draws its own surface.
   'biome.abyssal_catacombs': {
@@ -69,6 +80,7 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     decorLight: { radius: 2.6, strength: 0.95 },
     air: 0x2a2334,
     shaft: { color: 0xc9b4ff, opacity: 0.08 },
+    dais: { figure: 'graves', radius: 9.4, tones: [0x5a5048, 0x9c9078], inlay: { color: 0xa07cff, strength: 0.45 } },
   },
   // A swept parade ground: dressed granite almost everywhere. Ward-fire is blue; torches and blood give the warm light.
   'biome.crimson_citadel': {
@@ -85,6 +97,7 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     decorLight: { radius: 2.5, strength: 0.85 },
     air: 0x2e2731,
     shaft: { color: 0xffc8a8, opacity: 0.08 },
+    dais: { figure: 'rose', radius: 9.8, tones: [0x54444a, 0xa09896], inlay: { color: 0xb8a27e, strength: 0.32 } },
   },
   // An academy hall: inlaid marble almost everywhere. Crystals give the cool light, reading lamps the warm one.
   'biome.arcane_ruins': {
@@ -101,6 +114,7 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     decorLight: { radius: 2.5, strength: 0.85 },
     air: 0x262b42,
     shaft: { color: 0xdfe4ff, opacity: 0.09 },
+    dais: { figure: 'astrolabe', radius: 9.6, tones: [0x40465c, 0x908e90], inlay: { color: 0x9fb4ff, strength: 0.45 } },
   },
   // One great slab, shattered over a light. The cool light is violet; the warm one belongs to lamps that came with their rooms.
   'biome.void_dimension': {
@@ -119,6 +133,7 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     decorLight: { radius: 2.6, strength: 0.95 },
     air: 0x2b2248,
     shaft: { color: 0xc4a4ff, opacity: 0.09 },
+    dais: { figure: 'whirl', radius: 9.8, tones: [0x5e5a80, 0x9a96b8], inlay: { color: 0x9a5cff, strength: 0.34 } },
   },
   // A floor woven of iron and dark timber, without a light of its own: green falls on it from live threads, amber from the lamps.
   'biome.prison_heart': {
@@ -126,7 +141,7 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     growth: 0x575059,
     slab: [0x424a5e, 0x645d6e],
     laid: 'woven',
-    dais: { rings: [1.25, 2.7, 4.3, 5.9, 8.0, 9.4], plates: [6, 12, 12, 24, 24, 48], wound: [1, 3], inlay: { color: 0x7fe0a0, strength: 0.34 } },
+    dais: { figure: 'reel', radius: 9.4, rings: [1.25, 2.7, 4.3, 5.9, 8.0, 9.4], plates: [6, 12, 12, 24, 24, 48], wound: [1, 3], inlay: { color: 0x7fe0a0, strength: 0.34 } },
     strayPaving: 0.9,
     paving: { start: 0.98, combat: 0.94, elite: 0.96, treasure: 0.97, shop: 0.95, event: 0.97, secret: 0.9, boss: 0.99 },
     hazardVein: { color: 0xff5a4a, strength: 0 },

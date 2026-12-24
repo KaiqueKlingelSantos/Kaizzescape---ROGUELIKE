@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { SurfaceLook } from '../data/surfaces';
+import { arenaFloorCode } from './arenaFloors';
 import type { GroundMap } from './groundMap';
 
 /**
@@ -18,7 +19,7 @@ export interface SurfaceShared {
   kzsAir: { value: THREE.Color };
   /** Brightness of the pieces that glow (steady under "Reduce flashing"). */
   kzsPulse: { value: number };
-  /** Middle of the reel in the boss room's floor (SurfaceLook.dais); only in a biome that has one. */
+  /** Middle of the figure in the boss room's floor (SurfaceLook.dais); only in a biome that has one. */
   kzsDais?: { value: THREE.Vector2 };
 }
 
@@ -169,51 +170,10 @@ const SLAB_OF = {
 }`,
 } as const;
 
-const f1 = (v: number): string => v.toFixed(3);
-
-/**
- * The reel in a boss room's floor (SurfaceLook.dais): rings of curved plates, iron and timber by turns, and the threads
- * of light drawn over them in long spirals. Wraps the biome's own paving, which goes on outside it.
- */
-function daisCode(d: NonNullable<SurfaceLook['dais']>): string {
-  const last = d.rings.length - 1;
-  return d.rings.map((r, i) => {
-    const from = i ? d.rings[i - 1] : 0;
-    return `  if ( d < ${f1(r)} ) return kzsRing( a, d, t, ${f1(from)}, ${f1(r)}, ${f1(d.plates[i])}, ${f1(i % 2 ? 0.62 : 0.14)}, ${f1(d.wound.includes(i) ? 1 : 0)} );`;
-  }).reduce((s, line) => `${s}${line}\n`, `uniform vec2 kzsDais;
-vec2 kzsRing( vec4 a, float d, float t, float r0, float r1, float n, float tone, float wound ) {
-  float q = t * n, k = fract( q );
-  float e = min( min( k, 1.0 - k ) * 6.2832 * d / n, min( r0 > 0.0 ? d - r0 : 9.0, r1 - d ) );
-  float h = fract( sin( floor( q ) * 12.99 + r1 * 7.7 ) * 437.58 );
-  e = ( e + ( a.b - 0.5 ) * 0.04 ) * 4.2;
-  // Cable wound round the hub: seven turns to the meter.
-  e = mix( e, min( e, 0.42 + 0.2 * cos( ( d - r0 ) * 43.98 ) ), wound );
-  // The id's fraction after the tone scale of groundColor picks the metal.
-  return vec2( ( 1.0 + clamp( tone + 0.24 * ( h - 0.5 ), 0.02, 0.98 ) ) / 7.31, clamp( e, 0.0, 1.0 ) );
-}
-vec2 kzsSlabAt( vec4 a, vec2 p ) {
-  vec2 v = p - kzsDais;
-  float d = length( v );
-  if ( d > ${f1(d.rings[last])} ) return kzsFieldAt( a, p );
-  float t = atan( v.y, v.x ) / 6.2832 + 0.5;
-`) + `  return kzsFieldAt( a, p );
-}
-float kzsInlay( vec2 p ) {
-  vec2 v = p - kzsDais;
-  float d = length( v );
-  if ( d > ${f1(d.rings[last])} || d < 0.5 ) return 0.0;
-  float t = atan( v.y, v.x ) / 6.2832;
-  float k = abs( fract( 12.0 * ( t + 0.075 * log( d ) ) ) - 0.5 ) * 6.2832 * d / 12.0;
-  float line = 1.0 - smoothstep( 0.012, 0.045, k );
-  float hub = 1.0 - smoothstep( 0.015, 0.05, abs( d - ${f1(d.rings[0])} ) );
-  return max( line * smoothstep( ${f1(d.rings[last])}, ${f1(d.rings[last - 2])}, d ), hub );
-}`;
-}
-
-/** The ground's paving function, with the reel laid over it where the biome has one. */
+/** The ground's paving function, with the boss arena's figure laid over it where the biome has one. */
 const paving = (look: SurfaceLook): string => {
   const field = SLAB_OF[look.laid ?? 'field'];
-  return look.dais ? `${field.replace('kzsSlabAt', 'kzsFieldAt')}\n${daisCode(look.dais)}` : field;
+  return look.dais ? `${field.replace('kzsSlabAt', 'kzsFieldAt')}\n${arenaFloorCode(look.dais)}` : field;
 };
 
 /** Earth, growth and broken paving. The vertex color stays white on plain floor and carries the tint of a hazard tile. */
@@ -229,7 +189,9 @@ vec3 kEarth = mix( ${vec(look.earth[0])}, ${vec(look.earth[1])}, smoothstep( 0.3
 float kGrow = smoothstep( 0.44, 0.62, kA.a * 0.55 + kB.b * 0.45 + ( 0.5 - kG.a ) * 0.22 );
 kEarth = mix( kEarth, ${vec(look.growth)}, kGrow * 0.85 ) * ( 0.62 + 0.76 * kA.b );
 kEarth *= 1.0 - kCover * 0.42 * ( 1.0 - kSlab );
-vec3 kStone = mix( ${vec(look.slab[0])}, ${vec(look.slab[1])}, fract( kA.r * 7.31 ) ) * ( 0.74 + 0.52 * kA.b );
+vec3 kStone = mix( ${vec(look.slab[0])}, ${vec(look.slab[1])}, fract( kA.r * 7.31 ) );
+${look.dais?.tones ? `if ( kzsIn > 0.5 ) kStone = mix( ${vec(look.dais.tones[0])}, ${vec(look.dais.tones[1])}, fract( kA.r * 7.31 ) );` : ''}
+kStone *= 0.74 + 0.52 * kA.b;
 kStone *= 0.82 + 0.18 * smoothstep( 0.24, 0.55, kA.g );
 kStone = mix( kStone, ${vec(look.growth)} * ( 0.7 + 0.6 * kA.b ), smoothstep( 0.52, 0.72, kB.a * 0.5 + kA.b * 0.5 ) * 0.75 );
 float kHazard = step( diffuseColor.g, 0.9 );
