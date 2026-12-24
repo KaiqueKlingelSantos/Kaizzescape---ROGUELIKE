@@ -2,7 +2,7 @@ import { LOOM } from '../data/balance';
 import { getRelic, setProgress } from '../data/relics';
 import { getSigil, RARITIES, type SigilKind } from '../data/sigils';
 import type { SynergyDef } from '../data/synergies';
-import type { CompiledCast } from '../magic/compiler';
+import { castDelayOf, manaCostOf, type CompiledCast } from '../magic/compiler';
 import type { UiNav } from '../input/input';
 import type { RunState } from '../sim/run';
 import { clear, focusFirst, h, navButton, setTip, type Screen, type UiSound } from './dom';
@@ -190,7 +190,7 @@ export class LoomScreen implements Screen {
         const inner = h('div', { class: 'slots-inner' });
         const c: CompiledCast | null = cast >= 0 ? compiled.casts[cast] : null;
         const label: HTMLElement = c
-          ? h('div', { class: 'group-label' }, h('b', { text: t('loom.cast', { n: cast + 1 }) }), h('span', { text: t('loom.mana', { n: Math.round(c.mana) }) }), h('span', { text: t('loom.delay', { n: (LOOM.baseCastDelay + c.castDelay).toFixed(2) }) }))
+          ? h('div', { class: 'group-label' }, h('b', { text: t('loom.cast', { n: cast + 1 }) }), h('span', { text: t('loom.mana', { n: Math.round(manaCostOf(c, run.getStats())) }) }), h('span', { text: t('loom.delay', { n: castDelayOf(c, run.getStats()).toFixed(2) }) }))
           : h('div', { class: 'group-label', style: { visibility: run.loom[s] ? 'visible' : 'hidden' } }, h('span', { text: '—' }));
         const plan: Element = c ? threadPlan([...castOfSlot.keys()].filter((x) => castOfSlot.get(x) === cast), threads[cast]) : h('div', { class: 'peg-threads' });
         group = { el: h('div', { class: `group-wrap${c ? '' : ' wasted'}` }, plan, inner, label), inner, cast };
@@ -266,7 +266,7 @@ export class LoomScreen implements Screen {
         h('div', { class: 'row loom-order' },
           h('div', { class: 'section-title', text: t('loom.slots') }),
           h('div', { class: 'spacer' }),
-          h('span', { class: 'small muted', text: t('loom.cycle', { mana: Math.round(compiled.cycleMana), recharge: recharge.toFixed(2) }) }),
+          h('span', { class: 'small muted', text: t('loom.cycle', { mana: Math.round(compiled.cycleMana * run.getStats().manaCostMul), recharge: recharge.toFixed(2) }) }),
         ),
         slotsRow,
       ),

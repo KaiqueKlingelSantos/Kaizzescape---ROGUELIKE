@@ -2,7 +2,7 @@ import { ELEMENTS } from '../data/elements';
 import { LOOM } from '../data/balance';
 import { makePacket } from '../combat/damage';
 import type { CastNode, CompiledCast } from '../magic/compiler';
-import { castBeam, castChain, explode, scheduleDetonation, spawnArea, spawnOrbitals, spawnSummon, spawnTrap } from './deliveries';
+import { castBeam, castChain, explode, scheduleDetonation, shotScale, spawnArea, spawnOrbitals, spawnSummon, spawnTrap } from './deliveries';
 import { rayFreeDistance } from './motion';
 import { TEAM_PLAYER, type DamagePacket } from './types';
 import type { World } from './world';
@@ -36,13 +36,16 @@ export function buildPacket(world: World, node: CastNode, scale: number): Damage
 }
 
 export function spawnCast(world: World, cast: CompiledCast, ox: number, oy: number, dirX: number, dirY: number, scale: number): void {
+  const crit = world.traits.castCritBonus; // the echoes come after the cast has ended
   for (const node of cast.nodes) {
     spawnNode(world, node, ox, oy, dirX, dirY, scale);
     for (let k = 1; k <= node.mods.echoes; k++) {
       world.addTimer(0.22 * k, () => {
         const p = world.player;
         if (!p.alive) return;
+        world.traits.castCritBonus = crit;
         spawnNode(world, node, p.x + world.ps.aimDirX * 0.6, p.y + world.ps.aimDirY * 0.6, world.ps.aimDirX, world.ps.aimDirY, scale * 0.9 * node.effects.echoDamageMul);
+        world.traits.castCritBonus = 0;
       });
     }
   }
@@ -84,12 +87,12 @@ export function spawnNode(world: World, node: CastNode, ox: number, oy: number, 
         const speed = stats.speed * mods.speedMul;
         world.spawnProjectile({
           team: TEAM_PLAYER, x: ox, y: oy, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-          radius: stats.radius * (mods.areaMul > 1 ? 1 + (mods.areaMul - 1) * 0.6 : 1),
+          radius: stats.radius * shotScale(mods.areaMul),
           life: stats.lifetime * (mods.homing > 0 && !boomerang ? 1.6 : 1) * mods.lifetimeMul,
           // A boomerang passes through foes on both legs of its path.
           pierce: boomerang ? Math.max(mods.pierce, 99) : mods.pierce, bounces: mods.bounces, homing: boomerang ? 0 : mods.homing,
           splits: mods.splits, detonate: mods.detonate, shape: stats.shape, color,
-          pullRadius: Math.max(node.effects.pullRadius, mods.pullRadius), bounceBurst: node.effects.bounceBurst, areaMul: mods.areaMul,
+          pullRadius: node.effects.pullRadius + mods.pullRadius, bounceBurst: node.effects.bounceBurst, areaMul: mods.areaMul,
           boomerang, returning: false, wave: mods.wave, wavePhase: (i % copies) * 1.3,
           packet: { ...packet },
         });
@@ -99,7 +102,7 @@ export function spawnNode(world: World, node: CastNode, ox: number, oy: number, 
     case 'beam':
       for (let i = 0; i < shots; i++) {
         const a = angleFor(i);
-        castBeam(world, ox, oy, Math.cos(a), Math.sin(a), stats.range * mods.speedMul, stats.radius * mods.areaMul * node.effects.widthMul, mods.bounces, mods.detonate, color, packet);
+        castBeam(world, ox, oy, Math.cos(a), Math.sin(a), stats.range * mods.speedMul, stats.radius * mods.areaMul * node.effects.widthMul, mods.bounces, mods.detonate, color, packet, mods.areaMul);
       }
       break;
     case 'explosion': {

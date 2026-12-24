@@ -30,7 +30,7 @@ Deterministic simulation, spell compiler, six heroes, six floors, eight boss fig
 | 1 Stabilization | KZS-051 to KZS-074 | Regression tests, gates green |
 | 2 Hub | H4–H5 loop, then H6–H7 audio, VFX, polish | Owner's review |
 | 3 World | See §4 | Each floor recognizable by structure, not only color |
-| 4 Gameplay | See §5 | No Loom above 3 times the median of its rarity without a recorded decision |
+| 4 Gameplay | See §5 | The gate of `docs/specs/LOOM_2.md` §1 (AD-09) |
 | 5 Presentation | Painted art (done, in review), relic paintings, onboarding hints, accessibility, missing sounds | UI matrix and contrast tests pass |
 | 6 Performance | Allocation hot spots, a heavy-Loom benchmark, measurements on real devices | Numbers from a real GPU and a Steam Deck |
 | 7 Final QA | CI, error handling, long soak | All gates green in one run |

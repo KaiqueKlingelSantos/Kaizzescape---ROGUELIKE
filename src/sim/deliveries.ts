@@ -61,7 +61,7 @@ export function scheduleDetonation(world: World, x: number, y: number, packet: D
 
 export function castBeam(
   world: World, ox: number, oy: number, dx: number, dy: number, length: number, width: number,
-  bounces: number, detonate: boolean, color: number, packet: DamagePacket,
+  bounces: number, detonate: boolean, color: number, packet: DamagePacket, areaMul = 1,
 ): void {
   const segments: BeamSegment[] = [];
   const hit = new Set<number>();
@@ -100,7 +100,7 @@ export function castBeam(
   world.events.emit('beam', { segments, color, width });
   if (detonate) {
     const last = segments[segments.length - 1];
-    scheduleDetonation(world, last.x1, last.y1, packet, color);
+    scheduleDetonation(world, last.x1, last.y1, packet, color, areaMul);
   }
 }
 
@@ -165,13 +165,16 @@ export function spawnTrap(world: World, x: number, y: number, node: CastNode, pa
   });
 }
 
+/** How much Expansion enlarges a projectile's body: less than an area, or it would fill the room. */
+export const shotScale = (areaMul: number): number => (areaMul > 1 ? 1 + (areaMul - 1) * 0.6 : 1);
+
 export function spawnSummon(world: World, node: CastNode, packet: DamagePacket, color: number): void {
   const s = node.delivery.stats!;
   if (world.summons.length >= LOOM.maxSummons) world.summons.shift();
   world.summons.push({
     id: world.nextId(), index: world.summons.length, x: world.player.x, y: world.player.y, life: s.lifetime * node.mods.lifetimeMul, fireTimer: 0.3,
     interval: s.speed / node.mods.speedMul, color, packet, pierce: node.mods.pierce, bounces: node.mods.bounces,
-    homing: node.mods.homing, detonate: node.mods.detonate, anchored: !!s.anchored, volley: Math.max(1, s.count),
+    homing: node.mods.homing, detonate: node.mods.detonate, areaMul: node.mods.areaMul, anchored: !!s.anchored, volley: Math.max(1, s.count),
   });
   world.summons.forEach((m, i) => (m.index = i));
 }
@@ -186,7 +189,7 @@ export function spawnOrbitals(world: World, node: CastNode, packet: DamagePacket
       id: world.nextId(), ownerId: world.player.id, angle: (i / capped) * Math.PI * 2 + world.time * 2,
       angularSpeed: s.speed * node.mods.speedMul, orbitRadius: s.range * (1 + (node.mods.areaMul - 1) * 0.5),
       radius: s.radius * node.mods.areaMul, life: s.lifetime * node.mods.lifetimeMul, rehit: s.tick, lastHit: new Map(), homing: node.mods.homing,
-      splits: node.mods.splits, detonate: node.mods.detonate, color, shape: s.shape, packet, x: world.player.x, y: world.player.y,
+      splits: node.mods.splits, detonate: node.mods.detonate, areaMul: node.mods.areaMul, color, shape: s.shape, packet, x: world.player.x, y: world.player.y,
     });
   }
 }
@@ -291,7 +294,7 @@ function updateOrbitals(world: World, dt: number): void {
     }
     if (o.life <= 0) {
       if (o.homing > 0 || o.splits > 0) launchShard(world, o.x, o.y, o.angle, o);
-      if (o.detonate) scheduleDetonation(world, o.x, o.y, o.packet, o.color);
+      if (o.detonate) scheduleDetonation(world, o.x, o.y, o.packet, o.color, o.areaMul);
       world.orbitals.splice(i, 1);
     }
   }
@@ -342,14 +345,14 @@ function updateSummons(world: World, dt: number): void {
         for (let k = 0; k < n; k++) {
           const a = base + (k - (n - 1) / 2) * 0.21;
           world.spawnProjectile({
-            team: TEAM_PLAYER, x: s.x, y: s.y, vx: Math.cos(a) * 17, vy: Math.sin(a) * 17, radius: 0.16,
+            team: TEAM_PLAYER, x: s.x, y: s.y, vx: Math.cos(a) * 17, vy: Math.sin(a) * 17, radius: 0.16 * shotScale(s.areaMul),
             life: 0.9, pierce: s.pierce, bounces: s.bounces, homing: s.homing, shape: 'orb', color: s.color, packet: { ...s.packet },
           });
         }
       } else s.fireTimer = 0.15;
     }
     if (s.life <= 0) {
-      if (s.detonate) scheduleDetonation(world, s.x, s.y, s.packet, s.color);
+      if (s.detonate) scheduleDetonation(world, s.x, s.y, s.packet, s.color, s.areaMul);
       world.summons.splice(i, 1);
     }
   }

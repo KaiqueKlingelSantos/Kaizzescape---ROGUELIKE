@@ -140,6 +140,7 @@ export class WorldView {
     }));
     s.push(ev.on('reaction', (e) => {
       this.vfx.reaction(e.id, e.x, e.y, e.radius, e.color);
+      if (!e.lead) return; // a shared burst says its name once
       this.numbers.spawn(e.x, e.y, 0, { text: contentName(`react.${e.id}`, e.name), color: hexToCss(e.color), big: true });
       this.r.kickAberration(POST.aberration.reaction);
     }));

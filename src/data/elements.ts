@@ -95,9 +95,9 @@ export const REACTIONS: ReactionDef[] = [
   { id: 'shatter', name: 'Shatter', requires: 'frozen', incoming: ['gravity', 'blood'], consumes: ['frozen'], damageMul: 2.0, radius: 1.8, color: 0xbff4ff, description: 'Heavy force shatters frozen foes into piercing shards.' },
   { id: 'superconduct', name: 'Superconduct', requires: 'shocked', incoming: ['ice'], consumes: ['shocked'], damageMul: 0.5, radius: 3, color: 0xa8f0ff, description: 'Leaves enemies Vulnerable: +40% damage taken.' },
   { id: 'toxicBlaze', name: 'Toxic Blaze', requires: 'poisoned', incoming: ['fire'], consumes: ['poisoned'], damageMul: 1.2, radius: 3.2, color: 0xc6ff3a, description: 'Ignites venom: damage scales with poison stacks.' },
-  { id: 'wildfire', name: 'Wildfire', requires: 'rooted', incoming: ['fire'], consumes: ['rooted'], damageMul: 0.6, radius: 4.5, color: 0xff8a2b, description: 'Burning spreads to every enemy nearby.' },
-  { id: 'eclipse', name: 'Eclipse', requires: 'cursed', incoming: ['light'], consumes: ['cursed'], damageMul: 1.5, radius: 3, color: 0xfff6d8, description: 'Light purges the curse in a radiant burst.' },
+  { id: 'wildfire', name: 'Wildfire', requires: 'rooted', incoming: ['fire'], consumes: ['rooted'], damageMul: 1.5, radius: 4.5, color: 0xff8a2b, description: 'Burning spreads to every enemy nearby.' },
+  { id: 'eclipse', name: 'Eclipse', requires: 'cursed', incoming: ['light'], consumes: ['cursed'], damageMul: 1.2, radius: 3, color: 0xfff6d8, description: 'Light purges the curse in a radiant burst.' },
   { id: 'hemorrhage', name: 'Hemorrhage', requires: 'bleeding', incoming: ['shadow'], consumes: ['bleeding'], damageMul: 0.4, radius: 0, color: 0xff2a55, description: 'Consumes bleed stacks for instant damage.' },
   { id: 'stormCore', name: 'Storm Core', requires: 'heavy', incoming: ['lightning'], consumes: ['heavy'], damageMul: 0.9, radius: 6, color: 0xbfc8ff, description: 'Lightning chains through every weighed-down foe.' },
-  { id: 'arcaneDetonation', name: 'Arcane Detonation', requires: 'marked', incoming: '*', excludeIncoming: 'arcane', consumes: ['marked'], damageMul: 1.1, radius: 2.5, color: 0xe2b8ff, description: 'Any other element detonates the arcane mark.' },
+  { id: 'arcaneDetonation', name: 'Arcane Detonation', requires: 'marked', incoming: '*', excludeIncoming: 'arcane', consumes: ['marked'], damageMul: 0.8, radius: 2.5, color: 0xe2b8ff, description: 'Any other element detonates the arcane mark.' },
 ];

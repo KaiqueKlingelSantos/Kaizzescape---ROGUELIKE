@@ -48,6 +48,9 @@ export interface ModifierEffect {
   detonate?: boolean;
   speedMul?: number;
   areaMul?: number;
+  /** Damage bonus (0.4 = +40 %): the bonuses of one cast add up, then multiply its damage. */
+  damageBonus?: number;
+  /** Multiplies the damage after the bonuses: only for the price of another effect ("copies deal 85 %"). */
   damageMul?: number;
   echoes?: number;
   conversion?: boolean;
@@ -79,6 +82,8 @@ export interface SigilDef {
   mod?: ModifierEffect;
   /** Deliveries this modifier changes; used for "no effect" diagnostics. */
   affects?: DeliveryKind[];
+  /** Modifiers: a blade that flies back and passes through everything has no use for it. */
+  lostOnBoomerang?: boolean;
   element?: ElementId;
   draws?: number;
   /** In the drop pool from the first run (others are unlocked in the Sanctum). */
@@ -112,7 +117,7 @@ const DELIVERIES: SigilDef[] = [
     stats: { damage: 20, speed: 0, radius: 2.2, lifetime: 0.12, range: 9, tick: 0, count: 0, shape: 'burst' } }),
   d({ id: 'sigil.mire_field', name: 'Mire Field', rarity: 'uncommon', mana: 17, castDelay: 0.1, starter: true, tags: ['area'], delivery: 'area',
     description: 'A lingering field that damages enemies standing in it.',
-    stats: { damage: 5, speed: 0, radius: 2.6, lifetime: 3.5, range: 9, tick: 0.4, count: 0, shape: 'field' } }),
+    stats: { damage: 4, speed: 0, radius: 2.6, lifetime: 3.5, range: 9, tick: 0.4, count: 0, shape: 'field' } }),
   d({ id: 'sigil.wisp_familiar', name: 'Wisp Familiar', rarity: 'rare', mana: 24, castDelay: 0.2, starter: false, tags: ['summon'], delivery: 'summon',
     description: 'Summons a wisp that circles you and fires at enemies (max 3).',
     stats: { damage: 6, speed: 0.7, radius: 0.18, lifetime: 9, range: 9, tick: 0, count: 1, shape: 'wisp' } }),
@@ -146,7 +151,7 @@ const DELIVERIES: SigilDef[] = [
     stats: { damage: 5, speed: 6.5, radius: 0.22, lifetime: 4, range: 1.3, tick: 0.25, count: 5, shape: 'shard' } }),
   d({ id: 'sigil.weave_lash', name: 'Weave Lash', rarity: 'common', mana: 8, castDelay: 0.03, starter: true, tags: ['chain'], delivery: 'chain',
     description: 'A short whip of thread that jumps to five nearby foes.',
-    stats: { damage: 7, speed: 0, radius: 3.2, lifetime: 0.2, range: 5, tick: 0, count: 5, shape: 'arc' } }),
+    stats: { damage: 9, speed: 0, radius: 3.2, lifetime: 0.2, range: 5, tick: 0, count: 5, shape: 'arc' } }),
   d({ id: 'sigil.arc_chain', name: 'Arc Chain', rarity: 'common', mana: 10, castDelay: 0.06, starter: true, tags: ['chain'], delivery: 'chain',
     description: 'Strikes the nearest foe in front of you and jumps between enemies.',
     stats: { damage: 11, speed: 0, radius: 4.5, lifetime: 0.2, range: 7.5, tick: 0, count: 3, shape: 'arc' } }),
@@ -158,22 +163,22 @@ const MODIFIERS: SigilDef[] = [
     mod: { extraCopies: 2, spreadDeg: 14, damageMul: 0.85 }, affects: ALL }),
   m({ id: 'sigil.ricochet', name: 'Ricochet', rarity: 'common', mana: 6, castDelay: 0, starter: true, tags: ['ricochet'],
     description: 'Projectiles and lances bounce off walls 3 times. Chains jump 2 more times.',
-    mod: { bounces: 3 }, affects: ['projectile', 'beam', 'chain', 'summon'] }),
+    mod: { bounces: 3 }, affects: ['projectile', 'beam', 'chain', 'summon'], lostOnBoomerang: true }),
   m({ id: 'sigil.piercing', name: 'Piercing', rarity: 'common', mana: 6, castDelay: 0, starter: true, tags: ['pierce'],
     description: 'Projectiles pass through 3 additional enemies.',
-    mod: { pierce: 3 }, affects: ['projectile', 'summon'] }),
+    mod: { pierce: 3 }, affects: ['projectile', 'summon'], lostOnBoomerang: true }),
   m({ id: 'sigil.homing', name: 'Homing', rarity: 'uncommon', mana: 7, castDelay: 0, starter: true, tags: ['homing'],
     description: 'Projectiles seek enemies. Fields and mines creep toward foes. Shards launch at foes when they expire.',
-    mod: { homing: 7 }, affects: ['projectile', 'summon', 'area', 'trap', 'orbital'] }),
+    mod: { homing: 7 }, affects: ['projectile', 'summon', 'area', 'trap', 'orbital'], lostOnBoomerang: true }),
   m({ id: 'sigil.splitting', name: 'Splitting', rarity: 'uncommon', mana: 9, castDelay: 0.03, starter: true, tags: ['split'],
     description: 'On impact, splits into 3 smaller copies (50% damage). Explosions and mines scatter cluster blasts.',
-    mod: { splits: 3 }, affects: ['projectile', 'explosion', 'trap', 'orbital'] }),
+    mod: { splits: 3 }, affects: ['projectile', 'explosion', 'trap', 'orbital'], lostOnBoomerang: true }),
   m({ id: 'sigil.delayed_detonation', name: 'Delayed Detonation', rarity: 'uncommon', mana: 10, castDelay: 0.05, starter: true, tags: ['detonate'],
     description: 'The delivery ends in a delayed explosion (60% damage, 2m radius).',
-    mod: { detonate: true }, affects: ['projectile', 'beam', 'area', 'orbital', 'chain', 'summon'] }),
+    mod: { detonate: true }, affects: ['projectile', 'beam', 'area', 'orbital', 'chain', 'summon'], lostOnBoomerang: true }),
   m({ id: 'sigil.quickening', name: 'Quickening', rarity: 'common', mana: 5, castDelay: -0.03, starter: true, tags: ['velocity'],
     description: '+60% speed or reach, +10% damage.',
-    mod: { speedMul: 1.6, damageMul: 1.1 }, affects: ['projectile', 'beam', 'orbital', 'summon', 'chain'] }),
+    mod: { speedMul: 1.6, damageBonus: 0.1 }, affects: ['projectile', 'beam', 'orbital', 'summon', 'chain'] }),
   m({ id: 'sigil.expansion', name: 'Expansion', rarity: 'common', mana: 8, castDelay: 0.03, starter: true, tags: ['area'],
     description: '+50% area, radius and width.',
     mod: { areaMul: 1.5 }, affects: ALL }),
@@ -182,20 +187,20 @@ const MODIFIERS: SigilDef[] = [
     mod: { echoes: 1 }, affects: ALL }),
   m({ id: 'sigil.conversion', name: 'Elemental Conversion', rarity: 'rare', mana: 6, castDelay: 0, starter: false, tags: ['conversion'],
     description: 'Fully converts damage to the woven elements: +15% damage and double status potency. Needs an element.',
-    mod: { conversion: true, damageMul: 1.15 }, affects: ALL }),
+    mod: { conversion: true, damageBonus: 0.15 }, affects: ALL }),
   // Content expansion C2
   m({ id: 'sigil.blood_tithe', name: 'Blood Tithe', rarity: 'rare', mana: 0, castDelay: 0, starter: false, tags: ['blood', 'damage'],
     description: '+60% damage. The cast costs 3 HP (it never takes your last point of health).',
-    mod: { damageMul: 1.6, hpCost: 3 }, affects: ALL }),
+    mod: { damageBonus: 0.6, hpCost: 3 }, affects: ALL }),
   m({ id: 'sigil.overcharge', name: 'Overcharge', rarity: 'uncommon', mana: 14, castDelay: 0.15, starter: true, tags: ['damage'],
     description: '+85% damage, but the cast is slower.',
-    mod: { damageMul: 1.85 }, affects: ALL }),
+    mod: { damageBonus: 0.85 }, affects: ALL }),
   m({ id: 'sigil.long_fuse', name: 'Long Fuse', rarity: 'common', mana: 5, castDelay: 0, starter: true, tags: ['duration'],
     description: '+80% lifetime and duration.',
     mod: { lifetimeMul: 1.8 }, affects: ['projectile', 'area', 'trap', 'orbital', 'summon'] }),
   m({ id: 'sigil.quick_hands', name: 'Quick Hands', rarity: 'common', mana: 3, castDelay: -0.08, starter: true, tags: ['velocity'],
     description: 'Shortens the cast delay. −10% damage.',
-    mod: { damageMul: 0.9 }, affects: ALL }),
+    mod: { damageBonus: -0.1 }, affects: ALL }),
   m({ id: 'sigil.mirror_shard', name: 'Mirror Shard', rarity: 'uncommon', mana: 7, castDelay: 0.02, starter: true, tags: ['multishot'],
     description: 'Each projectile, lance and chain also fires backwards.',
     mod: { mirror: true }, affects: ['projectile', 'beam', 'chain'] }),
@@ -210,7 +215,7 @@ const MODIFIERS: SigilDef[] = [
     mod: { pullRadius: 2.2 }, affects: ['projectile'] }),
   m({ id: 'sigil.empower', name: 'Empower', rarity: 'uncommon', mana: 9, castDelay: 0.04, starter: true, tags: ['damage'],
     description: '+40% damage.',
-    mod: { damageMul: 1.4 }, affects: ALL }),
+    mod: { damageBonus: 0.4 }, affects: ALL }),
 ];
 
 const MULTICASTS: SigilDef[] = [

@@ -1,3 +1,4 @@
+import { LOOM } from '../data/balance';
 import type { ElementId } from '../data/elements';
 import type { DeliveryKind, ModifierEffect, SigilDef } from '../data/sigils';
 import { SYNERGIES, type SynergyDef, type SynergyEffects } from '../data/synergies';
@@ -19,6 +20,8 @@ export const LOOM_LIMITS = {
   maxExtraCopies: 8,
   maxEchoes: 3,
   maxSplitGeneration: 1,
+  /** Least share of its damage a cast keeps, whatever is taken from it. */
+  minDamage: 0.2,
 } as const;
 
 export interface ModifierStack {
@@ -31,7 +34,12 @@ export interface ModifierStack {
   detonate: boolean;
   speedMul: number;
   areaMul: number;
+  /** What the cast's damage is multiplied by: `copyMul` × (1 + `damageBonus`), kept up to date by `applyEffect`. */
   damageMul: number;
+  /** Sum of the "+X % damage" bonuses. */
+  damageBonus: number;
+  /** Product of the prices paid in damage ("copies deal 85 %"). */
+  copyMul: number;
   echoes: number;
   conversion: boolean;
   hpCost: number;
@@ -46,7 +54,7 @@ export interface ModifierStack {
 export function emptyStack(): ModifierStack {
   return {
     extraCopies: 0, spreadDeg: 0, bounces: 0, pierce: 0, homing: 0, splits: 0, detonate: false,
-    speedMul: 1, areaMul: 1, damageMul: 1, echoes: 0, conversion: false,
+    speedMul: 1, areaMul: 1, damageMul: 1, damageBonus: 0, copyMul: 1, echoes: 0, conversion: false,
     hpCost: 0, lifetimeMul: 1, mirror: false, wave: 0, critBonus: 0, pullRadius: 0, tags: [],
   };
 }
@@ -67,7 +75,9 @@ export function applyEffect(stack: ModifierStack, e: ModifierEffect): void {
   stack.detonate ||= !!e.detonate;
   stack.speedMul *= e.speedMul ?? 1;
   stack.areaMul *= e.areaMul ?? 1;
-  stack.damageMul *= e.damageMul ?? 1;
+  stack.damageBonus += e.damageBonus ?? 0;
+  stack.copyMul *= e.damageMul ?? 1;
+  stack.damageMul = stack.copyMul * Math.max(LOOM_LIMITS.minDamage, 1 + stack.damageBonus);
   stack.echoes = Math.min(LOOM_LIMITS.maxEchoes, stack.echoes + (e.echoes ?? 0));
   stack.conversion ||= !!e.conversion;
   stack.hpCost += e.hpCost ?? 0;
@@ -105,6 +115,7 @@ export type DiagnosticCode =
   | 'drawOverflow'
   | 'elementReplaced'
   | 'conversionWithoutElement'
+  | 'duplicateElement'
   | 'nodeLimit';
 
 export interface Diagnostic {
@@ -119,6 +130,16 @@ export interface CompileResult {
   diagnostics: Diagnostic[];
   /** Mana needed to fire every cast once (one full Loom cycle). */
   cycleMana: number;
+}
+
+/** Mana one cast takes, relics included: what the player pays and what the screens show. */
+export function manaCostOf(cast: { mana: number }, stats: { manaCostMul: number }): number {
+  return cast.mana * stats.manaCostMul;
+}
+
+/** Seconds before the next cast, relics included. */
+export function castDelayOf(cast: { castDelay: number }, stats: { castDelayMul: number }): number {
+  return Math.max(LOOM.minCastDelay, (LOOM.baseCastDelay + cast.castDelay) * stats.castDelayMul);
 }
 
 export function neutralEffects(): Required<SynergyEffects> {
@@ -149,6 +170,19 @@ export function synergyMatches(syn: SynergyDef, kind: DeliveryKind, elements: re
   if (r.elements && !r.elements.every((e) => elements.includes(e))) return false;
   if (r.modifierTags && !r.modifierTags.every((t) => tags.includes(t))) return false;
   return true;
+}
+
+/** Finds the synergies of a node from its delivery, elements and modifiers, and folds their effects together. */
+export function weaveSynergies(node: CastNode): void {
+  node.effects = neutralEffects();
+  node.synergies = SYNERGIES.filter((s) => synergyMatches(s, node.kind, node.elements, node.mods.tags));
+  for (const s of node.synergies) mergeEffects(node.effects, s.effects);
+}
+
+/** Whether a modifier changes anything about a delivery. */
+export function modifierReaches(sigil: SigilDef, delivery: SigilDef): boolean {
+  if (sigil.affects && !sigil.affects.includes(delivery.delivery!)) return false;
+  return !(sigil.lostOnBoomerang && delivery.stats!.trajectory === 'boomerang');
 }
 
 /** Built-in elements first, then the group's, capped at the 2-element limit (the newest group element wins). */
@@ -225,7 +259,10 @@ function drawGroup(
         g.pendingSlots.push(slot);
         break;
       case 'element':
-        if (g.elements.includes(sigil.element!)) break;
+        if (g.elements.includes(sigil.element!)) {
+          diagnostics.push({ code: 'duplicateElement', slot, severity: 'warning', message: `${sigil.name} is already woven into this cast.` });
+          break;
+        }
         if (g.elements.length >= LOOM_LIMITS.maxElements) {
           const replaced = g.elements.shift()!;
           diagnostics.push({ code: 'elementReplaced', slot, severity: 'info', message: `${sigil.name} replaces ${replaced}: a cast holds at most 2 elements.` });
@@ -236,6 +273,7 @@ function drawGroup(
       case 'multicast':
         draws += (sigil.draws ?? 1) - 1;
         multicastPending = true;
+        g.pendingSlots.push(slot);
         break;
       case 'delivery':
         if (cast.nodes.length >= LOOM_LIMITS.maxNodesPerCast) {
@@ -263,10 +301,9 @@ function drawGroup(
   }
 
   // Finalize: every node in the group shares the accumulated modifiers/elements.
-  const kinds = new Set(cast.nodes.map((n) => n.kind));
   for (const { slot, sigil } of g.modifierSlots) {
-    if (sigil.affects && !sigil.affects.some((k) => kinds.has(k))) {
-      diagnostics.push({ code: 'noEffect', slot, severity: 'warning', message: `${sigil.name} has no effect on ${[...kinds].join(', ')}.` });
+    if (!cast.nodes.some((n) => modifierReaches(sigil, n.delivery))) {
+      diagnostics.push({ code: 'noEffect', slot, severity: 'warning', message: `${sigil.name} has no effect on ${cast.nodes.map((n) => n.delivery.name).join(', ')}.` });
     }
     if (sigil.mod?.conversion && g.elements.length === 0) {
       diagnostics.push({ code: 'conversionWithoutElement', slot, severity: 'warning', message: 'Elemental Conversion needs an element sigil in the same cast.' });
@@ -278,9 +315,7 @@ function drawGroup(
     // Fusion built-ins are node-local: they never leak into sibling deliveries of the same group.
     if (node.delivery.builtIn) applyEffect(node.mods, node.delivery.builtIn);
     node.elements = mergeElements(node.delivery.builtInElements ?? [], g.elements);
-    node.effects = neutralEffects();
-    node.synergies = SYNERGIES.filter((s) => synergyMatches(s, node.kind, node.elements, g.mods.tags));
-    for (const s of node.synergies) mergeEffects(node.effects, s.effects);
+    weaveSynergies(node);
   }
   return cursor;
 }

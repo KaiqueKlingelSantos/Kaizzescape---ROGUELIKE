@@ -6,7 +6,7 @@ import { onPlayerHitEnemy } from '../sim/traits';
 import { crownGuarded, onArchivistHit, onHemoraHit } from '../sim/bossRules';
 import { applyLinkShares, onAdoptingHit, onMendHit, resistOf, shareLinkedDamage } from '../sim/enemyRules';
 import {
-  DMG_DOT, DMG_GUARANTEED_CRIT, DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC,
+  DMG_DOT, DMG_GUARANTEED_CRIT, DMG_LINKED, DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC,
   TEAM_PLAYER, type Actor, type DamagePacket,
 } from '../sim/types';
 
@@ -93,6 +93,10 @@ export interface QueuedReaction {
   targetId: number;
   x: number;
   y: number;
+  /**
+   * Damage it is measured from: what the hit dealt. For a reaction, without the critical hit and the target's
+   * weaknesses, which its own damage meets again.
+   */
   base: number;
   team: number;
   stacks: number;
@@ -140,15 +144,15 @@ export function applyStatus(world: World, target: Actor, element: ElementId, p: 
       }
       break;
     }
-    case 'lightning': setTime(target, 'shocked', dur); break;
+    case 'lightning': setTime(target, 'shocked', dur * potency); break;
     case 'poison':
       st.stacks[S.poisoned] = Math.min(10, st.stacks[S.poisoned] + Math.max(1, Math.round(potency)));
       st.power[S.poisoned] = dotPower(target, 'poisoned', 0.1 * base * potency + 0.8);
       setTime(target, 'poisoned', dur);
       break;
-    case 'arcane': if (!hasStatus(target, 'marked')) setTime(target, 'marked', dur); break;
-    case 'shadow': setTime(target, 'cursed', dur); break;
-    case 'light': setTime(target, 'exposed', dur); break;
+    case 'arcane': if (!hasStatus(target, 'marked')) setTime(target, 'marked', dur * potency); break;
+    case 'shadow': setTime(target, 'cursed', dur * potency); break;
+    case 'light': setTime(target, 'exposed', dur * potency); break;
     case 'nature':
       if (st.power[S.rooted] <= 0) {
         setTime(target, 'rooted', dur * potency * c);
@@ -241,7 +245,8 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   if (fromPlayer && (hasStatus(target, 'chilled') || hasStatus(target, 'frozen'))) taken += world.stats.chilledBonus;
   if (target.coreExposed > 0) taken += 0.6;
   if (target === world.player) taken *= world.stats.damageTakenMul;
-  let amount = p.amount * (crit ? p.critMul : 1) * resistMul * taken * (1 - target.armor);
+  const luck = (crit ? p.critMul : 1) * taken;
+  let amount = p.amount * luck * resistMul * (1 - target.armor);
   if (target.team === TEAM_PLAYER) amount = Math.round(amount);
   amount = Math.max(target.team === TEAM_PLAYER ? 1 : 0.5, amount);
 
@@ -261,12 +266,13 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
         target.status.time[S[c]] = 0;
         target.status.stacks[S[c]] = 0;
       }
-      world.reactionQueue.push({ def: r, kind: 'reaction', targetId: target.id, x: target.x, y: target.y, base: amount, team: p.sourceTeam, stacks, distinct, element: e });
+      world.reactionQueue.push({ def: r, kind: 'reaction', targetId: target.id, x: target.x, y: target.y, base: amount / luck, team: p.sourceTeam, stacks, distinct, element: e });
       target.reactionCd = COMBAT.reactionCooldown;
       break;
     }
   }
-  if (hasStatus(target, 'shocked') && !(p.flags & (DMG_SHOCK_ARC | DMG_REACTION | DMG_DOT))) {
+  // Damage passed along Brann's chains never discharges: the arc would be shared again, without end.
+  if (hasStatus(target, 'shocked') && !(p.flags & (DMG_SHOCK_ARC | DMG_REACTION | DMG_DOT | DMG_LINKED))) {
     target.status.time[S.shocked] = 0; // consumed: one arc per application
     world.reactionQueue.push({ def: null, kind: 'shockArc', targetId: target.id, x: target.x, y: target.y, base: amount, team: p.sourceTeam, stacks: 0, distinct: 0, element: null });
   }
@@ -327,6 +333,7 @@ export function tickStatuses(world: World, a: Actor, dt: number): void {
   }
   if (st.power[S.rooted] > 0) st.power[S.rooted] -= dt;
   if (st.power[S.frozen] > 0) st.power[S.frozen] -= dt;
+  if (st.power[S.stunned] > 0) st.power[S.stunned] -= dt;
   if (a.reactionCd > 0) a.reactionCd -= dt;
 
   st.dotTimer -= dt;

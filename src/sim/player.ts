@@ -1,3 +1,4 @@
+import { castDelayOf } from '../magic/compiler';
 import { ENEMY_RULES, FEEL, LOOM } from '../data/balance';
 import type { PlayerStats } from '../data/relics';
 import { applyDamage, isImmune, canAct, makePacket, speedFactor } from '../combat/damage';
@@ -212,7 +213,7 @@ function tryCast(world: World): void {
   if (casts.length === 0) return;
   if (ps.castIndex >= casts.length) ps.castIndex = 0;
   // Traits may change what fires (Ilunë fuses two casts) and how a shortfall is paid (Vessa pays in HP).
-  const plan = planCast(world, casts, ps.castIndex, world.stats.manaCostMul);
+  const plan = planCast(world, casts, ps.castIndex, world.stats);
   const cast = plan.cast;
   const manaCost = plan.manaCost;
   if (ps.mana >= manaCost) ps.mana -= manaCost;
@@ -246,7 +247,7 @@ function tryCast(world: World): void {
     x: ox, y: oy, dirX: ps.aimDirX, dirY: ps.aimDirY,
     kinds: cast.nodes.map((n) => n.kind), elements: [...new Set(cast.nodes.flatMap((n) => n.elements))], mana: manaCost,
   });
-  ps.castCooldown = Math.max(LOOM.minCastDelay, (LOOM.baseCastDelay + cast.castDelay) * world.stats.castDelayMul);
+  ps.castCooldown = castDelayOf(cast, world.stats);
   ps.castIndex += plan.consumed;
   if (ps.castIndex >= casts.length) {
     ps.castIndex = 0;

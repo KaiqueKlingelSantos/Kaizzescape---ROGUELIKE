@@ -8,7 +8,7 @@ import { getSigil } from '../data/sigils';
 import type { Unsubscribe } from '../core/events';
 import type { InputManager } from '../input/input';
 import type { IsoCamera } from '../render/isoCamera';
-import type { CompileResult } from '../magic/compiler';
+import { manaCostOf, type CompileResult } from '../magic/compiler';
 import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
 import type { World } from '../sim/world';
 import { BossCard, phaseNumeral } from './bossCard';
@@ -610,7 +610,7 @@ export class Hud {
       for (const g of this.groupEls) g.el.classList.toggle('active', g.cast === active);
     }
     let afford = '';
-    for (const c of casts) afford += ps.mana >= c.mana ? '1' : '0';
+    for (const c of casts) afford += ps.mana >= manaCostOf(c, stats) ? '1' : '0';
     if (afford !== this.lastAfford) {
       this.lastAfford = afford;
       for (const g of this.groupEls) g.el.classList.toggle('unaffordable', g.cast >= 0 && afford[g.cast] === '0');

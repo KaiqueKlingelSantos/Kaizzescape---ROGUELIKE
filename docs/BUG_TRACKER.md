@@ -20,6 +20,8 @@
 
 | ID | Sev | Area | Description | Fix | Evidence |
 |---|---|---|---|---|---|
+| KZS-079 | S3 | The Loom | The Loom screen and the HUD ignored relics that change mana cost and cast delay; a repeated element, a trailing multicast and five modifiers on a Boomerang Blade were silent; Ilunë's fused cast kept the wrong synergies; potency did nothing for four elements. | One cost function for the player and the screens; three warnings; `weaveSynergies` after a fusion | `tests/loom-rules.test.ts` |
+| KZS-078 | S1 | Combat (hang) | Brann with Lightning could freeze the game: the arc of a Shocked foe was shared along his chains, each share discharged another arc, and the number of hits doubled every tick. | Damage passed along the chains (`DMG_LINKED`) never discharges Shocked | `tests/loom-balance.test.ts` |
 | KZS-077 | S3 | Visual | Shaded leaves and walls of the new Forest fell to near black: 20 % of the screen, limit 15 %. Introduced and fixed within the visual overhaul. | `SurfaceLook.air` lights only what is darker than itself | `boundary-probe --check`: 8.5 %; `tests/surface-shader.test.ts` |
 | KZS-076 | S3 | Performance (hitch) | Shader programs died with their last material and were compiled again on the next floor (12 on entering the Hearth). | `ProgramPins` keeps them for the session | `soak --hearth`: 0 compiled; `tests/program-pins.test.ts` |
 | KZS-075 | S3 | Visual | The Forest floor was drawn in the Hearth's colors: the program cache key lacked the biome's ground colors. Introduced and fixed within the visual overhaul. | The key includes the ground code | `tests/surface-shader.test.ts` |

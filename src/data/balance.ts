@@ -39,6 +39,10 @@ export const COMBAT = {
   staggerTime: 0.55,
   bossStaggerTime: 1.6,
   reactionCooldown: 0.35,
+  /** Part of an area reaction that reaches the foes around the one that set it off (that one takes all of it). */
+  reactionSplash: 0.6,
+  /** Seconds after a Steam Burst stun before steam can stun the same foe again. */
+  steamStunPause: 1.6,
   /** Seconds a thawed foe cannot be frozen again (it is still chilled): Ice controls a fight, it does not end it. */
   freezeImmunity: 3,
   /** Shortest warning of a boss attack that phase 3 has sped up (an attack that is already shorter keeps its own). */

@@ -1,6 +1,6 @@
 import { ELEMENTS, type ElementId } from '../data/elements';
 import type { HeroTrait } from '../data/characters';
-import { LOOM_LIMITS, type CompiledCast } from '../magic/compiler';
+import { LOOM_LIMITS, manaCostOf, weaveSynergies, type CompiledCast } from '../magic/compiler';
 import { applyDamage, makePacket } from '../combat/damage';
 import { length } from '../core/math';
 import {
@@ -198,14 +198,14 @@ export interface CastPlan {
 }
 
 /** Picks what the next cast fires (the hybrid weave fuses two casts) and its mana cost. */
-export function planCast(world: World, casts: readonly CompiledCast[], index: number, manaCostMul: number): CastPlan {
+export function planCast(world: World, casts: readonly CompiledCast[], index: number, stats: { manaCostMul: number }): CastPlan {
   const t = trait(world);
   const cast = casts[index];
   if (t.kind === 'hybridWeave' && casts.length >= 2 && world.traits.hybridRoom !== currentRoom(world)) {
     const fused = fuseCasts(cast, casts[(index + 1) % casts.length], t.costMul);
-    return { cast: fused, consumed: 2, manaCost: fused.mana * manaCostMul, scale: 1 };
+    return { cast: fused, consumed: 2, manaCost: manaCostOf(fused, stats), scale: 1 };
   }
-  return { cast, consumed: 1, manaCost: cast.mana * manaCostMul, scale: 1 };
+  return { cast, consumed: 1, manaCost: manaCostOf(cast, stats), scale: 1 };
 }
 
 /** The room the player stands in (the last room entered while in a corridor). */
@@ -225,7 +225,11 @@ export function fuseCasts(a: CompiledCast, b: CompiledCast, costMul: number): Co
   for (const e of ea) add(e);
   for (const e of eb) add(e);
   return {
-    nodes: [...a.nodes, ...b.nodes].map((n) => ({ ...n, elements: [...elements] })),
+    nodes: [...a.nodes, ...b.nodes].map((n) => {
+      const node = { ...n, elements: [...elements] };
+      weaveSynergies(node); // the fused elements make new synergies and end others
+      return node;
+    }),
     mana: (a.mana + b.mana) * costMul,
     hpCost: a.hpCost + b.hpCost,
     castDelay: Math.max(a.castDelay, b.castDelay),
@@ -318,13 +322,13 @@ export function adjustRecharge(world: World, duration: number): number {
 
 // ------------------------------------------------------------------ reactions
 /**
- * Vessa: a Blood reaction she caused heals her. A reaction is a Blood reaction when Blood triggered it or
- * when it consumed Bleeding (`element` is the incoming element that set it off).
+ * Vessa: a Blood reaction she caused heals her, once however many foes set it off together. A reaction is a Blood
+ * reaction when it consumed Bleeding or when Blood triggered it (`element` of any of its `causes`).
  */
-export function onReaction(world: World, requires: string, element: ElementId | null, team: number): void {
+export function onReaction(world: World, requires: string, causes: ReadonlyArray<{ element: ElementId | null }>, team: number): void {
   const t = trait(world);
   if (t.kind !== 'bloodPrice' || team !== TEAM_PLAYER) return;
-  if (requires !== 'bleeding' && element !== 'blood') return;
+  if (requires !== 'bleeding' && !causes.some((c) => c.element === 'blood')) return;
   world.healPlayer(t.reactionHeal);
   world.events.emit('trait', { kind: 'bloodHeal', x: world.player.x, y: world.player.y, value: t.reactionHeal });
 }
