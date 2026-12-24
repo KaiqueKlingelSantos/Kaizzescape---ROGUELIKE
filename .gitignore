@@ -10,3 +10,7 @@ release/
 # Python bytecode from the Blender build scripts (art/blender)
 __pycache__/
 *.pyc
+
+# The playtest build and who runs the playtest (docs/playtest/PROTOCOLO.md)
+dist-playtest/
+.env*.local

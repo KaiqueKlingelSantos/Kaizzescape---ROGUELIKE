@@ -46,6 +46,20 @@ npm run preview
 
 This serves `http://localhost:4173`. Vite 8 allows only one `vite preview` per project at a time.
 
+## Playtest build
+
+Records how a person plays, on their own computer and only after they agree. The normal build contains none of it. Create `.env.playtest.local` (ignored by git) with `VITE_PLAYTEST_NAME` and `VITE_PLAYTEST_CONTACT`, who receives the files; `VITE_PLAYTEST_DAYS` is optional (90). The build stops without them.
+
+```bash
+npm run build:playtest
+```
+
+This writes `dist-playtest/`, with the organizer's dashboard at `playtest.html`. Protocol, dashboard guide and limits: `docs/playtest/`. Checks:
+
+```bash
+npm run e2e:playtest
+```
+
 ## Tests
 
 ```bash

@@ -19,6 +19,8 @@ export interface UiContext {
   openSettings(): void;
   openSanctum(tab?: 'constellation' | 'collection' | 'achievements' | 'history'): void;
   resetProgress(): void;
+  /** Playtest builds only: extra rows for Settings → Gameplay. */
+  readonly playtestSettings: ((refresh: (focusId?: string) => void) => HTMLElement[]) | null;
   /** Desktop builds only (browser tabs cannot close themselves). */
   readonly quit: (() => void) | null;
 }

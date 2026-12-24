@@ -1,7 +1,22 @@
+import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
-  base: './',
-  build: { target: 'es2022', chunkSizeWarningLimit: 1500, sourcemap: false },
-  test: { include: ['tests/**/*.test.ts'], environment: 'node' },
+/** Nobody can agree to hand data to a person who is not named: a playtest build without an organizer would record nothing. */
+function requireOrganizer(): void {
+  const env = loadEnv('playtest', process.cwd());
+  const missing = ['VITE_PLAYTEST_NAME', 'VITE_PLAYTEST_CONTACT'].filter((k) => !env[k]?.trim());
+  if (missing.length) throw new Error(`Playtest build: write ${missing.join(' and ')} in .env.playtest.local (docs/playtest/PROTOCOLO.md §2).`);
+}
+
+export default defineConfig(({ mode }) => {
+  if (mode === 'playtest') requireOrganizer();
+  return {
+    base: './',
+    build: {
+      target: 'es2022', chunkSizeWarningLimit: 1500, sourcemap: false,
+      // The organizer's dashboard goes out with the playtest build only.
+      ...(mode === 'playtest' ? { rolldownOptions: { input: ['index.html', 'playtest.html'] } } : {}),
+    },
+    test: { include: ['tests/**/*.test.ts'], environment: 'node' },
+  };
 });

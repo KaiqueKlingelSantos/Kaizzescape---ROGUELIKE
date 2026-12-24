@@ -343,6 +343,7 @@ export class SettingsScreen implements Screen {
         this.toggle('damageNumbers', 'settings.damageNumbers', () => s.damageNumbers, (v) => { s.damageNumbers = v; });
         this.slider('aimAssist', 'settings.aimAssist', () => s.aimAssist, (v) => { s.aimAssist = v; }, 0, 1, 0.25, pct);
         this.choice('language', 'settings.language', () => s.language, (v) => { s.language = v as Language; }, [['en', t('lang.en')], ['pt', t('lang.pt')]]);
+        this.body.append(...(this.ctx.playtestSettings?.((id) => this.render(id)) ?? []));
         break;
       case 'video':
         this.choice('quality', 'settings.quality', () => s.quality, (v) => { s.quality = v as Settings['quality']; }, QUALITY_PRESETS.map((q): [string, string] => [q, t(`settings.quality.${q}`)]));

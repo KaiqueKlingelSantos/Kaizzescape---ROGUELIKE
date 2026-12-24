@@ -2,6 +2,19 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-24 — Playtest recorder and dashboard
+
+**Status: Implemented, not yet used by a real person.** Spec, protocol, dashboard guide and limits: `docs/playtest/`.
+
+**Built:**
+- **A separate playtest build** (`npm run build:playtest`). It asks each person first, records only on their computer, sends nothing, and lets them see, export, turn off and erase. The normal build contains none of its code.
+- **What it measures:** time playing apart from menus, pause and idle; runs, rooms, bosses, deaths, choices and unlocks.
+- **A dashboard for the organizer** (`playtest.html`) that merges the exported files and says "insufficient data" when the sample is small.
+
+Saves, balance and the normal game are untouched. No balance change is recommended: there is no human data yet.
+
+**Verified:** typecheck clean; 1,345 unit tests passed (8 opt-in probes skipped), 74 of them new; bench 12/12; the playtest build driven in a browser 23/23 and the dashboard 32/32; the normal build free of the recorder; its seven browser flows 78/78 and the Chronicles journey 15/15. Render budgets and soak were not repeated: nothing drawn changed.
+
 ## 2026-12-24 — The Chronicles, prototype
 
 **Status: Implemented, awaiting the owner's approval before the other chapters.** Spec: `docs/chronicles/CHRONICLES_SPEC.md`. State per item: `docs/chronicles/IMPLEMENTATION_STATUS.md`.

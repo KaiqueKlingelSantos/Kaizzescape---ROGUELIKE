@@ -61,6 +61,10 @@ import { AudioBinder } from './audioBinder';
 import { RunTracker } from './runTracker';
 import { PerfOverlay } from '../dev/perfOverlay';
 import { DRAW_BUDGET, TRIANGLE_BUDGET } from '../data/quality';
+import { createBrowserPlaytest, groupFromUrl } from '../playtest/browser';
+import type { RunEndHow } from '../playtest/recorder';
+import type { Phase } from '../playtest/schema';
+import { openConsent, playtestRows, RecordingBadge, type PlaytestUi } from '../playtest/ui';
 
 /**
  * Composition root and game-flow state machine (menu → Hearth → expedition → results → Hearth). Owns the fixed-step loop:
@@ -102,12 +106,31 @@ class LocalStore implements KeyValueStore {
 
 const params = new URLSearchParams(location.search);
 const DEBUG = import.meta.env.DEV || params.has('debug');
+/** Playtest recorder (docs/playtest/SPEC.md): only in `vite build --mode playtest`. A normal build drops the code. */
+const playtest = import.meta.env.MODE === 'playtest' ? createBrowserPlaytest(VERSION, DEBUG) : null;
 
 class App implements UiContext {
   readonly version = VERSION;
   readonly input: InputManager;
   readonly stack: ScreenStack;
   readonly quit = null;
+  private readonly playtestUi: PlaytestUi | null = playtest && {
+    playtest, stack: undefined as unknown as ScreenStack, profile: () => this.profile, toast: (text, warn) => this.hud.toast(text, warn ? 'warn' : 'good'),
+    newParticipant: () => {
+      const group = playtest.group;
+      playtest.close(); // first: the reset below must not be recorded as the previous person's
+      this.resetProgress();
+      playtest.newParticipant();
+      openConsent(this.playtestUi!, group);
+    },
+  };
+  readonly playtestSettings = this.playtestUi && ((refresh: (focusId?: string) => void) => playtestRows(this.playtestUi!, refresh));
+  private readonly playtestBadge = playtest && new RecordingBadge();
+  private playtestPhase: Phase = 'menu';
+  /** Waiting for a hero file. */
+  private playtestLoading = false;
+  /** The pause menu is open, or a screen opened from it. */
+  private playtestPaused = false;
   profile: Profile;
   private readonly renderer: GameRenderer;
   private readonly audio = new AudioEngine();
@@ -187,11 +210,13 @@ class App implements UiContext {
     const lastHero = this.profile.lastCharacter;
     if (lastHero && characterUnlocked(this.profile, lastHero)) this.menuCharacter = lastHero;
     this.stack = new ScreenStack(uiRoot, (k) => this.audio.ui(k));
+    if (this.playtestUi) this.playtestUi.stack = this.stack;
     const dmgLayer = h('div', { class: 'dmg-layer' });
     uiRoot.append(dmgLayer);
     this.numbers = new DamageNumbers(dmgLayer);
     this.hud = new Hud(this.input);
     uiRoot.append(this.hud.root, this.hud.toastLayer);
+    if (this.playtestBadge) uiRoot.append(this.playtestBadge.root);
     this.input.onUiNav = (n) => {
       if (this.stack.size > 0 && !this.input.rebinding) {
         this.stack.nav(n);
@@ -205,7 +230,7 @@ class App implements UiContext {
     this.input.onDeviceChange = () => this.hud.refreshHints();
     // A pad that dies mid-fight must not leave the hero standing there.
     this.input.onPadLost = () => { if (this.state === 'run' && this.stack.size === 0) this.openPause(); };
-    this.input.onPadPress = () => unlock();
+    this.input.onPadPress = () => { unlock(); playtest?.input('pad'); };
     const unlock = () => {
       if (this.audio.ready) return;
       this.audio.unlock();
@@ -222,14 +247,19 @@ class App implements UiContext {
     // Closing or reloading the page mid-run ends it like "Abandon": what it earned is paid and saved, never lost.
     window.addEventListener('pagehide', () => {
       const s = this.session;
-      if (this.state === 'run' && s && !s.demo && !s.world.hub) this.finishRun(s.world.victory);
+      if (this.state === 'run' && s && !s.demo && !s.world.hub) this.finishRun(s.world.victory, 'closed');
+      playtest?.close(); // after the run has ended
     });
+    // The browser may bring the same page back: a new session then.
+    if (playtest) window.addEventListener('pageshow', (e) => { if (e.persisted) playtest.open(this.profile); });
     this.applySettings();
     this.resize();
     if (this.saves.newerSaveKept) window.setTimeout(() => this.hud.toast(t('toast.newerSave'), 'warn big'), 500);
     else if (this.saves.damagedSaveKept) window.setTimeout(() => this.hud.toast(t('toast.damagedSave'), 'warn big'), 500);
     else if (this.saves.lastLoadSource === 'backup') window.setTimeout(() => this.hud.toast(t('toast.loadedBackup'), 'warn'), 500);
     this.goToMenu();
+    playtest?.open(this.profile);
+    if (playtest?.shouldAsk) openConsent(this.playtestUi!, groupFromUrl(location.search));
     requestAnimationFrame(this.frame);
   }
 
@@ -238,6 +268,7 @@ class App implements UiContext {
 
   saveProfile(): void {
     if (!this.saves.save(this.profile)) this.hud.toast(t('toast.saveFailed', { err: this.saves.lastError ?? '?' }), 'warn');
+    playtest?.progress(this.profile);
   }
 
   applySettings(): void {
@@ -318,7 +349,9 @@ class App implements UiContext {
       begin();
       return Promise.resolve();
     }
+    this.playtestLoading = true;
     return this.heroAssets.waitFor(characterId, HERO_ASSETS.loadTimeout).then(() => {
+      if (token === this.runStartToken) this.playtestLoading = false;
       if (token === this.runStartToken) begin();
     });
   }
@@ -341,6 +374,7 @@ class App implements UiContext {
     this.rememberHero(run.character.id);
     this.stack.clear();
     this.beginSession(run, false);
+    playtest?.runStart(this.session!.world, this.profile);
     this.state = 'run';
     this.hud.bind(this.session!.world);
     this.hud.setVisible(true);
@@ -380,6 +414,7 @@ class App implements UiContext {
     const world = nextFloorWorld(s.world);
     if (!world) { s.tracker = tracker; return; }
     this.beginSession(world.run, false, { world, tracker });
+    playtest?.floor(world);
     this.hud.bind(world);
     this.hud.setVisible(true);
     this.input.flush();
@@ -394,6 +429,7 @@ class App implements UiContext {
   }
 
   goToMenu(): void {
+    this.playtestLoading = false;
     this.runStartToken++; // a start still waiting for its hero file must not leave the menu later
     this.state = 'menu';
     this.hud.setVisible(false);
@@ -481,6 +517,7 @@ class App implements UiContext {
    * run tracker carries over, so achievement facts cover every floor.
    */
   private beginSession(run: RunState, demo: boolean, next?: { world: World; tracker: RunTracker | null }): void {
+    if (!demo) this.setPlaytestPhase('loading'); // building the scene blocks the page; the next frame ends it
     const previous = this.detachSession();
     previous?.detach();
     const world = next?.world ?? worldForRun(run);
@@ -736,8 +773,9 @@ class App implements UiContext {
     const s = this.session;
     if (!s || s.demo) return;
     // In the Hearth there is no run to abandon: the pause menu returns to the menu and the profile is untouched.
-    const leave = s.world.hub ? () => this.goToMenu() : () => this.finishRun(s.world.victory);
+    const leave = s.world.hub ? () => this.goToMenu() : () => this.finishRun(s.world.victory, 'menu');
     const screen: PauseScreen = new PauseScreen(this, s.world.run, () => this.closeModal(screen), leave, s.world.hub);
+    this.playtestPaused = true;
     this.openModal(screen);
   }
 
@@ -764,12 +802,14 @@ class App implements UiContext {
     this.openModal(screen);
   }
 
-  private finishRun(victory: boolean): void {
+  private finishRun(victory: boolean, how: RunEndHow): void {
     const s = this.session;
     if (!s || s.demo || s.ended) return;
     s.ended = true;
     s.tracker?.update();
-    const settled = settleRun(this.profile, s.tracker!.facts(victory));
+    const facts = s.tracker!.facts(victory);
+    playtest?.runEnd(facts, how);
+    const settled = settleRun(this.profile, facts);
     // Debug autopilot / god-mode runs still update the local profile (QA relies on it) but are never
     // reported to the platform layer, so a cheated run can never unlock a store achievement.
     // Runs touched by the debug capture stage are treated the same way.
@@ -896,6 +936,21 @@ class App implements UiContext {
     }
   }
 
+  /** Once per frame: what is on screen, and a held stick or key (which sends no event) as activity. */
+  private updatePlaytest(): void {
+    if (this.stack.size === 0) this.playtestPaused = false;
+    this.setPlaytestPhase(this.playtestLoading ? 'loading' : this.state !== 'run' ? 'menu' : this.playtestPaused ? 'paused' : this.session?.world.hub ? 'hearth' : 'play');
+    const { move, aimStick, lastDevice } = this.input;
+    if (move.x !== 0 || move.y !== 0 || aimStick.active || this.input.held('cast')) playtest!.input(lastDevice === 'gamepad' ? 'pad' : 'kbm');
+    this.playtestBadge!.update(playtest!, this.playtestPhase);
+  }
+
+  private setPlaytestPhase(p: Phase): void {
+    if (p === this.playtestPhase) return;
+    this.playtestPhase = p;
+    playtest?.phase(p);
+  }
+
   private readonly frame = (now: number): void => {
     requestAnimationFrame(this.frame);
     // Wall time since the previous frame; the game clamps its step at 0.1 s, the perf overlay must not.
@@ -908,6 +963,7 @@ class App implements UiContext {
     if (this.fpsTime >= 1) { this.fps = this.frames / this.fpsTime; this.frames = 0; this.fpsTime = 0; }
     this.input.update(rawDt);
     this.handleGlobalInput();
+    if (playtest) this.updatePlaytest();
     const s = this.session;
     // Behind an open book the last frame stays on the canvas: nothing to draw until it closes or the window changes.
     const held = !this.redraw && !!this.stack.top?.hidesWorld;
@@ -930,7 +986,7 @@ class App implements UiContext {
         if (steps === maxSteps) this.acc = 0; // drop backlog after a long stall instead of spiralling
         if (s.endTimer > 0) {
           s.endTimer -= rawDt;
-          if (s.endTimer <= 0) this.finishRun(w.victory);
+          if (s.endTimer <= 0) this.finishRun(w.victory, 'played');
         }
         if (s.floorTimer > 0) {
           s.floorTimer -= rawDt;
