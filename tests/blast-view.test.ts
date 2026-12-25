@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { FEEL } from '../src/data/balance';
 import { BLAST, BLAST_VFX, FLINCH } from '../src/data/blastVfx';
+import { ELEMENT_IDS, type ElementId } from '../src/data/elements';
+import { WEAVES } from '../src/render/blastShapes';
 import { BlastView, crownAt, frontAt } from '../src/render/blastView';
 import { ParticleSystem } from '../src/render/particles';
 import { flashLeft, flinchCurve, flinchStrength } from '../src/render/procAnim';
@@ -37,12 +39,31 @@ describe('blast shape over time', () => {
 });
 
 describe('blast view', () => {
-  it('raw and fire burst; the others, and small splashes, keep the older look', () => {
+  it('every element has its own material, no two alike', () => {
+    const weaves = Object.values(BLAST_VFX).map((v) => v.weave);
+    expect(Object.keys(BLAST_VFX).sort()).toEqual(['raw', ...ELEMENT_IDS].sort());
+    expect(new Set(weaves).size).toBe(weaves.length);
+    expect([...weaves].sort()).toEqual([...WEAVES].sort());
+  });
+
+  it('every element bursts, clears the fight within three quarters of a second and ends by itself', () => {
+    const w = arena();
+    for (const [id, vfx] of Object.entries(BLAST_VFX)) {
+      const v = new BlastView(new ParticleSystem(500));
+      expect(v.burst(w, w.player.x, w.player.y, 2.2, id === 'raw' ? null : (id as ElementId)), id).toBe(true);
+      expect((shown(v)[0].material as THREE.ShaderMaterial).uniforms.uWeave.value, id).toBe(WEAVES.indexOf(vfx.weave));
+      for (let t = 0; t < 0.75; t += 1 / 60) v.update(1 / 60);
+      expect(shown(v).length, `${id}: only the mark on the floor is left`).toBeLessThanOrEqual(1);
+      for (let t = 0; t < 1.2; t += 1 / 60) v.update(1 / 60);
+      expect(v.live, id).toBe(0);
+    }
+  });
+
+  it('small splashes keep the older look', () => {
     const w = arena();
     const v = new BlastView(new ParticleSystem(500));
     expect(v.burst(w, w.player.x, w.player.y, 2.2, null)).toBe(true);
     expect(v.burst(w, w.player.x, w.player.y, 2.2, 'fire')).toBe(true);
-    expect(v.burst(w, w.player.x, w.player.y, 2.2, 'ice')).toBe(false);
     expect(v.burst(w, w.player.x, w.player.y, BLAST.minRadius - 0.1, 'fire')).toBe(false);
     expect(v.live).toBe(2);
   });

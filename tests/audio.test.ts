@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ELEMENT_IDS } from '../src/data/elements';
 import { SYNERGIES } from '../src/data/synergies';
 import { AudioEngine } from '../src/audio/audio';
 
@@ -21,7 +22,7 @@ describe('AudioEngine before unlock', () => {
       a.pickup('boon');
       for (const m of ['silk', 'sap', 'spore'] as const) for (const c of ['hit', 'fuse', 'break'] as const) a.prop(m, c);
       for (const s of SYNERGIES) a.synergy(s.id);
-      for (const e of [null, 'fire', 'ice'] as const) for (const enemy of [false, true]) a.explosion(2.2, enemy, e);
+      for (const e of [null, ...ELEMENT_IDS]) for (const enemy of [false, true]) a.explosion(2.2, enemy, e);
       a.gather(1, 'fire');
       a.noMana();
       a.ui('confirm');
