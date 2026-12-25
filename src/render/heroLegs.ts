@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { GaitSpec } from '../data/gait';
 import { Stepper, type Foot, type RestFoot } from './gait';
+import { HeroCloth } from './heroCloth';
+import { HipChain } from './heroHips';
 
 /**
  * Puts the feet's rules (`gait.ts`) on a hero's skeleton after its clips have posed it: moves and turns the hips,
@@ -9,8 +11,6 @@ import { Stepper, type Foot, type RestFoot } from './gait';
  */
 export const LEG_BONES = ['hips', 'spine', 'chest', 'head', 'thigh_L', 'shin_L', 'foot_L', 'toe_L', 'thigh_R', 'shin_R', 'foot_R', 'toe_R'] as const;
 
-/** The hips' turn that stays in the spine; the chest takes back the rest, so the arms point at the aim. */
-const SPINE_SHARE = 0.4;
 /** A leg never goes quite straight: a locked knee pops. */
 const MAX_REACH = 0.995;
 
@@ -25,14 +25,11 @@ const knee = new THREE.Vector3();
 const pole = new THREE.Vector3();
 const scale = new THREE.Vector3();
 const m1 = new THREE.Matrix4();
-const m3 = new THREE.Matrix3();
 const q1 = new THREE.Quaternion();
 const q2 = new THREE.Quaternion();
 const q3 = new THREE.Quaternion();
-const qHips = new THREE.Quaternion();
 const qParent = new THREE.Quaternion();
 const qYaw = new THREE.Quaternion();
-const qRoot = new THREE.Quaternion();
 
 /** The rotation whose z points along `forward` and whose y points away from `down` (both unit, made square here). */
 function frame(down: THREE.Vector3, forward: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
@@ -64,11 +61,10 @@ export class HeroLegs {
   readonly stepper: Stepper;
   private readonly legs: readonly [Leg, Leg];
   private readonly hips: THREE.Object3D;
-  private readonly spine: THREE.Object3D;
-  private readonly chest: THREE.Object3D;
-  private readonly head: THREE.Object3D;
+  private readonly chain: HipChain;
   /** What the clips left in the bones these rules move. The mixer writes a bone only when its clip's value changes, so it gets them back first. */
   private readonly clipTurns: Array<readonly [THREE.Object3D, THREE.Quaternion]>;
+  private readonly cloth: HeroCloth | null;
   private readonly clipHips = new THREE.Vector3();
   /** Of the hips over the floor at rest, in the model's own meters. */
   private readonly height: number;
@@ -85,9 +81,7 @@ export class HeroLegs {
   private constructor(private readonly root: THREE.Object3D, private readonly body: THREE.Object3D, private readonly spec: GaitSpec, poseIdle: () => void, seed: number) {
     const bone = (n: string): THREE.Object3D => body.getObjectByName(n)!;
     this.hips = bone('hips');
-    this.spine = bone('spine');
-    this.chest = bone('chest');
-    this.head = bone('head');
+    this.chain = new HipChain(root, body);
     // The rest pose, in the model's own space.
     root.updateMatrixWorld(true);
     const inverse = body.matrixWorld.clone().invert();
@@ -110,6 +104,7 @@ export class HeroLegs {
       };
     }) as unknown as [Leg, Leg];
     this.clipTurns = LEG_BONES.map((n) => [bone(n), new THREE.Quaternion()] as const);
+    this.cloth = spec.cloth ? new HeroCloth(body, spec.cloth, this.legs) : null;
     // Where the feet stand: read from the idle clip's first frame.
     poseIdle();
     root.updateMatrixWorld(true);
@@ -132,6 +127,11 @@ export class HeroLegs {
     return this.stepper.run;
   }
 
+  /** Place in the run clip's cycle. */
+  get phase(): number {
+    return this.stepper.phase;
+  }
+
   /**
    * Advances the feet; call before the clips are mixed, so that the arms can follow `stepper.phase`. `own` is false
    * while a clip has the whole body (a dash, a death, a scene).
@@ -152,6 +152,7 @@ export class HeroLegs {
     if (!this.touched) return;
     for (const [bone, turn] of this.clipTurns) bone.quaternion.copy(turn);
     this.hips.position.copy(this.clipHips);
+    this.cloth?.restore();
     this.touched = false;
   }
 
@@ -167,8 +168,10 @@ export class HeroLegs {
     this.touched = true;
     this.root.updateWorldMatrix(false, false);
     this.body.updateWorldMatrix(false, false);
-    this.poseHips(w);
+    this.cloth?.before(this.root.rotation.y);
+    this.chain.pose(S, w);
     for (let i = 0; i < 2; i++) this.poseLeg(this.legs[i], S.feet[i], w);
+    this.cloth?.after(this.root.rotation.y + (S.pelvis.yaw + S.blowTwist) * w);
     if (!own) this.readFeet();
   }
 
@@ -183,37 +186,6 @@ export class HeroLegs {
       v2.setFromMatrixPosition(l.foot.matrixWorld);
       this.stepper.release(i as 0 | 1, v1.x, v1.z, Math.atan2(v1.x - v2.x, v1.z - v2.z));
     }
-  }
-
-  private poseHips(w: number): void {
-    const { pelvis: P, blowTwist, ahead, run, moving, look } = this.stepper, hips = this.hips, parent = hips.parent!;
-    parent.updateWorldMatrix(true, false);
-    m1.copy(parent.matrixWorld).invert();
-    // The offset is a direction in the world: through the parent's inverse without its place.
-    v1.set(P.x * w, P.y * w, P.z * w).applyMatrix3(m3.setFromMatrix4(m1));
-    hips.position.add(v1);
-    parent.getWorldQuaternion(qParent);
-    this.root.getWorldQuaternion(qRoot);
-    const yaw = (P.yaw + blowTwist) * w;
-    // Turned about the world's up, tilted about the way the hips face.
-    qYaw.setFromAxisAngle(UP, yaw);
-    v2.set(0, 0, 1).applyQuaternion(qRoot).applyQuaternion(qYaw);
-    q2.setFromAxisAngle(v2, P.roll * w);
-    q1.copy(qParent).multiply(hips.quaternion);
-    const spineWorld = q3.copy(q1).multiply(this.spine.quaternion);
-    qHips.copy(q2).multiply(qYaw).multiply(q1);
-    // Backwards and sideways the clip's lean into the run is let go: nobody leans into where they look then.
-    const lean = moving ? (1 - Math.max(0, ahead)) * 0.1 * run * w : 0;
-    v3.set(1, 0, 0).applyQuaternion(qRoot);
-    const spineNew = q1.setFromAxisAngle(UP, yaw * SPINE_SHARE).multiply(spineWorld);
-    spineNew.premultiply(q2.setFromAxisAngle(v3, -lean));
-    hips.quaternion.copy(qParent).invert().multiply(qHips);
-    const chestWorld = spineWorld.multiply(this.chest.quaternion);
-    this.spine.quaternion.copy(qHips).invert().multiply(spineNew);
-    chestWorld.premultiply(q2);
-    this.chest.quaternion.copy(spineNew).invert().multiply(chestWorld);
-    if (look) this.head.quaternion.premultiply(q2.setFromAxisAngle(UP, look * w));
-    hips.updateWorldMatrix(false, false);
   }
 
   private poseLeg(l: Leg, f: Foot, w: number): void {

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import {
   EXPRESSIONS, HERO_ANIMATION, HERO_ASSETS, HERO_CLIPS, type HeroBaseClip, type HeroOneShot, type HeroOverlay,
 } from '../data/heroAssets';
-import type { GaitSpec } from '../data/gait';
+import type { GaitSpec, HoverSpec } from '../data/gait';
+import { HeroHover } from './heroHover';
 import { HeroLegs } from './heroLegs';
 import { setBlink, setFaceShape, type HeroRig } from './heroAssets';
 
@@ -211,6 +212,8 @@ export interface HeroAnimatorOptions {
   flourish?: boolean;
   /** How the hero steps: with it, the legs follow the floor instead of the clips (`render/heroLegs.ts`). */
   gait?: GaitSpec;
+  /** How the hero floats, for one who never steps (`render/heroHover.ts`). */
+  hover?: HoverSpec;
 }
 
 export class HeroAnimator {
@@ -230,11 +233,11 @@ export class HeroAnimator {
   private readonly blink: IntervalClock;
   private blinkT = -1;
   private readonly flourish: IntervalClock | null;
-  /** Bound once: the face reads which overlays play without allocating a closure per frame. */
-  /** The legs that follow the floor, or null while the clips have them. */
-  readonly legs: HeroLegs | null;
+  /** The legs that follow the floor or hang in the air, or null while the clips have them. */
+  readonly legs: HeroLegs | HeroHover | null;
   /** Share of the base layer per clip while the legs follow the floor (then idle and run are one mix by speed). */
   private readonly shares: Array<{ readonly clip: HeroBaseClip; readonly action: THREE.AnimationAction; share: number }> = [];
+  /** Bound once: the face reads which overlays play without allocating a closure per frame. */
   private readonly overlayActive = (o: HeroOverlay): boolean => (this.overlays.get(o)?.t ?? -1) >= 0;
 
   constructor(private readonly rig: HeroRig, seed: number, options: HeroAnimatorOptions = {}) {
@@ -259,7 +262,7 @@ export class HeroAnimator {
     this.blink = new IntervalClock(A.blink.min, A.blink.max, seed * 2 + 1);
     this.flourish = options.flourish ? new IntervalClock(A.flourish.min, A.flourish.max, seed * 2 + 2) : null;
     // The legs learn the skeleton's rest pose before any clip moves it.
-    this.legs = HeroLegs.of(rig.root, rig.body, options.gait, () => { this.bases.get('idle')?.play(); this.mixer.update(0); }, seed);
+    this.legs = HeroLegs.of(rig.root, rig.body, options.gait, () => { this.bases.get('idle')?.play(); this.mixer.update(0); }, seed) ?? HeroHover.of(rig.root, rig.body, options.hover, seed);
     this.bases.get('idle')?.play();
     if (this.legs) for (const [name, action] of this.bases) this.shares.push({ clip: name as HeroBaseClip, action, share: name === 'idle' ? 1 : 0 });
   }
@@ -377,7 +380,7 @@ export class HeroAnimator {
       if (b.clip === 'run') {
         if (!b.action.isRunning()) b.action.play();
         b.action.setEffectiveTimeScale(0);
-        b.action.time = this.legs!.stepper.phase * RUN_LENGTH;
+        b.action.time = this.legs!.phase * RUN_LENGTH;
       }
     }
   }

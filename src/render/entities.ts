@@ -16,7 +16,7 @@ import type { World } from '../sim/world';
 import { applyActorShader, createActorUniforms, setActorShaderTime, type ActorUniforms } from './actorShader';
 import { buildEventPlace, settleAnswer, type EventPlace } from './eventPlaces';
 import { buildProp, type ModelRig } from './models';
-import { GAITS } from '../data/gait';
+import { GAITS, HOVERS } from '../data/gait';
 import { approach } from './gait';
 import { HeroAnimator } from './heroAnimator';
 import { instantiateHero, type HeroTemplate } from './heroAssets';
@@ -261,7 +261,7 @@ export class EntityView {
     }
     const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, gearSpeed: 0.6, cage: 0, uproot: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
       accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, blowX: 0, blowY: 0, blow: 0, blowT: 99, blowColor: 0xffffff, dazed: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
-      animator: authored ? new HeroAnimator(authored, a.id, { gait: GAITS[this.heroTemplate!.entry.hero] }) : null };
+      animator: authored ? new HeroAnimator(authored, a.id, { gait: GAITS[this.heroTemplate!.entry.hero], hover: HOVERS[this.heroTemplate!.entry.hero] }) : null };
     this.actors.set(a.id, v);
     return v;
   }

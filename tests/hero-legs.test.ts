@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { GAITS } from '../src/data/gait';
 import { HeroAnimator, type HeroAnimState } from '../src/render/heroAnimator';
 import { instantiateHero, type HeroRig, type HeroTemplate } from '../src/render/heroAssets';
+import type { HeroLegs } from '../src/render/heroLegs';
 import { realHeroTemplate } from './heroFile';
 
 /** The feet's rules on the shipped skeleton of Kaizz (docs/character-movement/PROTOTYPE_SPEC.md). */
@@ -35,7 +36,7 @@ describe('HeroLegs on the real skeleton', () => {
       go(h, 0.5, vx, vz, 0);
       let last: Array<[THREE.Vector3, boolean]> | null = null, sum = 0, n = 0;
       go(h, 1.5, vx, vz, 0, () => {
-        const now = (['toe_L', 'toe_R'] as const).map((b, i): [THREE.Vector3, boolean] => [at(h.rig, b), h.anim.legs!.stepper.feet[i].planted]);
+        const now = (['toe_L', 'toe_R'] as const).map((b, i): [THREE.Vector3, boolean] => [at(h.rig, b), (h.anim.legs as HeroLegs).stepper.feet[i].planted]);
         now.forEach(([p, down], i) => { if (last && down && last[i][1]) { sum += Math.hypot(p.x - last[i][0].x, p.z - last[i][0].z) * 60; n++; } });
         last = now;
       });
@@ -70,7 +71,7 @@ describe('HeroLegs on the real skeleton', () => {
     const h = hero();
     go(h, 1, 6.4, 0, 0);
     const side = new THREE.Vector3(1, 0, 0).applyQuaternion(h.rig.root.getObjectByName('chest')!.getWorldQuaternion(new THREE.Quaternion()));
-    expect(h.anim.legs!.stepper.pelvis.yaw).toBeGreaterThan(0.6);
+    expect((h.anim.legs as HeroLegs).stepper.pelvis.yaw).toBeGreaterThan(0.6);
     // The run swings the chest a little; the hips' turn (about 57 degrees) must not reach it.
     expect(Math.atan2(side.z, side.x) - Math.atan2(still.z, still.x)).toBeGreaterThan(-0.35);
     expect(Math.atan2(side.z, side.x) - Math.atan2(still.z, still.x)).toBeLessThan(0.35);

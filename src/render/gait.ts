@@ -11,19 +11,23 @@ export interface Stride { length: number; duty: number; lift: number }
 
 const TAU = Math.PI * 2;
 /** Seconds of the longest slice the springs advance at once: they feel the same at any frame rate. */
-const SLICE = 1 / 120;
+export const SLICE = 1 / 120;
 /** A body that moves farther than this in one frame was moved, it did not walk (m). */
-const TELEPORT = 1.6;
+export const TELEPORT = 1.6;
 /** The measured speed follows the real one this fast (1/s): it hides frames without a simulation step. */
-const SPEED_RATE = 30;
+export const SPEED_RATE = 30;
 
-const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
+export const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-const smooth = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+export const smooth = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const wrapAngle = (a: number): number => { const t = (a + Math.PI) % TAU; return (t < 0 ? t + TAU : t) - Math.PI; };
 /** Share of the way covered in `dt` by something that follows at `rate` per second, the same at any frame rate. */
 export const approach = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
 
+/** Whether a body goes backwards, from the angle between its aim and its way; between the two limits it stays as it was. */
+export const goesBack = (was: boolean, side: number): boolean => (was ? side > 1.45 : side > 1.9);
+/** The hips' turn from the aim toward the way (or toward its opposite, going backwards), as far as they give. */
+export const hipTurn = (way: number, back: boolean, most: number): number => clamp(back ? wrapAngle(way - Math.PI) : way, -most, most);
 /** Length, ground share and lift of a cycle at a speed. */
 export function strideAt(spec: GaitSpec, speed: number, out: Stride): Stride {
   const t = spec.strides;
@@ -318,11 +322,10 @@ export class Stepper {
     const H = this.spec.hips;
     let want: number;
     if (this.moving) {
-      const way = wrapAngle(Math.atan2(this.vx, this.vz) - this.yaw), side = Math.abs(way);
-      this.backwards = this.backwards ? side > 1.45 : side > 1.9;
-      const turned = this.backwards ? wrapAngle(way - Math.PI) : way;
+      const way = wrapAngle(Math.atan2(this.vx, this.vz) - this.yaw);
+      this.backwards = goesBack(this.backwards, Math.abs(way));
       // Past the point where the hips give out they turn less, so that crossing to a backwards walk is no jump.
-      want = clamp(turned, -H.turn, H.turn) * smooth(0, 1.6, this.speed);
+      want = hipTurn(way, this.backwards, H.turn) * smooth(0, 1.6, this.speed);
     } else {
       this.backwards = false;
       const a = wrapAngle(this.feet[0].yaw - this.rest[0].yaw - this.yaw), b = wrapAngle(this.feet[1].yaw - this.rest[1].yaw - this.yaw);

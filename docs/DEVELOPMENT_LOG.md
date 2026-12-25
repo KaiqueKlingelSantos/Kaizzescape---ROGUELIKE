@@ -2,9 +2,21 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-25 — Movement overhaul: the other five heroes
+
+**Status: Implemented, awaiting the owner's play.** The owner approved the Kaizz prototype. Report: `docs/character-movement/HEROES_REPORT.md`.
+
+**Built:** one gait per hero (Brann heavy and wide, Vessa long and narrow, Orin short and hurried, Ilunë low under the gown); Sefa's hanging legs, which trail and swing (`render/hover.ts`, `render/heroHover.ts`); gowns, coat, robe, trains, Vessa's thread and Sefa's anchor follow the new legs (`render/heroCloth.ts`). No simulation file changed.
+
+**Found on film and fixed:** shins went through the gown when walking sideways; Ilunë's stride was longer than her leg could reach; Sefa dropped her flying pose at once.
+
+**Verified:** type check clean; 1,537 unit tests (9 opt-in skipped); benchmark 12/12; draw budget on Low and Medium; the keyboard (22 checks), hero asset (6) and hero (14) flows; a full autopilot run (8/8). Eleven movements of each of the five heroes seen in the game; sideways, backwards and stopping filmed with the same input before and after. The other browser flows were not repeated.
+
+**Not verified:** damage and death on film; a real GPU; any real player.
+
 ## 2026-12-25 — Movement overhaul: audit and the Kaizz prototype
 
-**Status: Prototype implemented for Kaizz only, awaiting the owner's approval.** Report with before and after: `docs/character-movement/PROTOTYPE_REPORT.md`.
+**Status: Prototype approved by the owner on 2026-12-25.** Report with before and after: `docs/character-movement/PROTOTYPE_REPORT.md`.
 
 **Built:** legs that follow the floor (`data/gait.ts`, `render/gait.ts`, `render/heroLegs.ts`). A foot with weight stays where it stepped; the next step goes where the body heads; the hips turn to the motion while the chest keeps the aim. Idle and run give the arms and torso as one mix by speed. Models turn at the same rate at any frame rate. No simulation or combat file changed.
 
