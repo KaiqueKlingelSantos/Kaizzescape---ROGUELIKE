@@ -1,7 +1,7 @@
 // The visual review of the 10/10 audit (docs/quality-transformation): the game as a player meets it, biome by biome, on one
 // seed at High. Quiet rooms with the HUD off, then a fight as it comes (the room's own wave, a hero who moves and casts), then the
 // boss in each phase. Run it before and after a change and compare.
-// Usage: npm run build && node e2e/quality-tour.mjs --out <folder> [--biome forgotten_forest] [--parts rooms,fight,boss] [--hero char.kaizz] [--seed n] [--port n]
+// Usage: npm run build && node e2e/quality-tour.mjs --out <folder> [--biome forgotten_forest] [--parts rooms,fight,boss] [--hero char.kaizz] [--seed n] [--dist folder] [--port n]
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -17,7 +17,7 @@ const BIOME = arg('biome', 'forgotten_forest');
 const PARTS = arg('parts', 'rooms,fight,boss').split(',');
 const HERO = arg('hero', 'char.kaizz');
 mkdirSync(OUT, { recursive: true });
-const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
+const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock', '--outDir', path.resolve(root, arg('dist', 'dist'))], { cwd: root, stdio: 'ignore' });
 process.on('exit', () => { try { server.kill(); } catch { /* gone */ } });
 for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${PORT}/`)).ok) break; } catch { /* not up yet */ } await new Promise((r) => setTimeout(r, 200)); }
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
