@@ -1,4 +1,4 @@
-import { COMBAT, LOOM } from '../data/balance';
+import { FEEL, COMBAT, LOOM } from '../data/balance';
 import type { ElementId } from '../data/elements';
 import { applyDamage } from '../combat/damage';
 import type { CastNode } from '../magic/compiler';
@@ -35,12 +35,16 @@ export function explode(world: World, x: number, y: number, radius: number, pack
   const targets = opts.hitsAll
     ? [...world.queryTeam(TEAM_PLAYER, x, y, radius), ...world.queryTeam(TEAM_ENEMY, x, y, radius)]
     : world.queryEnemiesOfTeam(packet.sourceTeam, x, y, radius);
+  let struck = false;
   for (const t of targets) {
     if (!canReach(world.map, x, y, t)) continue;
+    struck = true;
     const d = length(t.x - x, t.y - y);
     const falloff = d <= radius * 0.5 ? 1 : 1 - 0.4 * ((d - radius * 0.5) / (radius * 0.5));
     applyDamage(world, t, { ...packet, amount: packet.amount * falloff, sourceX: x, sourceY: y, root: packet.root || !!opts.root });
   }
+  // After the blows, so a critical among them keeps its own (longer) stop.
+  if (struck && !enemyCaused && radius >= FEEL.hitStopBlastFrom) world.requestHitStop(Math.min(FEEL.hitStopBlastMax, radius * FEEL.hitStopBlastPerMeter));
   hitPropsCircle(world, x, y, radius, packet.amount, packet.elements, x, y);
   world.rooms.tryRevealSecret(x, y, radius);
   const splits = opts.splits ?? 0;

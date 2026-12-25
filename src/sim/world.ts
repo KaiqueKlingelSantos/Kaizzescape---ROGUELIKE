@@ -113,6 +113,8 @@ export class World {
   readonly flow: FlowField;
   readonly rooms: RoomDirector;
   /** Aim point on the gameplay plane (placed deliveries target it). */
+  /** Cast was held on the last step: the view draws the next spell being prepared (looks only). */
+  castHeld = false;
   aimPointX = 0;
   aimPointY = 0;
   hitStop = 0;

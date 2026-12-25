@@ -17,6 +17,10 @@ export const FEEL = {
   playerRadius: 0.4,
   hurtInvuln: 0.5,
   hitStopCrit: 0.035,
+  /** An explosion that connects, by its size: seconds at a radius of 1 m, and the most. */
+  hitStopBlastPerMeter: 0.011,
+  hitStopBlastMax: 0.04,
+  hitStopBlastFrom: 1.6,
   hitStopKillElite: 0.07,
   hitStopReaction: 0.045,
   hitStopBossPhase: 0.16,

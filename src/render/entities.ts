@@ -21,7 +21,8 @@ import { instantiateHero, type HeroTemplate } from './heroAssets';
 import { buildHero } from './heroes';
 import { buildActorModel } from './actorModels';
 import type { ParticleSystem } from './particles';
-import { attackSquash, breath, castPose, impactSquash, leanAngle, leanAxes, volumeScale, type LeanAxes, type SquashScale } from './procAnim';
+import { FLINCH } from '../data/blastVfx';
+import { attackSquash, breath, castPose, flashLeft, flinchCurve, flinchStrength, impactSquash, leanAngle, leanAxes, volumeScale, type LeanAxes, type SquashScale } from './procAnim';
 import { disposeRig, disposeTree } from './dispose';
 
 /** Thornveil's cage halves swing this far open (rad); the stag's lantern stays dim this long after an interrupt (s). */
@@ -99,6 +100,14 @@ interface ActorView {
   /** Seconds since the last hit (impact squash) and since the last cast (player cast pose). */
   hitT: number;
   castT: number;
+  /** The last blow: which way it threw the body, how hard (radians), seconds since, and the color it left. */
+  blowX: number;
+  blowY: number;
+  blow: number;
+  blowT: number;
+  blowColor: number;
+  /** How deep in a stagger the body hangs (0–1, eased). */
+  dazed: number;
   /** Last sim hit-flash value: a rise means a new hit. */
   prevFlash: number;
   /** Breathing phase, so a crowd never breathes in sync. */
@@ -135,6 +144,8 @@ function standsAlone(it: Interactable): boolean {
 const EVENT_LIGHT = { shrine: 0xff2a55, lampPost: 0xffb45a, callingStone: 0x7ff0d0, openWall: 0xffe0a0 } as const;
 
 const white = new THREE.Color(1, 1, 1);
+const tmpBlow = new THREE.Color();
+const tmpFlinch: LeanAxes = { x: 0, z: 0 };
 
 /** Feedback tier of a death (art bible §8.2). */
 export type DeathTier = 'kill' | 'eliteKill' | 'bossKill';
@@ -244,7 +255,7 @@ export class EntityView {
       this.group.add(rallyRing);
     }
     const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, gearSpeed: 0.6, cage: 0, uproot: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
-      accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
+      accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, blowX: 0, blowY: 0, blow: 0, blowT: 99, blowColor: 0xffffff, dazed: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
       animator: authored ? new HeroAnimator(authored, a.id) : null };
     this.actors.set(a.id, v);
     return v;
@@ -316,6 +327,24 @@ export class EntityView {
   private strikePending = false;
 
   /**
+   * A blow lands: the body is thrown the way it came from, by its strength and the body's weight (looks only). A held
+   * spell that strikes many times a second does not start it over each time, or the body would hang frozen in the throw.
+   */
+  onBlow(actorId: number, dirX: number, dirY: number, amount: number, crit: boolean, color: number): void {
+    const v = this.actors.get(actorId);
+    const def = v?.actor.def;
+    if (!v || !def) return;
+    const strength = flinchStrength(amount / Math.max(1, v.actor.maxHp), crit, def.knockbackResist, def.archetype === 'boss');
+    v.blowColor = color;
+    if (v.blowT < FLINCH.again && strength <= v.blow * 1.2) return;
+    const len = Math.hypot(dirX, dirY);
+    v.blowX = len > 1e-3 ? dirX / len : 0;
+    v.blowY = len > 1e-3 ? dirY / len : 0;
+    v.blow = strength;
+    v.blowT = 0;
+  }
+
+  /**
    * Called on kill events: the view plays its death instead of vanishing (art bible §8.2): a lurch along the
    * killing blow (dirX, dirY: unit, or 0 when unknown), a short swell, then the dissolve; sparks thrown along
    * the blow and soul motes rising. A boss dissolves slower; its extra bursts are scheduled by the world view.
@@ -352,6 +381,27 @@ export class EntityView {
     for (let m = 0; m < spec.motes; m++) {
       ps.emit(x + (Math.random() - 0.5) * 0.5, y + (Math.random() - 0.5) * 0.5, 1 + Math.random() * 0.4, 0, 0, 1 + Math.random() * 0.4,
         FEEDBACK.death.moteColor, 1.4, 0.2, 0.05, -0.4, 0.6, moteHdr);
+    }
+  }
+
+  /** The body under a blow and in a stagger: added to its lean, on top of whatever it was doing. */
+  private poseBlow(v: ActorView, dt: number, frozen: boolean): void {
+    const D = FLINCH.dazed;
+    v.blowT += dt;
+    const staggered = v.actor.ai?.state === 'stagger' && !frozen && v.dying <= 0;
+    v.dazed += ((staggered ? 1 : 0) - v.dazed) * Math.min(1, dt * (staggered ? 16 : 7));
+    // A frozen body is a block of ice: it does not bend.
+    const thrown = frozen ? 0 : v.blow * flinchCurve(v.blowT);
+    if (thrown !== 0 && (v.blowX !== 0 || v.blowY !== 0)) {
+      leanAxes(thrown, v.blowX, v.blowY, v.rig.root.rotation.y, tmpFlinch);
+      v.rig.body.rotation.x += tmpFlinch.x;
+      v.rig.body.rotation.z += tmpFlinch.z;
+    }
+    if (v.dazed > 0.01) {
+      const k = v.dazed * (v.actor.def?.archetype === 'boss' ? D.bossScale : 1);
+      const turn = this.time * D.hz * Math.PI * 2 + v.actor.id;
+      v.rig.body.rotation.x += k * (D.bend + Math.cos(turn) * D.sway * 0.5);
+      v.rig.body.rotation.z += k * Math.sin(turn) * D.sway;
     }
   }
 
@@ -466,6 +516,7 @@ export class EntityView {
     leanAxes(v.lean, v.velX, v.velY, rig.root.rotation.y, tmpLean);
     rig.body.rotation.x = tmpLean.x - cast * ANIMATION.cast.recoil;
     rig.body.rotation.z = tmpLean.z;
+    if (!isPlayer) this.poseBlow(v, dt, frozen);
     let squash = 0;
     if (!frozen && v.dying <= 0) {
       squash = impactSquash(v.hitT, a.def?.archetype === 'boss' ? ANIMATION.squash.bossScale : 1) - (anim ? 0 : breath(this.time, v.breathPhase));
@@ -556,7 +607,7 @@ export class EntityView {
     }
     u.uKzsStatusAmount.value = v.statusAmount * (1 + (overlay && overlay.bandSpeed > 1 ? pulse(this.time, 'statusFlicker', this.reduceFlashing) : 0));
     // Materials: hit flash > i-frame glow > anticipation glow.
-    const flash = Math.max(0, a.flash) / ACTOR_LOOK.hitFlash.duration;
+    const flash = flashLeft(a.flash, v.dying > 0 ? v.deathTime - v.dying : 0) / ACTOR_LOOK.hitFlash.duration;
     // I-frames: a smooth 2.5 Hz glow instead of the old 6.4 Hz white blink (photosensitivity, art bible §11).
     const invulnGlow = isPlayer && a.invuln > 0 && world.ps.dashTime <= 0;
     for (const m of rig.materials) {
@@ -576,7 +627,7 @@ export class EntityView {
           m.emissiveIntensity = baseI;
         }
       } else if (flash > 0) {
-        m.emissive.copy(white);
+        m.emissive.copy(white).lerp(tmpBlow.setHex(v.blowColor), FLINCH.tint);
         m.emissiveIntensity = ACTOR_LOOK.hitFlash.intensity * flash * (a.def?.archetype === 'boss' ? ACTOR_LOOK.hitFlash.bossScale : 1);
       } else if (invulnGlow) {
         m.emissive.copy(white);

@@ -73,6 +73,7 @@ export function updatePlayer(world: World, input: SimInput, dt: number): void {
   } else ps.dashRechargeTimer = 0;
 
   // Aim: direction from the player to the aim point on the gameplay plane.
+  world.castHeld = input.castHeld;
   world.aimPointX = input.aimX;
   world.aimPointY = input.aimY;
   const ax = input.aimX - p.x;

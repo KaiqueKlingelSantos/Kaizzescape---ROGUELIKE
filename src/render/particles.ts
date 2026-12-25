@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 
 /**
- * Single-draw-call particle system: a fixed buffer of soft additive points with HDR colors (they feed the
- * bloom pass). CPU-simulated without allocations; capacity is the hard VFX budget. Live particles are kept
+ * Single-draw-call particle system: a fixed buffer of points with HDR colors (they feed the bloom pass): soft
+ * dots of light, needles, facets, and smoke, the one that covers instead of adding. CPU-simulated without allocations; capacity is the hard VFX budget. Live particles are kept
  * packed at the front of the buffer (a dead one is replaced by the last live one), so the draw range and the
  * GPU upload cover only the live particles (KZS-026). When the buffer is full, new particles overwrite slots
  * round-robin. Element layers (cast, trail, impact, residue) and reaction shapes are composed by
  * `render/spellVfx.ts`.
  */
+/** What a particle looks like: a soft dot, a needle along its flight, a turning facet, or a puff that covers what is behind it. */
+export const SHAPE = { dot: 0, needle: 1, shard: 2, smoke: 3 } as const;
+
 export interface RingOptions {
   out: number;
   up: number;
@@ -41,28 +44,79 @@ export interface BurstOptions {
 const VERT = /* glsl */ `
 attribute float aSize;
 attribute float aAlpha;
+attribute float aShape;       // the shape, and in the fraction what makes this one differ from the next
 attribute vec3 aColor;
+attribute vec3 aVel;
 varying vec3 vColor;
 varying float vAlpha;
+varying float vSeed;
+varying vec2 vTurn;
+flat varying int vShape;
 uniform float uScale;
 void main() {
   vColor = aColor;
   vAlpha = aAlpha;
+  vShape = int(aShape);
+  vSeed = fract(aShape);
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
   gl_PointSize = aSize * uScale;
+  vTurn = vec2(1.0, 0.0);
+  if (vShape == 1) {
+    vec2 f = (modelViewMatrix * vec4(aVel, 0.0)).xy;
+    float l = length(f);
+    if (l > 0.001) vTurn = f / l;
+  } else if (vShape > 1) {
+    float a = vSeed * 6.2831853 + (vShape == 2 ? aAlpha * 9.0 : aAlpha * 1.2);
+    vTurn = vec2(cos(a), sin(a));
+  }
 }`;
 
+/** Premultiplied: what is written in the alpha covers the picture behind. Only smoke covers; the rest is light, as before. */
 const FRAG = /* glsl */ `
 varying vec3 vColor;
 varying float vAlpha;
+varying float vSeed;
+varying vec2 vTurn;
+flat varying int vShape;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y);
+}
 void main() {
   vec2 p = gl_PointCoord * 2.0 - 1.0;
   float d = dot(p, p);
   if (d > 1.0) discard;
-  float core = exp(-d * 6.0);
-  float soft = 1.0 - d;
-  gl_FragColor = vec4(vColor * (soft * 0.6 + core * 1.4), vAlpha * soft);
+  if (vShape == 0) {
+    float core = exp(-d * 6.0);
+    float soft = 1.0 - d;
+    gl_FragColor = vec4(vColor * (soft * 0.6 + core * 1.4) * vAlpha * soft, 0.0);
+    return;
+  }
+  p.y = -p.y;
+  vec2 q = vec2(dot(p, vTurn), dot(p, vec2(-vTurn.y, vTurn.x)));
+  if (vShape == 1) {
+    // Thick at the head, drawn out behind.
+    float along = q.x * 0.5 + 0.5;
+    float w = 0.13 * smoothstep(0.0, 0.8, along) * smoothstep(1.0, 0.86, along) + 0.012;
+    float a = smoothstep(w, w * 0.35, abs(q.y)) * smoothstep(0.0, 0.35, along);
+    if (a < 0.01) discard;
+    gl_FragColor = vec4(vColor * a * vAlpha, a * vAlpha * 0.35);
+    return;
+  }
+  if (vShape == 2) {
+    float e = abs(q.x) * 0.75 + abs(q.y) * 1.25;
+    if (e > 0.8) discard;
+    gl_FragColor = vec4(vColor * (q.y > q.x * 0.3 ? 1.0 : 0.55) * vAlpha, vAlpha * 0.5);
+    return;
+  }
+  // Smoke: a lump whose edge is eaten as it thins, lit from above.
+  float n = noise(q * 2.3 + vSeed * 31.0) * 0.65 + noise(q * 5.1 + vSeed * 17.0) * 0.35;
+  float a = smoothstep(0.0, 0.42, (1.0 - d) * 0.95 - (1.0 - vAlpha) * 0.4 - n * 0.5 + 0.14) * min(1.0, vAlpha * 1.8) * 0.7;
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(vColor * (0.72 + 0.4 * n + 0.25 * p.y) * a, a);
 }`;
 
 export class ParticleSystem {
@@ -80,6 +134,7 @@ export class ParticleSystem {
   private readonly grav: Float32Array;
   private readonly drag: Float32Array;
   private readonly baseCol: Float32Array;
+  private readonly shape: Float32Array;
   /** Round-robin slot to overwrite when every slot is live. */
   private head = 0;
   private readonly material: THREE.ShaderMaterial;
@@ -103,16 +158,19 @@ export class ParticleSystem {
     this.endSize = new Float32Array(capacity);
     this.grav = new Float32Array(capacity);
     this.drag = new Float32Array(capacity);
+    this.shape = new Float32Array(capacity);
     this.geometry = new THREE.BufferGeometry();
     const attr = (arr: Float32Array, n: number) => new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('position', attr(this.pos, 3));
     this.geometry.setAttribute('aColor', attr(this.col, 3));
     this.geometry.setAttribute('aSize', attr(this.size, 1));
     this.geometry.setAttribute('aAlpha', attr(this.alpha, 1));
+    this.geometry.setAttribute('aShape', attr(this.shape, 1));
+    this.geometry.setAttribute('aVel', attr(this.vel, 3));
     this.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
     this.material = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, uniforms: { uScale: { value: 40 } },
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     });
     this.points = new THREE.Points(this.geometry, this.material);
     this.points.frustumCulled = false;
@@ -130,7 +188,7 @@ export class ParticleSystem {
     this.material.uniforms.uScale.value = pixelsPerMeter;
   }
 
-  emit(x: number, y: number, h: number, vx: number, vy: number, vh: number, color: number | THREE.Color, life: number, size: number, endSize = 0, gravity = 0, drag = 1.5, intensity = 1): void {
+  emit(x: number, y: number, h: number, vx: number, vy: number, vh: number, color: number | THREE.Color, life: number, size: number, endSize = 0, gravity = 0, drag = 1.5, intensity = 1, shape = 0): void {
     let i: number;
     if (this.alive < this.cap) i = this.alive++;
     else { i = this.head; this.head = (this.head + 1) % this.cap; }
@@ -152,6 +210,7 @@ export class ParticleSystem {
     this.endSize[i] = endSize;
     this.grav[i] = gravity;
     this.drag[i] = drag;
+    this.shape[i] = shape + Math.random() * 0.99;
   }
 
   burst(x: number, y: number, h: number, color: number, o: BurstOptions, intensity = 2): void {
@@ -240,6 +299,8 @@ export class ParticleSystem {
     this.upload('aColor', 3);
     this.upload('aSize', 1);
     this.upload('aAlpha', 1);
+    this.upload('aShape', 1);
+    this.upload('aVel', 3);
   }
 
   /** Uploads only the live range of an attribute. */
@@ -268,6 +329,7 @@ export class ParticleSystem {
     this.drag[to] = this.drag[from];
     this.size[to] = this.size[from];
     this.alpha[to] = this.alpha[from];
+    this.shape[to] = this.shape[from];
   }
 
   clear(): void {

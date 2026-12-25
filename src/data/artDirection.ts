@@ -797,7 +797,7 @@ export const ACTOR_LOOK = {
    */
   ramp: { mix: 0.55, shadowLevel: 0.32, threshold: 0.28, softness: 0.1 },
   /** bossScale: bosses take continuous hits from held casts; a full white flash would wash the boss out and blink at the cast rate. */
-  hitFlash: { duration: 0.1, intensity: 0.9, bossScale: 0.25 },
+  hitFlash: { duration: 0.1, intensity: 0.6, bossScale: 0.25 },
   /** Painted (sculpted) creatures multiply hit flash and status tint by their own colors times this. */
   paintedFlash: 1.8,
   /** Status shows as a rim tint plus a moving band pattern; the base albedo stays visible. */

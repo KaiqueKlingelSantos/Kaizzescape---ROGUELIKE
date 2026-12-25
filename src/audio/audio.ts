@@ -1,6 +1,7 @@
 import type { PickupKind, TraitEventKind } from '../sim/types';
 import type { PropMaterial } from '../data/props';
 import type { ElementId } from '../data/elements';
+import { BLAST } from '../data/blastVfx';
 import type { DeliveryKind } from '../data/sigils';
 
 /**
@@ -265,11 +266,50 @@ export class AudioEngine {
     if (crit && this.allow('crit', 2, 0.06, 0.2)) this.tone(this.sfxBus, 1760, 0.16, { wave: 'triangle', gain: 0.07, endFreq: 2400 });
   }
 
-  explosion(radius: number, enemy: boolean): void {
+  /**
+   * A blast. The player's raw and fire ones are built in layers (docs/combat-overhaul/COMBAT_ART_DIRECTION.md): the
+   * blow, what it is made of, and what it leaves. The others keep the plain boom until their own is approved.
+   */
+  explosion(radius: number, enemy: boolean, element: ElementId | null = null): void {
     if (!this.allow('boom', 3, 0.05, 0.5)) return;
     const big = Math.min(1, radius / 3);
+    if (!enemy && radius >= BLAST.minRadius) {
+      if (element === 'fire') return this.fireBlast(big);
+      if (element === null) return this.threadBlast(big);
+    }
     this.hiss(this.sfxBus, 0.35 + big * 0.3, { gain: 0.16 + big * 0.12, type: 'lowpass', freq: enemy ? 900 : 1600, endFreq: 200 });
     this.tone(this.sfxBus, 110, 0.3 + big * 0.2, { wave: 'sine', gain: 0.22, endFreq: 38 });
+  }
+
+  /** Fire: a short low blow, the breath of the flames running outward, then embers that tick apart. */
+  private fireBlast(big: number): void {
+    const S = this.sfxBus;
+    this.tone(S, 92 - big * 22, 0.26 + big * 0.14, { wave: 'sine', gain: 0.22, endFreq: 34 });
+    this.hiss(S, 0.05, { gain: 0.13, type: 'bandpass', freq: 1500, q: 0.8 });
+    this.hiss(S, 0.9 + big * 0.4, { gain: 0.17 + big * 0.08, type: 'lowpass', freq: 2400, endFreq: 320, attack: 0.09 });
+    let at = 0.16;
+    for (let i = 0; i < 6; i++) {
+      at += 0.04 + Math.random() * 0.11;
+      this.hiss(S, 0.04 + Math.random() * 0.03, { gain: 0.26 * (1 - i / 9), type: 'bandpass', freq: 1800 + Math.random() * 2600, q: 3, delay: at });
+    }
+  }
+
+  /** Raw Weave: a string pulled tight that snaps; its two halves fall in pitch while loose threads whisper down. */
+  private threadBlast(big: number): void {
+    const S = this.sfxBus;
+    const root = 196 - big * 49;
+    this.tone(S, 120 - big * 30, 0.2 + big * 0.1, { wave: 'sine', gain: 0.18, endFreq: 46 });
+    this.hiss(S, 0.03, { gain: 0.16, type: 'highpass', freq: 2600 });
+    this.tone(S, root * 2, 0.7 + big * 0.25, { wave: 'triangle', gain: 0.1, endFreq: root * 1.5, filter: 3200 });
+    this.tone(S, root * 3.01, 0.55, { wave: 'triangle', gain: 0.05, endFreq: root * 2.6, delay: 0.015, filter: 4200 });
+    this.hiss(S, 0.8 + big * 0.3, { gain: 0.13, type: 'bandpass', freq: 5200, endFreq: 1400, q: 1.6, attack: 0.08, delay: 0.05 });
+  }
+
+  /** The next blast gathering while the Loom rewinds: a low breath that rises and ends as it is ready. */
+  gather(duration: number, element: ElementId | null): void {
+    if (duration < 0.25 || !this.allow('gather', 1, 0.2, duration)) return;
+    const fire = element === 'fire';
+    this.hiss(this.sfxBus, duration, { gain: 0.028, type: 'bandpass', freq: fire ? 240 : 500, endFreq: fire ? 900 : 1900, q: 1.4, attack: duration * 0.8 });
   }
 
   reaction(id: string): void {

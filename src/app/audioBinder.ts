@@ -1,5 +1,6 @@
 import type { AudioEngine, MusicState } from '../audio/audio';
 import type { Unsubscribe } from '../core/events';
+import { BLAST_VFX } from '../data/blastVfx';
 import { RARITIES, getSigil } from '../data/sigils';
 import { getRelic } from '../data/relics';
 import type { World } from '../sim/world';
@@ -19,7 +20,12 @@ export class AudioBinder {
     this.subs.push(
       ev.on('cast', (e) => a.cast(e.kinds, e.elements)),
       ev.on('hit', (e) => { if (!e.dot) a.hit(e.crit, e.element, e.toPlayer); }),
-      ev.on('explosion', (e) => a.explosion(e.radius, e.enemy)),
+      ev.on('explosion', (e) => a.explosion(e.radius, e.enemy, e.element)),
+      ev.on('loomRecharge', (e) => {
+        // Only while the button is held: the same moment the floor shows the blast gathering.
+        const blast = world.castHeld ? world.run.compiled.casts[0]?.nodes.find((n) => n.kind === 'explosion') : undefined;
+        if (blast && BLAST_VFX[blast.elements[0] ?? 'raw']) a.gather(e.duration, blast.elements[0] ?? null);
+      }),
       ev.on('reaction', (e) => a.reaction(e.id)),
       ev.on('synergy', (e) => a.synergy(e.id)),
       ev.on('kill', (e) => a.kill(e.elite, e.boss)),

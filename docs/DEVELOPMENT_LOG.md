@@ -2,6 +2,22 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-25 — Combat visual overhaul: audit, direction and the Rune Burst pilot
+
+**Status: Implemented, awaiting the owner's approval.** Documents (Portuguese): `docs/combat-overhaul/`. Look rules: `ART_BIBLE.md` §8.3.
+
+**Built:**
+- **Player blasts** in raw Weave and fire (`data/blastVfx.ts`, `render/blastView.ts`): a sign of the next blast on the floor, a torn front that ends where the damage ends, a crown of threads or flames, debris, a mark that fades, and layered sounds. The other elements keep the older ring until approval.
+- **Struck foes** lean away from the blow by strength and weight; a stagger, invisible until now, has a pose.
+- **Particles** gained three shapes and may darken what is behind them, still in one draw call.
+- **Hit stop** for a blast that connects: 0.011 s per meter, at most 0.04 s, inside the shared limit. No other gameplay number changed.
+- KZS-092 closed.
+
+**Found while looking at the captures:** a late edit flipped a sign in the flame shader, and the fire grew instead of tearing. Type checks and unit tests cannot see that; the frame-by-frame sheets did (`e2e/combat-tour.mjs`).
+
+**Verified:** type check clean; 1,480 unit tests (9 opt-in skipped); benchmark 12/12; draw budget on Low and Medium; the seven browser flows, notices, lessons, recovery, Chronicles, exploration, playtest build, soak and 34 screens, all without failures. Before and after filmed on the same scenes, seed and instants.
+**Not verified:** a real GPU and its frame rate; the sounds by ear (levels measured offline only); any real player.
+
 ## 2026-12-25 — Teaching, safe progress, clear choices and group fights (10/10 transformation, phase 2)
 
 **Status: Implemented, awaiting the owner's play.** Report with the before and after numbers: `docs/quality-transformation/PHASE_2_REPORT.md`. Specs: `docs/specs/ONBOARDING.md`, `docs/specs/GROUP_FIGHTS.md`.

@@ -21,6 +21,7 @@
 
 | ID | Sev | Area | Description | Fix | Evidence |
 |---|---|---|---|---|---|
+| KZS-092 | S4 | VFX | A foe that died kept its last hit flash at full strength until its body was gone, so every kill was a white blob. The simulation stops counting the flash of a body that fell. | The view counts on from the death (`flashLeft`) | `tests/blast-view.test.ts` |
 | KZS-091 | S3 | VFX | The ring that marks the Inverse Shard's pull was over 1 m wide, and its bloom whited out the room for the whole second of the warning. Seen once foes came in groups. | A large ring keeps its band's width in meters (0.35), not as a share of the radius | `tests/phase2-information.test.ts`; `visual-review/depois/01` |
 | KZS-090 | S3 | Combat | A spell placed on the floor landed 0.6 m past the cursor. | The hero's lead is taken off the distance; the longest reach is unchanged | `tests/phase2-combat.test.ts` |
 | KZS-089 | S2 | Stability | An error that repeats every frame, or a lost graphics context, freezes the picture with no message while the game goes on. | A repeating error or a lost picture stops the game behind a message with a way on; progress is kept | `tests/phase2-progress.test.ts`; `e2e/recover.mjs --only fault,video` |

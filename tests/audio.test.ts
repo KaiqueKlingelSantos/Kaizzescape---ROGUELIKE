@@ -21,6 +21,8 @@ describe('AudioEngine before unlock', () => {
       a.pickup('boon');
       for (const m of ['silk', 'sap', 'spore'] as const) for (const c of ['hit', 'fuse', 'break'] as const) a.prop(m, c);
       for (const s of SYNERGIES) a.synergy(s.id);
+      for (const e of [null, 'fire', 'ice'] as const) for (const enemy of [false, true]) a.explosion(2.2, enemy, e);
+      a.gather(1, 'fire');
       a.noMana();
       a.ui('confirm');
       a.stinger(true);

@@ -3,10 +3,11 @@ import { SYNERGY_VFX } from '../data/spellVfx';
 import { getSynergy } from '../data/synergies';
 import type * as THREE from 'three';
 import { biomeLook, FEEDBACK, hdrFor, POST, ROLE_COLORS, VFX, type BiomeLook, type RoomMood, UI_TOKENS } from '../data/artDirection';
-import { ELEMENTS, STATUS_INDEX } from '../data/elements';
+import { ELEMENTS, STATUS_INDEX, type ElementId } from '../data/elements';
 import { BOSS_RULES } from '../data/balance';
 import type { Unsubscribe } from '../core/events';
-import { RAW_WEAVE_COLOR } from '../sim/spells';
+import { placementPoint, RAW_WEAVE_COLOR } from '../sim/spells';
+import { castAffordability } from '../sim/traits';
 import { TEAM_ENEMY } from '../sim/types';
 import type { World } from '../sim/world';
 import { Tile } from '../world/tilemap';
@@ -15,6 +16,7 @@ import { contentName } from '../ui/i18n';
 import { EntityView, hexToCss, SCHOOL_GLOW, type DeathTier } from './entities';
 import type { HeroTemplate } from './heroAssets';
 import type { ModelRig } from './models';
+import { BlastView, blowColor } from './blastView';
 import { ISO } from './isoCamera';
 import { FxView } from './fx';
 import { HearthView } from './hearthView';
@@ -63,6 +65,8 @@ export class WorldView {
   readonly props: PropView;
   /** The Weavers' Hearth set pieces and NPCs (hub floors only, step H3b); null on every other floor. */
   readonly hearth: HearthView | null;
+  /** The player's explosions and the sign of the next one. */
+  readonly blasts: BlastView;
   private readonly subs: Unsubscribe[] = [];
   private ambientTimer = 0;
   private readonly look: BiomeLook;
@@ -89,6 +93,7 @@ export class WorldView {
     this.look = biomeLook(world.biome.id);
     this.level = new LevelView(world.floor, world.biome, q);
     this.fx = new FxView(this.particles);
+    this.blasts = new BlastView(this.particles);
     this.vfx = new SpellVfx(this.particles, this.fx);
     this.traits = new TraitView(world, this.particles, this.fx);
     this.rootPatches = new RootPatchView(this.look);
@@ -97,7 +102,7 @@ export class WorldView {
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate);
     r.setBiomeLook(this.look);
-    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) r.scene.add(this.hearth.group);
     this.applyFeel(feel);
     r.iso.snap(world.player.x, world.player.y);
@@ -106,11 +111,13 @@ export class WorldView {
     this.shaderSamples = this.entities.shaderSamples();
     this.fxSamples = this.fx.shaderSamples();
     this.telegraphs.beginPrewarm();
+    this.blasts.beginPrewarm();
     const wave = this.waves.shaderSample();
     wave.visible = true;
     r.precompile([...this.shaderSamples.map((s) => s.root), ...this.fxSamples, wave]);
     wave.visible = false;
     this.telegraphs.endPrewarm();
+    this.blasts.endPrewarm();
   }
 
   /** World time each synergy's name was last shown. */
@@ -125,6 +132,7 @@ export class WorldView {
     this.telegraphs.colorblind = feel.colorblindTelegraphs;
     this.fx.lightScale = feel.reduceFlashing ? 0.4 : 1;
     this.level.reduceFlashing = feel.reduceFlashing;
+    this.blasts.reduceFlashing = feel.reduceFlashing;
     this.entities.reduceFlashing = feel.reduceFlashing;
     if (this.hearth) this.hearth.reduceFlashing = feel.reduceFlashing;
   }
@@ -134,6 +142,31 @@ export class WorldView {
     return this.world.actorById(id)?.radius ?? 0.5;
   }
 
+  private readonly next = { x: 0, y: 0, radius: 0, element: null as ElementId | null, ready: 0 };
+
+  /** The explosion the hero is about to cast and where it would land, while the button is held; null otherwise. */
+  private nextBlast(): typeof this.next | null {
+    const w = this.world;
+    const ps = w.ps;
+    const p = w.player;
+    const wait = Math.max(ps.recharge, ps.castCooldown);
+    if (!w.castHeld || w.hub || !p.alive || wait <= 0) return null;
+    const { casts } = w.run.compiled;
+    const cast = casts[ps.castIndex < casts.length ? ps.castIndex : 0];
+    if (!cast || castAffordability(w, casts, ps.castIndex < casts.length ? ps.castIndex : 0) === 'no') return null;
+    for (const node of cast.nodes) {
+      if (node.kind !== 'explosion') continue;
+      const stats = node.delivery.stats!;
+      const n = this.next;
+      placementPoint(w, p.x + ps.aimDirX * 0.6, p.y + ps.aimDirY * 0.6, ps.aimDirX, ps.aimDirY, stats.range, n);
+      n.radius = stats.radius * node.mods.areaMul;
+      n.element = node.elements[0] ?? null;
+      n.ready = 1 - Math.min(1, wait / Math.max(0.3, ps.recharge > 0 ? ps.rechargeTotal : 0.3));
+      return n;
+    }
+    return null;
+  }
+
   private bind(): void {
     const ev = this.world.events;
     const w = this.world;
@@ -141,12 +174,19 @@ export class WorldView {
     s.push(ev.on('hit', (h) => {
       const color = h.toPlayer ? '#ff5c6c' : h.element ? hexToCss(ELEMENTS[h.element].color) : undefined;
       this.numbers.spawn(h.x, h.y, h.amount, { crit: h.crit, color, targetId: h.targetId, toPlayer: h.toPlayer, dot: h.dot });
-      if (!h.dot) this.vfx.impact(h, this.radiusOf(h.targetId));
+      if (!h.dot) {
+        this.vfx.impact(h, this.radiusOf(h.targetId));
+        if (!h.toPlayer) this.entities.onBlow(h.targetId, h.x - h.srcX, h.y - h.srcY, h.amount, h.crit, blowColor(h.element));
+      }
       // The player's hurt: the camera kicks away from the attacker (art bible §8.2).
       if (h.toPlayer && !h.dot) this.feedback('playerHurt', h.x - h.srcX, h.y - h.srcY);
     }));
     s.push(ev.on('immune', (e) => this.vfx.immune(e.x, e.y, this.radiusOf(e.targetId))));
     s.push(ev.on('explosion', (e) => {
+      if (!e.enemy && this.blasts.burst(w, e.x, e.y, e.radius, e.element)) {
+        this.fx.flashLight(e.x, e.y, e.color, e.radius);
+        return;
+      }
       this.fx.shockwave(e.x, e.y, e.radius, e.color, e.enemy, e.radius >= 1.6);
       if (!e.enemy) this.vfx.explosion(e.x, e.y, e.radius, e.color, e.element);
     }));
@@ -613,6 +653,8 @@ export class WorldView {
     this.level.update(dt);
     this.entities.update(dt, w);
     this.fx.update(dt, w);
+    this.blasts.update(dt);
+    this.blasts.prepare(this.nextBlast(), dt);
     this.vfx.update(dt, w);
     this.telegraphs.update(dt, w);
     this.waves.update(w);
@@ -676,7 +718,7 @@ export class WorldView {
   detach(): void {
     for (const u of this.subs) u();
     this.subs.length = 0;
-    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) this.r.scene.remove(this.hearth.group);
   }
 
@@ -696,6 +738,7 @@ export class WorldView {
     this.level.dispose();
     this.entities.dispose();
     this.fx.dispose();
+    this.blasts.dispose();
     this.telegraphs.dispose();
     this.particles.dispose();
     this.numbers.clear();

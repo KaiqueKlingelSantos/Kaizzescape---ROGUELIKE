@@ -1,4 +1,5 @@
 import { ANIMATION } from '../data/artDirection';
+import { FLINCH } from '../data/blastVfx';
 
 /**
  * Procedural animation curves (art bible §9). Pure functions of elapsed time and state, so they are
@@ -34,6 +35,27 @@ export function impactSquash(t: number, scale = 1): number {
   if (k >= 1) return 0;
   const ease = 1 - k;
   return ease * ease * s.amount * scale;
+}
+
+/** Seconds of hit flash left. The simulation stops counting for a body that fell, so the view goes on from there. */
+export const flashLeft = (flash: number, sinceDeath: number): number => Math.max(0, flash - sinceDeath);
+
+/** How hard a body answers a blow (radians): by the share of its health it cost, a critical more, a heavy one less. */
+export function flinchStrength(share: number, crit: boolean, resist: number, boss: boolean): number {
+  const F = FLINCH;
+  const blow = Math.min(1, Math.max(F.least, share / F.full)) * (crit ? F.crit : 1);
+  return F.tilt * blow * (boss ? F.boss : 1 - (1 - F.heavy) * Math.min(1, Math.max(0, resist)));
+}
+
+/** The flinch over time, 1 at its worst: thrown back in two frames, held, then swinging back past rest. */
+export function flinchCurve(t: number): number {
+  const F = FLINCH;
+  if (t < 0) return 0;
+  if (t < F.rise) return t / F.rise;
+  if (t < F.rise + F.hold) return 1;
+  const k = (t - F.rise - F.hold) / F.settle;
+  if (k >= 1) return 0;
+  return Math.cos(k * Math.PI * F.swings) * (1 - k) * (1 - k);
 }
 
 /** Forward lean (radians) from ground speed and forward acceleration, clamped. */

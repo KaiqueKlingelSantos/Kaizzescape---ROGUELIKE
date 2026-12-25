@@ -217,6 +217,7 @@ The Hearth is the one calm place in the game: a night-time clearing inside the W
 | Impact | 24 (crit included) | 0.6 s | per element; fused hits split the budget |
 | Crit star | 12 extra | 0.3 s | evenly spaced flat star |
 | Residue | 4 | 1.8 s | token bucket, `VFX.residuePerSecond` |
+| Player blast (raw and fire, §8.3) | 40 at a radius of 2.2 m | 1.5 s | two meshes, at most 10 alive; no filled disc |
 | Reaction | 60 + up to 2 rings + label | 1.2 s | one shape program per reaction, no flash disc |
 | Kill | 22 | 0.55 s | Phase 6 (strong death) |
 | Spawn portal | 20 | portal time | |
@@ -293,6 +294,19 @@ Spell visuals are composed from data, never authored per combination (advanced-m
 - The 10 element captures (`3x-*`) and the three reaction captures are distinguishable in grayscale; checked on the sheets in `docs/visual/phase5/`.
 - The boss stays visible through a Steam Burst (`62-boss-phase2`), and the thornling stays visible through its impact (`10-combat-hud`).
 - Spec tests pass (budgets, caps, uniqueness), and every element and reaction has a spec.
+
+### 8.3 Player blasts and struck bodies (pilot: raw Weave and fire)
+
+Direction and reasons: `docs/combat-overhaul/COMBAT_ART_DIRECTION.md` (Portuguese). Data `data/blastVfx.ts`, view `render/blastView.ts`.
+
+- **Parts:** the sign of the next blast while the cast is held; a torn front on the floor; a crown of threads or flames; thrown pieces and floor dust; one short light; a mark that fades. Nothing is added before the spell fires.
+- **Honest reach:** the front ends at the radius the simulation used, or at the wall that stopped it (`shelteredReach`, as for telegraphs).
+- **Never a filled disc:** that is how danger looks. Blasts are drawn under the telegraphs.
+- **Blending is premultiplied:** a shape may darken before it glows. Particles have four shapes (dot, needle, facet, smoke); only smoke covers.
+- **Struck foes** lean away from the blow by its strength and their weight, hold for under three frames and swing back. A staggered foe hangs bent and sways for as long as the rule lasts. Bosses barely move. The flash takes the color of the blow.
+- **Hit stop:** a blast that connects holds time for 0.011 s per meter of radius, at most 0.04 s, inside the shared limit of one stop every 0.25 s.
+- **Reduce flashing:** no brighter first instant, three quarters of the brightness, the shape unchanged.
+- The other eight elements, enemy blasts and bursts under 1.2 m keep the older ring until the owner approves the pilot.
 
 ### 8.2 Feedback tiers and game feel (Phase 6, token `FEEDBACK`)
 
