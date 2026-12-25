@@ -15,6 +15,7 @@ export class AudioBinder {
   constructor(private readonly audio: AudioEngine, private readonly world: World) {
     const ev = world.events;
     const a = audio;
+    let mapHeard = false;
     this.subs.push(
       ev.on('cast', (e) => a.cast(e.kinds, e.elements)),
       ev.on('hit', (e) => { if (!e.dot) a.hit(e.crit, e.element, e.toPlayer); }),
@@ -105,6 +106,8 @@ export class AudioBinder {
         if (e.exposed && world.actors.some((x) => x.alive && x.def?.boss?.rules === 'warden')) a.forestCue('cageOpen');
       }),
       ev.on('uproot', () => a.forestCue('uproot')),
+      ev.on('gateOpened', (e) => a.forestCue(e.by === 'fire' ? 'rootBurn' : 'rootWither')),
+      ev.on('eventResolved', () => { if (world.rooms.explore.floorRead && !mapHeard) { mapHeard = true; a.secret(); } }),
       ev.on('pathTaken', () => a.loot(RARITIES.indexOf('epic'))),
       ev.on('loot', (e) => {
         if (e.kind === 'sigil' && e.id) a.loot(RARITIES.indexOf(getSigil(e.id).rarity));

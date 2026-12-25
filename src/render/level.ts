@@ -42,6 +42,8 @@ const WARN_OPACITY = 0.42;
 /** Forest Rootwall (raised kit 'roots'): seconds for a root column to burst up and to sink back when it withers. */
 const ROOT_RISE = 0.28;
 const ROOT_SINK = 0.45;
+/** Seconds a root gate takes to go: fed roots let go and sink, burnt ones glow, shrink and fall. */
+const GATE_FALL = 1.2;
 
 /**
  * Builds the floor's static geometry from the tile map with instanced meshes (a handful of draw calls
@@ -107,7 +109,7 @@ function cameraFacing(src: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 function isWalkable(t: number): boolean {
-  return t === Tile.Floor || t === Tile.DoorOpen || t === Tile.Hazard || t === Tile.DoorClosed || t === Tile.Obstacle || t === Tile.Wax || t === Tile.Rift;
+  return t === Tile.Floor || t === Tile.DoorOpen || t === Tile.Hazard || t === Tile.DoorClosed || t === Tile.Obstacle || t === Tile.Wax || t === Tile.Rift || t === Tile.Gate;
 }
 
 function colorBoxGeometry(w: number, h: number, d: number, top: THREE.Color, side: THREE.Color, bottomShade = 0.55): THREE.BufferGeometry {
@@ -216,6 +218,9 @@ export class LevelView {
   /** "Reduce flashing": every pulse becomes steady (art bible §11). */
   reduceFlashing = false;
   private secretMesh: THREE.InstancedMesh | null = null;
+  private gateMesh: THREE.InstancedMesh | null = null;
+  private gateCells: Array<{ idx: number; turn: number }> = [];
+  private gateFall: { from: number; burnt: boolean } | null = null;
   private spikeMesh: THREE.InstancedMesh | null = null;
   /** A biome that draws its holes whole (`LevelKit.rift`): opening and rim of each kind. */
   private readonly holes: Record<'hazard' | 'chasm', THREE.Mesh[]> = { hazard: [], chasm: [] };
@@ -305,6 +310,7 @@ export class LevelView {
     // Low draws the light geometry (MOBILE_BOUNDARY_OPTIMIZATION.md §3): same pieces, fewer faces.
     for (const m of buildBoundaryMeshes(this.boundary, this.boundaryKit, quality === 'low' ? 1 : 0, this.sculpted?.kit.boundary, this.sculpted?.look.air)) this.group.add(m);
     this.registerStatic();
+    this.buildGates();
     this.refreshDynamic();
   }
 
@@ -1130,6 +1136,55 @@ export class LevelView {
     return kept.clone();
   }
 
+  // ------------------------------------------------------------------ root gates
+  /** Stands a gate piece on every Gate tile of the floor. Gates only ever open, so the pieces are placed once. */
+  private buildGates(): void {
+    const { map, sculpted } = this;
+    if (!sculpted?.kit.gate) return;
+    for (let i = 0; i < map.tiles.length; i++) {
+      if (map.tiles[i] !== Tile.Gate) continue;
+      this.gateCells.push({ idx: i, turn: map.tiles[i - map.width] === Tile.Gate || map.tiles[i + map.width] === Tile.Gate ? Math.PI / 2 : 0 });
+    }
+    if (!this.gateCells.length) return;
+    this.gateMesh = new THREE.InstancedMesh(sculpted.kit.gate(sculpted.fine), sculpted.solid, this.gateCells.length);
+    this.gateMesh.name = 'level.gates';
+    this.gateMesh.castShadow = true;
+    this.gateCells.forEach((_, i) => this.placeGate(i, 1, 0));
+    this.group.add(this.gateMesh);
+  }
+
+  /** A gate was paid (roots sink back) or burnt: its tiles are open already, only the picture still falls. */
+  openGate(burnt: boolean): void {
+    this.gateFall = { from: this.time, burnt };
+  }
+
+  /** One gate tile: `stand` 1 closed to 0 gone, `ember` 0 to 1 how hot it glows. */
+  private placeGate(i: number, stand: number, ember: number): void {
+    const { idx, turn } = this.gateCells[i];
+    const h = Math.max(0.0001, stand);
+    this.dummy.position.set((idx % this.map.width) + 0.5, 0, ((idx / this.map.width) | 0) + 0.5);
+    this.dummy.rotation.set(0, turn, 0);
+    this.dummy.scale.set(1, h, 0.5 + 0.5 * h);
+    this.dummy.updateMatrix();
+    this.gateMesh!.setMatrixAt(i, this.dummy.matrix);
+    this.gateMesh!.setColorAt(i, this.tmpColor.setRGB(1 + ember * 5, 1 + ember * 0.6, 1 - ember * 0.6));
+  }
+
+  /** Runs per frame only while a gate falls. */
+  private fallGates(): void {
+    const fall = this.gateFall!;
+    const k = Math.min(1, (this.time - fall.from) / GATE_FALL);
+    for (let i = 0; i < this.gateCells.length; i++) {
+      if (this.map.tiles[this.gateCells[i].idx] === Tile.Gate) continue;
+      // Burnt roots hold for a moment while they redden, then fall at once; fed ones let go evenly.
+      const drop = fall.burnt ? Math.max(0, (k - 0.35) / 0.65) : k;
+      this.placeGate(i, 1 - drop * drop, fall.burnt ? Math.sin(Math.min(1, k * 1.4) * Math.PI) : 0);
+    }
+    this.gateMesh!.instanceMatrix.needsUpdate = true;
+    this.gateMesh!.instanceColor!.needsUpdate = true;
+    if (k >= 1) this.gateFall = null;
+  }
+
   /** Rebuilds doors, secret walls and hazards from the current tile state. */
   refreshDynamic(): void {
     const { map } = this;
@@ -1523,6 +1578,7 @@ export class LevelView {
     if (this.sculpted) this.sculpted.shared.kzsPulse.value = 1 + pulse(this.time, 'decorGlow', rf);
     if (this.water) this.water.time.value = this.time;
     if (this.waxAnimating) this.writeWax();
+    if (this.gateFall && this.gateMesh) this.fallGates();
   }
 
   /** Frees every geometry, material and texture of the floor (materials and the decal atlas leaked before). */

@@ -8,11 +8,13 @@ import { adoptedElement } from '../sim/enemyRules';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ELEMENTS, STATUS_IDS, STATUS_INDEX } from '../data/elements';
 import { ENEMIES } from '../data/enemies';
+import { getEvent } from '../data/events';
 import { getRelic } from '../data/relics';
 import { getSigil, RARITIES, type Rarity } from '../data/sigils';
 import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
 import type { World } from '../sim/world';
 import { applyActorShader, createActorUniforms, setActorShaderTime, type ActorUniforms } from './actorShader';
+import { buildEventPlace, settleAnswer, type EventPlace } from './eventPlaces';
 import { buildProp, type ModelRig } from './models';
 import { HeroAnimator } from './heroAnimator';
 import { instantiateHero, type HeroTemplate } from './heroAssets';
@@ -120,7 +122,17 @@ interface PropView {
   tier: Rarity | null;
   /** Seconds since the prop appeared (legendary entrance). */
   age: number;
+  /** Event: the model shows what the answer changed. */
+  settled: boolean;
 }
+
+/** Hearth stations and root gates are drawn with their level (render/hearthView.ts, LevelView.buildGates). */
+function standsAlone(it: Interactable): boolean {
+  return it.kind !== 'station' && !(it.kind === 'feature' && getEvent(it.itemId!).presentation === 'gate');
+}
+
+/** The light of each event place: its glow and motes. */
+const EVENT_LIGHT = { shrine: 0xff2a55, lampPost: 0xffb45a, callingStone: 0x7ff0d0, openWall: 0xffe0a0 } as const;
 
 const white = new THREE.Color(1, 1, 1);
 
@@ -393,7 +405,7 @@ export class EntityView {
     }
     this.pips.end();
     // Hearth stations are dressed by render/hearthView.ts (forge, stall, veils...): no pedestal or pillar for them.
-    for (const it of world.interactables) if (it.kind !== 'station' && !this.props.has(it.id)) this.createProp(it);
+    for (const it of world.interactables) if (standsAlone(it) && !this.props.has(it.id)) this.createProp(it);
     for (const p of this.props.values()) this.animateProp(p, dt);
     // Player readability: ground ring, aim reticle, warm light.
     const p = world.player;
@@ -676,6 +688,7 @@ export class EntityView {
 
   private propColor(it: Interactable): number {
     switch (it.kind) {
+      case 'feature': return EVENT_LIGHT[getEvent(it.itemId!).presentation as EventPlace];
       case 'sigilChoice': {
         const best = it.choices.reduce((m, id) => Math.max(m, RARITIES.indexOf(getSigil(id).rarity)), 0);
         return RARITY_HEX[RARITIES[best]];
@@ -697,7 +710,7 @@ export class EntityView {
 
   private createProp(it: Interactable): void {
     const color = this.propColor(it);
-    const rig = buildProp(it.kind, color);
+    const rig = it.kind === 'feature' ? buildEventPlace(getEvent(it.itemId!).presentation as EventPlace, color) : buildProp(it.kind, color);
     rig.root.position.set(it.x, 0, it.y);
     rig.root.rotation.y = Math.PI / 4;
     this.group.add(rig.root);
@@ -707,7 +720,7 @@ export class EntityView {
       pillar.position.set(it.x, 0, it.y);
       this.group.add(pillar);
     }
-    this.props.set(it.id, { it, rig, opened: 0, pillar, tier, age: 0 });
+    this.props.set(it.id, { it, rig, opened: 0, pillar, tier, age: 0, settled: false });
     const P = FEEDBACK.pillar;
     if (tier === 'legendary') {
       // Legendary entrance: motes converge first (the burst follows after `legendaryGather`, in animateProp).
@@ -746,6 +759,10 @@ export class EntityView {
       rig.parts.float.position.y = (p.it.kind === 'exitPortal' ? 1.3 : 1.0) + Math.sin(this.time * 2 + p.it.id) * 0.08;
       rig.parts.float.rotation.y = this.time * 1.5;
       rig.parts.float.visible = !used || p.it.kind === 'exitPortal';
+    }
+    if (p.it.answer && !p.settled) {
+      p.settled = true;
+      settleAnswer(rig, p.it.answer);
     }
     if (rig.parts.spin) rig.parts.spin.rotation.z = this.time * 2;
     if (rig.parts.lid) {

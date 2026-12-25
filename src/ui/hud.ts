@@ -1,6 +1,7 @@
 import { BOSS_RULES, FEEL, ROOMS } from '../data/balance';
 import { getBoon } from '../data/props';
 import { bossTitleOf, getEnemy } from '../data/enemies';
+import { getEvent } from '../data/events';
 import { bossBarHp, crownGuarded } from '../sim/bossRules';
 import { STATUS_COLOR, STATUS_IDS, type StatusId } from '../data/elements';
 import { HERO_ASSET_BY_CHARACTER } from '../data/heroAssets';
@@ -15,6 +16,7 @@ import type { World } from '../sim/world';
 import { BossCard, phaseNumeral } from './bossCard';
 import { clear, h } from './dom';
 import { ThreatMarks } from './threats';
+import { eventText } from './events';
 import { contentDescription, contentName, formatNumber, t, type StringKey } from './i18n';
 import { stationName } from './hearthText';
 import { heroIcon, icon } from './icons';
@@ -266,6 +268,10 @@ export class Hud {
         else if (e.kind === 'echoes') this.toast(t('toast.echoCache', { n: e.amount }), 'good');
         else if (e.kind === 'gold') this.toast(t('toast.purse'), 'good');
       }),
+      ev.on('eventResolved', (e) => {
+        const option = getEvent(e.eventId).options.find((o) => o.id === e.optionId)!;
+        if (option.effects.some((x) => x.op === 'readTheFloor')) this.toast(t('toast.floorRead'), 'good');
+      }),
       ev.on('pathTaken', (e) => this.toast(t('toast.pathTaken', { sigil: sigilName(e.sigil), path: pathName(e.path) }), 'good')),
       ev.on('fusionFailed', (e) => { if (e.reason === 'gold') this.toast(t('toast.fusionNoGold'), 'warn'); }),
       ev.on('playerDeath', (e) => { if (e.revived) this.toast(t('toast.revived'), 'good big'); }),
@@ -506,6 +512,7 @@ export class Hud {
 
   private promptText(it: Interactable, world: World): string {
     if (it.kind === 'station') return t('prompt.station', { name: stationName(it.itemId!) });
+    if (it.kind === 'feature') return eventText(it.itemId!).prompt;
     const name = it.itemId ? (it.kind === 'shopRelic' ? relicName(it.itemId) : it.kind === 'shopSigil' ? sigilName(it.itemId) : '') : '';
     return t(`prompt.${it.kind}` as StringKey, { name, price: it.price, hp: Math.round(world.player.maxHp * ROOMS.shrineHpCost) });
   }

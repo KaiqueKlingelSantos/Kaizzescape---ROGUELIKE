@@ -60,18 +60,18 @@ function lit(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   return m;
 }
 
-const paintedMat = () => lit(std(0xffffff, { roughness: 0.85, emissive: new THREE.Color(0xffffff) }));
+export const paintedMat = () => lit(std(0xffffff, { roughness: 0.85, emissive: new THREE.Color(0xffffff) }));
 const metalMat = (metalness = 0.4) => lit(std(0xffffff, { roughness: 0.42, metalness, emissive: new THREE.Color(0xffffff) }));
 /** Magic: gives off `color` where its paint is light, and still takes a little light, so facets read. */
-function magicMat(color: number, intensity: number): THREE.MeshStandardMaterial {
+export function magicMat(color: number, intensity: number): THREE.MeshStandardMaterial {
   const m = lit(glowMat(color, intensity));
   m.color.set(color).multiplyScalar(0.3);
   return m;
 }
 
-const smooth = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
-const tone = (hex: number) => new THREE.Color(hex);
-const polar = (a: number, r: number, y: number): Vec3 => [Math.sin(a) * r, y, Math.cos(a) * r];
+export const smooth = (t: number) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
+export const tone = (hex: number) => new THREE.Color(hex);
+export const polar = (a: number, r: number, y: number): Vec3 => [Math.sin(a) * r, y, Math.cos(a) * r];
 
 /** A band of rectangular section over an arc in the YZ plane, `w` wide along x: straps and hoops. */
 function strap(path: ReadonlyArray<readonly [number, number]>, w: number, t: number): THREE.BufferGeometry {
@@ -99,14 +99,14 @@ function strap(path: ReadonlyArray<readonly [number, number]>, w: number, t: num
 // ---------------------------------------------------------------- materials
 
 const STONE: SurfacePaint = { base: 0x8b867b, mottle: 0x5c5d60, mottleSize: 4, foot: 0x2c2c30, footHeight: 0.16, edge: 0.35 };
-const ROOT: SurfacePaint = { base: 0x6d5340, mottle: 0x35271f, mottleSize: 7, foot: 0x231b18, footHeight: 0.1 };
+export const ROOT: SurfacePaint = { base: 0x6d5340, mottle: 0x35271f, mottleSize: 7, foot: 0x231b18, footHeight: 0.1 };
 const IRON: SurfacePaint = { base: 0x8f8a86, mottle: 0x5e4334, mottleSize: 9, edge: 0.6 };
 /** Faces turned to the camera are always turned from the key light: a trace of their own color keeps them readable. */
 const FILL = 0.1;
 const GOLD: SurfacePaint = { base: 0xd9ab52, mottle: 0x7d5a2c, mottleSize: 8, edge: 0.4 };
 
 /** A hewn stone; `cracked` splits it from the top edge down its front face. */
-function hewn(w: number, h: number, d: number, opts: NonNullable<Parameters<typeof block>[3]>, look: SurfacePaint, cracked = false): THREE.BufferGeometry {
+export function hewn(w: number, h: number, d: number, opts: NonNullable<Parameters<typeof block>[3]>, look: SurfacePaint, cracked = false): THREE.BufferGeometry {
   const stone = piece(block(w, h, d, opts), surface(look));
   if (!cracked) return stone;
   const hand = new Hand((opts.seed ?? 1) + 500);
@@ -117,7 +117,7 @@ function hewn(w: number, h: number, d: number, opts: NonNullable<Parameters<type
 }
 
 /** Old boards: grain along x (or y), darker toward the ends, pale where the edge has worn. */
-function wood(length: number, along: 'x' | 'y', seed: number, inside?: (p: THREE.Vector3, n: THREE.Vector3) => boolean): Paint {
+export function wood(length: number, along: 'x' | 'y', seed: number, inside?: (p: THREE.Vector3, n: THREE.Vector3) => boolean): Paint {
   const [light, dark, worn, black] = [tone(0xa36f42), tone(0x563722), tone(0xc79c6a), tone(0x120b07)];
   return (p, n, out) => {
     const [l, c] = along === 'x' ? [p.x, p.y] : [p.y, p.x];

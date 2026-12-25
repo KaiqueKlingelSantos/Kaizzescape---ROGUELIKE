@@ -596,6 +596,24 @@ p { margin: 0; }
 .modal-backdrop.shown { opacity: 1; }
 .modal { width: 30rem; display: flex; flex-direction: column; gap: var(--sp-4); }
 .modal-text { font-size: var(--fs-body); }
+/* An event: a card per option with its cost now, its gain now and what comes later, each line with its sign. */
+.event-panel { width: min(38rem, 94vw); max-height: calc(100vh - var(--sp-6)); }
+.event-text { font-size: var(--fs-lead); line-height: 1.5; color: var(--bone); }
+.event-options { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; overflow: auto; padding: var(--sp-1); }
+.event-option { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); padding: var(--sp-3) var(--sp-4); text-align: left; font-family: var(--body); font-size: var(--fs-body); color: var(--bone); background: rgba(217, 208, 189, 0.05); border: 0 solid var(--line-strong); border-width: 1px 0; cursor: pointer; outline: none; transition: background var(--fast), box-shadow var(--fast); }
+.event-option:focus, .event-option:hover { background: rgba(124, 243, 255, 0.08); box-shadow: var(--focus-ring); }
+.event-name { font-family: var(--title); font-size: var(--fs-lead); }
+.event-line { display: flex; align-items: center; gap: var(--sp-2); }
+.event-line .icon { width: 1rem; height: 1rem; flex: none; }
+.event-line.cost { color: #ffb3c0; }
+.event-line.gain { color: #9fe8b8; }
+.event-line.later { color: var(--gold); }
+.event-line.shut { color: var(--muted); }
+.event-option.closed { cursor: not-allowed; }
+.event-option.closed > :not(.shut) { opacity: 0.62; }
+.event-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: var(--sp-2); }
+.event-pick { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); padding: var(--sp-3) var(--sp-2); font-family: var(--body); font-size: var(--fs-small); color: var(--bone); background: rgba(217, 208, 189, 0.05); border: 1px solid var(--rc, var(--line-strong)); cursor: pointer; outline: none; }
+.event-pick:focus, .event-pick:hover { background: rgba(124, 243, 255, 0.08); box-shadow: var(--focus-ring); }
 
 /* ---------- results ---------- */
 .result-screen { display: flex; align-items: center; justify-content: flex-start; padding: 0 var(--sp-8); }

@@ -8,6 +8,7 @@ import type { Unsubscribe } from '../core/events';
 import { RAW_WEAVE_COLOR } from '../sim/spells';
 import { TEAM_ENEMY } from '../sim/types';
 import type { World } from '../sim/world';
+import { Tile } from '../world/tilemap';
 import type { DamageNumbers } from '../ui/damageNumbers';
 import { contentName } from '../ui/i18n';
 import { EntityView, hexToCss, SCHOOL_GLOW, type DeathTier } from './entities';
@@ -228,6 +229,16 @@ export class WorldView {
     s.push(ev.on('propToll', (e) => this.fx.shockwave(e.x, e.y, e.radius, w.props[e.index].def.accent, false, true, false)));
     s.push(ev.on('shake', (e) => this.r.iso.addTrauma(e.trauma)));
     s.push(ev.on('doorsChanged', () => this.level.refreshDynamic()));
+    s.push(ev.on('gateOpened', (e) => {
+      const burnt = e.by === 'fire';
+      this.level.openGate(burnt);
+      for (const door of w.floor.rooms[e.room].doors) {
+        const mid = door.tiles[1];
+        if (!mid || w.map.get(mid.x, mid.y) !== Tile.DoorOpen || Math.hypot(mid.x + 0.5 - w.player.x, mid.y + 0.5 - w.player.y) > 4) continue;
+        this.particles.burst(mid.x + 0.5, mid.y + 0.5, 0.7, burnt ? 0xff8a3a : 0x59ffc0, burnt ? { count: 60, speed: 2.4, life: 1.1, size: 0.24, up: 3, gravity: -1, drag: 1.6, spread: 1.4 } : { count: 26, speed: 1.4, life: 0.9, size: 0.18, gravity: 2, drag: 2, spread: 1.4 }, 2.2);
+      }
+      this.r.iso.addTrauma(0.15);
+    }));
     s.push(ev.on('secretRevealed', (e) => {
       this.level.refreshDynamic();
       // The Void rift tears in the Echo's violet; other secret walls in the Weave's cyan.

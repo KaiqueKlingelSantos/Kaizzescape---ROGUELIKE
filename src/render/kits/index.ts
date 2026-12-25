@@ -36,6 +36,8 @@ export interface LevelKit {
   hazard(fine: boolean): THREE.BufferGeometry;
   /** One hole over all hazard tiles, or all of a chasm's, instead of a piece per tile: its opening, and what stands round it. */
   rift?(kind: 'hazard' | 'chasm', cells: ReadonlySet<number>, width: number, walkable: (x: number, y: number) => boolean, edge: number, fine: boolean): { hole: THREE.BufferGeometry; rim: THREE.BufferGeometry | null };
+  /** One tile of a gate that asks a price (docs/biome-exploration): only in biomes whose floors fork. */
+  gate?(fine: boolean): THREE.BufferGeometry;
   raised(): THREE.BufferGeometry;
   /** Pieces of the world beyond the rooms, by boundary kind id; kinds without one keep their data parts. */
   boundary: Record<string, (fine: boolean) => THREE.BufferGeometry>;
@@ -59,6 +61,7 @@ export const LEVEL_KITS: Record<string, LevelKit> = {
     door: forest.doorBriar,
     doorThreads: forest.doorThreads,
     hazard: forest.bramble,
+    gate: forest.gateRoots,
     raised: forest.rootWall,
     boundary: forest.FOREST_BOUNDARY,
     landmarks: forest.FOREST_LANDMARKS,

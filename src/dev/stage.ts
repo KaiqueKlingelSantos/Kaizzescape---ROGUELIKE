@@ -233,6 +233,26 @@ export class Stage {
     return room.index;
   }
 
+  /** Adds gold and bag sigils to the run (event prices). */
+  give(gold: number, sigils: string[] = []): void {
+    const { run } = this.world();
+    run.gold += gold;
+    for (const id of sigils) run.bag.push(getSigil(id).id);
+  }
+
+  /** Exploration: stands the hero in front of an event of this floor, its room quiet. Null when the floor has none. */
+  feature(eventId: string): { id: number; x: number; y: number } | null {
+    const w = this.world();
+    const it = w.interactables.find((i) => i.kind === 'feature' && i.itemId === eventId);
+    if (!it) return null;
+    // From the room's side of the thing, so a gate is met from inside.
+    const room = w.floor.rooms[it.room];
+    const l = Math.hypot(room.cx - it.x, room.cy - it.y);
+    const [dx, dy] = l > 1 ? [((room.cx - it.x) / l) * 1.7, ((room.cy - it.y) / l) * 1.7] : [-1.2, 1.1];
+    this.teleport(room.index, { quiet: true, dx: it.x + dx - room.cx, dy: it.y + dy - room.cy });
+    return { id: it.id, x: it.x, y: it.y };
+  }
+
   /**
    * Hearth only: puts the player on a station's prompt tile (`HEARTH_STATIONS` id), facing nothing in particular, with
    * the camera snapped there. Returns the player's position.

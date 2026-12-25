@@ -47,7 +47,7 @@ export type HeartCue = 'mantleOpen' | 'mantleKnit' | 'throneDown' | 'throneFall'
 /** Your Echo and the Void rift (spec C7c). */
 export type EchoCue = 'rift' | 'dash' | 'hesitate';
 /** The Forest (spec C8): the Lantern Stag's Mend and Thornveil's Rootwall, cage and uproot. */
-export type ForestCue = 'mendStart' | 'mendHeal' | 'mendSnuff' | 'rootRise' | 'rootWither' | 'cageOpen' | 'uproot';
+export type ForestCue = 'mendStart' | 'mendHeal' | 'mendSnuff' | 'rootRise' | 'rootWither' | 'rootBurn' | 'cageOpen' | 'uproot';
 export type VoidCue = 'implode' | 'swallow' | 'spit' | 'link' | 'bubble' | 'bubblePop' | 'cut' | 'riftClose' | 'severMark' | 'severCut' | 'severRestore';
 
 export class AudioEngine {
@@ -838,6 +838,13 @@ export class AudioEngine {
         if (!this.allow('rootwither', 1, 0.3, 0.4)) return;
         // Dry crumble as the wall sinks.
         this.hiss(this.sfxBus, 0.35, { gain: 0.06, type: 'bandpass', freq: 900, endFreq: 400, q: 0.9 });
+        break;
+      case 'rootBurn':
+        if (!this.allow('rootburn', 1, 0.6, 0.6)) return;
+        // Wet roots take fire: a breath of flame, sap cracking three times, then the weight coming down.
+        this.hiss(this.sfxBus, 0.9, { gain: 0.1, type: 'bandpass', freq: 500, endFreq: 1500, q: 0.7 });
+        for (let i = 0; i < 3; i++) this.hiss(this.sfxBus, 0.05, { gain: 0.09, type: 'highpass', freq: 2600, delay: 0.16 + i * 0.17 });
+        this.tone(this.sfxBus, 98, 0.45, { wave: 'triangle', gain: 0.08, endFreq: 49, delay: 0.75 });
         break;
       case 'cageOpen':
         if (!this.allow('cageopen', 1, 0.8, 0.5)) return;

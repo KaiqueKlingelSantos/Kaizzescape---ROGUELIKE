@@ -24,10 +24,12 @@ function path(key: string): Path2D {
   return p;
 }
 
-function known(world: World, room: Room): 'visited' | 'adjacent' | 'hidden' {
+/** What the map may show of a room. A lamp hung on the road (sim/explore.ts) shows them all, but never the secret one. */
+export function roomKnown(world: World, room: Room): 'visited' | 'adjacent' | 'hidden' {
   const st = world.rooms.state[room.index];
   if (st.visited) return 'visited';
   if (room.type === 'secret') return 'hidden';
+  if (world.rooms.explore.floorRead) return 'adjacent';
   return room.neighbors.some((n) => world.rooms.state[n]?.visited) ? 'adjacent' : 'hidden';
 }
 
@@ -56,7 +58,7 @@ function projector(view: MapView, axes: MapAxes, width: number, height: number) 
 export function fitView(world: World, axes: MapAxes, width: number, height: number): MapView {
   let minU = Infinity, minV = Infinity, maxU = -Infinity, maxV = -Infinity;
   for (const r of world.floor.rooms) {
-    if (known(world, r) === 'hidden') continue;
+    if (roomKnown(world, r) === 'hidden') continue;
     for (const [x, y] of [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]]) {
       const u = x * axes.right.x + y * axes.right.y;
       const v = -(x * axes.forward.x + y * axes.forward.y);
@@ -90,14 +92,16 @@ export function drawMap(ctx: CanvasRenderingContext2D, world: World, view: MapVi
   ctx.clearRect(0, 0, width, height);
   const proj = projector(view, axes, width, height);
   const rooms = world.floor.rooms;
+  const read = world.rooms.explore.floorRead;
   // Corridors between known rooms.
   ctx.lineWidth = Math.max(1.5, view.scale * 0.9);
   ctx.strokeStyle = 'rgba(217, 208, 189, 0.26)';
   for (const r of rooms) {
-    if (known(world, r) !== 'visited') continue;
+    const from = roomKnown(world, r);
+    if (from === 'hidden' || (from === 'adjacent' && !read)) continue;
     for (const n of r.neighbors) {
       const o = rooms[n];
-      if (known(world, o) === 'hidden') continue;
+      if (roomKnown(world, o) === 'hidden') continue;
       proj(r.cx, r.cy, A);
       proj(o.cx, o.cy, B);
       ctx.beginPath();
@@ -107,7 +111,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, world: World, view: MapVi
     }
   }
   for (const r of rooms) {
-    const k = known(world, r);
+    const k = roomKnown(world, r);
     if (k === 'hidden') continue;
     const st = world.rooms.state[r.index];
     const color = TYPE_COLOR[r.type];
@@ -122,7 +126,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, world: World, view: MapVi
     ctx.stroke();
     ctx.setLineDash([]);
     const key = TYPE_ICON[r.type];
-    if (key && (k === 'visited' || r.type === 'boss')) {
+    if (key && (k === 'visited' || r.type === 'boss' || read)) {
       const size = Math.max(10, Math.min(r.w, r.h) * view.scale * 0.42);
       proj(r.cx, r.cy, A);
       ctx.save();
@@ -136,6 +140,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, world: World, view: MapVi
       ctx.restore();
     }
   }
+  drawPassages(ctx, world, proj, view.scale, read);
   // Player.
   proj(world.player.x, world.player.y, A);
   const pulse = 1 + 0.25 * Math.sin(time * 6);
@@ -146,6 +151,22 @@ export function drawMap(ctx: CanvasRenderingContext2D, world: World, view: MapVi
   ctx.strokeStyle = '#07080f';
   ctx.lineWidth = 1.5;
   ctx.stroke();
+}
+
+/** Root gates still shut, and the wall of the secret room once the hero has read the floor. */
+function drawPassages(ctx: CanvasRenderingContext2D, world: World, proj: ReturnType<typeof projector>, scale: number, read: boolean): void {
+  for (const r of world.floor.rooms) {
+    if (roomKnown(world, r) === 'hidden') continue;
+    for (const door of r.doors) for (const tile of door.tiles) {
+      const kind = world.map.get(tile.x, tile.y);
+      if (kind !== Tile.Gate && !(read && kind === Tile.SecretWall)) continue;
+      ctx.fillStyle = kind === Tile.Gate ? '#5fd0b4' : TYPE_COLOR.secret;
+      proj(tile.x + 0.5, tile.y + 0.5, A);
+      ctx.beginPath();
+      ctx.arc(A.u, A.v, Math.max(1.5, scale * 0.7), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 function drawTiles(ctx: CanvasRenderingContext2D, world: World, r: Room, proj: ReturnType<typeof projector>): void {
@@ -202,7 +223,7 @@ export class MapScreen implements Screen {
       h('span', null, h('i', { style: { background: '#7cf3ff', borderRadius: '50%' } }), t('map.legend.current')),
       h('span', null, h('i', { style: { background: 'rgb(48, 44, 64)', border: '1px solid #a3acc6' } }), t('map.legend.cleared')),
       h('span', null, h('i', { style: { border: '1px dashed #a3acc6' } }), t('map.legend.uncleared')),
-      ...(['elite', 'treasure', 'shop', 'event', 'boss'] as RoomType[]).map((rt) => h('span', { style: { color: TYPE_COLOR[rt] } }, t(`room.${rt}` as StringKey))),
+      ...(['elite', 'treasure', 'shop', 'event', 'boss', ...(world.rooms.explore.floorRead && world.floor.rooms.some((r) => r.type === 'secret') ? ['secret'] : [])] as RoomType[]).map((rt) => h('span', { style: { color: TYPE_COLOR[rt] } }, t((rt === 'event' && world.run.explore ? 'map.legend.event' : `room.${rt}`) as StringKey))),
     );
     this.root = h('div', { class: 'map-screen dim' },
       h('div', { class: 'panel map-panel' },

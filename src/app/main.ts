@@ -43,6 +43,7 @@ import { LoomScreen } from '../ui/loom';
 import { MapScreen } from '../ui/map';
 import { CharacterSelect, ChoiceScreen, loomPadHint, MainMenu, PauseScreen, ResultScreen, SettingsScreen, ShrineScreen } from '../ui/menus';
 import { PathScreen } from '../ui/path';
+import { EventScreen } from '../ui/events';
 import { FusionScreen } from '../ui/fusion';
 import { seamKitText, SeamScreen, VendorScreen } from '../ui/hearthScreens';
 import { chapterOf } from '../narrative/chapters';
@@ -380,6 +381,7 @@ class App implements UiContext {
   private launch(run: RunState): void {
     // Debug `&rift=1` forces the Void rift open for checks.
     if (DEBUG && params.get('rift') === '1') run.riftOpen = true;
+    if (DEBUG && params.has('explore')) run.explore = params.get('explore') === '1';
     this.rememberHero(run.character.id);
     this.stack.clear();
     this.beginSession(run, false);
@@ -597,6 +599,16 @@ class App implements UiContext {
         this.closeModal(screen);
         if (rooms.acceptShrine(it.id)) s.tracker?.noteShrineAccepted();
       }, () => this.closeModal(screen));
+      this.openModal(screen);
+      return;
+    }
+    if (it.kind === 'feature') {
+      const { player, run } = s.world;
+      const screen: EventScreen = new EventScreen(rooms.explore.quote(it.id)!, { hp: player.hp, gold: run.gold }, (option, pick) => {
+        // Closed first: an answer that brings a choice opens its own screen.
+        this.closeModal(screen);
+        this.audio.ui(rooms.explore.resolve(it.id, option, pick).ok ? 'confirm' : 'error');
+      }, () => this.closeModal(screen), this.sound);
       this.openModal(screen);
       return;
     }
