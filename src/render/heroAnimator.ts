@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import {
   EXPRESSIONS, HERO_ANIMATION, HERO_ASSETS, HERO_CLIPS, type HeroBaseClip, type HeroOneShot, type HeroOverlay,
 } from '../data/heroAssets';
+import type { GaitSpec } from '../data/gait';
+import { HeroLegs } from './heroLegs';
 import { setBlink, setFaceShape, type HeroRig } from './heroAssets';
 
 /**
@@ -180,6 +182,7 @@ export interface HeroAnimState {
 }
 
 const LENGTH = new Map(HERO_CLIPS.map((c) => [c.name, c.length]));
+const RUN_LENGTH = LENGTH.get('run')!;
 const BASE_CLIPS = HERO_CLIPS.filter((c) => c.layer === 'base');
 const OVERLAY_CLIPS = HERO_CLIPS.filter((c) => c.layer === 'overlay');
 
@@ -206,6 +209,8 @@ interface OverlayState {
 export interface HeroAnimatorOptions {
   /** Plays `idle_flourish` every `HERO_ANIMATION.flourish` s of idle (select and Hearth only). */
   flourish?: boolean;
+  /** How the hero steps: with it, the legs follow the floor instead of the clips (`render/heroLegs.ts`). */
+  gait?: GaitSpec;
 }
 
 export class HeroAnimator {
@@ -226,6 +231,10 @@ export class HeroAnimator {
   private blinkT = -1;
   private readonly flourish: IntervalClock | null;
   /** Bound once: the face reads which overlays play without allocating a closure per frame. */
+  /** The legs that follow the floor, or null while the clips have them. */
+  readonly legs: HeroLegs | null;
+  /** Share of the base layer per clip while the legs follow the floor (then idle and run are one mix by speed). */
+  private readonly shares: Array<{ readonly clip: HeroBaseClip; readonly action: THREE.AnimationAction; share: number }> = [];
   private readonly overlayActive = (o: HeroOverlay): boolean => (this.overlays.get(o)?.t ?? -1) >= 0;
 
   constructor(private readonly rig: HeroRig, seed: number, options: HeroAnimatorOptions = {}) {
@@ -249,7 +258,10 @@ export class HeroAnimator {
     }
     this.blink = new IntervalClock(A.blink.min, A.blink.max, seed * 2 + 1);
     this.flourish = options.flourish ? new IntervalClock(A.flourish.min, A.flourish.max, seed * 2 + 2) : null;
+    // The legs learn the skeleton's rest pose before any clip moves it.
+    this.legs = HeroLegs.of(rig.root, rig.body, options.gait, () => { this.bases.get('idle')?.play(); this.mixer.update(0); }, seed);
     this.bases.get('idle')?.play();
+    if (this.legs) for (const [name, action] of this.bases) this.shares.push({ clip: name as HeroBaseClip, action, share: name === 'idle' ? 1 : 0 });
   }
 
   /** The base clip playing now. */
@@ -267,6 +279,7 @@ export class HeroAnimator {
   trigger(overlay: HeroOverlay): void {
     const o = this.overlays.get(overlay);
     if (o) o.pending = true;
+    if (this.legs && o) this.legs.kick(overlay);
     if (overlay === 'cast') this.sinceCast = 0;
   }
 
@@ -296,8 +309,13 @@ export class HeroAnimator {
     if (this.oneShot && want !== this.oneShot) this.oneShot = null;
     if (want !== this.current || (this.restart && want === this.oneShot)) this.switchTo(want);
     this.restart = false;
-    const rate = this.current === 'run' ? runRate(s.speed) : 1;
-    this.bases.get(this.current)?.setEffectiveTimeScale(rate);
+    // The floor has the legs while the hero stands or goes; a dash, a death or a scene has the whole body.
+    const own = this.current === 'idle' || this.current === 'run';
+    const rate = this.current === 'run' && !this.legs ? runRate(s.speed) : 1;
+    if (this.legs) {
+      this.legs.step(step, own);
+      this.shareBase(step, own);
+    } else this.bases.get(this.current)?.setEffectiveTimeScale(rate);
     this.baseTime += step * rate;
 
     for (const o of this.overlays.values()) {
@@ -315,7 +333,9 @@ export class HeroAnimator {
         o.t = -1;
       }
     }
+    this.legs?.restore();
     this.mixer.update(step);
+    this.legs?.apply(own);
 
     const length = LENGTH.get(this.current) ?? 1;
     if (this.oneShot && this.baseTime >= length && !A.holds.includes(this.oneShot)) this.oneShot = null;
@@ -330,12 +350,36 @@ export class HeroAnimator {
     const prev = this.bases.get(this.current);
     this.current = to;
     this.baseTime = 0;
-    if (!next) return;
+    if (!next || (this.legs && (to === 'idle' || to === 'run'))) return;
     next.reset();
     next.setEffectiveTimeScale(1);
     next.setEffectiveWeight(1);
     next.play();
-    if (prev && prev !== next) prev.crossFadeTo(next, baseFade(to), false);
+    if (this.legs) next.setEffectiveWeight(0);
+    else if (prev && prev !== next) prev.crossFadeTo(next, baseFade(to), false);
+  }
+
+  /** Idle and run as one mix by speed, the run in step with the feet, and linear fades to and from the other clips. */
+  private shareBase(step: number, own: boolean): void {
+    const run = this.legs!.run, move = step / baseFade(this.current);
+    let ground = 0;
+    for (const b of this.shares) if (b.clip === 'idle' || b.clip === 'run') ground += b.share;
+    ground = own ? Math.min(1, ground + move) : Math.max(0, ground - move);
+    for (const b of this.shares) {
+      const was = b.share;
+      if (b.clip === 'idle') b.share = ground * (1 - run);
+      else if (b.clip === 'run') b.share = ground * run;
+      else {
+        b.share = !own && b.clip === this.current ? Math.min(1, was + move) : Math.max(0, was - move);
+        if (b.share <= 0 && was > 0) b.action.stop();
+      }
+      b.action.setEffectiveWeight(b.share);
+      if (b.clip === 'run') {
+        if (!b.action.isRunning()) b.action.play();
+        b.action.setEffectiveTimeScale(0);
+        b.action.time = this.legs!.stepper.phase * RUN_LENGTH;
+      }
+    }
   }
 
   private updateEyes(step: number, reduceFlashing: boolean, length: number): void {

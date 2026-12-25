@@ -2,6 +2,18 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-25 — Movement overhaul: audit and the Kaizz prototype
+
+**Status: Prototype implemented for Kaizz only, awaiting the owner's approval.** Report with before and after: `docs/character-movement/PROTOTYPE_REPORT.md`.
+
+**Built:** legs that follow the floor (`data/gait.ts`, `render/gait.ts`, `render/heroLegs.ts`). A foot with weight stays where it stepped; the next step goes where the body heads; the hips turn to the motion while the chest keeps the aim. Idle and run give the arms and torso as one mix by speed. Models turn at the same rate at any frame rate. No simulation or combat file changed.
+
+**Found on the way:** three.js's mixer writes a bone only when its clip's value changes, so a pose laid on top of it piles up unless the bones are given back first.
+
+**Verified:** type check clean; 1,524 unit tests (9 opt-in skipped); benchmark 12/12; draw budget on Low and Medium; the keyboard (22 checks), hero asset (6) and hero (14) flows; a full autopilot run (8/8). Twelve movements filmed in the game with the same input before and after. The other browser flows were not repeated.
+
+**Not verified:** damage, death and crowds on film; a real GPU and its frame rate; any real player.
+
 ## 2026-12-25 — Combat visual overhaul: the hero's shots, areas and traps
 
 **Status: Implemented, awaiting the owner's play.** Before and after: `docs/combat-overhaul/depois/tiros-do-heroi.jpg`. Rules: `ART_BIBLE.md` §8.5.

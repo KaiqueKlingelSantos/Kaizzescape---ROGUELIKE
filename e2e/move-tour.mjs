@@ -2,7 +2,7 @@
  * Films how a hero (or a foe) moves in the real game, one scene per move, always the same input: stills at a fixed
  * pace for a strip, and a video when asked. Used for the before and after of docs/character-movement/.
  *
- *   node e2e/move-tour.mjs --out <folder> [--dist <folder>] [--hero kaizz] [--only walk,turn,…] [--port N] [--every 3] [--zoom 3]
+ *   node e2e/move-tour.mjs --out <folder> [--dist <folder>] [--hero kaizz] [--only walk,turn,…] [--port N] [--every 3] [--zoom 3] [--scale 2] [--film]
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -14,6 +14,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, d) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? d : process.argv[i + 1]; };
+const has = (name) => process.argv.includes(`--${name}`);
 const OUT = path.resolve(arg('out', 'move-tour'));
 const PORT = Number(arg('port', 4381));
 const HERO = arg('hero', 'kaizz');
@@ -37,6 +38,9 @@ const SCENES = {
   corner: { skip: 20, run: [[4, { ...E, aimDx: 5, aimDy: 0 }], [32, { moveX: 0, moveY: -1, aimDx: 0, aimDy: -5 }]] },
   cast: { skip: 20, run: [[36, { ...E, aimDx: 2, aimDy: 5, castHeld: true }]] },
   strike: { skip: 20, run: [[36, { ...E, aimDx: 5, aimDy: 0, strikePressed: true }]] },
+  standstrike: { run: [[2, { aimDx: 5, aimDy: 0 }], [34, { aimDx: 5, aimDy: 0, strikePressed: true }]] },
+  standcast: { run: [[2, { aimDx: 5, aimDy: 0 }], [34, { aimDx: 5, aimDy: 0, castHeld: true }]] },
+  spin: { run: [[4, { aimDx: 5, aimDy: 0 }], [44, { aimDx: -5, aimDy: 1 }]], every: 4 },
   dash: { skip: 20, run: [[4, { ...E, aimDx: 5, aimDy: 0 }], [1, { ...E, aimDx: 5, aimDy: 0, dashPressed: true }], [31, { ...E, aimDx: 5, aimDy: 0 }]] },
   // Foes walking to the hero, from the side so their steps show.
   thornling: { foe: 'enemy.thornling', run: [[48, {}]], every: 4 },
@@ -51,7 +55,7 @@ process.on('exit', () => server.kill());
 for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${PORT}/`)).ok) break; } catch { /* not up yet */ } await new Promise((r) => setTimeout(r, 200)); }
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const errors = [];
-const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
+const page = await browser.newPage({ viewport: { width: 640, height: 400 }, deviceScaleFactor: Number(arg('scale', 1)) });
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(e.message));
 const stage = (fn, ...a) => page.evaluate(([f, args]) => window.__kzs.stage[f](...args), [fn, a]);
@@ -77,7 +81,7 @@ for (const id of ONLY) {
   await stage('step', s.skip ?? 0);
   }
   let still = 0;
-  const every = s.every ?? EVERY;
+  const every = has('film') ? 1 : s.every ?? EVERY;
   let left = 0;
   const feet = [];
   for (const [frames, input] of s.run) {
@@ -87,7 +91,7 @@ for (const id of ONLY) {
         // The camera follows the foe instead of the hero.
         if (foe) await stage('look');
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
-        await page.screenshot({ path: path.join(OUT, `${id}-${String(still++).padStart(2, '0')}.png`), clip: { x: 200, y: 60, width: 240, height: 240 } });
+        await page.screenshot({ path: path.join(OUT, `${id}-${String(still++).padStart(3, '0')}.png`), clip: { x: 200, y: 60, width: 240, height: 240 } });
         left = every;
       }
       left--;
