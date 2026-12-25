@@ -32,6 +32,11 @@ if (/url\(\.\//.test(css)) throw new Error('stylesheet still references external
 const js = fs.readFileSync(path.join(dist, scriptTag[1]), 'utf8');
 if (js.includes('</script')) throw new Error('bundle contains "</script" and cannot be inlined safely');
 
+// This file travels alone, so it must carry the licenses of what it contains (src/data/credits.ts builds them in).
+for (const [text, times] of [['Permission is hereby granted, free of charge', 1], ['SIL OPEN FONT LICENSE Version 1.1', 3]]) {
+  if (js.split(text).length - 1 < times) throw new Error(`license text missing from the bundle: "${text}" must appear ${times}×`);
+}
+
 // Replacement callbacks, so `$` sequences inside the bundle are never treated as patterns.
 html = html.replace(cssTag[0], () => `<style>${css}</style>`);
 html = html.replace(scriptTag[0], () => '');

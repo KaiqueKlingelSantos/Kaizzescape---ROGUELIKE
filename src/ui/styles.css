@@ -421,6 +421,8 @@ p { margin: 0; }
 /* Focus: the cord is pulled aside to the item and the needle hooks it; the ring shows only as the thread under the label. */
 .btn.menu-item:focus, .btn.menu-item:hover { --bow: none; --cord: var(--accent); --lean: translateX(0.35rem); background: none; color: #fff; box-shadow: var(--focus-ring); clip-path: polygon(1px 0, 2.9rem 0, 2.9rem 1px, calc(100% - 1px) 1px, calc(100% - 1px) calc(100% + 4px), 2.9rem calc(100% + 4px), 2.9rem 100%, 1px 100%); }
 .spindle { width: 2rem; height: 4.5rem; margin-left: calc(8px - 0.6rem); overflow: visible; fill: none; stroke: var(--bone); stroke-width: 1.5; }
+/* In a very low window (a phone on its side) the spindle would hang over the footer. */
+@media (max-height: 460px) { .spindle { visibility: hidden; } }
 .spindle .cord-end { stroke: var(--bone-dim); stroke-width: 2; }
 .spindle .wound { fill: #2d6d77; stroke: none; }
 .spindle .turns { stroke: var(--accent); stroke-width: 1; opacity: 0.8; }
@@ -614,6 +616,21 @@ p { margin: 0; }
 .event-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: var(--sp-2); }
 .event-pick { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); padding: var(--sp-3) var(--sp-2); font-family: var(--body); font-size: var(--fs-small); color: var(--bone); background: rgba(217, 208, 189, 0.05); border: 1px solid var(--rc, var(--line-strong)); cursor: pointer; outline: none; }
 .event-pick:focus, .event-pick:hover { background: rgba(124, 243, 255, 0.08); box-shadow: var(--focus-ring); }
+
+/* ---------- photosensitivity warning, credits ---------- */
+/* Opaque and still: nothing bright may move behind the warning. */
+.warning-screen { background: #0b0a11; }
+.warning-panel { width: min(44rem, 94vw); max-height: calc(100vh - var(--sp-5)); display: flex; flex-direction: column; gap: var(--sp-4); }
+.warning-text { min-height: 0; overflow: auto; display: grid; gap: var(--sp-3); font-size: var(--fs-lead); line-height: 1.5; color: var(--bone); }
+.warning-answers { flex: none; flex-wrap: wrap; }
+.credits-panel { width: min(66rem, 94vw); height: min(44rem, 92vh); display: flex; flex-direction: column; gap: var(--sp-3); }
+.credits-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 13rem 1fr; gap: var(--sp-5); }
+.credits-list { display: flex; flex-direction: column; gap: var(--sp-1); min-height: 0; overflow: auto; padding: var(--sp-1); }
+.credits-tab { justify-content: flex-start; font-family: var(--body); flex: none; }
+.credits-tab[aria-selected='true'] { color: var(--text); border-color: var(--bone); }
+.credits-page { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-3); line-height: 1.5; padding-right: var(--sp-3); }
+.credits-page > * { flex: none; overflow-wrap: anywhere; }
+.license-text { margin: 0; font-family: var(--body); font-size: var(--fs-small); line-height: 1.55; white-space: pre-wrap; color: #cfc8ba; }
 
 /* ---------- results ---------- */
 .result-screen { display: flex; align-items: center; justify-content: flex-start; padding: 0 var(--sp-8); }

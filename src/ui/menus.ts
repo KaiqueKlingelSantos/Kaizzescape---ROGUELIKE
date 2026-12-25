@@ -19,6 +19,7 @@ import { heroIcon, icon } from './icons';
 import type { UiContext } from './context';
 import { seamTargetName } from './hearthText';
 import { heroStatRows } from './heroStats';
+import { readWarning } from './warning';
 import { cordSegment, dropSpindle, tornCloth, wordmark } from './weave';
 import { kbd, rarityClass, relicCardArt, relicDesc, relicName, setName, sigilCardArt, sigilChip, sigilDesc, sigilName } from './widgets';
 
@@ -37,6 +38,7 @@ export class MainMenu implements Screen {
       item('menu.sanctum', () => ctx.openSanctum('constellation')),
       item('menu.collection', () => ctx.openSanctum('collection')),
       item('menu.settings', () => ctx.openSettings()),
+      item('menu.credits', () => ctx.openCredits()),
       ctx.quit ? item('menu.quit', () => ctx.quit?.()) : null,
       dropSpindle(),
     );
@@ -355,6 +357,7 @@ export class SettingsScreen implements Screen {
         this.slider('uiScale', 'settings.uiScale', () => s.uiScale, (v) => { s.uiScale = v; }, 0.8, 1.5, 0.1, pct);
         this.toggle('reduceFlashing', 'settings.reduceFlashing', () => s.reduceFlashing, (v) => { s.reduceFlashing = v; });
         this.toggle('colorblind', 'settings.colorblind', () => s.colorblind, (v) => { s.colorblind = v; });
+        this.row('settings.warning', h('div', { class: 'stepper' }, navButton(t('settings.warningRead'), () => readWarning(this.ctx.stack), 'btn', { id: 'set-warning', style: 'min-width:8rem' })));
         break;
       case 'controls':
         this.renderControls();

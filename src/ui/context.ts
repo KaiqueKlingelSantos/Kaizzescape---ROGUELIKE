@@ -18,6 +18,7 @@ export interface UiContext {
   enterHearth(): void;
   goToMenu(): void;
   openSettings(): void;
+  openCredits(): void;
   openSanctum(tab?: 'constellation' | 'collection' | 'achievements' | 'history'): void;
   resetProgress(): void;
   /** Playtest builds only: extra rows for Settings → Gameplay. */

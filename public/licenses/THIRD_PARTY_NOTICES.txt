@@ -1,10 +1,11 @@
 KAIZZESCAPE — third-party notices
 
-This game ships the following third-party components. Everything else (code, 3D models, textures,
-VFX, music, sound effects, UI art and icons) is original work generated procedurally by the game's
-own source code.
+This game ships the following third-party components. The 3D models, textures, VFX, music, sound
+effects, UI art and icons were made for this game by the project's own code and scripts; no
+third-party art, model, texture, sound or music is included.
 
 1. three.js 0.187.0 — 3D rendering library
+   Copyright © 2010-2026 three.js authors
    License: MIT — see three.js-MIT.txt
    Source: https://github.com/mrdoob/three.js
 

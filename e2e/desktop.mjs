@@ -67,8 +67,11 @@ async function open(home, windowed = true) {
   a.errors = [];
   a.page.on('console', (m) => { if (m.type() === 'error') a.errors.push(m.text()); });
   a.page.on('pageerror', (e) => a.errors.push(e.message));
-  await a.page.waitForSelector('#btn-new-run', { timeout: 60000 });
+  await a.page.waitForSelector('#btn-new-run', { state: 'attached', timeout: 60000 });
   await a.page.waitForFunction(() => !document.getElementById('loading'));
+  // A player without a save answers the photosensitivity warning first.
+  a.warned = await a.page.locator('.warning-screen').count() === 1;
+  if (a.warned) { await a.page.click('#btn-warning-continue'); await a.page.waitForSelector('#btn-new-run'); }
   return a;
 }
 /** The unpackaged shell lets the test go to its own debug address; the package goes nowhere (`package` checks it). */
@@ -85,9 +88,18 @@ async function shell() {
   const home = newHome();
   let a = await open(home, false);
   check('the first start fills the screen', (await inside(a)) === '1920x1080', await inside(a));
+  check('a new player answers the photosensitivity warning first', a.warned);
   check('the menu can close the game', await a.page.locator('.menu-item', { hasText: 'Quit' }).count() === 1);
   await sleep(800);
   await picture(a, 'menu');
+
+  await a.page.locator('.menu-item', { hasText: 'Credits' }).click();
+  await a.page.locator('.credits-tab', { hasText: 'Electron' }).click();
+  check('the credits name the desktop engine and say where its licenses are', /LICENSES\.chromium\.html/.test(await a.page.locator('#credits-page').textContent()));
+  await sleep(400);
+  await picture(a, 'credits');
+  await a.page.keyboard.press('Escape');
+  await sleep(400);
 
   const page = await a.page.evaluate(async () => ({
     node: typeof window.require + typeof window.process + typeof window.module, bridge: Object.keys(window.kzsDesktop).sort().join(),
@@ -151,6 +163,7 @@ async function shell() {
   check('Quit closes the game', (await ended(a)) === 0);
 
   a = await open(home);
+  check('the next start goes straight to the menu', !a.warned);
   check('the window comes back as it was', (await inside(a)) === last, `${last}`);
   await press('alt+F4');
   check('Alt+F4 closes it', (await ended(a)) === 0);
@@ -225,6 +238,22 @@ async function finished() {
   const shot = (name) => execFileSync('import', ['-window', 'root', path.join(OUT, `${name}.png`)]);
   const colors = (name) => Number(execFileSync('identify', ['-format', '%k', path.join(OUT, `${name}.png`)], { encoding: 'utf8' }));
   const drawn = (name) => until(() => { shot(name); return colors(name) > 5000; }, 30000);
+  // The warning comes first. Below the window's center it has text and a pale button, where the loading screen has nothing;
+  // it is flat, unlike the menu; and it is mostly dark, unlike the window before its first picture.
+  let blank = 0;
+  const warning = () => {
+    const center = execFileSync('xdotool', ['getwindowgeometry', '--shell', x('search', '--onlyvisible', '--name', '^KAIZZESCAPE$').split('\n').at(-1)], { encoding: 'utf8' });
+    const at = (k) => Number(center.match(new RegExp(`${k}=(-?\\d+)`))[1]);
+    const crop = `600x110+${at('X') + at('WIDTH') / 2 - 300}+${at('Y') + at('HEIGHT') / 2 + 80}`;
+    shot('package-warning');
+    const lit = Number(execFileSync('convert', [path.join(OUT, 'package-warning.png'), '-crop', crop, '-colorspace', 'Gray', '-threshold', '50%', '-format', '%[fx:mean]', 'info:'], { encoding: 'utf8' }));
+    if (lit > 0.9) blank++;
+    return lit > 0.02 && lit < 0.5 && colors('package-warning') < 5000;
+  };
+  check('the photosensitivity warning comes first', !!(await until(warning, 30000)), `pictures of a still blank window before it: ${blank}`);
+  await sleep(700);
+  await activate();
+  x('keydown', 'Return'); await sleep(250); x('keyup', 'Return');
   check('the menu is drawn', await drawn('package-menu'), `${colors('package-menu')} colors`);
   const answers = async (p) => { try { return (await fetch(`http://127.0.0.1:${p}/json/version`, { signal: AbortSignal.timeout(1500) })).ok; } catch { return false; } };
   check('the debugging doors are shut', !(await answers(debugPort)) && !(await answers(inspectPort)));

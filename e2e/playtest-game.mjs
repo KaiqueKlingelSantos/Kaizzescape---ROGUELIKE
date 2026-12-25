@@ -30,12 +30,19 @@ async function context() {
   await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
   return ctx;
 }
+/** The photosensitivity warning always comes before the consent question. */
+let early = 0;
+async function answerWarning(page) {
+  if (await page.locator('#playtest-yes').count()) early++;
+  await page.click('#btn-warning-continue');
+}
 async function open(ctx, query = '') {
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(BASE + query, { waitUntil: 'load' });
   await page.waitForSelector('#btn-new-run', { state: 'attached' });
+  if (await page.locator('.warning-screen').count()) await answerWarning(page);
   return page;
 }
 const keys = (page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('kaizzescape.playtest.')));
@@ -92,6 +99,7 @@ if (only !== 'play') {
 if (only === 'refuse') await finish();
 
 async function finish() {
+  check('the warning came before the consent question every time', early === 0);
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
   console.log(`\n${passed}/${passed + failed} checks passed. Pictures: ${OUT}`);
@@ -145,6 +153,9 @@ check('it counts as a person\'s session only because this test hid the driver', 
 const first = data.sessions[0].participant;
 await page.click('#playtest-new');
 await confirm(page, /^Novo participante/);
+await page.waitForSelector('.warning-screen');
+check('the next person reads the photosensitivity warning', true);
+await answerWarning(page);
 await page.waitForSelector('#playtest-no');
 check('the next person is asked, and nothing of theirs is recorded before the answer', (await sessions(page)).every((s) => s.participant === first) && !(await page.locator('.playtest-badge').isVisible()));
 await page.click('#playtest-yes');

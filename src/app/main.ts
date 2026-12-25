@@ -63,6 +63,8 @@ import { AudioBinder } from './audioBinder';
 import { RunTracker } from './runTracker';
 import { PerfOverlay } from '../dev/perfOverlay';
 import { DRAW_BUDGET, TRIANGLE_BUDGET } from '../data/quality';
+import { CreditsScreen } from '../ui/credits';
+import { needsWarning, openWarning } from '../ui/warning';
 import { createBrowserPlaytest, groupFromUrl } from '../playtest/browser';
 import type { RunEndHow } from '../playtest/recorder';
 import type { Phase } from '../playtest/schema';
@@ -126,7 +128,7 @@ class App implements UiContext {
       playtest.close(); // first: the reset below must not be recorded as the previous person's
       this.resetProgress();
       playtest.newParticipant();
-      openConsent(this.playtestUi!, group);
+      this.warn(() => openConsent(this.playtestUi!, group));
     },
   };
   readonly playtestSettings = this.playtestUi && ((refresh: (focusId?: string) => void) => playtestRows(this.playtestUi!, refresh));
@@ -269,8 +271,18 @@ class App implements UiContext {
     else if (this.saves.lastLoadSource === 'backup') window.setTimeout(() => this.hud.toast(t('toast.loadedBackup'), 'warn'), 500);
     this.goToMenu();
     playtest?.open(this.profile);
-    if (playtest?.shouldAsk) openConsent(this.playtestUi!, groupFromUrl(location.search));
+    const ask = () => { if (playtest?.shouldAsk) openConsent(this.playtestUi!, groupFromUrl(location.search)); };
+    if (needsWarning(this.saves.lastLoadSource, params.has('debug'))) this.warn(ask); else ask();
     requestAnimationFrame(this.frame);
+  }
+
+  /** The photosensitivity warning, over everything. Its answer is saved, so it is given once per profile. */
+  private warn(then: () => void): void {
+    openWarning(this.stack, (reduce) => {
+      if (reduce) { this.profile.settings.reduceFlashing = true; this.applySettings(); }
+      this.saveProfile();
+      then();
+    });
   }
 
   // ---------------------------------------------------------------- UiContext
@@ -449,6 +461,10 @@ class App implements UiContext {
     this.showMenuBackdrop(this.menuCharacter);
     this.stack.replace(new MainMenu(this));
     if (this.audio.ready) this.audio.setMusic('menu', 50, 92);
+  }
+
+  openCredits(): void {
+    this.stack.push(new CreditsScreen(this));
   }
 
   openSettings(): void {
