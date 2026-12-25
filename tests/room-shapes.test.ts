@@ -147,10 +147,11 @@ describe('Room shapes (World Evolution W3b)', () => {
 
   it('every biome without a table, and the shaped ones with shapes off, generate exactly the floors of before the stage (500 seeds each)', () => {
     const got: typeof GOLDEN = [];
+    // Without their squads (GROUP_FIGHTS.md), which only choose who stands in a wave: see encounters.test.ts.
     for (const [id, rift] of GOLDEN) {
       let h = 2166136261;
       for (let s = 1; s <= 500; s++) {
-        const floor = generateFloor(seedOf(s), BIOME_BY_ID.get(id)!, undefined, { rift, shapes: !(id in ROOM_SHAPES) });
+        const floor = generateFloor(seedOf(s), { ...BIOME_BY_ID.get(id)!, squads: undefined }, undefined, { rift, shapes: !(id in ROOM_SHAPES) });
         expect(floor.rooms.every((r) => r.shape === undefined)).toBe(true);
         h = Math.imul(h ^ floorDigest(floor), 16777619);
       }

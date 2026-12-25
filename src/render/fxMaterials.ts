@@ -6,7 +6,7 @@ import * as THREE from 'three';
  * hard disc. Each is a basic material with a small patch: color, opacity and fog work as before, and opacity doubles
  * as how much of the weave is left.
  */
-export type FxSurface = 'wave' | 'field' | 'glyph' | 'halo' | 'tail';
+export type FxSurface = 'wave' | 'field' | 'glyph' | 'halo' | 'threat' | 'tail';
 
 /** Seconds, shared by every patched material (frozen with the simulation). */
 export const fxClock = { value: 0 };
@@ -57,31 +57,38 @@ float spokes = smoothstep( 0.03, 0.008, abs( sin( a * 3.0 ) ) * r * 0.33 ) * ste
 diffuseColor.a = opacity * min( 1.0, lines + ticks + spokes );`,
   // Soft light around a bolt: full toward the eye, gone at the outline.
   halo: /* glsl */ `diffuseColor.a = opacity * pow( clamp( vFxP.x, 0.0, 1.0 ), 2.2 );`,
+  // The glow around a hostile shot. Only the far side of the sphere is drawn, so the dark core in the middle hides it: a
+  // near side would be added over the core and turn the whole shot into a flat pink disc (KZS-085).
+  threat: /* glsl */ `diffuseColor.a = opacity * pow( clamp( -vFxP.x, 0.0, 1.0 ), 1.5 );`,
   // What a bolt drags behind it: frayed toward the end.
   tail: /* glsl */ `
 float f = fxNoise( vec2( vFxP.x * 5.0 - uFxTime * 9.0, vFxP.y * 4.0 ) );
 diffuseColor.a = opacity * pow( clamp( vFxP.x, 0.0, 1.0 ), 1.6 ) * smoothstep( 0.0, 0.35, vFxP.x + f - 0.35 );`,
 };
 
-/** The plane coordinates each shape hands to its fragment patch. */
-const COORD: Record<FxSurface, string> = {
-  wave: 'vFxP = position.xz;',
-  field: 'vFxP = position.xz;',
-  glyph: 'vFxP = position.xz;',
-  halo: /* glsl */ `
+/** How far the surface turns to the camera, in view space: 1 toward it, −1 away. */
+const FACING = /* glsl */ `
 {
   vec3 n = normal;
   #ifdef USE_INSTANCING
     n = mat3( instanceMatrix ) * n;
   #endif
   vFxP = vec2( normalize( normalMatrix * n ).z, 0.0 );
-}`,
+}`;
+
+/** The plane coordinates each shape hands to its fragment patch. */
+const COORD: Record<FxSurface, string> = {
+  wave: 'vFxP = position.xz;',
+  field: 'vFxP = position.xz;',
+  glyph: 'vFxP = position.xz;',
+  halo: FACING,
+  threat: FACING,
   tail: 'vFxP = vec2( position.x + 1.0, position.y + position.z );',
 };
 
 export function fxMaterial(surface: FxSurface, opacity = 1): THREE.MeshBasicMaterial {
   const flat = surface === 'wave' || surface === 'field' || surface === 'glyph';
-  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: flat ? THREE.DoubleSide : THREE.FrontSide });
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: flat ? THREE.DoubleSide : surface === 'threat' ? THREE.BackSide : THREE.FrontSide });
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uFxTime = fxClock;
     shader.vertexShader = shader.vertexShader

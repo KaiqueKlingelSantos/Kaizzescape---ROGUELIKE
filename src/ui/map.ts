@@ -3,7 +3,7 @@ import type { Room, RoomType } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
 import { h, navButton, type Screen } from './dom';
 import { t, type StringKey } from './i18n';
-import { iconPath } from './icons';
+import { icon, iconPath } from './icons';
 
 /**
  * Minimap (HUD, centered on the player) and full map screen. Shows visited rooms by type with their
@@ -11,7 +11,7 @@ import { iconPath } from './icons';
  * current room and the player position.
  */
 const TYPE_ICON: Partial<Record<RoomType, string>> = {
-  start: 'door', elite: 'skull', treasure: 'chest', shop: 'shop', event: 'shrine', secret: 'star', boss: 'crown',
+  start: 'door', combat: 'strike', elite: 'skull', treasure: 'chest', shop: 'shop', event: 'shrine', secret: 'star', boss: 'crown',
 };
 const TYPE_COLOR: Record<RoomType, string> = {
   start: '#d9d0bd', combat: '#a3acc6', elite: '#ff8a5b', treasure: '#ffd36b', shop: '#ffd36b', event: '#ff4d6d', secret: '#c77dff', boss: '#ff3d62',
@@ -126,7 +126,8 @@ export function drawMap(ctx: CanvasRenderingContext2D, world: World, view: MapVi
     ctx.stroke();
     ctx.setLineDash([]);
     const key = TYPE_ICON[r.type];
-    if (key && (k === 'visited' || r.type === 'boss' || read)) {
+    // The rooms next door say what they hold (EXP-3): choosing a way is a choice only when the ways are told apart.
+    if (key && (r.type !== 'combat' || k === 'adjacent')) {
       const size = Math.max(10, Math.min(r.w, r.h) * view.scale * 0.42);
       proj(r.cx, r.cy, A);
       ctx.save();
@@ -223,7 +224,7 @@ export class MapScreen implements Screen {
       h('span', null, h('i', { style: { background: '#7cf3ff', borderRadius: '50%' } }), t('map.legend.current')),
       h('span', null, h('i', { style: { background: 'rgb(48, 44, 64)', border: '1px solid #a3acc6' } }), t('map.legend.cleared')),
       h('span', null, h('i', { style: { border: '1px dashed #a3acc6' } }), t('map.legend.uncleared')),
-      ...(['elite', 'treasure', 'shop', 'event', 'boss', ...(world.rooms.explore.floorRead && world.floor.rooms.some((r) => r.type === 'secret') ? ['secret'] : [])] as RoomType[]).map((rt) => h('span', { style: { color: TYPE_COLOR[rt] } }, t((rt === 'event' && world.run.explore ? 'map.legend.event' : `room.${rt}`) as StringKey))),
+      ...(['combat', 'elite', 'treasure', 'shop', 'event', 'boss', ...(world.rooms.explore.floorRead && world.floor.rooms.some((r) => r.type === 'secret') ? ['secret'] : [])] as RoomType[]).map((rt) => h('span', { style: { color: TYPE_COLOR[rt] } }, icon(TYPE_ICON[rt]!), t((rt === 'event' && world.run.explore ? 'map.legend.event' : `room.${rt}`) as StringKey))),
     );
     this.root = h('div', { class: 'map-screen dim' },
       h('div', { class: 'panel map-panel' },

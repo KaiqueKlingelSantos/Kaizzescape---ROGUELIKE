@@ -127,6 +127,14 @@ export const CHEST_REWARDS = {
 } as const;
 
 /** Room flow tuning (RoomDirector). */
+/** Group fights (docs/specs/GROUP_FIGHTS.md): only worlds that name squads use these. */
+export const ENCOUNTERS = {
+  /** Times the plain encounter budget a wave of a world with squads may spend. */
+  squadBudget: 1.8,
+  /** Most foes one wave brings. */
+  maxWave: 6,
+} as const;
+
 export const ROOMS = {
   /** Distance inside the room bounds the player must reach before doors seal. */
   lockInset: 1.3,
@@ -311,6 +319,8 @@ export const BOSS_RULES = {
     cross: { width: 2, warn: 1.5, doorClearance: 3 },
     /** A dash that would end over the chasm carries on for at most `dashCarry` m to reach ground. */
     dashCarry: 3,
+    /** With the start of the dash gone too, ground is looked for around it: up to `radius` m, in `directions` directions. */
+    groundSearch: { radius: 8, directions: 24 },
     /** Phase 3 sever: the marked Loom slot is cut for `duration` s; skipped while fewer than `minFilled` slots hold a sigil. */
     sever: { duration: 10, minFilled: 2 },
   },

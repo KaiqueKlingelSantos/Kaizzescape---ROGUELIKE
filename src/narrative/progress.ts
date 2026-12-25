@@ -55,6 +55,11 @@ export function bookPages(profile: Profile, chapter: ChapterDef): BookPage[] {
   return pages;
 }
 
+/** A newcomer's very first portal shows one page: the chapter waits for the next visit, after a first fight (NAR-3). */
+export function briefBook(profile: Profile): boolean {
+  return profile.runs === 0 && profile.chronicles.read.length === 0 && profile.openRun === null;
+}
+
 /** The story alone, as a portal or a hero's arrival opens it. */
 export function storyPages(chapter: ChapterDef): BookPage[] {
   return chapter.pages.map((def) => ({ id: def.id, def, sealed: false }));
@@ -100,6 +105,7 @@ export function markRevealed(profile: Profile, heroId: string): void {
 export function noteRun(profile: Profile, facts: RunFacts): void {
   const c = profile.chronicles;
   for (const id of facts.run.bossesDefeated) add(c.bosses, id);
+  for (const id of facts.bossesFelled ?? []) add(c.bosses, id);
   for (const id of facts.creaturesMet ?? []) add(c.creatures, id);
   for (const id of facts.secretBiomes ?? []) add(c.secrets, id);
   if (facts.run.roomsCleared > 0) c.heroRuns[facts.run.character.id] = (c.heroRuns[facts.run.character.id] ?? 0) + 1;

@@ -1,16 +1,41 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ACTOR_LOOK } from '../src/data/artDirection';
+import { ACTOR_LOOK, BOSS_SHOTS } from '../src/data/artDirection';
+import { BIOMES } from '../src/data/biomes';
+import { bossShotGeometry } from '../src/render/bossShots';
 import { applyActorShader, createActorUniforms } from '../src/render/actorShader';
 import { fieldSheet, fxClock, fxMaterial, glyphSheet, tailCone, waveSheet, type FxSurface } from '../src/render/fxMaterials';
 
-const SURFACES: FxSurface[] = ['wave', 'field', 'glyph', 'halo', 'tail'];
+const SURFACES: FxSurface[] = ['wave', 'field', 'glyph', 'halo', 'threat', 'tail'];
 type Shader = { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string };
 const compile = (m: THREE.Material, lib: { vertexShader: string; fragmentShader: string }): Shader => {
   const s: Shader = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
   m.onBeforeCompile(s as unknown as THREE.WebGLProgramParametersWithUniforms, undefined as unknown as THREE.WebGLRenderer);
   return s;
 };
+
+describe('hostile shots (KZS-085)', () => {
+  it('the glow is drawn from its far side only, so it can never cover the dark core', () => {
+    expect(fxMaterial('threat').side).toBe(THREE.BackSide);
+    expect(fxMaterial('halo').side).toBe(THREE.FrontSide);
+  });
+
+  it('every boss has its own silhouette, honest to its collision circle: at most twice as long, never wider', () => {
+    const biomes = BIOMES.filter((b) => b.id !== 'biome.hearth').map((b) => b.id);
+    expect(Object.keys(BOSS_SHOTS).sort()).toEqual(biomes.sort());
+    expect(new Set(Object.values(BOSS_SHOTS)).size).toBe(biomes.length);
+    for (const shot of Object.values(BOSS_SHOTS)) {
+      const g = bossShotGeometry(shot);
+      g.computeBoundingBox();
+      const { min, max } = g.boundingBox!;
+      expect(max.x, shot).toBeLessThanOrEqual(2.1);
+      expect(min.x, shot).toBeGreaterThanOrEqual(-2);
+      expect(Math.max(max.z, -min.z), shot).toBeLessThanOrEqual(1.15);
+      expect(g.getAttribute('normal'), shot).toBeDefined();
+      expect(g.getAttribute('position').count / 3, shot).toBeLessThan(260);
+    }
+  });
+});
 
 describe('magic surfaces', () => {
   it('patch the basic material: the shape reaches alpha, and every surface has its own program', () => {

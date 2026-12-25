@@ -61,7 +61,9 @@ function placementPoint(world: World, ox: number, oy: number, dirX: number, dirY
   const dx = world.aimPointX - p.x;
   const dy = world.aimPointY - p.y;
   if (world.map.solidAt(ox, oy)) return { x: p.x, y: p.y };
-  const want = Math.min(range, Math.max(1.2, length(dx, dy)));
+  // Measured from the hero, like the aim: the origin's lead would carry the spell that much past the cursor.
+  const lead = (ox - p.x) * dirX + (oy - p.y) * dirY;
+  const want = Math.min(range, Math.max(1.2, length(dx, dy)) - lead);
   const free = rayFreeDistance(world.map, ox, oy, dirX, dirY, want);
   return { x: ox + dirX * free, y: oy + dirY * free };
 }

@@ -1,5 +1,6 @@
 import type { Unsubscribe } from '../core/events';
 import type { RunFacts } from '../meta/progression';
+import type { SavedNotes } from '../save/openRun';
 import { TEAM_ENEMY } from '../sim/types';
 import type { World } from '../sim/world';
 
@@ -15,6 +16,7 @@ export class RunTracker {
   maxGold = 0;
   loomFilled = false;
   private readonly creatures = new Set<string>();
+  private readonly bosses = new Set<string>();
   private readonly secretBiomes = new Set<string>();
   private trackingRoom = -1;
   private hurtInRoom = false;
@@ -37,6 +39,8 @@ export class RunTracker {
     this.hurtInRoom = false;
     const ev = world.events;
     this.subs.push(
+      // Every boss, secret ones too: the run's own list holds only floor bosses, which achievements and times read.
+      ev.on('kill', (e) => { if (e.boss) this.bosses.add(e.enemyId); }),
       ev.on('roomLocked', (e) => { this.trackingRoom = e.room; this.hurtInRoom = false; }),
       ev.on('playerHurt', (e) => { if (e.amount > 0) this.hurtInRoom = true; }),
       ev.on('roomCleared', (e) => {
@@ -66,8 +70,26 @@ export class RunTracker {
     return {
       run: this.world.run, victory, secretsFound: this.secretsFound, flawlessRooms: this.flawlessRooms,
       shrinesAccepted: this.shrinesAccepted, maxGold: this.maxGold, loomFilled: this.loomFilled,
-      creaturesMet: [...this.creatures], secretBiomes: [...this.secretBiomes],
+      creaturesMet: [...this.creatures], secretBiomes: [...this.secretBiomes], bossesFelled: [...this.bosses],
     };
+  }
+
+  /** The counters as plain data, for a journey left open (save/openRun.ts). */
+  notes(): SavedNotes {
+    return {
+      secretsFound: this.secretsFound, flawlessRooms: this.flawlessRooms, shrinesAccepted: this.shrinesAccepted, maxGold: this.maxGold, loomFilled: this.loomFilled,
+      creatures: [...this.creatures], bosses: [...this.bosses], secretBiomes: [...this.secretBiomes],
+    };
+  }
+
+  restore(n: SavedNotes): this {
+    this.secretsFound = n.secretsFound;
+    this.flawlessRooms = n.flawlessRooms;
+    this.shrinesAccepted = n.shrinesAccepted;
+    this.maxGold = n.maxGold;
+    this.loomFilled = n.loomFilled;
+    for (const [set, ids] of [[this.creatures, n.creatures], [this.bosses, n.bosses], [this.secretBiomes, n.secretBiomes]] as const) for (const id of ids) set.add(id);
+    return this;
   }
 
   /** Stops listening to the current World (counters are kept). */

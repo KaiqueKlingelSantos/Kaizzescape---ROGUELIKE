@@ -1,3 +1,4 @@
+import { ROOMS } from '../src/data/balance';
 import { describe, expect, it } from 'vitest';
 import { TEAM_ENEMY } from '../src/sim/types';
 import { generateFloor, validateFloor } from '../src/world/dungeon';
@@ -107,12 +108,15 @@ describe('Interactables', () => {
     expect(heal.used).toBe(true);
   });
 
-  it('shrine costs 15% max HP (never lethal) and offers three relics; invalid picks are rejected', () => {
+  it('shrine closes when the price would take the last of the health; paid, it offers three relics; invalid picks are rejected', () => {
     const w = makeWorld(seedWith((s) => generateFloor(s, forest).rooms.some((r) => r.type === 'event')));
     const shrine = w.interactables.find((i) => i.kind === 'shrine')!;
     w.player.hp = 5;
+    expect(w.rooms.acceptShrine(shrine.id)).toBe(false);
+    expect(w.player.hp).toBe(5);
+    w.player.hp = 40;
     expect(w.rooms.acceptShrine(shrine.id)).toBe(true);
-    expect(w.player.hp).toBe(1);
+    expect(w.player.hp).toBe(40 - Math.round(w.player.maxHp * ROOMS.shrineHpCost));
     expect(shrine.choices).toHaveLength(3);
     expect(w.rooms.choose(shrine.id, 'relic.does_not_exist')).toBe(false);
     expect(w.rooms.choose(shrine.id, shrine.choices[0])).toBe(true);

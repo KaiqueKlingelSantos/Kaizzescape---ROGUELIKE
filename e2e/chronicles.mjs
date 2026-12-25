@@ -45,7 +45,8 @@ async function open(browser, o = {}) {
   page.on('requestfailed', (r) => errors.push(`request failed: ${r.url()}`));
   await page.goto(`${BASE}?debug=1&seed=8919`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__kzs);
-  if (o.patch) await page.evaluate((p) => window.__kzs.patchProfile(p), o.patch);
+  // A player who has fought once: a newcomer's very first portal shows one page (R3, checked by lessons.mjs).
+  await page.evaluate((p) => window.__kzs.patchProfile({ runs: 1, ...p }), o.patch ?? {});
   if (o.scale) await page.evaluate((k) => window.__kzs.stage.uiScale(k), o.scale);
   const state = () => page.evaluate(() => window.__kzs.state());
   const profile = () => page.evaluate(() => window.__kzs.profile());

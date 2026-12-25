@@ -9,6 +9,13 @@ export interface EncounterEntry {
   minDepth: number;
 }
 
+/** Foes written to fight together (docs/specs/GROUP_FIGHTS.md). */
+export interface Squads {
+  groups: ReadonlyArray<{ foes: readonly string[]; weight: number; minDepth: number }>;
+  /** Who joins a squad while the room's budget lasts. */
+  fillers: readonly string[];
+}
+
 export interface BiomeDef {
   id: string;
   name: string;
@@ -28,6 +35,12 @@ export interface BiomeDef {
     accent: number;
   };
   encounters: EncounterEntry[];
+  /** Waves are built from these groups instead of one foe at a time from `encounters` (which still names the elites). */
+  squads?: Squads;
+  /** Foes still standing when a room's next wave comes (0 when absent). */
+  nextWaveAt?: number;
+  /** Share of its gold a common foe drops here, so a crowd does not pay more than the few it replaced (1 when absent). */
+  foeGold?: number;
   bossId: string;
   /** Boss actors waiting in the floor's secret room (spec §3.2 "Secret"), if the biome has one. */
   secretBoss?: string[];
@@ -80,6 +93,19 @@ export const BIOMES: BiomeDef[] = [
       { enemyId: 'enemy.echo_thief', weight: 2, minDepth: 1 },
       { enemyId: 'enemy.carillon', weight: 1.6, minDepth: 2 },
     ],
+    squads: {
+      groups: [
+        { foes: ['enemy.crawler', 'enemy.crawler', 'enemy.crawler_half'], weight: 3, minDepth: 0 },
+        { foes: ['enemy.lamplighter', 'enemy.crawler', 'enemy.crawler_half'], weight: 4, minDepth: 0 }, // the light chills, the bones close in
+        { foes: ['enemy.echo_thief', 'enemy.crawler', 'enemy.crawler_half'], weight: 3, minDepth: 1 }, // chase the thief, or hold the line
+        { foes: ['enemy.lamplighter', 'enemy.lamplighter', 'enemy.crawler', 'enemy.crawler_half'], weight: 2.5, minDepth: 2 },
+        { foes: ['enemy.carillon', 'enemy.crawler', 'enemy.crawler_half'], weight: 2.5, minDepth: 2 }, // the toll stuns, the bones arrive
+        { foes: ['enemy.carillon', 'enemy.lamplighter', 'enemy.echo_thief'], weight: 1.5, minDepth: 3 },
+      ],
+      fillers: ['enemy.crawler_half', 'enemy.crawler_half', 'enemy.crawler'],
+    },
+    nextWaveAt: 1,
+    foeGold: 0.4,
     bossId: 'enemy.morvane',
     secretBoss: ['enemy.wax_ember', 'enemy.wax_tallow'],
     hazard: { name: 'Black Water', dps: 5, slow: 0.35 },
@@ -98,6 +124,20 @@ export const BIOMES: BiomeDef[] = [
       { enemyId: 'enemy.standard_bearer', weight: 2, minDepth: 1 },
       { enemyId: 'enemy.executioner', weight: 1.6, minDepth: 2 },
     ],
+    squads: {
+      groups: [
+        { foes: ['enemy.gargoyle', 'enemy.gargoyle', 'enemy.gargoyle'], weight: 2.5, minDepth: 0 },
+        { foes: ['enemy.shieldbearer', 'enemy.gargoyle', 'enemy.gargoyle'], weight: 4, minDepth: 0 }, // a wall below, wings above
+        { foes: ['enemy.standard_bearer', 'enemy.gargoyle', 'enemy.gargoyle'], weight: 3, minDepth: 1 },
+        { foes: ['enemy.standard_bearer', 'enemy.blood_hound', 'enemy.blood_hound'], weight: 2.5, minDepth: 2 }, // the banner first, or the pack never falls
+        { foes: ['enemy.standard_bearer', 'enemy.shieldbearer', 'enemy.gargoyle'], weight: 2.5, minDepth: 2 },
+        { foes: ['enemy.executioner', 'enemy.gargoyle', 'enemy.gargoyle'], weight: 2, minDepth: 2 },
+        { foes: ['enemy.executioner', 'enemy.shieldbearer', 'enemy.standard_bearer'], weight: 1.2, minDepth: 4 },
+      ],
+      fillers: ['enemy.gargoyle'],
+    },
+    nextWaveAt: 1,
+    foeGold: 0.6,
     bossId: 'enemy.hemora',
     hazard: { name: 'Bloodfont', dps: 10, slow: 0.15 },
     music: { root: 48, bpm: 104 },
@@ -115,6 +155,19 @@ export const BIOMES: BiomeDef[] = [
       { enemyId: 'enemy.bibliophage', weight: 2, minDepth: 1 },
       { enemyId: 'enemy.scribe', weight: 1.8, minDepth: 2 },
     ],
+    squads: {
+      groups: [
+        { foes: ['enemy.wandering_glyph', 'enemy.wandering_glyph', 'enemy.paper_bird', 'enemy.paper_bird'], weight: 4, minDepth: 0 },
+        { foes: ['enemy.prism_sentinel', 'enemy.wandering_glyph', 'enemy.paper_bird', 'enemy.paper_bird'], weight: 3.5, minDepth: 0 },
+        { foes: ['enemy.bibliophage', 'enemy.wandering_glyph', 'enemy.wandering_glyph'], weight: 2.5, minDepth: 1 }, // it brings the birds itself
+        { foes: ['enemy.scribe', 'enemy.wandering_glyph', 'enemy.paper_bird', 'enemy.paper_bird'], weight: 2.5, minDepth: 2 },
+        { foes: ['enemy.prism_sentinel', 'enemy.prism_sentinel', 'enemy.paper_bird', 'enemy.paper_bird'], weight: 1.8, minDepth: 2 }, // beams that cross
+        { foes: ['enemy.bibliophage', 'enemy.scribe', 'enemy.prism_sentinel'], weight: 1.2, minDepth: 4 },
+      ],
+      fillers: ['enemy.paper_bird', 'enemy.wandering_glyph'],
+    },
+    nextWaveAt: 1,
+    foeGold: 0.6,
     bossId: 'enemy.archivist',
     hazard: { name: 'Unstable Glyph', dps: 10, slow: 0 },
     music: { root: 52, bpm: 96 },
@@ -132,6 +185,19 @@ export const BIOMES: BiomeDef[] = [
       { enemyId: 'enemy.unthreaded_weaver', weight: 2, minDepth: 1 },
       { enemyId: 'enemy.broken_hourglass', weight: 1.8, minDepth: 2 },
     ],
+    squads: {
+      groups: [
+        { foes: ['enemy.inverse_shard', 'enemy.inverse_shard', 'enemy.inverse_shard'], weight: 3, minDepth: 0 },
+        { foes: ['enemy.light_devourer', 'enemy.inverse_shard', 'enemy.inverse_shard'], weight: 3.5, minDepth: 0 },
+        { foes: ['enemy.unthreaded_weaver', 'enemy.inverse_shard', 'enemy.inverse_shard'], weight: 3, minDepth: 1 }, // linked shards share their wounds
+        { foes: ['enemy.broken_hourglass', 'enemy.inverse_shard', 'enemy.inverse_shard'], weight: 2.5, minDepth: 2 }, // slowed, then pulled in
+        { foes: ['enemy.unthreaded_weaver', 'enemy.light_devourer', 'enemy.inverse_shard'], weight: 2, minDepth: 2 },
+        { foes: ['enemy.broken_hourglass', 'enemy.unthreaded_weaver', 'enemy.light_devourer'], weight: 1.2, minDepth: 4 },
+      ],
+      fillers: ['enemy.inverse_shard'],
+    },
+    nextWaveAt: 1,
+    foeGold: 0.5,
     bossId: 'enemy.unraveler',
     riftBoss: ['enemy.echo'],
     hazard: { name: 'Null Rift', dps: 15, slow: 0.1 },

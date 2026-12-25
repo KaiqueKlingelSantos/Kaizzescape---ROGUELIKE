@@ -16,6 +16,12 @@ export interface UiContext {
   applySettings(): void;
   /** Play: to the Weavers' Hearth, with the last hero played. */
   enterHearth(): void;
+  /** Continue: back to the journey left open, on the floor it was left on. */
+  continueRun(): void;
+  /** Play with a journey open: ends it, paid, and goes to the Hearth. */
+  giveUpOpenRun(): void;
+  /** Settings → Gameplay → "Show the hints again". */
+  restartLessons(): void;
   goToMenu(): void;
   openSettings(): void;
   openCredits(): void;

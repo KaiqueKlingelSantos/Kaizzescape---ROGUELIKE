@@ -252,12 +252,9 @@ async function gamepadFlow(browser) {
   await page.waitForTimeout(250);
   await press(GAMEPAD_INTERACT);
   await page.waitForSelector('.chronicle.opened');
-  // A reads the Forest's chronicle page by page; on the last one it begins the expedition.
-  for (let i = 0; i < 6; i++) {
-    await page.waitForFunction(() => document.querySelectorAll('.book > .spread').length === 1);
-    await press(0);
-    await page.waitForTimeout(200);
-  }
+  // A newcomer's first portal shows one page of the chronicle: A begins the expedition from it (R3).
+  await page.waitForFunction(() => document.querySelectorAll('.book > .spread').length === 1);
+  await press(0);
   s = await waitState(state, (x) => x.state === 'run' && x.hub === false, 8000);
   check('gamepad: A goes menu → Hearth → hero select → Hearth → seam → expedition', s.state === 'run' && s.hub === false, `${s.state} · ${s.expedition}`);
   const start = await state();
@@ -484,7 +481,7 @@ async function expeditionFlow(browser) {
     if (await page.locator('.chronicle.opened').count()) return 'chronicle';
     return page.locator('[data-seam-state]').getAttribute('data-seam-state');
   };
-  const close = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(350); };
+  const close = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(350); await page.waitForFunction(() => !document.querySelector('.chronicle, .seam-panel')); }; // a book takes a moment to shut
   await page.waitForTimeout(800);
   await playToHearth(page, state);
   const forest = await seam('forgotten_forest');
@@ -509,10 +506,16 @@ async function expeditionFlow(browser) {
   await page.click('#btn-result-hearth');
   s = await waitState(state, (x) => x.state === 'run' && x.hub === true, 8000);
   check('results return to the Hearth', s.hub === true, `${s.state} · ${s.biome}`);
+  // The first visit showed one page: the whole chapter opens now, and the panel once it has been read (R3).
+  const whole = await seam('forgotten_forest');
+  const pages = await page.locator('.book-marks > i').count();
+  await page.evaluate(() => { const c = window.__kzs.profile().chronicles; window.__kzs.patchProfile({ chronicles: { ...c, read: ['biome.forgotten_forest'] } }); });
+  await close();
   const cleared = await seam('forgotten_forest');
   await close();
   const next = await seam('abyssal_catacombs');
   await close();
+  check('back from the first fight, the Forest tells its whole chapter', whole === 'chronicle' && pages > 1, `${whole}, ${pages} pages`);
   check('the Forest seam shows its panel, and the Catacombs open with their own chronicle', cleared === 'cleared' && next === 'chronicle', `${cleared}, ${next}`);
 
   await station(page, 'station.forge');
@@ -545,7 +548,7 @@ async function expeditionFlow(browser) {
   const moved = await state();
   check('closing the Star Table hands the controls back', moved.screens === 0 && Math.hypot(moved.px - at.px, moved.py - at.py) > 0.5, `moved ${Math.hypot(moved.px - at.px, moved.py - at.py).toFixed(2)} m`);
 
-  // Leaving the page mid-run ends it like "Abandon": it counts, pays what it earned and is saved.
+  // Leaving the page mid-run keeps the journey open; starting anew from the menu ends it, counted and paid (UX-2).
   await seam('abyssal_catacombs');
   await page.click('#btn-book-skip');
   s = await waitState(state, (x) => x.state === 'run' && x.hub === false, 8000);
@@ -554,8 +557,12 @@ async function expeditionFlow(browser) {
   await page.waitForFunction(() => !!window.__kzs);
   await page.waitForTimeout(800);
   const kept = await profile();
-  check('after a reload the clears, the gear and the interrupted run are kept', kept.biomesCleared.join() === 'biome.forgotten_forest' && kept.hearth['forge.honed_needle'] === 1 && kept.runs === 2 && kept.history.at(-1).victory === false, `runs ${kept.runs} · ${JSON.stringify(kept.hearth)}`);
-  await playToHearth(page, state);
+  check('after a reload the clears and the gear are kept, and the interrupted run is open', kept.biomesCleared.join() === 'biome.forgotten_forest' && kept.hearth['forge.honed_needle'] === 1 && kept.runs === 1 && kept.openRun?.start.plan[0].biomeId === 'biome.abyssal_catacombs', `runs ${kept.runs} · ${JSON.stringify(kept.hearth)}`);
+  await page.click('#btn-new-run');
+  await page.click('.modal .btn.danger');
+  await waitState(state, (x) => x.state === 'run' && x.hub === true, 15000);
+  const ended = await profile();
+  check('starting anew ends it: counted as a defeat, nothing left open', ended.runs === 2 && ended.history.at(-1).victory === false && ended.openRun === null, `runs ${ended.runs}`);
   check('after a reload the Catacombs seam is still open', (await seam('abyssal_catacombs')) === 'open');
   check('no console errors in the expedition loop', errors.length === 0, errors.slice(0, 3).join(' | '));
   await page.close();

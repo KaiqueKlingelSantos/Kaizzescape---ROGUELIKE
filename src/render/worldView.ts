@@ -1,3 +1,4 @@
+import { BossFraming } from './bossFraming';
 import { SYNERGY_VFX } from '../data/spellVfx';
 import { getSynergy } from '../data/synergies';
 import type * as THREE from 'three';
@@ -76,6 +77,7 @@ export class WorldView {
   private readonly bossBursts = [0, 1].map(() => ({ active: false, wait: 0, x: 0, y: 0, color: 0 }));
   /** Boss intro camera pull (art bible §8.2): target, seconds elapsed (negative = off). */
   private readonly pull = { x: 0, y: 0, t: -1 };
+  private readonly bossFrame = new BossFraming();
   private lockedRoom = -1;
 
   /** `heroTemplate`: the run hero's authored file once loaded (render/heroAssetLoader.ts), else the procedural hero. */
@@ -575,6 +577,9 @@ export class WorldView {
     const shift = -(this.framingNow - 0.5) * this.r.iso.viewWidth;
     let ox = this.cameraOffset.x + this.r.iso.right.x * shift;
     let oy = this.cameraOffset.y + this.r.iso.right.y * shift;
+    this.bossFrame.update(dt, w);
+    ox += this.bossFrame.x;
+    oy += this.bossFrame.y;
     if (this.pull.t >= 0) {
       // Boss intro: ease part of the way toward the boss room center and back (never takes control).
       const total = FEEDBACK.bossCard.maxIntro;
@@ -582,7 +587,8 @@ export class WorldView {
       if (this.pull.t >= total) this.pull.t = -1;
       else {
         const wgt = Math.min(1, this.pull.t / 0.4, (total - this.pull.t) / 0.5);
-        const e = wgt * wgt * (3 - 2 * wgt);
+        // The fight's own framing takes over from the pull as it fades in.
+        const e = wgt * wgt * (3 - 2 * wgt) * (1 - this.bossFrame.weight);
         let px = (this.pull.x - p.x) * FEEDBACK.bossPull.fraction;
         let py = (this.pull.y - p.y) * FEEDBACK.bossPull.fraction;
         const m = Math.hypot(px, py);
@@ -601,7 +607,7 @@ export class WorldView {
         b.active = false;
       }
     }
-    this.r.iso.update(dt, p.x + ox, p.y + oy, aimX, aimY);
+    this.r.iso.update(dt, p.x + ox, p.y + oy, aimX + this.bossFrame.x, aimY + this.bossFrame.y, this.bossFrame.lookAhead);
     this.r.followLight(this.r.iso.focusX, this.r.iso.focusY);
     this.level.expireWarnings(this.world.time);
     this.level.update(dt);

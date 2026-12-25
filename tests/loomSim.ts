@@ -102,7 +102,7 @@ export function simulateLoom(loom: ReadonlyArray<string | null>, o: LoomSimOptio
     const aim = foes[0].a;
     if (measuring && (hasStatus(aim, 'frozen') || hasStatus(aim, 'stunned'))) lockedTicks++;
     w.update(DT, {
-      moveX: 0, moveY: 0, aimX: aim.x, aimY: aim.y, castHeld: true, strikePressed: false,
+      moveX: 0, moveY: 0, aimX: aim.x, aimY: aim.y, castHeld: true, castPressed: false, strikePressed: false,
       dashPressed: !!o.dashEvery && t % o.dashEvery === 0, interactPressed: false,
     });
     peak = Math.max(peak, w.activeProjectiles + w.orbitals.length + w.traps.length + w.areas.length);

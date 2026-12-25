@@ -134,7 +134,7 @@ export class IsoCamera {
   }
 
   /** Smoothly follows a point with a look-ahead toward the aim point (frame-rate independent). */
-  update(dt: number, targetX: number, targetY: number, aimX: number, aimY: number): void {
+  update(dt: number, targetX: number, targetY: number, aimX: number, aimY: number, lookAhead = 1): void {
     this.time += dt;
     let lx = (aimX - targetX) * ISO.lookAhead;
     let ly = (aimY - targetY) * ISO.lookAhead;
@@ -143,6 +143,8 @@ export class IsoCamera {
       lx = (lx / ll) * ISO.lookAheadMax;
       ly = (ly / ll) * ISO.lookAheadMax;
     }
+    lx *= lookAhead;
+    ly *= lookAhead;
     const k = 1 - Math.exp(-ISO.followSharpness * dt);
     this.focusX += (targetX + lx - this.focusX) * k;
     this.focusY += (targetY + ly - this.focusY) * k;

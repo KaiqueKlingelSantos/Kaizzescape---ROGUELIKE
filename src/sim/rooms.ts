@@ -120,7 +120,8 @@ export class RoomDirector {
       }
       return;
     }
-    if (w.aliveEnemiesInRoom(room.index) > 0) {
+    const standing = w.aliveEnemiesInRoom(room.index);
+    if (standing > (st.wave < room.waves.length ? w.biome.nextWaveAt ?? 0 : 0)) {
       st.waveDelay = ROOMS.waveDelay;
       return;
     }
@@ -427,13 +428,21 @@ export class RoomDirector {
     }
   }
 
-  /** Shrine offering: pay a share of max HP (never lethal) to be offered three relics. */
+  /** What the shrine asks, and whether the hero has more health than that (it closes otherwise, KZS-088). */
+  shrineOffer(): { cost: number; open: boolean } {
+    const p = this.world.player;
+    const cost = Math.round(p.maxHp * ROOMS.shrineHpCost);
+    return { cost, open: p.hp > cost };
+  }
+
+  /** Shrine offering: pay a share of max HP to be offered three relics. Refused unless health is above the price. */
   acceptShrine(id: number): boolean {
     const w = this.world;
     const it = this.interactableById(id);
     if (!it || it.kind !== 'shrine' || it.used || it.paid) return false;
-    const cost = Math.round(w.player.maxHp * ROOMS.shrineHpCost);
-    w.player.hp = Math.max(1, w.player.hp - cost);
+    const { cost, open } = this.shrineOffer();
+    if (!open) return false;
+    w.player.hp -= cost;
     w.events.emit('playerHurt', { amount: cost, hp: w.player.hp });
     it.paid = true;
     it.choices = w.run.rollRelicChoices(3);

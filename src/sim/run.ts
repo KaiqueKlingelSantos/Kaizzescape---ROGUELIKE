@@ -10,6 +10,7 @@ import { getPath, onPath, pathsOf } from '../data/sigilPaths';
 import { availableFusions, fusionOf, type FusionRecipe } from '../data/fusions';
 import { Rng, streamFor } from '../core/rng';
 import { compileLoom, type CompileResult } from '../magic/compiler';
+import { RUN_COUNTS, type SavedRun } from '../save/openRun';
 
 /**
  * What a run starts with beyond the hero's own kit (spec HUB_AND_PROGRESSION D4b, §4.2–§4.3): an expedition's
@@ -85,6 +86,8 @@ export class RunState {
   severedSlot: number | null = null;
   /** Paths taken this run, by sigil id (data/sigilPaths.ts). */
   readonly paths = new Map<string, string>();
+  /** The run as the current floor began, kept by `worldForRun`: what "Continue" goes back to. */
+  floorStart: SavedRun | null = null;
   compiled: CompileResult;
   private stats: PlayerStats;
   private readonly unlocked: Set<string>;
@@ -113,6 +116,38 @@ export class RunState {
 
   getStats(): PlayerStats {
     return this.stats;
+  }
+
+  /** The run as plain data (save/openRun.ts). */
+  snapshot(): SavedRun {
+    return {
+      seed: this.seed, character: this.character.id, plan: this.plan.map((f) => ({ ...f })), rng: this.lootRng.getState(),
+      explore: this.explore, riftOpen: this.riftOpen, gold: this.gold, bag: [...this.bag], loom: [...this.loom], relics: [...this.relics],
+      paths: [...this.paths.values()], fusionsMade: [...this.fusionsMade], bossesDefeated: [...this.bossesDefeated], eventsSeen: [...this.eventsSeen],
+      startSigils: this.startChoices.sigil, startRelics: this.startChoices.relic, carryHp: this.carryHp,
+      counts: Object.fromEntries(RUN_COUNTS.map((k) => [k, this[k]])) as SavedRun['counts'],
+    };
+  }
+
+  /** Puts a run just made for the same seed, hero and plan back where `s` left it. */
+  restore(s: SavedRun): this {
+    for (const k of RUN_COUNTS) this[k] = s.counts[k];
+    this.lootRng.setState(s.rng);
+    this.explore = s.explore;
+    this.riftOpen = s.riftOpen;
+    this.gold = s.gold;
+    this.bag = [...s.bag];
+    this.loom = [...s.loom];
+    this.relics = [...s.relics];
+    this.carryHp = s.carryHp;
+    this.startChoices.sigil = s.startSigils;
+    this.startChoices.relic = s.startRelics;
+    this.paths.clear();
+    for (const id of s.paths) this.paths.set(getPath(id).sigil, id);
+    for (const [list, saved] of [[this.fusionsMade, s.fusionsMade], [this.bossesDefeated, s.bossesDefeated], [this.eventsSeen, s.eventsSeen]] as const) list.splice(0, list.length, ...saved);
+    this.recomputeStats();
+    this.recompile();
+    return this;
   }
 
   /** True once any boss has fallen this run. */

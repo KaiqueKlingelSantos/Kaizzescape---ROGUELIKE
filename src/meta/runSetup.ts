@@ -2,9 +2,10 @@ import { noteRun } from '../narrative/progress';
 import { EXPEDITION, expeditionPlan, SEAM_BY_BIOME } from '../data/hearth';
 import type { FloorPlan } from '../data/runPlan';
 import type { Profile } from '../save/save';
+import type { OpenRun, SavedRun } from '../save/openRun';
 import { RunState, type RunKit } from '../sim/run';
 import { completeExpedition, expeditionKit, hearthModifiers, seamOpen, traversalKit, type ExpeditionResult } from './hearth';
-import { applyRun, metaModifiers, metaUnlockedSigils, previousLoomOf, riftOpenFor, type RunFacts, type RunOutcome } from './progression';
+import { applyRun, metaModifiers, metaUnlockedSigils, previousLoomOf, riftOpenFor, runEchoes, type RunFacts, type RunOutcome } from './progression';
 
 /**
  * How a profile starts and ends a run (spec `docs/specs/HUB_AND_PROGRESSION.md` §3, §4.4): the one place where the
@@ -30,6 +31,29 @@ export function makeExpeditionRun(profile: Profile, characterId: string, seed: n
   return makeRun(profile, characterId, seed, expeditionKit(profile, biomeId), expeditionPlan(biomeId));
 }
 
+/** The run of an open journey, as the floor it was left on began. */
+export function resumeRun(profile: Profile, saved: SavedRun): RunState {
+  const run = makeRun(profile, saved.character, saved.seed, { gold: 0, catalysts: 0, extraLoomSlots: 0, sigilChoices: 0, relicChoices: 0 }, saved.plan);
+  return run.restore(saved);
+}
+
+/** What an open journey pays when it is given up instead of continued. */
+export function openRunEchoes(open: OpenRun): number {
+  return runEchoes(savedAsRun(open.now));
+}
+
+function savedAsRun(saved: SavedRun): RunState {
+  return new RunState(saved.seed, saved.character, [], [], 0, saved.plan).restore(saved);
+}
+
+/** Ends the profile's open journey, if any: it is paid like an abandoned run, or like the win it was one step from. */
+export function settleOpenRun(profile: Profile): SettledRun | null {
+  const open = profile.openRun;
+  if (!open) return null;
+  const { creatures, bosses, ...notes } = open.nowNotes;
+  return settleRun(profile, { run: savedAsRun(open.now), victory: open.won, ...notes, creaturesMet: creatures, bossesFelled: bosses });
+}
+
 export interface SettledRun {
   outcome: RunOutcome;
   /** What the expedition opened and paid on top of the run's own Echoes; null for the Traversal. */
@@ -41,6 +65,7 @@ export interface SettledRun {
 
 /** Applies a finished run to the profile once: stats, Echoes and unlocks, then the seam it came through. */
 export function settleRun(profile: Profile, facts: RunFacts): SettledRun {
+  profile.openRun = null; // paid and closed in the same write
   const biomeId = facts.run.expeditionBiome;
   const outcome = applyRun(profile, facts);
   noteRun(profile, facts);

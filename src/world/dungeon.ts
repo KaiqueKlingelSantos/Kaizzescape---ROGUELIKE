@@ -1,4 +1,5 @@
 import { Rng, streamFor } from '../core/rng';
+import { ENCOUNTERS } from '../data/balance';
 import type { BiomeDef } from '../data/biomes';
 import { getEnemy, type Archetype } from '../data/enemies';
 import { EXPLORE, EXPLORE_DEFAULT, type ExploreTable } from '../data/exploration';
@@ -416,6 +417,27 @@ function rollWave(biome: BiomeDef, depth: number, budget: number, rng: Rng): str
   return picked;
 }
 
+/** One wave of `biome`: a squad and its fillers where the world has them, else foes picked one at a time. */
+function rollGroup(biome: BiomeDef, depth: number, budget: number, scaled: boolean, rng: Rng): string[] {
+  const squads = biome.squads;
+  if (!squads) return rollWave(biome, depth, budget, rng);
+  const price = (ids: readonly string[]) => ids.reduce((sum, id) => sum + getEnemy(id).cost, 0);
+  const open = squads.groups.filter((g) => g.minDepth <= depth);
+  const purse = scaled ? budget * ENCOUNTERS.squadBudget : budget;
+  let fits = open.filter((g) => price(g.foes) <= purse);
+  if (fits.length === 0) fits = [open.reduce((a, b) => (price(b.foes) < price(a.foes) ? b : a))];
+  const wave = [...fits[rng.weightedIndex(fits.map((g) => g.weight))].foes];
+  if (!scaled) return wave;
+  for (let left = purse - price(wave); wave.length < ENCOUNTERS.maxWave;) {
+    const joins = squads.fillers.filter((id) => getEnemy(id).cost <= left);
+    if (joins.length === 0) break;
+    const id = rng.pick(joins);
+    wave.push(id);
+    left -= getEnemy(id).cost;
+  }
+  return wave;
+}
+
 function assignSpawns(room: Room, enemyIds: string[], eliteFirst: boolean, rng: Rng): SpawnSlot[] {
   const points = rng.shuffle([...room.spawnPoints]);
   return enemyIds.map((enemyId, i) => {
@@ -427,7 +449,7 @@ function assignSpawns(room: Room, enemyIds: string[], eliteFirst: boolean, rng: 
 
 /** One more wave for a fight room, as strong as its second one (an event's harder next fight, sim/explore.ts). */
 export function addWave(room: Room, biome: BiomeDef, rng: Rng): void {
-  room.waves.push(assignSpawns(room, rollWave(biome, room.depth, encounterBudget(room.depth, 'combat') * SECOND_WAVE, rng), false, rng));
+  room.waves.push(assignSpawns(room, rollGroup(biome, room.depth, encounterBudget(room.depth, 'combat') * SECOND_WAVE, true, rng), false, rng));
 }
 
 /** An elite joins the room's first wave. */
@@ -451,13 +473,13 @@ function populate(map: TileMap, rooms: Room[], biome: BiomeDef, seed: number, se
     const budget = encounterBudget(room.depth, room.type);
     if (room.type === 'combat') {
       room.waves = [
-        assignSpawns(room, rollWave(biome, room.depth, budget * 0.55, encounterRng), false, encounterRng),
-        assignSpawns(room, rollWave(biome, room.depth, budget * SECOND_WAVE, encounterRng), false, encounterRng),
+        assignSpawns(room, rollGroup(biome, room.depth, budget * 0.55, true, encounterRng), false, encounterRng),
+        assignSpawns(room, rollGroup(biome, room.depth, budget * SECOND_WAVE, true, encounterRng), false, encounterRng),
       ];
       room.reward = (['sigil', 'sigil', 'gold', 'gold', 'heal'] as RewardType[])[rewardRng.int(0, 5)];
     } else if (room.type === 'elite') {
       const eliteId = pickElite(biome, room.depth, encounterRng);
-      room.waves = [assignSpawns(room, [eliteId, ...rollWave(biome, room.depth, budget * 0.7, encounterRng)], true, encounterRng)];
+      room.waves = [assignSpawns(room, [eliteId, ...rollGroup(biome, room.depth, budget * 0.7, false, encounterRng)], true, encounterRng)];
       room.reward = 'relic';
     } else if (room.type === 'boss') {
       // A two-actor boss (the Hollow Sovereign's Crown and Mantle) enters together; the partner stands below.

@@ -12,6 +12,7 @@ export function generateRunFloor(run: RunState): Floor {
 
 /** A fresh simulation of the run's current floor. */
 export function worldForRun(run: RunState): World {
+  run.floorStart = run.snapshot();
   return new World(generateRunFloor(run), run);
 }
 

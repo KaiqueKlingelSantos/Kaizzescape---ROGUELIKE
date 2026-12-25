@@ -1,3 +1,5 @@
+import { LESSON_IDS } from '../data/lessons';
+import { sanitizeOpenRun, type OpenRun } from './openRun';
 import { checksum, type Envelope } from './envelope';
 import { ACTIONS, cloneBindings, DEFAULT_BINDINGS, type Bindings } from '../input/input';
 import { QUALITY_PRESETS, type QualityPreset } from '../data/quality';
@@ -86,6 +88,10 @@ export interface Profile {
   lastCharacter: string | null;
   /** What the codex knows (spec docs/chronicles/CHRONICLES_SPEC.md §5). */
   chronicles: ChroniclesSave;
+  /** The journey left before its end, to continue or be paid for (save/openRun.ts); null when none is open. */
+  openRun: OpenRun | null;
+  /** What the hints have taught, by lesson id (data/lessons.ts). */
+  lessons: string[];
   settings: Settings;
 }
 
@@ -118,8 +124,13 @@ export function defaultProfile(language: Language = 'en'): Profile {
     echoes: 0, totalEchoes: 0, runs: 0, wins: 0, bestTime: 0, totalKills: 0, unlockedCharacters: ['char.kaizz'],
     constellation: [], discoveredSigils: [], discoveredRelics: [], achievements: [], history: [],
     biomesCleared: [], biomeBest: {}, seamsEntered: [], hearth: {}, lastCharacter: null,
-    chronicles: { read: [], seen: [], heroesRevealed: [], bosses: [], creatures: [], secrets: [], heroRuns: {} }, settings: defaultSettings(language),
+    chronicles: { read: [], seen: [], heroesRevealed: [], bosses: [], creatures: [], secrets: [], heroRuns: {} }, openRun: null, lessons: [], settings: defaultSettings(language),
   };
+}
+
+/** A new player's progress with this player's settings: erasing progress must not switch off what protects or fits them. */
+export function freshProgress(profile: Profile): Profile {
+  return { ...defaultProfile(profile.settings.language), settings: { ...profile.settings, bindings: cloneBindings(profile.settings.bindings) } };
 }
 
 export interface KeyValueStore {
@@ -210,6 +221,10 @@ export class SaveStore {
   damagedSaveKept = false;
   /** A newer save could not be set aside (storage full): saving would destroy it, so nothing is written. */
   private blocked = false;
+  /** The save as this game last read or wrote it: any other text there now was written by another window (KZS STB-3). */
+  private known: string | null = null;
+  /** Another window has saved since: this one no longer writes, or it would erase that progress. */
+  superseded = false;
 
   constructor(private readonly store: KeyValueStore) {}
 
@@ -258,6 +273,8 @@ export class SaveStore {
 
   load(fallbackLanguage: Language = 'en'): Profile {
     this.keepNewerSave();
+    this.known = this.store.getItem(KEY);
+    this.superseded = false;
     const main = this.parse(this.store.getItem(KEY));
     if (main) { this.lastLoadSource = 'main'; return main; }
     const backup = this.parse(this.store.getItem(BACKUP_KEY));
@@ -284,8 +301,11 @@ export class SaveStore {
       const body = JSON.stringify(profile);
       const env: Envelope = { format: 'kzs', version: SAVE_VERSION, savedAt: new Date().toISOString(), checksum: checksum(body), data: JSON.parse(body) };
       const previous = this.store.getItem(KEY);
+      if (this.writtenElsewhere(previous)) throw new Error('another window has saved since');
       if (previous && this.parse(previous)) this.store.setItem(BACKUP_KEY, previous);
-      this.store.setItem(KEY, JSON.stringify(env));
+      const text = JSON.stringify(env);
+      this.store.setItem(KEY, text);
+      this.known = text;
       return true;
     } catch (e) {
       this.lastError = (e as Error).message;
@@ -293,7 +313,20 @@ export class SaveStore {
     }
   }
 
+  /** Looks for progress another window has saved since this one last read or wrote. */
+  checkSuperseded(): boolean {
+    return this.superseded || this.writtenElsewhere(this.store.getItem(KEY));
+  }
+
+  private writtenElsewhere(raw: string | null): boolean {
+    // Only a save that can be read is worth protecting; a removed or broken one is simply written again.
+    if (raw !== this.known && this.parse(raw)) this.superseded = true;
+    return this.superseded;
+  }
+
   reset(): void {
+    this.known = null;
+    this.superseded = false;
     this.store.removeItem(KEY);
     this.store.removeItem(BACKUP_KEY);
   }
@@ -327,6 +360,9 @@ function sanitize(d: Record<string, unknown>): Profile {
     hearth: sanitizeHearth(d.hearth),
     lastCharacter: typeof d.lastCharacter === 'string' && CHARACTER_BY_ID.has(d.lastCharacter) ? d.lastCharacter : null,
     chronicles: sanitizeChronicles(d.chronicles),
+    openRun: sanitizeOpenRun(d.openRun),
+    // A player from before the hints has learned the game without them.
+    lessons: Array.isArray(d.lessons) ? unique(strs(d.lessons, []).filter((id) => (LESSON_IDS as readonly string[]).includes(id))) : count(d.runs) > 0 ? [...LESSON_IDS] : [],
     settings: {
       master: range(s.master, ds.master, 0, 1), music: range(s.music, ds.music, 0, 1), sfx: range(s.sfx, ds.sfx, 0, 1), ui: range(s.ui, ds.ui, 0, 1),
       shake: range(s.shake, ds.shake, 0, 1.5), hitStop: typeof s.hitStop === 'boolean' ? s.hitStop : ds.hitStop,

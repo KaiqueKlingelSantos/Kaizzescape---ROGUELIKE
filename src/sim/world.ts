@@ -37,12 +37,14 @@ export interface SimInput {
   aimX: number;
   aimY: number;
   castHeld: boolean;
+  /** Cast went down this step: a tap shorter than the Loom's pause still fires (it is buffered like a dash). */
+  castPressed: boolean;
   strikePressed: boolean;
   dashPressed: boolean;
   interactPressed: boolean;
 }
 
-export const EMPTY_INPUT: SimInput = { moveX: 0, moveY: 0, aimX: 0, aimY: 1, castHeld: false, strikePressed: false, dashPressed: false, interactPressed: false };
+export const EMPTY_INPUT: SimInput = { moveX: 0, moveY: 0, aimX: 0, aimY: 1, castHeld: false, castPressed: false, strikePressed: false, dashPressed: false, interactPressed: false };
 
 const PROJECTILE_POOL = COMBAT.globalProjectileCap;
 /** `input` without the Interact press (allocates only on that rare press). */
@@ -392,7 +394,7 @@ export class World {
       if (summoner) summoner.summonCount = Math.max(0, summoner.summonCount - 1);
     }
     this.events.emit('kill', { x: a.x, y: a.y, enemyId: def.id, elite: a.elite, boss, actorId: a.id, color: def.accent });
-    this.dropGold(a.x, a.y, def.gold * (a.elite ? ELITE_AFFIX.goldMul : 1) * this.stats.goldMul * this.run.floorGoldMul());
+    this.dropGold(a.x, a.y, def.gold * (a.elite ? ELITE_AFFIX.goldMul : boss ? 1 : this.biome.foeGold ?? 1) * this.stats.goldMul * this.run.floorGoldMul());
     if (this.rngCombat.next() < (a.elite ? 0.6 : 0.06)) this.dropPickup('heal', a.x, a.y, 12);
     onEnemyKilled(this, a);
     if (boss) this.rooms.onBossKilled(a);
@@ -478,7 +480,8 @@ export class World {
     l.dashPressed ||= input.dashPressed;
     l.strikePressed ||= input.strikePressed;
     l.interactPressed ||= input.interactPressed;
-    this.pressLatched = l.dashPressed || l.strikePressed || l.interactPressed;
+    l.castPressed ||= input.castPressed;
+    this.pressLatched = l.castPressed || l.dashPressed || l.strikePressed || l.interactPressed;
   }
 
   /** The live input of this tick plus the presses made during the hit stop that just ended (a reused object). */
@@ -488,7 +491,8 @@ export class World {
     m.dashPressed ||= l.dashPressed;
     m.strikePressed ||= l.strikePressed;
     m.interactPressed ||= l.interactPressed;
-    l.dashPressed = l.strikePressed = l.interactPressed = false;
+    m.castPressed ||= l.castPressed;
+    l.castPressed = l.dashPressed = l.strikePressed = l.interactPressed = false;
     this.pressLatched = false;
     return m;
   }
@@ -503,6 +507,7 @@ export class World {
     c.dashPressed = input.dashPressed;
     c.interactPressed = input.interactPressed;
     c.castHeld = false;
+    c.castPressed = false;
     c.strikePressed = false;
     return c;
   }

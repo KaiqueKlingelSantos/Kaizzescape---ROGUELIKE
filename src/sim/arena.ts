@@ -4,7 +4,7 @@ import { inflictStatus, applyDamage, makePacket } from '../combat/damage';
 import { BOSS_RULES, ENEMY_RULES } from '../data/balance';
 import type { AttackDef, RingWaveSpec } from '../data/enemies';
 import type { Room } from '../world/dungeon';
-import { Tile } from '../world/tilemap';
+import { Tile, type TileMap } from '../world/tilemap';
 import { TEAM_ENEMY, type Actor, type DamagePacket, type Projectile, type TimeBubble } from './types';
 import type { World } from './world';
 import { damageMulOf } from './enemyRules';
@@ -433,7 +433,8 @@ export function warnThenRift(world: World, room: Room, tiles: number[], delay: n
 
 /**
  * The dash may cross the chasm but never ends over it: carry on along the dash for up to `dashCarry` m to reach
- * ground, else land back at (fallbackX, fallbackY), where the dash started.
+ * ground, else land back at (fallbackX, fallbackY), where the dash started. A cut under the hero opens the moment they
+ * leave it, so the start may be chasm by then (KZS-080): the nearest ground to it takes them instead.
  */
 export function settleAfterDash(world: World, a: Actor, dirX: number, dirY: number, fallbackX: number, fallbackY: number): void {
   const map = world.map;
@@ -454,6 +455,26 @@ export function settleAfterDash(world: World, a: Actor, dirX: number, dirY: numb
   a.y = fallbackY;
   a.vx = 0;
   a.vy = 0;
+  if (!map.circleFree(a.x, a.y, a.radius, map.walkablePredicate)) moveToGround(map, a);
+}
+
+/** Moves `a` to the nearest ground it could have dashed to in a straight line (never across a wall or a shut door). */
+function moveToGround(map: TileMap, a: Actor): void {
+  const { x, y } = a;
+  const { radius, directions } = BOSS_RULES.unraveler.groundSearch;
+  for (let d = 0.25; d <= radius; d += 0.25) {
+    for (let i = 0; i < directions; i++) {
+      const ang = (i / directions) * Math.PI * 2;
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      if (!map.circleFree(x + dx * d, y + dy * d, a.radius, map.walkablePredicate)) continue;
+      let open = true;
+      for (let s = 0.5; s < d && open; s += 0.5) open = map.dashablePredicate(map.get(Math.floor(x + dx * s), Math.floor(y + dy * s)));
+      if (!open) continue;
+      a.x = x + dx * d;
+      a.y = y + dy * d;
+      return;
+    }
+  }
 }
 
 // ------------------------------------------------------------------ the Sovereign's throne

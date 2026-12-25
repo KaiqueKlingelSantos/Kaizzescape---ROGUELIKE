@@ -336,7 +336,7 @@ export class LoomScreen implements Screen {
 }
 
 /** "Ice on a Burning foe": what sets a reaction off, in the words of the game. */
-function reactionRecipe(r: ReactionDef): string {
+export function reactionRecipe(r: ReactionDef): string {
   const status = t(`status.${r.requires}` as StringKey);
   if (r.incoming === '*') return t('loom.recipeAny', { status });
   return t('loom.recipe', { list: r.incoming.map((e) => contentName(`sigil.element.${e}`, ELEMENTS[e].name)).join(' / '), status });

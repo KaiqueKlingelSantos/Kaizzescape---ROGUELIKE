@@ -10,16 +10,21 @@ import '@fontsource/eb-garamond/600-italic.css';
 import '../ui/styles.css';
 import '../ui/chronicles/chronicles.css';
 import { AudioEngine } from '../audio/audio';
-import { ECONOMY, ROOMS } from '../data/balance';
+import { ECONOMY } from '../data/balance';
 import { BIOME_BY_ID } from '../data/biomes';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { bossTitleOf, getEnemy } from '../data/enemies';
 import { Autopilot } from '../dev/autopilot';
 import { Stage } from '../dev/stage';
 import { cloneBindings, InputManager } from '../input/input';
+import { PAD_AIM, padAim } from '../input/padAim';
 import { enterSeam, seamOpen, traversalOpen } from '../meta/hearth';
 import { characterUnlocked, metaModifiers, metaUnlockedSigils } from '../meta/progression';
-import { makeExpeditionRun, makeTraversalRun, settleRun } from '../meta/runSetup';
+import { makeExpeditionRun, makeTraversalRun, resumeRun, settleOpenRun, settleRun } from '../meta/runSetup';
+import type { SavedNotes } from '../save/openRun';
+import { NoticeScreen } from '../ui/notice';
+import { Coach } from './coach';
+import { FaultWatch } from './faults';
 import { desktopBridge } from '../platform/desktop';
 import { NullPlatform, type PlatformServices } from '../platform/platform';
 import { HERO_ASSET_BY_CHARACTER, HERO_ASSETS } from '../data/heroAssets';
@@ -29,7 +34,7 @@ import { browserDelay, browserFetchBytes, HeroAssetLoader, heroAssetMode } from 
 import { HeroLineupView } from '../render/heroLineup';
 import { GameRenderer } from '../render/renderer';
 import { WorldView, type FeelSettings } from '../render/worldView';
-import { defaultProfile, SaveStore, type KeyValueStore, type Profile } from '../save/save';
+import { defaultProfile, freshProgress, SaveStore, type KeyValueStore, type Profile } from '../save/save';
 import { activeRunPlan, type FloorPlan } from '../data/runPlan';
 import { nextFloorWorld, worldForRun } from '../sim/floorFlow';
 import { RunState } from '../sim/run';
@@ -38,7 +43,7 @@ import { EMPTY_INPUT, World, type SimInput } from '../sim/world';
 import { DamageNumbers } from '../ui/damageNumbers';
 import { h, ScreenStack, type Screen } from '../ui/dom';
 import { Hud } from '../ui/hud';
-import { contentName, detectLanguage, setLanguage, t } from '../ui/i18n';
+import { contentName, detectLanguage, formatNumber, setLanguage, t } from '../ui/i18n';
 import { LoomScreen } from '../ui/loom';
 import { MapScreen } from '../ui/map';
 import { CharacterSelect, ChoiceScreen, loomPadHint, MainMenu, PauseScreen, ResultScreen, SettingsScreen, ShrineScreen } from '../ui/menus';
@@ -47,7 +52,7 @@ import { EventScreen } from '../ui/events';
 import { FusionScreen } from '../ui/fusion';
 import { seamKitText, SeamScreen, VendorScreen } from '../ui/hearthScreens';
 import { chapterOf } from '../narrative/chapters';
-import { markRead, opensBook, pendingReveals } from '../narrative/progress';
+import { briefBook, markRead, opensBook, pendingReveals } from '../narrative/progress';
 import type { ChapterDef, HeroChapter } from '../narrative/types';
 import { BookScreen, type BookOptions } from '../ui/chronicles/book';
 import { CodexScreen, type CodexShelf } from '../ui/chronicles/codex';
@@ -93,6 +98,8 @@ interface Session {
   floorTimer: number;
   ended: boolean;
   unsubs: Array<() => void>;
+  /** The tracker's counters as this floor began (what "Continue" goes back to). */
+  floorNotes: SavedNotes | null;
 }
 
 class LocalStore implements KeyValueStore {
@@ -126,7 +133,7 @@ class App implements UiContext {
     newParticipant: () => {
       const group = playtest.group;
       playtest.close(); // first: the reset below must not be recorded as the previous person's
-      this.resetProgress();
+      this.resetProgress(false);
       playtest.newParticipant();
       this.warn(() => openConsent(this.playtestUi!, group));
     },
@@ -138,6 +145,8 @@ class App implements UiContext {
   private playtestLoading = false;
   /** The pause menu is open, or a screen opened from it. */
   private playtestPaused = false;
+  /** Teaches the controls while the player plays (docs/specs/ONBOARDING.md). */
+  private readonly coach = new Coach(() => this.profile.lessons, () => this.saveProfile());
   profile: Profile;
   private readonly renderer: GameRenderer;
   private readonly audio = new AudioEngine();
@@ -183,6 +192,11 @@ class App implements UiContext {
   private language: string;
   /** The UI's root font size (px), from the window's height and the UI scale. */
   private rootPx = 16;
+  private readonly faults = new FaultWatch();
+  private faultsLogged = 0;
+  /** Nothing works any more and the player has been told: no more frames. */
+  private dead = false;
+  private videoLost = false;
   private frames = 0;
   private fpsTime = 0;
   fps = 0;
@@ -201,8 +215,8 @@ class App implements UiContext {
     stepOnce: (input) => this.stepOnce(input),
     snapCamera: () => { const w = this.session?.world; if (w) this.renderer.iso.snap(w.player.x, w.player.y); },
     setHudVisible: (v) => this.hud.setVisible(v),
-    startRun: (id) => this.startRun(id),
-    startHearth: (id) => this.startHearth(id),
+    startRun: (id) => { this.coach.quiet = !params.has('lessons'); return this.startRun(id); },
+    startHearth: (id) => { this.coach.quiet = !params.has('lessons'); return this.startHearth(id); },
     loadHero: (id) => this.heroAssets.request(id).then((t) => t !== null),
     openScreen: (name) => { if (name === 'loom') this.openLoom(); else if (name === 'map') this.openMap(); else this.openPause(); },
     setQuality: (q) => { this.profile.settings.quality = q; this.applySettings(); },
@@ -254,15 +268,19 @@ class App implements UiContext {
     // A window that loses the focus stays in sight, so the page is not "hidden": alt-tab must pause all the same.
     this.window?.onBlur(() => { if (this.state === 'run' && this.stack.size === 0) this.openPause(); });
     this.window?.onChange(() => { if (this.stack.top instanceof SettingsScreen) this.stack.top.refreshWindow(); });
-    // Closing or reloading the page mid-run ends it like "Abandon": what it earned is paid and saved, never lost.
+    // Closing or reloading the page mid-run keeps the journey open: the menu offers to continue it, or pays it (UX-2).
     const leaving = () => {
       const s = this.session;
-      if (this.state === 'run' && s && !s.demo && !s.world.hub) this.finishRun(s.world.victory, 'closed');
+      if (this.state === 'run' && s && !s.demo && !s.world.hub && !s.ended) {
+        if (s.world.gameOver || s.world.victory) this.finishRun(s.world.victory, 'closed');
+        else this.closeForLater();
+      }
       playtest?.close(); // after the run has ended
     };
     window.addEventListener('pagehide', leaving);
     this.window?.onClose(leaving);
-    // The browser may bring the same page back: a new session then.
+    // The browser may bring the same page back, after its journey was put away: to the menu, which offers it.
+    window.addEventListener('pageshow', (e) => { if (e.persisted && this.state === 'run' && !this.session?.world.hub) this.goToMenu(); });
     if (playtest) window.addEventListener('pageshow', (e) => { if (e.persisted) playtest.open(this.profile); });
     this.applySettings();
     this.resize();
@@ -270,6 +288,10 @@ class App implements UiContext {
     else if (this.saves.damagedSaveKept) window.setTimeout(() => this.hud.toast(t('toast.damagedSave'), 'warn big'), 500);
     else if (this.saves.lastLoadSource === 'backup') window.setTimeout(() => this.hud.toast(t('toast.loadedBackup'), 'warn'), 500);
     this.goToMenu();
+    // The boss had fallen and only the portal was missing: that journey is a win, with nothing left to continue.
+    if (this.profile.openRun?.won) this.settleOpen('toast.openRunWon');
+    this.watchOtherWindows();
+    this.watchVideo(canvas);
     playtest?.open(this.profile);
     const ask = () => { if (playtest?.shouldAsk) openConsent(this.playtestUi!, groupFromUrl(location.search)); };
     if (needsWarning(this.saves.lastLoadSource, params.has('debug'))) this.warn(ask); else ask();
@@ -289,7 +311,7 @@ class App implements UiContext {
   readonly sound = (k: 'hover' | 'confirm' | 'back' | 'error' | 'open') => this.audio.ui(k);
 
   saveProfile(): void {
-    if (!this.saves.save(this.profile)) this.hud.toast(t('toast.saveFailed', { err: this.saves.lastError ?? '?' }), 'warn');
+    if (!this.saves.save(this.profile) && !this.showElsewhere()) this.hud.toast(t('toast.saveFailed', { err: this.saves.lastError ?? '?' }), 'warn');
     playtest?.progress(this.profile);
   }
 
@@ -378,6 +400,57 @@ class App implements UiContext {
     });
   }
 
+  /** Continue (UX-2): the open journey, on the floor it was left on, as that floor began. */
+  continueRun(): void {
+    const open = this.profile.openRun;
+    if (!open) return;
+    void this.whenHeroReady(open.start.character, () => this.launch(resumeRun(this.profile, open.start), open.startNotes));
+  }
+
+  restartLessons(): void {
+    this.coach.restart(this.session && !this.session.demo ? this.session.world : null);
+  }
+
+  giveUpOpenRun(): void {
+    this.settleOpen('toast.openRunPaid');
+    this.enterHearth();
+  }
+
+  /** Pays the open journey into the profile and closes it. */
+  private settleOpen(message: 'toast.openRunPaid' | 'toast.openRunWon'): void {
+    const settled = settleOpenRun(this.profile);
+    if (!settled) return;
+    if (!DEBUG) for (const a of settled.outcome.newAchievements) this.platform.unlockAchievement(a.id);
+    this.saveProfile();
+    const { outcome, expedition } = settled;
+    const n = outcome.echoes + outcome.achievementEchoes + (expedition ? expedition.echoes + expedition.tierEchoes : 0);
+    this.hud.toast(t(message, { n: formatNumber(n) }), 'gold');
+    if (this.stack.top instanceof MainMenu) this.stack.replace(new MainMenu(this));
+  }
+
+  /** Writes down the journey in play, so it can be continued or paid whatever happens next. */
+  private keepOpenRun(): boolean {
+    const s = this.session;
+    if (!s?.tracker || s.demo || s.ended || s.world.hub || s.world.gameOver || !s.world.run.floorStart || !s.floorNotes) return false;
+    s.tracker.update();
+    this.profile.openRun = { start: s.world.run.floorStart, startNotes: s.floorNotes, now: s.world.run.snapshot(), nowNotes: s.tracker.notes(), won: this.bossDown(s.world) };
+    this.saveProfile();
+    return true;
+  }
+
+  /** The last floor's boss has fallen: only the walk to the portal is missing. */
+  private bossDown(world: World): boolean {
+    return world.victory || (world.run.isLastFloor && world.player.alive && world.run.bossesDefeated.includes(world.biome.bossId));
+  }
+
+  /** The journey leaves the screen but stays open. */
+  private closeForLater(): void {
+    const s = this.session;
+    if (!this.keepOpenRun() || !s) return;
+    s.ended = true;
+    playtest?.runEnd(s.tracker!.facts(false), 'closed');
+  }
+
   private beginRun(characterId: string): void {
     this.launch(makeTraversalRun(this.profile, characterId, runSeed(), debugRunPlan()));
   }
@@ -390,13 +463,20 @@ class App implements UiContext {
     this.saveProfile();
   }
 
-  private launch(run: RunState): void {
+  private launch(run: RunState, resumed: SavedNotes | null = null): void {
+    // Another journey still open (a debug start skips the menu's question) is paid, never overwritten.
+    if (!resumed && this.profile.openRun) this.settleOpen('toast.openRunPaid');
     // Debug `&rift=1` forces the Void rift open for checks.
     if (DEBUG && params.get('rift') === '1') run.riftOpen = true;
     if (DEBUG && params.has('explore')) run.explore = params.get('explore') === '1';
     this.rememberHero(run.character.id);
     this.stack.clear();
     this.beginSession(run, false);
+    if (resumed) {
+      this.session!.tracker!.restore(resumed);
+      this.session!.floorNotes = resumed;
+    }
+    this.keepOpenRun();
     playtest?.runStart(this.session!.world, this.profile);
     this.state = 'run';
     this.hud.bind(this.session!.world);
@@ -437,6 +517,7 @@ class App implements UiContext {
     const world = nextFloorWorld(s.world);
     if (!world) { s.tracker = tracker; return; }
     this.beginSession(world.run, false, { world, tracker });
+    this.keepOpenRun();
     playtest?.floor(world);
     this.hud.bind(world);
     this.hud.setVisible(true);
@@ -510,11 +591,10 @@ class App implements UiContext {
     this.stack.push(select);
   }
 
-  resetProgress(): void {
+  /** Erases the progress and keeps the settings (KZS-083); a playtest's next participant starts from the defaults. */
+  resetProgress(keepSettings = true): void {
     this.saves.reset();
-    const lang = this.profile.settings.language;
-    this.profile = defaultProfile(lang);
-    this.profile.settings = { ...this.profile.settings };
+    this.profile = keepSettings ? freshProgress(this.profile) : defaultProfile(this.profile.settings.language);
     this.saveProfile();
     this.applySettings();
     this.goToMenu();
@@ -557,19 +637,23 @@ class App implements UiContext {
     this.lineup?.dispose();
     this.lineup = null;
     this.renderer.iso.setZoom(demo && world.hub ? HEARTH_LOOK.backdrop.zoom : 1);
-    const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, floorTimer: -1, ended: false, unsubs: [] };
+    const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, floorTimer: -1, ended: false, unsubs: [], floorNotes: null };
     view.hearth?.showSeams((target) => (target === TRAVERSAL.id ? traversalOpen(this.profile) : seamOpen(this.profile, target)));
     if (demo) {
       view.framing = this.backdropFraming();
     } else {
       // The Hearth is not a run: nothing there feeds achievements or the run summary.
       if (next?.tracker) { next.tracker.attach(world); session.tracker = next.tracker; } else if (!world.hub) session.tracker = new RunTracker(world);
+      session.floorNotes = session.tracker?.notes() ?? null;
+      this.coach.bind(world);
       session.binder = new AudioBinder(this.audio, world);
       if (this.audio.ready) session.binder.apply();
       if (DEBUG && params.has('autopilot') && !world.hub) session.pilot = new Autopilot(world, { godMode: params.has('god') });
       session.unsubs.push(
         world.events.on('interact', (e) => this.onInteract(e.interactable)),
         world.events.on('victory', () => { session.endTimer = 1.4; }),
+        // Written at the start of a floor and after every room: a crash costs the room at hand, never the journey.
+        world.events.on('roomCleared', () => { if (!world.hub) this.keepOpenRun(); }),
         world.events.on('floorComplete', () => { session.floorTimer = 1.0; }),
         world.events.on('kill', (e) => {
           if (!e.boss) return;
@@ -595,6 +679,7 @@ class App implements UiContext {
     s.tracker?.dispose();
     s.binder?.dispose();
     s.world.events.clear();
+    this.coach.unbind();
     this.session = null;
     this.stage?.onSession(null);
     return s.view;
@@ -609,8 +694,7 @@ class App implements UiContext {
       return;
     }
     if (it.kind === 'shrine' && !it.paid) {
-      const cost = Math.round(s.world.player.maxHp * ROOMS.shrineHpCost);
-      const screen: ShrineScreen = new ShrineScreen(cost, () => {
+      const screen: ShrineScreen = new ShrineScreen(rooms.shrineOffer(), () => {
         // Closed as a modal: with no relic left to offer, no other screen opens to hand the controls back.
         this.closeModal(screen);
         if (rooms.acceptShrine(it.id)) s.tracker?.noteShrineAccepted();
@@ -649,7 +733,7 @@ class App implements UiContext {
       return;
     }
     if (it.kind === 'sigilChoice' || it.kind === 'relicChoice' || (it.kind === 'shrine' && it.paid && !it.used)) {
-      const screen = new ChoiceScreen(it, (pick) => {
+      const screen = new ChoiceScreen(it, s.world.run, (pick) => {
         if (rooms.choose(it.id, pick)) this.audio.ui('confirm');
         this.closeModal(screen);
       }, () => this.closeModal(screen));
@@ -685,7 +769,7 @@ class App implements UiContext {
   }
 
   // ---------------------------------------------------------------- chronicles (spec docs/chronicles/CHRONICLES_SPEC.md)
-  private newBook(chapter: ChapterDef, opt: Pick<BookOptions, 'mode' | 'facts' | 'begin' | 'leave'>): BookScreen {
+  private newBook(chapter: ChapterDef, opt: Pick<BookOptions, 'mode' | 'brief' | 'facts' | 'begin' | 'leave'>): BookScreen {
     const still = prefersReducedMotion();
     const m = (BIOME_BY_ID.get(chapter.id) ?? BIOME_BY_ID.get('biome.hearth')!).music;
     this.audio.readingMusic(m);
@@ -702,7 +786,7 @@ class App implements UiContext {
       this.closeModal(book);
     };
     book = this.newBook(chapter, {
-      mode: 'portal', facts: seamKitText(this.profile, chapter.id), leave: close,
+      mode: 'portal', brief: briefBook(this.profile), facts: seamKitText(this.profile, chapter.id), leave: close,
       begin: (picture) => this.beginFromBook(chapter, hero, picture),
     });
     this.input.gameplayEnabled = false;
@@ -717,11 +801,11 @@ class App implements UiContext {
   /** The last picture fills the window, the floor is built behind it, and the picture lets it through. */
   private beginFromBook(chapter: ChapterDef, hero: string, picture: HTMLElement | null): void {
     if (this.passage || !enterSeam(this.profile, chapter.id)) return;
-    markRead(this.profile, chapter.id);
+    if (!briefBook(this.profile)) markRead(this.profile, chapter.id);
     this.saveProfile();
     this.audio.book('passage');
     this.audio.readingMusic(null);
-    const last = chapter.pages[chapter.pages.length - 1].plate;
+    const last = chapter.pages[briefBook(this.profile) ? 0 : chapter.pages.length - 1].plate;
     const passage = startPassage(document.body, last, picture?.getBoundingClientRect() ?? null, chapterName(chapter), chapter.light, prefersReducedMotion());
     this.passage = passage;
     // The covered window hides the exchange of worlds; two frames later the new one has been drawn.
@@ -810,8 +894,9 @@ class App implements UiContext {
     const s = this.session;
     if (!s || s.demo) return;
     // In the Hearth there is no run to abandon: the pause menu returns to the menu and the profile is untouched.
-    const leave = s.world.hub ? () => this.goToMenu() : () => this.finishRun(s.world.victory, 'menu');
-    const screen: PauseScreen = new PauseScreen(this, s.world.run, () => this.closeModal(screen), leave, s.world.hub);
+    const leave = s.world.hub ? () => this.goToMenu() : () => this.finishRun(this.bossDown(s.world), 'menu');
+    const save = s.world.hub || s.world.gameOver || this.bossDown(s.world) ? null : () => { this.closeForLater(); this.goToMenu(); };
+    const screen: PauseScreen = new PauseScreen(this, s.world.run, () => this.closeModal(screen), leave, save, s.world.hub);
     this.playtestPaused = true;
     this.openModal(screen);
   }
@@ -835,6 +920,7 @@ class App implements UiContext {
   private openMap(): void {
     const s = this.session;
     if (!s) return;
+    this.coach.learn('map');
     const screen: MapScreen = new MapScreen(s.world, this.renderer.iso, () => this.closeModal(screen));
     this.openModal(screen);
   }
@@ -889,33 +975,40 @@ class App implements UiContext {
     inp.moveX = iso.right.x * mv.x + iso.forward.x * mv.y;
     inp.moveY = iso.right.y * mv.x + iso.forward.y * mv.y;
     const p = world.player;
-    if (this.input.lastDevice === 'gamepad') {
-      if (this.input.aimStick.active) {
-        let dx = iso.right.x * this.input.aimStick.x + iso.forward.x * this.input.aimStick.y;
-        let dy = iso.right.y * this.input.aimStick.x + iso.forward.y * this.input.aimStick.y;
-        const len = Math.hypot(dx, dy) || 1;
-        dx /= len; dy /= len;
-        [dx, dy] = this.aimAssist(world, dx, dy);
-        this.aimDir = { x: dx, y: dy };
-      } else if (Math.hypot(inp.moveX, inp.moveY) > 0.3) {
-        const len = Math.hypot(inp.moveX, inp.moveY);
-        const [dx, dy] = this.aimAssist(world, inp.moveX / len, inp.moveY / len);
-        this.aimDir = { x: dx, y: dy };
-      }
-      this.aim.x = p.x + this.aimDir.x * 8;
-      this.aim.y = p.y + this.aimDir.y * 8;
+    let reachX = 0, reachY = 0;
+    const pad = this.input.lastDevice === 'gamepad';
+    if (pad) {
+      const stick = this.input.aimStick;
+      const walk = Math.hypot(inp.moveX, inp.moveY);
+      let dx = this.aimDir.x, dy = this.aimDir.y, tilt = 0;
+      if (stick.active) {
+        dx = iso.right.x * stick.x + iso.forward.x * stick.y;
+        dy = iso.right.y * stick.x + iso.forward.y * stick.y;
+        tilt = Math.hypot(stick.x, stick.y);
+      } else if (walk > 0.3) { dx = inp.moveX; dy = inp.moveY; }
+      const len = Math.hypot(dx, dy) || 1;
+      // At rest the aim keeps its line: only a direction given now is bent toward a foe.
+      const aim = padAim(world, dx / len, dy / len, tilt, stick.active || walk > 0.3 ? this.profile.settings.aimAssist : 0);
+      this.aimDir.x = aim.dirX;
+      this.aimDir.y = aim.dirY;
+      reachX = p.x + aim.dirX * aim.distance;
+      reachY = p.y + aim.dirY * aim.distance;
+      // The camera looks ahead a fixed way, or it would jump each time the aim passes from one foe to the next.
+      this.aim.x = p.x + aim.dirX * PAD_AIM.far;
+      this.aim.y = p.y + aim.dirY * PAD_AIM.far;
     } else {
       iso.groundFromNdc(this.input.mouseNdc.x, this.input.mouseNdc.y, this.aim, 0.6);
     }
-    inp.aimX = this.aim.x;
-    inp.aimY = this.aim.y;
+    inp.aimX = pad ? reachX : this.aim.x;
+    inp.aimY = pad ? reachY : this.aim.y;
     const castWasHeld = inp.castHeld;
     inp.castHeld = this.input.held('cast');
+    inp.castPressed = this.input.consume('cast');
     inp.strikePressed = this.input.consume('strike');
     inp.dashPressed = this.input.consume('dash');
     inp.interactPressed = this.input.consume('interact');
     // Any action press skips the boss card and camera pull (art bible §8.2); the press still acts.
-    if ((inp.castHeld && !castWasHeld) || inp.strikePressed || inp.dashPressed || inp.interactPressed) this.skipCinematic();
+    if ((inp.castHeld && !castWasHeld) || inp.castPressed || inp.strikePressed || inp.dashPressed || inp.interactPressed) this.skipCinematic();
     return inp;
   }
 
@@ -923,29 +1016,6 @@ class App implements UiContext {
   private skipCinematic(): void {
     if (this.hud.card.showing) this.hud.card.skip();
     this.session?.view.skipCinematic();
-  }
-
-  /** Gamepad aim assist: bends the aim toward the best enemy inside a cone (strength from settings). */
-  private aimAssist(world: World, dx: number, dy: number): [number, number] {
-    const strength = this.profile.settings.aimAssist;
-    if (strength <= 0) return [dx, dy];
-    const p = world.player;
-    const cone = Math.cos((8 + 14 * strength) * (Math.PI / 180));
-    let best: { x: number; y: number } | null = null;
-    let bestScore = -Infinity;
-    for (const e of world.queryEnemiesOfTeam(p.team, p.x, p.y, 16)) {
-      const ex = e.x - p.x, ey = e.y - p.y;
-      const d = Math.hypot(ex, ey) || 1;
-      const dot = (ex * dx + ey * dy) / d;
-      if (dot < cone) continue;
-      const score = dot * 2 - d / 16;
-      if (score > bestScore) { bestScore = score; best = { x: ex / d, y: ey / d }; }
-    }
-    if (!best) return [dx, dy];
-    const k = 0.35 + 0.5 * strength;
-    const nx = dx + (best.x - dx) * k, ny = dy + (best.y - dy) * k;
-    const l = Math.hypot(nx, ny) || 1;
-    return [nx / l, ny / l];
   }
 
   private handleGlobalInput(): void {
@@ -990,6 +1060,85 @@ class App implements UiContext {
 
   private readonly frame = (now: number): void => {
     requestAnimationFrame(this.frame);
+    if (this.dead) return;
+    try {
+      this.tick(now);
+    } catch (e) {
+      this.onFault(e, now / 1000);
+    }
+  };
+
+  /** A frame failed. One is skipped; when it goes on failing the journey is put away and the player is told (STB-1). */
+  private onFault(e: unknown, now: number): void {
+    const alarm = this.faults.note(now);
+    if (this.faultsLogged++ < 20) {
+      console.error(e);
+      desktop?.log(`frame: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
+    }
+    if (alarm === 'none') return;
+    try {
+      if (alarm === 'fatal') throw e;
+      this.closeForLater();
+      this.goToMenu();
+      const notice: NoticeScreen = new NoticeScreen('trouble', () => this.stack.remove(notice));
+      this.stack.push(notice);
+    } catch {
+      // The way out failed too: plain text that needs nothing of the game to show.
+      this.dead = true;
+      document.body.append(h('div', { class: 'fatal col', role: 'alert', style: { gap: 'var(--sp-4)' } }, h('p', { text: t('notice.trouble.text') }),
+        h('button', { class: 'btn', text: t('notice.video.answer'), onclick: () => location.reload() })));
+    }
+  }
+
+  /** The graphics driver or the browser restarted the video (STB-2): pause, say so, go on when it returns. */
+  private watchVideo(canvas: HTMLCanvasElement): void {
+    let notice: NoticeScreen | null = null;
+    canvas.addEventListener('webglcontextlost', () => {
+      this.videoLost = true;
+      if (this.state === 'run') this.keepOpenRun();
+      if (notice) return;
+      notice = new NoticeScreen('video', () => location.reload());
+      this.input.gameplayEnabled = false;
+      this.stack.push(notice);
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.videoLost = false;
+      this.redraw = true;
+      this.renderer.resize(window.innerWidth, window.innerHeight);
+      if (notice) this.stack.remove(notice);
+      notice = null;
+      // The fight waits for the player: the way back is the pause menu, as after any interruption.
+      if (this.state === 'run' && this.stack.size === 0) this.openPause();
+    });
+  }
+
+  /** Two windows of the web version (STB-3): the second says so, and the older one stops instead of saving over it. */
+  private watchOtherWindows(): void {
+    if (desktop) return; // the desktop shell opens once
+    window.addEventListener('storage', () => { if (this.saves.checkSuperseded()) this.showElsewhere(); });
+    void navigator.locks?.request('kaizzescape', { ifAvailable: true }, (lock) => {
+      if (lock) return new Promise<void>(() => {}); // held while this window lives
+      const notice: NoticeScreen = new NoticeScreen('open', () => {
+        this.stack.remove(notice);
+        // Written now, so the other window hears of it at once and not in the middle of a journey.
+        this.profile = this.saves.load(detectLanguage());
+        this.saveProfile();
+      });
+      this.stack.push(notice);
+      return undefined;
+    });
+  }
+
+  /** Another window has newer progress: this one stops there. False when that is not what happened. */
+  private showElsewhere(): boolean {
+    if (!this.saves.superseded) return false;
+    if (this.stack.top instanceof NoticeScreen && this.stack.top.kind === 'elsewhere') return true;
+    this.input.gameplayEnabled = false;
+    this.stack.push(new NoticeScreen('elsewhere', () => location.reload()));
+    return true;
+  }
+
+  private tick(now: number): void {
     // Wall time since the previous frame; the game clamps its step at 0.1 s, the perf overlay must not.
     const wallDt = Math.max(0, (now - this.last) / 1000);
     const rawDt = Math.min(0.1, wallDt);
@@ -1051,6 +1200,8 @@ class App implements UiContext {
       const viewDt = frozen ? 0 : rawDt;
       if (!held) s.view.update(viewDt, this.aim.x, this.aim.y);
       s.binder?.update();
+      if (simulate) this.coach.update(rawDt);
+      if (!s.demo) this.hud.showLesson(this.state === 'run' && this.stack.size === 0 ? this.coach.current : null, this.coach.reaction);
       if (!s.demo && this.state === 'run') this.hud.update(viewDt, this.renderer.iso, window.innerWidth, window.innerHeight, this.rootPx);
     } else if (this.lineup && !held) {
       this.lineup.update(rawDt);
@@ -1059,10 +1210,10 @@ class App implements UiContext {
     this.hud.updateToasts(s && !s.demo && this.stage?.frozen ? 0 : rawDt);
     this.numbers.update(s && !s.demo && this.stage?.frozen ? 0 : rawDt, this.renderer.iso, window.innerWidth, window.innerHeight);
     this.stack.update(rawDt);
-    if (!held) this.renderer.render();
+    if (!held && !this.videoLost) this.renderer.render();
     this.redraw = false;
     this.perf?.frame(wallDt);
-  };
+  }
 
   /** Input for one fixed step: capture stage script, then autopilot, then the player's devices. */
   private nextInput(s: Session): SimInput {
@@ -1127,6 +1278,16 @@ class App implements UiContext {
     w.interactables.push(it);
     if (o.open ?? true) this.onInteract(it);
     return true;
+  }
+
+  /** Debug (?debug=1): the simulation in play, for checks that place the hero. */
+  debugWorld(): World | null {
+    return this.session?.world ?? null;
+  }
+
+  /** Debug (?debug=1): the current world fails on every step from now on (e2e/recover.mjs). */
+  debugBreak(): void {
+    if (this.session) this.session.world.update = () => { throw new Error('broken on purpose'); };
   }
 
   /** Debug (?debug=1): takes the exit portal of the current floor, so the end of a run can be checked quickly. */
@@ -1206,7 +1367,7 @@ function boot(): void {
     return;
   }
   if (DEBUG) {
-    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET, triangles: { ...TRIANGLE_BUDGET } }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: (boss?: boolean) => app.debugClear(boss), profile: () => structuredClone(app.profile), patchProfile: (patch: Partial<Profile>) => { Object.assign(app.profile, structuredClone(patch)); }, relicIds: () => RELICS.map((r) => r.id) };
+    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET, triangles: { ...TRIANGLE_BUDGET } }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: (boss?: boolean) => app.debugClear(boss), profile: () => structuredClone(app.profile), patchProfile: (patch: Partial<Profile>) => { Object.assign(app.profile, structuredClone(patch)); }, relicIds: () => RELICS.map((r) => r.id), save: () => app.saveProfile(), breakWorld: () => app.debugBreak(), world: () => app.debugWorld() };
   }
   if (loading) {
     loading.classList.add('hide');

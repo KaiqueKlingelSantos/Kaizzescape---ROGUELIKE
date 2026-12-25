@@ -20,6 +20,8 @@ const SWIPE = 48;
 export interface BookOptions {
   /** `portal`: the story, then the expedition. `hero`: a new hero's story. `codex`: the whole chapter, found pages and all. */
   mode: 'portal' | 'hero' | 'codex';
+  /** Only the first page of the story (narrative/progress.ts, `briefBook`). */
+  brief?: boolean;
   profile: Profile;
   sound: (cue: BookCue) => void;
   /** No motion beyond short fades (system preference). */
@@ -59,7 +61,7 @@ export class BookScreen implements Screen {
   private readonly onResize = () => { this.finish(); this.fit(this.spread); };
 
   constructor(private readonly chapter: ChapterDef, private readonly opt: BookOptions) {
-    this.pages = opt.mode === 'codex' ? bookPages(opt.profile, chapter) : storyPages(chapter);
+    this.pages = opt.mode === 'codex' ? bookPages(opt.profile, chapter) : opt.brief ? storyPages(chapter).slice(0, 1) : storyPages(chapter);
     this.prev = navButton(['‹\u00a0', t('book.prev')], () => this.turn(-1), 'btn ghost book-prev', { id: 'btn-book-prev' });
     this.next = navButton('', () => this.advance(), 'btn primary book-next', { id: 'btn-book-next', 'data-autofocus': true });
     const skip = opt.mode === 'portal' ? navButton(t('book.skip'), () => this.begin(), 'btn ghost', { id: 'btn-book-skip' })

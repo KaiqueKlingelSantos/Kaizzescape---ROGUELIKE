@@ -22,6 +22,12 @@ import { stationName } from './hearthText';
 import { heroIcon, icon } from './icons';
 import { Minimap } from './map';
 import { castSpans } from './weave';
+import type { RunState } from '../sim/run';
+import { REACTIONS, type ReactionId } from '../data/elements';
+import type { LessonDef } from '../data/lessons';
+import type { Action } from '../input/input';
+import { reactionRecipe } from './loom';
+import { shopCard } from './offers';
 import { kbd, pathName, relicChip, relicName, sigilChip, sigilName } from './widgets';
 
 /**
@@ -149,6 +155,12 @@ export class Hud {
   /** The current boss's short name (before the first comma) for the phase toast. */
   private bossShort = '';
   private promptId: number | null = null;
+  /** What the Peddler's goods do, shown while the hero stands by them. */
+  private readonly offer = h('div', { class: 'offer' });
+  private offerKey = '';
+  /** One thing to learn, while it helps (docs/specs/ONBOARDING.md). */
+  private readonly lesson = h('div', { class: 'lesson', role: 'status' });
+  private lessonKey = '';
   private lastPromptText = '';
   private lowHp = false;
   private time = 0;
@@ -183,7 +195,7 @@ export class Hud {
       h('div', { class: 'hud-tr' }, this.gold, this.minimap.canvas, this.relicRow),
       // Boss bar and toasts share one top-center column, so a long name or a big UI scale stacks them, never overlaps.
       this.top,
-      this.prompt,
+      this.prompt, this.offer, this.lesson,
       h('div', { class: 'hud-bottom' }, this.loomBar),
       this.hints,
     );
@@ -510,6 +522,41 @@ export class Hud {
     });
   }
 
+  /** Rebuilt only when the goods in reach, their price tag's color or the Loom they are judged against change. */
+  private updateOffer(it: Interactable | undefined, run: RunState): void {
+    const shop = it && (it.kind === 'shopSigil' || it.kind === 'shopRelic') ? it : undefined;
+    const key = shop ? `${shop.id}/${run.gold >= shop.price}/${run.bag.length}/${run.loom.join()}` : '';
+    if (key === this.offerKey) return;
+    this.offerKey = key;
+    clear(this.offer);
+    const card = shop && shopCard(shop, run);
+    if (card) this.offer.append(card);
+    this.offer.classList.toggle('visible', !!card);
+  }
+
+  /** The hint on screen (app/coach.ts), rebuilt when it or the device in hand changes. */
+  showLesson(def: LessonDef | null, reaction: ReactionId | null): void {
+    const pad = this.input.lastDevice === 'gamepad';
+    const key = def ? `${def.id}/${pad}/${def.id === 'reaction' ? reaction : def.keys.map((k) => this.lessonKeys(k).join()).join()}` : '';
+    if (key === this.lessonKey) return;
+    this.lessonKey = key;
+    this.lesson.classList.toggle('visible', !!def);
+    if (!def) return; // the words stay for the fade
+    clear(this.lesson);
+    const r = def.id === 'reaction' ? REACTIONS.find((x) => x.id === reaction) : undefined;
+    const text = t(`lesson.${def.id}${pad && def.pad ? '.pad' : ''}` as StringKey, r ? { name: contentName(`react.${r.id}`, r.name), recipe: reactionRecipe(r) } : {});
+    // `{0}` in the sentence is where its key goes.
+    const [before, after = ''] = text.split('{0}');
+    this.lesson.append(before, ...(def.keys.length ? this.lessonKeys(def.keys[0]).map(kbd) : []), after);
+  }
+
+  private lessonKeys(k: LessonDef['keys'][number]): string[] {
+    // Spelled out: a newcomer may not know what LMB stands for.
+    const said = (a: Action) => ({ LMB: t('lesson.lmb'), RMB: t('lesson.rmb') })[this.input.glyph(a)] ?? this.input.glyph(a);
+    if (k !== 'move') return [said(k)];
+    return this.input.lastDevice === 'gamepad' ? [t('lesson.stick')] : (['moveUp', 'moveLeft', 'moveDown', 'moveRight'] as const).map((a) => this.input.glyph(a));
+  }
+
   private promptText(it: Interactable, world: World): string {
     if (it.kind === 'station') return t('prompt.station', { name: stationName(it.itemId!) });
     if (it.kind === 'feature') return eventText(it.itemId!).prompt;
@@ -684,6 +731,8 @@ export class Hud {
         this.prompt.style.transform = `translate(${Math.round(this.screenPos.x)}px, ${Math.round(this.screenPos.y)}px) translate(-50%, ${below ? 0 : -100}%)`;
       } else this.prompt.classList.remove('visible');
     } else this.prompt.classList.remove('visible');
+
+    this.updateOffer(it && !it.used ? it : undefined, run);
 
     // Low-health vignette.
     const low = p.alive && p.hp / p.maxHp < 0.25;

@@ -34,6 +34,7 @@ export interface PlayerState {
   castIndex: number;
   bufferDash: number;
   bufferStrike: number;
+  bufferCast: number;
   aimDirX: number;
   aimDirY: number;
   hazardTimer: number;
@@ -46,7 +47,7 @@ export function createPlayerState(stats: PlayerStats): PlayerState {
   return {
     mana: stats.maxMana, dashCharges: stats.dashCharges, dashRechargeTimer: 0, dashTime: 0, dashDirX: 0, dashDirY: 1,
     dashStartX: 0, dashStartY: 0, dashHits: new Set(), strikeCooldown: 0, castCooldown: 0, recharge: 0, rechargeTotal: 1, castIndex: 0,
-    bufferDash: 0, bufferStrike: 0, aimDirX: 0, aimDirY: 1, hazardTimer: 0, noManaCooldown: 0, dashSerial: 0,
+    bufferDash: 0, bufferStrike: 0, bufferCast: 0, aimDirX: 0, aimDirY: 1, hazardTimer: 0, noManaCooldown: 0, dashSerial: 0,
   };
 }
 
@@ -85,6 +86,7 @@ export function updatePlayer(world: World, input: SimInput, dt: number): void {
 
   ps.bufferDash = input.dashPressed ? FEEL.inputBuffer : ps.bufferDash - dt;
   ps.bufferStrike = input.strikePressed ? FEEL.inputBuffer : ps.bufferStrike - dt;
+  ps.bufferCast = input.castPressed ? FEEL.inputBuffer : ps.bufferCast - dt;
 
   // Thornveil's root patches (phase 3) act as the biome hazard too.
   const onHazard = world.map.get(Math.floor(p.x), Math.floor(p.y)) === Tile.Hazard || inRootPatch(world, p.x, p.y);
@@ -104,7 +106,10 @@ export function updatePlayer(world: World, input: SimInput, dt: number): void {
 
   ps.castCooldown -= dt;
   if (ps.recharge > 0) ps.recharge -= dt;
-  if (input.castHeld && ps.castCooldown <= 0 && ps.recharge <= 0 && canAct(p)) tryCast(world);
+  if ((input.castHeld || ps.bufferCast > 0) && ps.castCooldown <= 0 && ps.recharge <= 0 && canAct(p)) {
+    ps.bufferCast = 0; // one press, one cast (or one "no mana")
+    tryCast(world);
+  }
 }
 
 function updateHazard(world: World, onHazard: boolean, dt: number): void {

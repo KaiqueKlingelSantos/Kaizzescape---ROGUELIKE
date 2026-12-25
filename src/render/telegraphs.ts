@@ -24,6 +24,7 @@ uniform float uAlpha;
 uniform float uStripes;
 uniform float uTime;
 uniform float uSoft;
+uniform float uBand;             // a ring's inner edge, share of the radius
 uniform float uSheltered;
 uniform vec4 uReach[16];      // 64 directions, 4 to a vector: how far the attack gets before a wall (share of the radius)
 void main() {
@@ -44,7 +45,7 @@ void main() {
     edge = max(smoothstep(0.78, 0.92, abs(p.y)), smoothstep(0.94, 0.99, abs(p.x))) * inside;
     fill = step((p.x + 1.0) * 0.5, uProgress);
   } else {                      // ring: angular sweep around the actor (support rings are a thin band)
-    inside = step(uSoft > 0.5 ? 0.95 : 0.78, d) * step(d, 1.0);
+    inside = step(uBand, d) * step(d, 1.0);
     float ang = (atan(p.y, p.x) + 3.14159265) / 6.2831853;
     edge = inside;
     fill = step(ang, uProgress);
@@ -70,6 +71,15 @@ const THREAT_CB = new THREE.Color(1.6, 1.5, 0.9);
  */
 const SUPPORT = new THREE.Color(0.3, 0.55, 0.35);
 const SUPPORT_CB = new THREE.Color(0.35, 0.6, 0.95);
+
+/**
+ * Where a ring's band begins, as a share of its radius. A small ring (around a foe's feet) is 22 % of its radius wide;
+ * a large one keeps the width in meters: at 5 m a share would be over a meter of HDR light, and its bloom whited out
+ * the room for the whole warning (KZS-091).
+ */
+export const RING_BAND = { share: 0.22, meters: 0.35, support: 0.05 } as const;
+export const ringInner = (radius: number, support: boolean): number =>
+  1 - (support ? RING_BAND.support : Math.min(RING_BAND.share, RING_BAND.meters / Math.max(0.01, radius)));
 
 /** Directions sampled around a sheltered shape (the shader's 16 vectors of 4). */
 const REACH_DIRS = 64;
@@ -102,7 +112,7 @@ export class TelegraphView {
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.NormalBlending,
-      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 }, uSheltered: { value: 0 }, uReach: { value: new Float32Array(REACH_DIRS).fill(1) } },
+      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 }, uBand: { value: 0.78 }, uSheltered: { value: 0 }, uReach: { value: new Float32Array(REACH_DIRS).fill(1) } },
     });
     const mesh = new THREE.Mesh(geo, mat);
     // Telegraphs draw after every player effect (particles 10, transients 0): a spell never covers a threat (§8).
@@ -132,6 +142,7 @@ export class TelegraphView {
     const support = shape.support === true;
     u.uStripes.value = this.colorblind && !support ? 1 : 0;
     u.uSoft.value = support ? 1 : 0;
+    u.uBand.value = ringInner(shape.radius, support);
     u.uSheltered.value = shape.sheltered ? 1 : 0;
     (u.uColor.value as THREE.Color).copy(support ? (this.colorblind ? SUPPORT_CB : SUPPORT) : this.colorblind ? THREAT_CB : THREAT);
     this.live.push({ id: shape.id, mesh, shape: { ...shape }, elapsed: 0, flash: 0, tracedX: NaN, tracedY: NaN });

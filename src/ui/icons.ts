@@ -84,6 +84,8 @@ const P: Record<string, string> = {
   plus: 'M12 5 V19 M5 12 H19',
   minus: 'M5 12 H19',
   star: 'M12 3 L14.6 9 L21 9.6 L16 13.8 L17.6 20 L12 16.6 L6.4 20 L8 13.8 L3 9.6 L9.4 9 Z',
+  /** Two needles crossed: a room to fight in. */
+  strike: 'M5 4 L19 18 M19 4 L5 18 M3.5 16.5 L6.5 19.5 M17.5 19.5 L20.5 16.5',
   skull: 'M12 3 C17 3 20 6.5 20 11 C20 14 18 15 18 17 H6 C6 15 4 14 4 11 C4 6.5 7 3 12 3 Z M9 11 h.01 M15 11 h.01 M9 20 H15 M10 17 V20 M14 17 V20',
 };
 

@@ -96,6 +96,8 @@ export interface RunFacts {
   /** Enemy ids met and biomes whose secret room was found, for the codex (absent: none noted). */
   creaturesMet?: readonly string[];
   secretBiomes?: readonly string[];
+  /** Every boss killed, the secret ones included (`run.bossesDefeated` holds floor bosses only). */
+  bossesFelled?: readonly string[];
 }
 
 export interface AchievementDef {

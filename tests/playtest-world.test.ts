@@ -87,7 +87,7 @@ describe('Playtest collection on the real simulation', () => {
   it('a lost expedition names the place, and the damage adds up to the health lost', () => {
     const { p, profile, last } = setup();
     let hurt = 0;
-    const run = makeExpeditionRun(profile, 'char.kaizz', 7, 'biome.void_dimension');
+    const run = makeExpeditionRun(profile, 'char.kaizz', 11, 'biome.void_dimension');
     const world = worldForRun(run);
     world.events.on('playerHurt', (e) => { hurt += e.amount; });
     p.runStart(world, profile);

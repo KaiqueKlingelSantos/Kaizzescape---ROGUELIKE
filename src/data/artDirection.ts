@@ -150,6 +150,13 @@ export const ROLE_COLORS = {
   pickupBurst: { gold: 0xffc94a, heal: 0x5cff8a, mana: 0x5a9cff, boon: 0xd0a8ff },
 } as const;
 
+/** The silhouette of what each biome's boss throws; the rim's color stays the hostile one (render/bossShots.ts). */
+export type BossShot = 'thorn' | 'bell' | 'drop' | 'page' | 'needle' | 'crown';
+export const BOSS_SHOTS: Readonly<Record<string, BossShot>> = {
+  'biome.forgotten_forest': 'thorn', 'biome.abyssal_catacombs': 'bell', 'biome.crimson_citadel': 'drop',
+  'biome.arcane_ruins': 'page', 'biome.void_dimension': 'needle', 'biome.prison_heart': 'crown',
+};
+
 // ------------------------------------------------------------------ biome look
 export type RoomMood = 'explore' | 'combat' | 'cleared' | 'boss' | 'bossPhase3';
 
@@ -971,6 +978,9 @@ export const FEEDBACK = {
   bossCard: { fadeIn: 0.3, introHold: 1.85, maxIntro: 2.2, phaseHold: 1.1, fadeOut: 0.35, bars: 0.07 },
   /** Boss intro camera pull toward the boss room center. */
   bossPull: { fraction: 0.35, max: 4 },
+  /** The rest of the fight: share of the way to the boss (at most `max` m), look-ahead left, the share of the screen
+   *  height the boss bar may take (the boss's head stays below it), and how fast it follows and fades in (1/s). */
+  bossFrame: { fraction: 0.5, max: 5, clearLine: 0.14, lookAhead: 0.2, sharpness: 3, ease: 2.2 },
 } as const;
 
 // ------------------------------------------------------------------ VFX budgets

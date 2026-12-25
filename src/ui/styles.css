@@ -105,7 +105,7 @@ p { margin: 0; }
 .screen.covered.under-full { visibility: hidden; }
 .dim { background: rgba(7, 8, 15, 0.78); }
 /* A paused screen is not read through the HUD: its widgets step back (toasts stay). */
-#ui:has(> .dim.shown) #hud > :is(.hud-tl, .hud-tr, .hud-bottom, .hints, .prompt) { opacity: 0; }
+#ui:has(> .dim.shown) #hud > :is(.hud-tl, .hud-tr, .hud-bottom, .hints, .prompt, .offer, .lesson) { opacity: 0; }
 
 /* ---------- panels: cloth stretched on a thread. The gap between cloth and thread is open, the lacing holds both. ---------- */
 .panel {
@@ -311,12 +311,12 @@ p { margin: 0; }
 .hints div { display: flex; gap: var(--sp-2); align-items: center; }
 /* Top-center column: as wide as the space between the side widgets (19.2 rem HUD column + margins on each side). */
 .hud-top { position: absolute; top: 1.3rem; left: 50%; transform: translateX(-50%); width: min(44rem, 50vw, calc(100vw - 42rem)); display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
-.boss { width: 100%; display: none; flex-direction: column; align-items: center; gap: var(--sp-2); }
+.boss { width: 100%; display: none; flex-direction: column; align-items: center; gap: var(--sp-1); }
 .boss.visible { display: flex; }
 .boss-name { display: flex; align-items: center; gap: var(--sp-3); width: 100%; font-family: var(--title); font-size: var(--fs-h3); font-weight: 700; letter-spacing: 0.06em; color: var(--bone); text-align: center; text-shadow: 0 0 3px #000, 0 2px 6px #000; }
 .boss-name::before, .boss-name::after { content: ''; flex: 1; height: 1px; min-width: 1rem; background: linear-gradient(90deg, transparent, var(--bone)); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 .boss-name::after { transform: scaleX(-1); }
-.boss .bar { --wound: linear-gradient(90deg, var(--boss-a), var(--boss-b)); --turn: #ff9a8a; --tip: 0.8rem; --rim: 3px; --frame: polygon(var(--tip) 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, var(--tip) 100%, 0 50%); width: calc(100% - 1.6rem); height: 1.6rem; }
+.boss .bar { --wound: linear-gradient(90deg, var(--boss-a), var(--boss-b)); --turn: #ff9a8a; --tip: 0.8rem; --rim: 3px; --frame: polygon(var(--tip) 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, var(--tip) 100%, 0 50%); width: calc(100% - 1.6rem); height: 1.15rem; }
 .boss .bar .label { inset: 0; }
 .boss .track::after { background: none; }
 /* Studs: one at each end of the frame, one where each phase begins. A stud goes dark once its phase is reached. */
@@ -564,6 +564,16 @@ p { margin: 0; }
 .choice-card .name { font-family: var(--title); font-size: var(--fs-h3); font-weight: 700; color: var(--text); }
 .choice-card .desc { color: var(--muted); font-size: var(--fs-small); }
 .choice-card .meta { margin-top: auto; font-size: var(--fs-small); color: var(--faint); }
+/* Beside the Peddler's goods: the same card, smaller, at the edge so the hero and the counter stay in view. */
+.offer { position: absolute; right: 1.2rem; top: 50%; transform: translateY(-50%); display: none; }
+.offer.visible { display: block; }
+.shop-card { width: 17rem; min-height: 0; padding: var(--sp-4) var(--sp-3); cursor: default; }
+.shop-card .card-art { height: 9rem; margin: calc(var(--sp-4) * -1) calc(var(--sp-3) * -1) 0; }
+.shop-card .desc { color: var(--text); }
+.offer-note { display: flex; align-items: center; justify-content: center; gap: var(--sp-1); font-size: var(--fs-small); font-weight: 600; color: var(--bone); }
+.offer-note.weaves { color: var(--accent); }
+.offer-price { display: flex; align-items: center; gap: var(--sp-1); font-weight: 700; color: var(--gold); }
+.offer-price.cant { color: #ffd0d8; }
 /* The picture fills the top of the card, edge to edge, and melts into the text below it. */
 .card-art { position: relative; align-self: stretch; height: 15rem; margin: calc(var(--sp-5) * -1) calc(var(--sp-4) * -1) 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .card-art .item-art { -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent); transition: transform var(--slow) var(--ease); border-radius: 0; }
@@ -611,6 +621,7 @@ p { margin: 0; }
 .event-line.gain { color: #9fe8b8; }
 .event-line.later { color: var(--gold); }
 .event-line.shut { color: var(--muted); }
+.btn[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
 .event-option.closed { cursor: not-allowed; }
 .event-option.closed > :not(.shut) { opacity: 0.62; }
 .event-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: var(--sp-2); }
@@ -823,3 +834,14 @@ p { margin: 0; }
 .cast-group.blood-paid { box-shadow: 0 2px 0 var(--danger); }
 .boss-status { justify-content: center; margin-top: var(--sp-1); }
 .tip-path { color: var(--accent); font-size: var(--fs-small); }
+
+/* The journey left open, under its "Continue" on the menu, and what "Save and return" keeps, on the pause. */
+.menu-open-run { margin: var(--sp-2) 0 var(--sp-3) var(--sp-7); font-size: var(--fs-small); color: var(--bone); }
+#btn-continue { width: max-content; min-width: 19rem; padding-right: var(--sp-5); }
+#btn-continue .menu-label { white-space: nowrap; }
+.pause-hint { margin: calc(var(--sp-2) * -1) 0 0; text-align: center; }
+
+/* One thing to learn, low on the screen, over the Loom bar: read in a glance, never over the fight. */
+.lesson { position: absolute; left: 50%; bottom: 8.4rem; transform: translate(-50%, 0.6rem); max-width: min(46rem, 88vw); padding: var(--sp-2) var(--sp-4); background: var(--weave), rgba(19, 18, 27, 0.94); border-left: 3px solid var(--accent); font-size: var(--fs-body); font-weight: 600; line-height: 1.5; color: var(--text); text-align: center; opacity: 0; pointer-events: none; transition: opacity var(--slow), transform var(--slow) var(--ease); }
+.lesson.visible { opacity: 1; transform: translate(-50%, 0); }
+.lesson .kbd { margin: 0 0.15rem; font-size: var(--fs-small); color: #fff; }

@@ -4,7 +4,7 @@ import { getRelic } from '../data/relics';
 import { getSigil } from '../data/sigils';
 import { ACTIONS, cloneBindings, DEFAULT_BINDINGS, keyLabel, padLabel, type Action, type UiNav } from '../input/input';
 import { buyCharacter, characterUnlocked } from '../meta/progression';
-import type { SettledRun } from '../meta/runSetup';
+import { openRunEchoes, type SettledRun } from '../meta/runSetup';
 import { SEAMS } from '../data/hearth';
 import type { RunState } from '../sim/run';
 import type { Interactable } from '../sim/types';
@@ -19,9 +19,10 @@ import { heroIcon, icon } from './icons';
 import type { UiContext } from './context';
 import { seamTargetName } from './hearthText';
 import { heroStatRows } from './heroStats';
+import { relicOffer, sigilOffer } from './offers';
 import { readWarning } from './warning';
 import { cordSegment, dropSpindle, tornCloth, wordmark } from './weave';
-import { kbd, rarityClass, relicCardArt, relicDesc, relicName, setName, sigilCardArt, sigilChip, sigilDesc, sigilName } from './widgets';
+import { kbd, rarityClass, sigilChip } from './widgets';
 
 /** Menu screens: main menu, character select, pause, settings, run results, choices and shrine. */
 
@@ -31,10 +32,18 @@ export class MainMenu implements Screen {
 
   constructor(ctx: UiContext) {
     const p = ctx.profile;
+    const open = p.openRun;
+    const floor = open?.start.counts.floorIndex ?? 0;
+    const place = open && BIOME_BY_ID.get(open.start.plan[floor].biomeId);
     const item = (key: StringKey, run: () => void, attrs: Record<string, unknown> = {}) =>
       navButton([cordSegment(), h('span', { class: 'menu-label', text: t(key) })], run, 'btn menu-item', attrs);
     const list = h('div', { class: 'menu-list' },
-      item('menu.play', () => ctx.enterHearth(), { 'data-autofocus': true, id: 'btn-new-run' }),
+      open ? item('menu.continue', () => ctx.continueRun(), { 'data-autofocus': true, id: 'btn-continue', 'aria-describedby': 'menu-open-run' }) : null,
+      open ? h('p', { id: 'menu-open-run', class: 'menu-open-run', text: t('menu.continueInfo', { hero: CHARACTER_BY_ID.get(open.start.character)?.name ?? '', place: contentName(place!.id, place!.name), n: floor + 1, total: open.start.plan.length }) }) : null,
+      item('menu.play', () => {
+        if (!open) ctx.enterHearth();
+        else confirmDialog(ctx.stack, t('menu.giveUp', { n: formatNumber(openRunEchoes(open)) }), t('menu.giveUpYes'), t('common.back'), () => ctx.giveUpOpenRun());
+      }, { 'data-autofocus': open ? undefined : true, id: 'btn-new-run' }),
       item('menu.sanctum', () => ctx.openSanctum('constellation')),
       item('menu.collection', () => ctx.openSanctum('collection')),
       item('menu.settings', () => ctx.openSettings()),
@@ -239,10 +248,10 @@ export class PauseScreen implements Screen {
   readonly root: HTMLElement;
 
   /**
-   * `leave` abandons the run, behind a confirmation. In the Hearth (`hub`) there is no run: the panel shows no run
+   * `leave` abandons the run, behind a confirmation; `saveAndLeave` keeps it open for another day (null when it cannot). In the Hearth (`hub`) there is no run: the panel shows no run
    * figures and `leave` returns to the menu at once, since nothing is lost.
    */
-  constructor(ctx: UiContext, run: RunState, resume: () => void, leave: () => void, hub = false) {
+  constructor(ctx: UiContext, run: RunState, resume: () => void, leave: () => void, saveAndLeave: (() => void) | null, hub = false) {
     this.root = h('div', { class: 'center dim' },
       h('div', { class: 'panel pause-panel', role: 'dialog' },
         h('h2', { class: 'title-l', text: t('pause.title'), style: { textAlign: 'center' } }),
@@ -250,6 +259,8 @@ export class PauseScreen implements Screen {
         h('div', { class: 'thread' }),
         navButton(t('pause.resume'), resume, 'btn primary', { 'data-autofocus': true }),
         navButton(t('menu.settings'), () => ctx.openSettings(), 'btn'),
+        saveAndLeave ? navButton(t('pause.saveLeave'), saveAndLeave, 'btn', { id: 'btn-save-leave', title: t('pause.saveLeaveHint') }) : null,
+        saveAndLeave ? h('p', { class: 'small muted pause-hint', text: t('pause.saveLeaveHint') }) : null,
         hub
           ? navButton(t('pause.leaveHearth'), leave, 'btn')
           : navButton(t('pause.abandon'), () => confirmDialog(ctx.stack, t('pause.abandonConfirm'), t('pause.abandon'), t('common.back'), leave), 'btn danger'),
@@ -346,6 +357,11 @@ export class SettingsScreen implements Screen {
         this.slider('aimAssist', 'settings.aimAssist', () => s.aimAssist, (v) => { s.aimAssist = v; }, 0, 1, 0.25, pct);
         this.choice('language', 'settings.language', () => s.language, (v) => { s.language = v as Language; }, [['en', t('lang.en')], ['pt', t('lang.pt')]]);
         this.body.append(...(this.ctx.playtestSettings?.((id) => this.render(id)) ?? []));
+        this.row('settings.lessons', h('div', { class: 'stepper' }, this.ctx.profile.lessons.length === 0
+          ? h('span', { class: 'small muted', text: t('settings.lessonsOn') })
+          : navButton(t('settings.lessonsAgain'), () => { this.ctx.restartLessons(); this.render(); focusFirst(this.body); }, 'btn', { id: 'set-lessons' })));
+        // Last, and away from the controls: beside "Reset controls" it was one slip from erasing everything.
+        this.row('settings.progress', h('div', { class: 'stepper' }, navButton(t('settings.resetProgress'), () => confirmDialog(this.ctx.stack, t('settings.resetProgressConfirm'), t('settings.resetProgress'), t('common.back'), () => this.ctx.resetProgress()), 'btn danger', { id: 'set-resetProgress' })));
         break;
       case 'video':
         this.windowRows();
@@ -426,7 +442,6 @@ export class SettingsScreen implements Screen {
           this.s.bindings = cloneBindings(input.bindings);
           this.changed();
         }, 'btn'),
-        navButton(t('settings.resetProgress'), () => confirmDialog(this.ctx.stack, t('settings.resetProgressConfirm'), t('settings.resetProgress'), t('common.back'), () => this.ctx.resetProgress()), 'btn danger'),
       ));
   }
 
@@ -506,31 +521,13 @@ export class ResultScreen implements Screen {
 export class ChoiceScreen implements Screen {
   readonly root: HTMLElement;
 
-  constructor(it: Interactable, pick: (id: string) => void, later: () => void) {
+  constructor(it: Interactable, run: RunState, pick: (id: string) => void, later: () => void) {
     const relic = it.kind !== 'sigilChoice';
     const category = relic && it.choices.length ? getRelic(it.choices[0]).category : undefined;
     const cards = it.choices.map((id, i) => {
-      let card: HTMLElement;
-      if (relic) {
-        const r = getRelic(id);
-        card = h('button', { class: `choice-card ${rarityClass(r.rarity)}`, type: 'button', 'data-nav': true, 'data-choice': id, 'data-autofocus': i === 0 ? true : undefined },
-          relicCardArt(id),
-          h('span', { class: 'name', text: relicName(id) }),
-          h('span', { class: `rlabel rl-${r.rarity}`, text: t(`rarity.${r.rarity}` as StringKey) }),
-          r.category === 'cursed' ? h('span', { class: 'small cursed-tag', text: t('relic.cursed') }) : r.set ? h('span', { class: 'small muted', text: setName(r.set) }) : null,
-          h('p', { class: 'desc', text: relicDesc(id) }),
-        );
-      } else {
-        const s = getSigil(id);
-        card = h('button', { class: `choice-card ${rarityClass(s.rarity)}`, type: 'button', 'data-nav': true, 'data-choice': id, 'data-autofocus': i === 0 ? true : undefined },
-          sigilCardArt(id),
-          h('span', { class: 'name', text: sigilName(id) }),
-          h('span', { class: `rlabel rl-${s.rarity}`, text: t(`rarity.${s.rarity}` as StringKey) }),
-          h('span', { class: 'small muted', text: t(`kind.${s.kind}` as StringKey) }),
-          h('p', { class: 'desc', text: sigilDesc(id) }),
-          h('span', { class: 'meta', text: `${t('stat.mana')} ${s.mana}${s.stats?.damage ? ` · ${t('stat.damage')} ${s.stats.damage}` : ''}` }),
-        );
-      }
+      const rarity = relic ? getRelic(id).rarity : getSigil(id).rarity;
+      const card = h('button', { class: `choice-card ${rarityClass(rarity)}`, type: 'button', 'data-nav': true, 'data-choice': id, 'data-autofocus': i === 0 ? true : undefined },
+        ...(relic ? relicOffer(id) : sigilOffer(id, run)));
       card.addEventListener('click', () => pick(id));
       return card;
     });
@@ -549,14 +546,17 @@ export class ChoiceScreen implements Screen {
 export class ShrineScreen implements Screen {
   readonly root: HTMLElement;
 
-  constructor(hpCost: number, accept: () => void, decline: () => void) {
+  constructor(offer: { cost: number; open: boolean }, accept: () => void, decline: () => void) {
+    const hpCost = offer.cost;
     this.root = h('div', { class: 'center dim' },
       h('div', { class: 'panel modal', role: 'dialog' },
         h('div', { class: 'row' }, icon('shrine', 'icon lg'), h('h2', { class: 'title-m', text: t('shrine.title') })),
         h('p', { class: 'modal-text', text: t('shrine.body', { hp: hpCost }) }),
+        ...(offer.open ? [] : [h('p', { class: 'row event-line shut' }, icon('lock'), t('event.closed.health'))]),
         h('div', { class: 'row end' },
           navButton(t('shrine.decline'), decline, 'btn ghost', { 'data-autofocus': true }),
-          navButton([icon('heart'), t('shrine.accept', { hp: hpCost })], accept, 'btn danger'),
+          // Closed, the offer stays in view with its reason (the button does nothing).
+          navButton([icon(offer.open ? 'heart' : 'lock'), t('shrine.accept', { hp: hpCost })], () => { if (offer.open) accept(); }, 'btn danger', { id: 'btn-shrine-accept', 'aria-disabled': offer.open ? undefined : 'true' }),
         ),
       ),
     );

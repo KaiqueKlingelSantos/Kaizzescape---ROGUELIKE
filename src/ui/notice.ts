@@ -1,0 +1,22 @@
+import { h, navButton, type Screen } from './dom';
+import { t, type StringKey } from './i18n';
+
+/**
+ * The few times the game itself must stop and say why: something failed, the picture was lost, or the game went on in
+ * another window. Each says what is safe and gives one way on. Back is not an answer.
+ */
+export type NoticeKind = 'trouble' | 'video' | 'elsewhere' | 'open';
+
+export class NoticeScreen implements Screen {
+  readonly root: HTMLElement;
+
+  constructor(readonly kind: NoticeKind, answer: () => void) {
+    this.root = h('div', { class: 'center dim', 'data-notice': kind },
+      h('div', { class: 'panel modal', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': `notice-${kind}` },
+        h('h2', { id: `notice-${kind}`, class: 'title-m', text: t(`notice.${kind}.title` as StringKey) }),
+        h('p', { class: 'modal-text', text: t(`notice.${kind}.text` as StringKey) }),
+        h('div', { class: 'row end' }, navButton(t(`notice.${kind}.answer` as StringKey), answer, 'btn primary', { id: 'btn-notice', 'data-autofocus': true }))));
+  }
+
+  onBack(): void {}
+}
