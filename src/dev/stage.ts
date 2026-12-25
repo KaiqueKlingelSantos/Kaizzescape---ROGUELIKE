@@ -34,6 +34,11 @@ export interface StageHost {
   setQuality(q: QualityPreset): void;
   /** Applies a UI scale (0.8–1.5) as if chosen in Settings (not saved to the profile). */
   setUiScale(k: number): void;
+  /** Brings the camera closer (1 = the game's distance), for pictures of bodies in motion. */
+  setZoom(k: number): void;
+  lookAt(x: number, y: number): void;
+  /** World positions of named bones of an actor's model (a missing bone is left out). */
+  bones(actorId: number, names: readonly string[]): Record<string, [number, number, number]>;
 }
 
 /** Input held by the stage each step; aim is relative to the player. */
@@ -231,6 +236,34 @@ export class Stage {
     this.host.snapCamera();
     this.step(1);
     return room.index;
+  }
+
+  /** Moves the player by (dx, dy) and lets the camera and the body settle there. */
+  shift(dx: number, dy: number): void {
+    const p = this.world().player;
+    p.x += dx;
+    p.y += dy;
+    p.vx = p.vy = 0;
+    this.host.snapCamera();
+    this.step(30);
+  }
+
+  zoom(k: number): void {
+    this.host.setZoom(k);
+  }
+
+  /** Points the camera at the nearest foe for the next picture (the game takes it back on its next step). */
+  look(): void {
+    const w = this.world();
+    const p = w.player;
+    let best: Actor | null = null;
+    for (const a of w.actors) if (a.alive && a !== p && (!best || Math.hypot(a.x - p.x, a.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y))) best = a;
+    if (best) this.host.lookAt(best.x, best.y);
+  }
+
+  /** Where the player's feet, hips and head are now (measurements of foot slide). */
+  body(actorId = this.world().player.id): Record<string, [number, number, number]> {
+    return this.host.bones(actorId, ['toe_L', 'toe_R', 'foot_L', 'foot_R', 'hips', 'chest', 'head']);
   }
 
   /** Adds gold and bag sigils to the run (event prices). */

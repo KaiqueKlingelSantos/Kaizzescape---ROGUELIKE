@@ -1,0 +1,104 @@
+/**
+ * Films how a hero (or a foe) moves in the real game, one scene per move, always the same input: stills at a fixed
+ * pace for a strip, and a video when asked. Used for the before and after of docs/character-movement/.
+ *
+ *   node e2e/move-tour.mjs --out <folder> [--dist <folder>] [--hero kaizz] [--only walk,turn,…] [--port N] [--every 3] [--zoom 3]
+ */
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const arg = (name, d) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? d : process.argv[i + 1]; };
+const OUT = path.resolve(arg('out', 'move-tour'));
+const PORT = Number(arg('port', 4381));
+const HERO = arg('hero', 'kaizz');
+const EVERY = Number(arg('every', 3));
+const ZOOM = Number(arg('zoom', 3));
+
+/**
+ * `run`: [frames, input] in order; `skip` frames pass before the first still. Directions are world axes: +x is the lower
+ * right of the screen, +y the lower left. `half`: a stick pushed half way.
+ */
+const E = { moveX: 1, moveY: 0 };
+const SCENES = {
+  idle: { run: [[240, { aimDx: 4, aimDy: 4 }]], every: 30 },
+  start: { run: [[8, { aimDx: 5, aimDy: 0 }], [28, { ...E, aimDx: 5, aimDy: 0 }]] },
+  run: { skip: 24, run: [[36, { ...E, aimDx: 5, aimDy: 0 }]] },
+  walk: { skip: 30, run: [[60, { moveX: 0.35, moveY: 0, aimDx: 5, aimDy: 0 }]], every: 5 },
+  strafe: { skip: 24, run: [[36, { ...E, aimDx: 0, aimDy: 5 }]] },
+  back: { skip: 24, run: [[36, { ...E, aimDx: -5, aimDy: 0 }]] },
+  stop: { skip: 24, run: [[4, { ...E, aimDx: 5, aimDy: 0 }], [32, { aimDx: 5, aimDy: 0 }]] },
+  turn: { skip: 20, run: [[4, { ...E, aimDx: 5, aimDy: 0 }], [32, { moveX: -1, moveY: 0, aimDx: -5, aimDy: 0 }]] },
+  corner: { skip: 20, run: [[4, { ...E, aimDx: 5, aimDy: 0 }], [32, { moveX: 0, moveY: -1, aimDx: 0, aimDy: -5 }]] },
+  cast: { skip: 20, run: [[36, { ...E, aimDx: 2, aimDy: 5, castHeld: true }]] },
+  strike: { skip: 20, run: [[36, { ...E, aimDx: 5, aimDy: 0, strikePressed: true }]] },
+  dash: { skip: 20, run: [[4, { ...E, aimDx: 5, aimDy: 0 }], [1, { ...E, aimDx: 5, aimDy: 0, dashPressed: true }], [31, { ...E, aimDx: 5, aimDy: 0 }]] },
+  // Foes walking to the hero, from the side so their steps show.
+  thornling: { foe: 'enemy.thornling', run: [[48, {}]], every: 4 },
+  barkhide: { foe: 'enemy.barkhide', run: [[72, {}]], every: 6 },
+  thornveil: { boss: true, run: [[96, {}]], every: 8, zoom: 1.6 },
+};
+const ONLY = arg('only', Object.keys(SCENES).join(',')).split(',');
+mkdirSync(OUT, { recursive: true });
+
+const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock', '--outDir', path.resolve(arg('dist', path.join(root, 'dist')))], { cwd: root, stdio: 'ignore' });
+process.on('exit', () => server.kill());
+for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${PORT}/`)).ok) break; } catch { /* not up yet */ } await new Promise((r) => setTimeout(r, 200)); }
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const errors = [];
+const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+page.on('pageerror', (e) => errors.push(e.message));
+const stage = (fn, ...a) => page.evaluate(([f, args]) => window.__kzs.stage[f](...args), [fn, a]);
+await page.goto(`http://localhost:${PORT}/?debug=1&seed=8919&biome=biome.forgotten_forest`, { waitUntil: 'load' });
+await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
+await page.addStyleTag({ content: '#ui, .hud, .toasts, .toast, .banner { display: none !important; }' });
+const report = {};
+for (const id of ONLY) {
+  const s = SCENES[id];
+  await stage('start', `char.${HERO}`);
+  await stage('freeze', true);
+  await stage('quality', 'low');
+  await stage('setGod', true);
+  await stage('zoom', s.zoom ?? ZOOM);
+  const foe = s.foe || s.boss;
+  const from = s.from ?? [s.skip ? -3.4 : -1.6, 0];
+  if (s.boss) await stage('boss', 1);
+  if (s.foe) { await stage('shift', 3, 0); await stage('spawn', s.foe, -6.5, 0); await stage('step', s.skip ?? 70); }
+  if (!foe) {
+  await stage('script', { aimDx: s.run[0][1].aimDx, aimDy: s.run[0][1].aimDy });
+  await stage('shift', ...from);
+  await stage('script', s.run[0][1]);
+  await stage('step', s.skip ?? 0);
+  }
+  let still = 0;
+  const every = s.every ?? EVERY;
+  let left = 0;
+  const feet = [];
+  for (const [frames, input] of s.run) {
+    await stage('script', input);
+    for (let f = 0; f < frames; f++) {
+      if (left === 0) {
+        // The camera follows the foe instead of the hero.
+        if (foe) await stage('look');
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+        await page.screenshot({ path: path.join(OUT, `${id}-${String(still++).padStart(2, '0')}.png`), clip: { x: 200, y: 60, width: 240, height: 240 } });
+        left = every;
+      }
+      left--;
+      await stage('step', 1);
+      if (!foe) feet.push(await page.evaluate(() => { const p = window.__kzs.world().player; return { x: p.x, y: p.y, facing: p.facing, bones: window.__kzs.stage.body() }; }));
+    }
+  }
+  report[id] = feet;
+  console.log(`${id}: ${still} stills`);
+}
+writeFileSync(path.join(OUT, 'feet.json'), JSON.stringify(report));
+if (errors.length) { console.log('ERRORS', errors.slice(0, 5)); process.exitCode = 1; }
+await browser.close();
+server.kill();

@@ -221,6 +221,9 @@ class App implements UiContext {
     openScreen: (name) => { if (name === 'loom') this.openLoom(); else if (name === 'map') this.openMap(); else this.openPause(); },
     setQuality: (q) => { this.profile.settings.quality = q; this.applySettings(); },
     setUiScale: (k) => { this.profile.settings.uiScale = k; this.applySettings(); },
+    setZoom: (k) => this.renderer.iso.setZoom(k),
+    lookAt: (x, y) => this.renderer.iso.snap(x, y),
+    bones: (id, names) => this.session?.view?.entities.bones(id, names) ?? {},
   }) : null;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {

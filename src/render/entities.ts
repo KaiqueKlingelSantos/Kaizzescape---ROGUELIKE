@@ -470,6 +470,18 @@ export class EntityView {
     this.playerLight.position.set(p.x, this.playerLightY, p.y);
   }
 
+  /** World positions of an actor's named bones (dev stage: measurements of foot slide). */
+  bones(actorId: number, names: readonly string[]): Record<string, [number, number, number]> {
+    const root = this.actors.get(actorId)?.rig.root;
+    const out: Record<string, [number, number, number]> = {};
+    root?.updateWorldMatrix(true, true);
+    for (const n of names) {
+      const e = root?.getObjectByName(n)?.matrixWorld.elements;
+      if (e) out[n] = [e[12], e[13], e[14]];
+    }
+    return out;
+  }
+
   private animate(v: ActorView, dt: number, world: World): void {
     const a = v.actor;
     const rig = v.rig;
