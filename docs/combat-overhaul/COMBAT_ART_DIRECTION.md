@@ -1,6 +1,8 @@
 # Direção artística do combate
 
-**Estado:** proposta aplicada na peça piloto (Runa Explosiva, magia pura e fogo). Vale para o resto depois da aprovação.
+**Estado:** piloto aprovado pelo dono ("Aprovar e expandir"). Em expansão: prontas as explosões dos dez elementos e os
+ataques de inimigos e chefes (seção própria, abaixo; imagens em `depois/golpes-inimigos.jpg`). Faltam: projéteis e áreas do
+herói, lança, corrente, golpe básico, mortes por elemento, sinais de chefe e o acabamento.
 
 ## A ideia: magia é fio
 
@@ -51,6 +53,38 @@ do peso (resistência a empurrão que o jogo já usa) e da força do golpe. Quem
 
 **Pausa de impacto.** Uma explosão que acerta segura o tempo por 0,02 a 0,04 s conforme o tamanho, dentro do limite que já
 existe (uma a cada 0,25 s) e da opção que a desliga.
+
+## O golpe inimigo é matéria
+
+A magia do herói é fio e luz. O golpe do inimigo é o contrário: **matéria escura com um fio quente na borda**. Assim os dois
+lados nunca se confundem, mesmo com a tela cheia.
+
+| Matéria | Quem usa | Corte | Impacto no chão | Tiro | Som |
+|---|---|---|---|---|---|
+| Raiz | Espinhento, Casca-Bruta, Bramblebomb, Cervo, Xamã, Esporeiro, Thornveil | três riscos farpados | o chão racha e sobem espinhos | espinho; esporo | madeira que quebra |
+| Penumbra | Espreitador, Asa-Sombria, Ladrão de Ecos | duas unhadas finas | buraco com garras que fecham | (não atira) | pano rasgado |
+| Osso | Rastejantes, Carrilhão | vértebras em fila | lajes partidas e lascas | (não atira) | estalo oco |
+| Bronze afogado | Lampadeiro, Morvane | uma badalada larga | ondas de água presas umas nas outras | sino | metal grave e água |
+| Cera | Gêmeas de Cera | rastro grosso que pinga | poça com gotas em pé | brasa em gota | chama e cera mole |
+| Aço | Porta-Estandarte, Escudeiro, Executor | um fio limpo e fino | sulcos retos e lascas | virote | lâmina |
+| Sangue | Gárgula, Cão, Hemora | três riscos com gotas | respingo em raios | gota | corte úmido |
+| Tinta | Glifo, Sentinela, Bibliófago, Pássaro, Escriba, Arquivista | pincelada seca | mancha com letras e folhas em pé | página; pena; glifo | papel |
+| Fenda | Caco Inverso, Devorador, Tecelão, Ampulheta, Desfiador, Seu Eco | corte que abre o vazio | estrela rasgada com vidro em pé | agulha; caco | vidro ao contrário |
+| Cabo | Soberano Oco | chicotada trançada | marcas de chicote cruzadas | coroa | corda sob tensão |
+
+Regras que valem só para eles:
+
+1. **O aviso no chão não muda enquanto avisa.** Mesmo desenho, mesmo tamanho, mesmo tempo. Quando o golpe cai, o miolo do aviso
+   some na hora e só o contorno fica mais 0,1 s: antes ele estourava em branco em cima de quem levava o golpe.
+2. **O golpe cabe no aviso.** Corte e impacto são desenhados com o alcance, o arco e o muro que a regra de dano usou. O feixe que
+   varre abre com a distância, igual à área que acerta (antes o desenho era mais fino que o acerto: KZS-094).
+   O corte passa **na frente** de quem ele atinge; por trás do corpo ninguém o via.
+3. **Preto primeiro, fio quente depois.** O miolo escurece; a borda usa a cor de perigo do jogo, só no instante do golpe.
+4. **Some rápido:** corte em até 0,35 s, corpo do impacto em até 0,5 s. O que sobra no chão é escuro, baixo e sem brilho, para
+   não parecer aviso.
+5. **Fica embaixo dos avisos seguintes.** Nenhum golpe cobre um aviso novo.
+6. **O tiro mantém a cor de perigo;** quem atirou se reconhece só pela silhueta. A silhueta nunca é menor que a colisão.
+7. **Nada muda em dano, alcance, tempo ou número de tiros.**
 
 ## Como saber que ficou bom
 

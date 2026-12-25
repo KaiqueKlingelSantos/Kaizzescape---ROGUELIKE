@@ -1,9 +1,16 @@
 import type { AudioEngine, MusicState } from '../audio/audio';
 import type { Unsubscribe } from '../core/events';
+import type { AttackKind } from '../data/enemies';
+import { matterOf, THREAT_BURST_FROM } from '../data/threatVfx';
 import { BLAST_VFX } from '../data/blastVfx';
 import { RARITIES, getSigil } from '../data/sigils';
 import { getRelic } from '../data/relics';
 import type { World } from '../sim/world';
+
+/** What an attack sounds like as it lands. The rest have their own cue (tolls, glyphs, cuts, summons) or speak when they hit the floor. */
+const STRIKE_SOUND: Partial<Record<AttackKind, 'swing' | 'loose' | 'beam'>> = {
+  swipe: 'swing', lunge: 'swing', dive: 'swing', charge: 'swing', volley: 'loose', radial: 'loose', spiral: 'loose', beamSweep: 'beam', vineSweep: 'beam',
+};
 
 /**
  * Maps simulation events to sound effects and drives the adaptive music state
@@ -20,7 +27,15 @@ export class AudioBinder {
     this.subs.push(
       ev.on('cast', (e) => a.cast(e.kinds, e.elements)),
       ev.on('hit', (e) => { if (!e.dot) a.hit(e.crit, e.element, e.toPlayer); }),
-      ev.on('explosion', (e) => a.explosion(e.radius, e.enemy, e.element)),
+      ev.on('explosion', (e) => {
+        if (!e.by) a.explosion(e.radius, e.element);
+        else if (e.radius >= THREAT_BURST_FROM) a.threat('burst', matterOf(e.by), e.radius);
+      }),
+      ev.on('enemyStrike', (e) => {
+        const how = STRIKE_SOUND[e.kind];
+        if (how === 'beam') a.threatBeam(matterOf(e.by), e.duration);
+        else if (how) a.threat(how, matterOf(e.by));
+      }),
       ev.on('loomRecharge', (e) => {
         // Only while the button is held: the same moment the floor shows the blast gathering.
         const blast = world.castHeld ? world.run.compiled.casts[0]?.nodes.find((n) => n.kind === 'explosion') : undefined;

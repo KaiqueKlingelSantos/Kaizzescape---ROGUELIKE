@@ -21,6 +21,7 @@ uniform float uProgress;
 uniform float uKind;
 uniform float uArc;
 uniform float uAlpha;
+uniform float uLanded;        // 1 once the blow has landed: the inside gives way to the blow, only the outline lingers
 uniform float uStripes;
 uniform float uTime;
 uniform float uSoft;
@@ -56,8 +57,9 @@ void main() {
   }
   if (inside < 0.5) discard;
   float stripes = uStripes > 0.5 ? step(0.5, fract((p.x + p.y) * 4.0 - uTime * 2.0)) * 0.5 + 0.5 : 1.0;
-  float a = (edge * 0.95 + fill * 0.42 * stripes + 0.1) * uAlpha * (uSoft > 0.5 ? 0.55 : 1.0);
-  gl_FragColor = vec4(uColor * (0.6 + edge * 0.8 + fill * 0.5), a);
+  float a = (edge * 0.95 + (fill * 0.42 * stripes + 0.1) * (1.0 - uLanded)) * uAlpha * (uSoft > 0.5 ? 0.55 : 1.0);
+  // The fill does not add to the outline: where both met, its bloom whited out whoever stood there as the blow landed.
+  gl_FragColor = vec4(uColor * (0.6 + edge * 0.8 + fill * 0.5 * (1.0 - edge)), a);
 }`;
 
 /** Threat telegraphs: hot red (colorblind: yellow-white with stripes). */
@@ -80,6 +82,9 @@ const SUPPORT_CB = new THREE.Color(0.35, 0.6, 0.95);
 export const RING_BAND = { share: 0.22, meters: 0.35, support: 0.05 } as const;
 export const ringInner = (radius: number, support: boolean): number =>
   1 - (support ? RING_BAND.support : Math.min(RING_BAND.share, RING_BAND.meters / Math.max(0.01, radius)));
+
+/** Seconds the outline lingers after the blow. */
+const LINGER = 0.1;
 
 /** Directions sampled around a sheltered shape (the shader's 16 vectors of 4). */
 const REACH_DIRS = 64;
@@ -112,7 +117,7 @@ export class TelegraphView {
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.NormalBlending,
-      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 }, uBand: { value: 0.78 }, uSheltered: { value: 0 }, uReach: { value: new Float32Array(REACH_DIRS).fill(1) } },
+      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uLanded: { value: 0 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 }, uBand: { value: 0.78 }, uSheltered: { value: 0 }, uReach: { value: new Float32Array(REACH_DIRS).fill(1) } },
     });
     const mesh = new THREE.Mesh(geo, mat);
     // Telegraphs draw after every player effect (particles 10, transients 0): a spell never covers a threat (§8).
@@ -139,6 +144,7 @@ export class TelegraphView {
     u.uArc.value = ((shape.arcDeg || 360) * Math.PI) / 360;
     u.uProgress.value = 0;
     u.uAlpha.value = 1;
+    u.uLanded.value = 0;
     const support = shape.support === true;
     u.uStripes.value = this.colorblind && !support ? 1 : 0;
     u.uSoft.value = support ? 1 : 0;
@@ -187,7 +193,7 @@ export class TelegraphView {
       u.uTime.value = this.time;
       if (l.flash > 0) {
         l.flash -= dt;
-        u.uAlpha.value = Math.max(0, l.flash / 0.12);
+        u.uAlpha.value = Math.max(0, l.flash / LINGER) * 0.7;
         if (l.flash <= 0) { l.mesh.visible = false; this.live.splice(i, 1); }
         continue;
       }
@@ -199,7 +205,7 @@ export class TelegraphView {
         if (a) this.place(l, a.x, a.y);
         if (a && l.shape.sheltered) this.trace(l, world, a.x, a.y);
       } else if (l.shape.sheltered) this.trace(l, world, l.shape.x, l.shape.y);
-      if (t >= 1) l.flash = 0.12;
+      if (t >= 1) { l.flash = LINGER; u.uLanded.value = 1; }
     }
   }
 

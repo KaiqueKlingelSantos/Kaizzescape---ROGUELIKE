@@ -21,6 +21,8 @@
 
 | ID | Sev | Area | Description | Fix | Evidence |
 |---|---|---|---|---|---|
+| KZS-094 | S3 | Fairness | A sweeping beam or vine hits 0.12 rad to each side, so its reach opens with the distance, but it was drawn at one width: 5 m away it hit 0.3 m outside of what the player saw. The rule is unchanged. | The beam is drawn as wide as it hits, all along (`enemyBeam.spread`) | `tests/threat-vfx.test.ts` |
+| KZS-093 | S4 | VFX | The noise of the new blasts treated x and y alike, so every blast was a mirror image of itself across the camera's axis. | Each axis of the noise has its own factor and offset | `tools/blasts.mjs` sheets |
 | KZS-092 | S4 | VFX | A foe that died kept its last hit flash at full strength until its body was gone, so every kill was a white blob. The simulation stops counting the flash of a body that fell. | The view counts on from the death (`flashLeft`) | `tests/blast-view.test.ts` |
 | KZS-091 | S3 | VFX | The ring that marks the Inverse Shard's pull was over 1 m wide, and its bloom whited out the room for the whole second of the warning. Seen once foes came in groups. | A large ring keeps its band's width in meters (0.35), not as a share of the radius | `tests/phase2-information.test.ts`; `visual-review/depois/01` |
 | KZS-090 | S3 | Combat | A spell placed on the floor landed 0.6 m past the cursor. | The hero's lead is taken off the distance; the longest reach is unchanged | `tests/phase2-combat.test.ts` |

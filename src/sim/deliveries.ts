@@ -19,6 +19,8 @@ export interface ExplodeOptions {
   element?: ElementId | null;
   /** Hits every team (enemy exploders hurt their allies too). */
   hitsAll?: boolean;
+  /** The enemy (definition id) that blows up, for its look and sound. */
+  by?: string;
 }
 
 /** How far a familiar sees (m). */
@@ -29,7 +31,7 @@ const PROP_HIT = 0;
 
 export function explode(world: World, x: number, y: number, radius: number, packet: DamagePacket, color: number, opts: ExplodeOptions = {}): void {
   const enemyCaused = packet.sourceTeam === TEAM_ENEMY;
-  world.events.emit('explosion', { x, y, radius, color, element: opts.element ?? packet.elements[0] ?? null, enemy: enemyCaused });
+  world.events.emit('explosion', { x, y, radius, color, element: opts.element ?? packet.elements[0] ?? null, enemy: enemyCaused, by: opts.by });
   if (!enemyCaused) world.events.emit('shake', { trauma: Math.min(0.3, 0.06 + radius * 0.04) });
   if (packet.weave?.swallowShots) swallowShots(world, x, y, radius);
   const targets = opts.hitsAll
@@ -382,7 +384,7 @@ function updateStrikes(world: World, dt: number): void {
     s.timer -= dt;
     if (s.timer > 0) continue;
     world.strikes.splice(i, 1);
-    world.events.emit('explosion', { x: s.x, y: s.y, radius: s.radius, color: 0xb6ff4a, element: s.element, enemy: true });
+    world.events.emit('explosion', { x: s.x, y: s.y, radius: s.radius, color: 0xb6ff4a, element: s.element, enemy: true, by: s.by });
     world.events.emit('shake', { trauma: 0.2 });
     hitPropsCircle(world, s.x, s.y, s.radius, s.damage, s.element ? [s.element] : [], s.x, s.y);
     for (const t of world.queryEnemiesOfTeam(s.team, s.x, s.y, s.radius)) {

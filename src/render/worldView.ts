@@ -17,6 +17,8 @@ import { EntityView, hexToCss, SCHOOL_GLOW, type DeathTier } from './entities';
 import type { HeroTemplate } from './heroAssets';
 import type { ModelRig } from './models';
 import { BlastView, blowColor } from './blastView';
+import { ThreatView } from './threatView';
+import { matterOf, THREAT_BURST_FROM } from '../data/threatVfx';
 import { ISO } from './isoCamera';
 import { FxView } from './fx';
 import { HearthView } from './hearthView';
@@ -67,6 +69,7 @@ export class WorldView {
   readonly hearth: HearthView | null;
   /** The player's explosions and the sign of the next one. */
   readonly blasts: BlastView;
+  readonly threats: ThreatView;
   private readonly subs: Unsubscribe[] = [];
   private ambientTimer = 0;
   private readonly look: BiomeLook;
@@ -94,6 +97,7 @@ export class WorldView {
     this.level = new LevelView(world.floor, world.biome, q);
     this.fx = new FxView(this.particles);
     this.blasts = new BlastView(this.particles);
+    this.threats = new ThreatView(this.particles);
     this.vfx = new SpellVfx(this.particles, this.fx);
     this.traits = new TraitView(world, this.particles, this.fx);
     this.rootPatches = new RootPatchView(this.look);
@@ -102,7 +106,7 @@ export class WorldView {
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate);
     r.setBiomeLook(this.look);
-    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.threats.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) r.scene.add(this.hearth.group);
     this.applyFeel(feel);
     r.iso.snap(world.player.x, world.player.y);
@@ -112,12 +116,14 @@ export class WorldView {
     this.fxSamples = this.fx.shaderSamples();
     this.telegraphs.beginPrewarm();
     this.blasts.beginPrewarm();
+    this.threats.beginPrewarm();
     const wave = this.waves.shaderSample();
     wave.visible = true;
     r.precompile([...this.shaderSamples.map((s) => s.root), ...this.fxSamples, wave]);
     wave.visible = false;
     this.telegraphs.endPrewarm();
     this.blasts.endPrewarm();
+    this.threats.endPrewarm();
   }
 
   /** World time each synergy's name was last shown. */
@@ -133,6 +139,7 @@ export class WorldView {
     this.fx.lightScale = feel.reduceFlashing ? 0.4 : 1;
     this.level.reduceFlashing = feel.reduceFlashing;
     this.blasts.reduceFlashing = feel.reduceFlashing;
+    this.threats.reduceFlashing = this.threats.bursts.reduceFlashing = feel.reduceFlashing;
     this.entities.reduceFlashing = feel.reduceFlashing;
     if (this.hearth) this.hearth.reduceFlashing = feel.reduceFlashing;
   }
@@ -183,12 +190,26 @@ export class WorldView {
     }));
     s.push(ev.on('immune', (e) => this.vfx.immune(e.x, e.y, this.radiusOf(e.targetId))));
     s.push(ev.on('explosion', (e) => {
-      if (!e.enemy && this.blasts.burst(w, e.x, e.y, e.radius, e.element)) {
+      // An enemy's blow is matter, not light: no flash, except the hot wire it draws itself.
+      if (e.by) {
+        const matter = matterOf(e.by);
+        if (e.radius < THREAT_BURST_FROM) this.threats.scatter(matter, e.x, e.y, 0.3);
+        else if (!this.threats.burst(w, e.x, e.y, e.radius, matter)) this.fx.shockwave(e.x, e.y, e.radius, e.color, true, false);
+        return;
+      }
+      // The player's magic, and objects of the room that blow up in their own element.
+      if (this.blasts.burst(w, e.x, e.y, e.radius, e.element)) {
         this.fx.flashLight(e.x, e.y, e.color, e.radius);
         return;
       }
       this.fx.shockwave(e.x, e.y, e.radius, e.color, e.enemy, e.radius >= 1.6);
       if (!e.enemy) this.vfx.explosion(e.x, e.y, e.radius, e.color, e.element);
+    }));
+    s.push(ev.on('enemyStrike', (e) => {
+      const matter = matterOf(e.by);
+      if (e.kind === 'swipe') this.threats.slash(w, e.x, e.y, e.angle, e.radius, e.arcDeg, matter);
+      else if (e.kind === 'lunge' || e.kind === 'dive' || e.kind === 'charge') this.threats.dash(e.x, e.y, e.angle, e.length, (w.actorById(e.actorId)?.radius ?? 0.5) * 2.2, e.duration, matter);
+      else if (e.kind === 'volley' || e.kind === 'radial') this.threats.scatter(matter, e.x + Math.cos(e.angle) * 0.6, e.y + Math.sin(e.angle) * 0.6, 0.25);
     }));
     s.push(ev.on('reaction', (e) => {
       this.vfx.reaction(e.id, e.x, e.y, e.radius, e.color);
@@ -300,7 +321,7 @@ export class WorldView {
     }));
     s.push(ev.on('trait', (e) => this.traits.onTrait(e)));
     // ---- C4: catacomb threats and rules
-    s.push(ev.on('enemyBeam', (b) => this.fx.hostileBeam(b.x0, b.y0, b.x1, b.y1, b.width, b.tint ? b.color : undefined)));
+    s.push(ev.on('enemyBeam', (b) => this.threats.beam(b, w.time)));
     s.push(ev.on('ringWave', (e) => {
       this.fx.shockwave(e.x, e.y, 1.4, e.color, true, false, false);
       this.r.iso.addTrauma(0.12);
@@ -394,8 +415,7 @@ export class WorldView {
         // Ink lifting off the quill stroke; the rune itself is drawn by FxView from sim state.
         this.particles.burst(e.x, e.y, 0.15, 0x3a2448, { count: 8, speed: 1, life: 0.5, size: 0.2, drag: 3, up: 1 }, 0.8);
       } else if (e.state === 'struck') {
-        this.fx.shockwave(e.x, e.y, e.radius, 0xd8f0ff, true, false);
-        this.particles.burst(e.x, e.y, 0.4, 0xd8f0ff, { count: 24, speed: 5, life: 0.35, size: 0.18, drag: 3, up: 3 }, 2.4);
+        if (!this.threats.burst(w, e.x, e.y, e.radius, 'ink')) this.fx.shockwave(e.x, e.y, e.radius, 0xd8f0ff, true, false);
         this.r.iso.addTrauma(0.18);
       } else if (e.state === 'faded') {
         this.particles.burst(e.x, e.y, 0.1, 0x6a5a8a, { count: 5, speed: 0.6, life: 0.6, size: 0.18, drag: 2, gravity: -1 }, 0.7);
@@ -465,7 +485,7 @@ export class WorldView {
     }));
     s.push(ev.on('cut', (e) => {
       // The cut itself: a hostile slash along the line, threads snapping off it, and a hard shake.
-      this.fx.hostileBeam(e.x0, e.y0, e.x1, e.y1, 0.5);
+      this.threats.dash(e.x0, e.y0, Math.atan2(e.y1 - e.y0, e.x1 - e.x0), Math.hypot(e.x1 - e.x0, e.y1 - e.y0), 0.9, 0.05, 'rift');
       const len = Math.hypot(e.x1 - e.x0, e.y1 - e.y0);
       const steps = Math.min(16, Math.ceil(len));
       for (let i = 0; i <= steps; i++) {
@@ -654,6 +674,7 @@ export class WorldView {
     this.entities.update(dt, w);
     this.fx.update(dt, w);
     this.blasts.update(dt);
+    this.threats.update(dt);
     this.blasts.prepare(this.nextBlast(), dt);
     this.vfx.update(dt, w);
     this.telegraphs.update(dt, w);
@@ -718,7 +739,7 @@ export class WorldView {
   detach(): void {
     for (const u of this.subs) u();
     this.subs.length = 0;
-    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.threats.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) this.r.scene.remove(this.hearth.group);
   }
 
@@ -739,6 +760,7 @@ export class WorldView {
     this.entities.dispose();
     this.fx.dispose();
     this.blasts.dispose();
+    this.threats.dispose();
     this.telegraphs.dispose();
     this.particles.dispose();
     this.numbers.clear();

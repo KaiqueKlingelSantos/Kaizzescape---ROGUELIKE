@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ACTOR_LOOK, BOSS_SHOTS } from '../src/data/artDirection';
-import { BIOMES } from '../src/data/biomes';
-import { bossShotGeometry } from '../src/render/bossShots';
+import { ACTOR_LOOK } from '../src/data/artDirection';
+import { ENEMIES } from '../src/data/enemies';
+import { SHOT_OF } from '../src/data/threatVfx';
+import { threatShotGeometry } from '../src/render/threatShots';
 import { applyActorShader, createActorUniforms } from '../src/render/actorShader';
 import { fieldSheet, fxClock, fxMaterial, glyphSheet, tailCone, waveSheet, type FxSurface } from '../src/render/fxMaterials';
 
@@ -20,12 +21,12 @@ describe('hostile shots (KZS-085)', () => {
     expect(fxMaterial('halo').side).toBe(THREE.FrontSide);
   });
 
-  it('every boss has its own silhouette, honest to its collision circle: at most twice as long, never wider', () => {
-    const biomes = BIOMES.filter((b) => b.id !== 'biome.hearth').map((b) => b.id);
-    expect(Object.keys(BOSS_SHOTS).sort()).toEqual(biomes.sort());
-    expect(new Set(Object.values(BOSS_SHOTS)).size).toBe(biomes.length);
-    for (const shot of Object.values(BOSS_SHOTS)) {
-      const g = bossShotGeometry(shot);
+  it('every boss has its own silhouette, and all are honest to the collision circle: at most twice as long, never wider', () => {
+    const bosses = ENEMIES.filter((e) => e.archetype === 'boss' && e.attacks.some((a) => a.projectile)).map((e) => SHOT_OF[e.id]);
+    expect(bosses.length).toBe(8);
+    expect(new Set(bosses).size).toBe(bosses.length);
+    for (const shot of new Set(Object.values(SHOT_OF))) {
+      const g = threatShotGeometry(shot);
       g.computeBoundingBox();
       const { min, max } = g.boundingBox!;
       expect(max.x, shot).toBeLessThanOrEqual(2.1);

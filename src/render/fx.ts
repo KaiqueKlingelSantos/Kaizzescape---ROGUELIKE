@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { throneModel } from './kits/prisonKit';
-import { BOSS_SHOTS, hdrFor, ROLE_COLORS } from '../data/artDirection';
-import { bossShotGeometry } from './bossShots';
+import { hdrFor, ROLE_COLORS } from '../data/artDirection';
+import { shotOf, type ThreatShot } from '../data/threatVfx';
+import { threatShotGeometry } from './threatShots';
 import { BOSS_RULES, COMBAT, ENEMY_RULES, SYNERGY } from '../data/balance';
 import { SYNERGY_VFX } from '../data/spellVfx';
 import { ISO } from './isoCamera';
@@ -19,7 +20,7 @@ import { fieldSheet, fxClock, fxMaterial, glyphSheet, tailCone, waveSheet } from
  */
 const HOSTILE_RIM = new THREE.Color(...ROLE_COLORS.hostileRim);
 /** Radii of a hostile shot's core, of the bright edge around it and of its glow, as multiples of the collision radius. */
-const HOSTILE_SHOT = { core: 0.8, edge: 1.04, glow: 1.9 } as const;
+const HOSTILE_SHOT = { core: 0.8, edge: 1.04, glow: 1.55 } as const;
 /** Half width (m) up to which a beam glows at full strength. */
 const BEAM_FULL_WIDTH = 0.3;
 const EMBER_COLOR = SYNERGY_VFX['syn.ashen_mirror'].color;
@@ -92,11 +93,9 @@ export class FxView {
   private readonly halos: InstancedPool;
   /** What bolts drag behind them (as long as they are fast). */
   private readonly tails: InstancedPool;
-  private readonly hostileCores: InstancedPool;
   private readonly hostileHalos: InstancedPool;
-  private readonly hostileEdges: InstancedPool;
-  /** The boss's own shots, in its own shape; made for the first one it fires. */
-  private bossShots: { cores: InstancedPool; edges: InstancedPool } | null = null;
+  /** Enemy shots, a pair of pools (dark core, hot edge) for each outline; made for the first one fired. */
+  private readonly shots = new Map<ThreatShot, { cores: InstancedPool; edges: InstancedPool }>();
   private readonly coins: InstancedPool;
   private readonly healOrbs: InstancedPool;
   private readonly manaMotes: InstancedPool;
@@ -111,7 +110,6 @@ export class FxView {
   private readonly glyphRimPool: THREE.Mesh[] = [];
   private readonly transients: Transient[] = [];
   private readonly beamPool: THREE.Mesh[] = [];
-  private readonly hostileBeamPool: THREE.Mesh[] = [];
   private readonly arcPool: THREE.Line[] = [];
   private readonly ringPool: THREE.Mesh[] = [];
   private readonly flashPool: THREE.Mesh[] = [];
@@ -141,9 +139,7 @@ export class FxView {
     this.shards = new InstancedPool(shardGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), 512);
     this.halos = new InstancedPool(sphere, fxMaterial('halo', 0.75), 1024);
     this.tails = new InstancedPool(tailCone(), fxMaterial('tail', 0.8), 1024);
-    this.hostileCores = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: ROLE_COLORS.hostileCore }), 512);
-    this.hostileEdges = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide }), 512);
-    this.hostileHalos = new InstancedPool(sphere, fxMaterial('threat', 0.6), 512);
+    this.hostileHalos = new InstancedPool(sphere, fxMaterial('threat', 0.42), 512);
     const coinGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.04, 10);
     coinGeo.rotateX(Math.PI / 2);
     this.coins = new InstancedPool(coinGeo, new THREE.MeshStandardMaterial({ color: 0xffc94a, emissive: new THREE.Color(0xffb020), emissiveIntensity: 1.4, metalness: 0.8, roughness: 0.3 }), 256);
@@ -152,7 +148,7 @@ export class FxView {
     this.boonRings = new InstancedPool(new THREE.TorusGeometry(0.2, 0.05, 6, 18), new THREE.MeshBasicMaterial({ color: new THREE.Color(...ROLE_COLORS.pickupBoon) }), 16);
     this.orbitals = new InstancedPool(shardGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), COMBAT.orbitalCap);
     this.wisps = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 16);
-    for (const p of [this.halos, this.tails, this.orbs, this.shards, this.hostileHalos, this.hostileEdges, this.hostileCores, this.coins, this.healOrbs, this.manaMotes, this.boonRings, this.orbitals, this.wisps]) this.group.add(p.mesh);
+    for (const p of [this.halos, this.tails, this.orbs, this.shards, this.hostileHalos, this.coins, this.healOrbs, this.manaMotes, this.boonRings, this.orbitals, this.wisps]) this.group.add(p.mesh);
     for (let i = 0; i < 4; i++) {
       const light = new THREE.PointLight(0xffffff, 0, 9, 2);
       light.position.set(0, -100, 0);
@@ -201,33 +197,6 @@ export class FxView {
         this.transients.push({ obj: m, life: 0.16, maxLife: 0.16, kind: 'beam', radius: w });
       }
       this.particles.burst(s.x1, s.y1, 0.9, color, { count: 5, speed: 4, life: 0.25, size: 0.2, drag: 3 });
-    }
-  }
-
-  /**
-   * Hostile beam (lantern sweep, vine lash): the enemy threat language, a dark core drawn over a hot
-   * magenta rim, whatever the attack's element (`rim` recolors it for Your Echo's copied beams; the core stays dark).
-   * Re-emitted every other sim tick while the beam lives, so each piece is very short-lived and the beam follows
-   * the sweep without trailing copies.
-   */
-  hostileBeam(x0: number, y0: number, x1: number, y1: number, width: number, rim?: number): void {
-    const len = Math.hypot(x1 - x0, y1 - y0);
-    if (len < 0.05) return;
-    for (const layer of [0, 1]) {
-      const core = layer === 1;
-      const m = this.take(core ? this.hostileBeamPool : this.beamPool, () => {
-        const g = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
-        g.rotateZ(Math.PI / 2);
-        const mesh = new THREE.Mesh(g, core ? hostileCoreMaterial() : additiveMaterial());
-        if (core) mesh.renderOrder = 1;
-        return mesh;
-      });
-      const w = core ? width * 0.42 : width;
-      m.position.set((x0 + x1) / 2, 0.75, (y0 + y1) / 2);
-      m.rotation.set(0, -Math.atan2(y1 - y0, x1 - x0), 0);
-      m.scale.set(len, w, w);
-      if (!core) (m.material as THREE.MeshBasicMaterial).color.copy(rim === undefined ? HOSTILE_RIM : hdr(rim, 2.2));
-      this.transients.push({ obj: m, life: 0.07, maxLife: 0.07, kind: 'beam', radius: w });
     }
   }
 
@@ -351,7 +320,8 @@ export class FxView {
   }
 
   private updateProjectiles(world: World): void {
-    this.orbs.begin(); this.shards.begin(); this.halos.begin(); this.tails.begin(); this.hostileCores.begin(); this.hostileEdges.begin(); this.hostileHalos.begin(); this.bossShots?.cores.begin(); this.bossShots?.edges.begin();
+    this.orbs.begin(); this.shards.begin(); this.halos.begin(); this.tails.begin(); this.hostileHalos.begin();
+    for (const s of this.shots.values()) { s.cores.begin(); s.edges.begin(); }
     for (const p of world.projectiles) {
       if (!p.active) continue;
       const h = p.team === TEAM_ENEMY ? 0.8 : 0.95;
@@ -360,12 +330,13 @@ export class FxView {
       const r = p.radius;
       if (p.team === TEAM_ENEMY) {
         const rim = p.tint ? hdr(p.color, 2.2) : HOSTILE_RIM;
-        // Your Echo throws the player's own magic back, so its (tinted) copies keep the plain shape.
-        const own = p.boss && !p.tint ? this.bossShotPools(world) : null;
+        const own = this.shotPools(shotOf(p.by));
+        // It rocks as it flies, each in its own time: thrown things are not on rails. Never edge-on: the outline is the warning.
+        tmpObj.rotation.set(Math.sin(world.time * 7 + p.id * 2.4) * 0.4, -Math.atan2(p.vy, p.vx), 0, 'YXZ');
         tmpObj.scale.setScalar(r * HOSTILE_SHOT.core);
-        (own?.cores ?? this.hostileCores).push(tmpObj);
+        own.cores.push(tmpObj);
         tmpObj.scale.setScalar(r * HOSTILE_SHOT.edge);
-        (own?.edges ?? this.hostileEdges).push(tmpObj, rim);
+        own.edges.push(tmpObj, rim);
         tmpObj.scale.setScalar(r * HOSTILE_SHOT.glow);
         this.hostileHalos.push(tmpObj, rim);
         continue;
@@ -386,19 +357,21 @@ export class FxView {
       tmpObj.scale.set(length, r * 0.95, r * 0.95);
       this.tails.push(tmpObj, hdr(p.color, 1.5));
     }
-    this.orbs.end(); this.shards.end(); this.halos.end(); this.tails.end(); this.hostileCores.end(); this.hostileEdges.end(); this.hostileHalos.end(); this.bossShots?.cores.end(); this.bossShots?.edges.end();
+    this.orbs.end(); this.shards.end(); this.halos.end(); this.tails.end(); this.hostileHalos.end();
+    for (const s of this.shots.values()) { s.cores.end(); s.edges.end(); }
   }
 
-  private bossShotPools(world: World): { cores: InstancedPool; edges: InstancedPool } | null {
-    const shot = BOSS_SHOTS[world.biome.id];
-    if (this.bossShots || !shot) return this.bossShots;
-    const geo = bossShotGeometry(shot);
-    this.bossShots = {
+  private shotPools(shot: ThreatShot): { cores: InstancedPool; edges: InstancedPool } {
+    let own = this.shots.get(shot);
+    if (own) return own;
+    const geo = threatShotGeometry(shot);
+    own = {
       cores: new InstancedPool(geo, new THREE.MeshBasicMaterial({ color: ROLE_COLORS.hostileCore }), 256),
       edges: new InstancedPool(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide }), 256),
     };
-    this.group.add(this.bossShots.cores.mesh, this.bossShots.edges.mesh);
-    return this.bossShots;
+    this.shots.set(shot, own);
+    this.group.add(own.cores.mesh, own.edges.mesh);
+    return own;
   }
 
   private zoneMesh(pool: THREE.Mesh[], i: number, trap: boolean): THREE.Mesh {

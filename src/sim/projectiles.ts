@@ -157,7 +157,7 @@ function handleWall(world: World, p: Projectile, nx: number, ny: number): boolea
     if (blockY || !blockX) p.vy = -p.vy;
     p.hitIds.length = 0; // a ricochet may strike the same foe again
     if (p.bounceBurst > 0) explode(world, p.x, p.y, p.bounceBurst, { ...p.packet, amount: p.packet.amount * 0.5, knockback: 2 }, p.color);
-    world.events.emit('explosion', { x: p.x, y: p.y, radius: 0.35, color: p.color, element: null, enemy: p.team === TEAM_ENEMY });
+    world.events.emit('explosion', { x: p.x, y: p.y, radius: 0.35, color: p.color, element: null, enemy: p.team === TEAM_ENEMY, by: p.by });
     return false;
   }
   onImpact(world, p);
@@ -179,7 +179,7 @@ function findTarget(world: World, p: Projectile): Actor | null {
 }
 
 function onImpact(world: World, p: Projectile): void {
-  world.events.emit('explosion', { x: p.x, y: p.y, radius: p.radius * 1.6, color: p.color, element: p.packet.elements[0] ?? null, enemy: p.team === TEAM_ENEMY });
+  world.events.emit('explosion', { x: p.x, y: p.y, radius: p.radius * 1.6, color: p.color, element: p.packet.elements[0] ?? null, enemy: p.team === TEAM_ENEMY, by: p.by });
   spawnSplits(world, p);
   if (p.detonate) scheduleDetonation(world, p.x, p.y, p.packet, p.color, p.areaMul);
 }

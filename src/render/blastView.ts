@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hdrFor } from '../data/artDirection';
-import { BLAST, BLAST_VFX, type BlastVfx } from '../data/blastVfx';
+import { BLAST, BLAST_VFX, type BlastVfx, type Debris } from '../data/blastVfx';
 import { ELEMENTS, type ElementId } from '../data/elements';
 import { shelteredReach } from '../sim/motion';
 import type { World } from '../sim/world';
@@ -62,10 +62,14 @@ interface Blast {
   floor: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   crown: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   shared: Record<string, THREE.IUniform>;
-  vfx: BlastVfx | null;
+  vfx: BlastVfx<string> | null;
   t: number;
   radius: number;
 }
+
+/** The programs a view draws with, and the names its `uWeave` counts. */
+export interface BlastShapes { names: readonly string[]; floorFrag: string; crownVert: string; crownFrag: string }
+const OF_SPELLS: BlastShapes = { names: WEAVES, floorFrag: FLOOR_FRAG, crownVert: CROWN_VERT, crownFrag: CROWN_FRAG };
 
 const DARK = new THREE.Color();
 const TRACED = new Float32Array(REACH_DIRS);
@@ -80,7 +84,7 @@ export class BlastView {
   private sketchShown = 0;
   reduceFlashing = false;
 
-  constructor(private readonly particles: ParticleSystem) {
+  constructor(private readonly particles: ParticleSystem, private readonly shapes: BlastShapes = OF_SPELLS) {
     this.sketch = this.make();
     this.sketch.shared.uReach.value.fill(1);
   }
@@ -95,8 +99,8 @@ export class BlastView {
       uFront: { value: 0 }, uSeed: { value: 0 }, uTime: { value: 0 }, uReach: { value: new Float32Array(REACH_DIRS) }, uWeave: { value: 0 },
       uHot: { value: new THREE.Color() }, uBody: { value: new THREE.Color() }, uEdge: { value: new THREE.Color() },
     };
-    const floor = new THREE.Mesh(this.sheet, new THREE.ShaderMaterial({ vertexShader: FLOOR_VERT, fragmentShader: FLOOR_FRAG, uniforms: { ...shared, uMark: { value: 0 }, uPush: { value: 0 }, uSketch: { value: 0 } }, ...PREMULTIPLIED }));
-    const crown = new THREE.Mesh(this.tongues, new THREE.ShaderMaterial({ vertexShader: CROWN_VERT, fragmentShader: CROWN_FRAG, uniforms: { ...shared, uHeight: { value: 0 }, uLean: { value: 0 }, uTorn: { value: 0 } }, ...PREMULTIPLIED }));
+    const floor = new THREE.Mesh(this.sheet, new THREE.ShaderMaterial({ vertexShader: FLOOR_VERT, fragmentShader: this.shapes.floorFrag, uniforms: { ...shared, uMark: { value: 0 }, uPush: { value: 0 }, uSketch: { value: 0 } }, ...PREMULTIPLIED }));
+    const crown = new THREE.Mesh(this.tongues, new THREE.ShaderMaterial({ vertexShader: this.shapes.crownVert, fragmentShader: this.shapes.crownFrag, uniforms: { ...shared, uHeight: { value: 0 }, uLean: { value: 0 }, uTorn: { value: 0 } }, ...PREMULTIPLIED }));
     floor.visible = crown.visible = false;
     floor.frustumCulled = crown.frustumCulled = false;
     // The mark lies under everything else that glows; the crown stands before it, and both stay under the telegraphs.
@@ -106,17 +110,20 @@ export class BlastView {
     return { floor, crown, shared, vfx: null, t: 0, radius: 1 };
   }
 
-  private dress(b: Blast, vfx: BlastVfx, hot: number): void {
+  private dress(b: Blast, vfx: BlastVfx<string>, hot: number): void {
     (b.shared.uHot.value as THREE.Color).setHex(vfx.hot).multiplyScalar(hdrFor(vfx.hot, hot));
     (b.shared.uBody.value as THREE.Color).setHex(vfx.body).multiplyScalar(Math.max(1, hot * 0.75));
     (b.shared.uEdge.value as THREE.Color).setHex(vfx.edge);
-    b.shared.uWeave.value = WEAVES.indexOf(vfx.weave);
+    b.shared.uWeave.value = this.shapes.names.indexOf(vfx.weave);
   }
 
   /** Bursts at (x, y). False when this element has no blast of its own yet, it is small, or too many are alive. */
   burst(world: World, x: number, y: number, radius: number, element: ElementId | null): boolean {
-    const vfx = BLAST_VFX[element ?? 'raw'];
-    if (!vfx || radius < BLAST.minRadius) return false;
+    return radius >= BLAST.minRadius && this.burstOf(world, x, y, radius, BLAST_VFX[element ?? 'raw']);
+  }
+
+  /** The same for a look given outright. False when too many are alive. */
+  burstOf(world: World, x: number, y: number, radius: number, vfx: BlastVfx<string>): boolean {
     let b = this.pool.find((p) => !p.vfx);
     if (!b) {
       if (this.pool.length >= BLAST.cap) return false;
@@ -134,16 +141,18 @@ export class BlastView {
     b.crown.scale.setScalar(radius);
     b.floor.visible = b.crown.visible = true;
     this.pose(b);
-    this.throwDebris(vfx, x, y, radius);
+    this.throwDebris(vfx.debris, x, y, radius);
     return true;
   }
 
-  private throwDebris(vfx: BlastVfx, x: number, y: number, radius: number): void {
+  /** The pieces alone, thrown as far as the last burst could reach (or all the way: `open`). */
+  throwDebris(debris: readonly Debris[], x: number, y: number, radius: number, open = false): void {
+    if (open) TRACED.fill(1);
     const P = this.particles;
     const between = (r: readonly [number, number]): number => r[0] + (r[1] - r[0]) * Math.random();
     // A bigger blast throws farther, not only more.
     const reach = Math.sqrt(radius / 2.2);
-    for (const d of vfx.debris) {
+    for (const d of debris) {
       const n = Math.max(1, Math.round(d.count * P.density * Math.min(1.5, radius / 2.2)));
       DARK.setHex(d.color);
       for (let i = 0; i < n; i++) {

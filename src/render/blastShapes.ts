@@ -10,10 +10,10 @@ export const WEAVES: readonly BlastWeave[] = ['thread', 'flame', 'crystal', 'bra
 /** The floor sheet reaches a little past the radius, for the dust the front pushes. */
 export const SHEET = 1.12;
 
-const IDS = WEAVES.map((w, i) => `#define ${w.toUpperCase()} ${i}`).join('\n');
+export const defineIds = (names: readonly string[]): string => names.map((w, i) => `#define ${w.toUpperCase()} ${i}`).join('\n');
 
-const COMMON = /* glsl */ `
-${IDS}
+/** Noise, plates, letters and the reach: what every painted shape is drawn with, here and in threatShapes.ts. */
+export const HELPERS = /* glsl */ `
 uniform int uWeave;
 uniform float uFront;
 uniform float uSeed;
@@ -64,7 +64,10 @@ float letter( vec2 p, float h ) {
   return smoothstep( 0.11, 0.05, l );
 }`;
 
-const PAINT = /* glsl */ `
+const COMMON = `${defineIds(WEAVES)}
+${HELPERS}`;
+
+export const PAINT = /* glsl */ `
 uniform vec3 uHot;
 uniform vec3 uBody;
 uniform vec3 uEdge;

@@ -150,13 +150,6 @@ export const ROLE_COLORS = {
   pickupBurst: { gold: 0xffc94a, heal: 0x5cff8a, mana: 0x5a9cff, boon: 0xd0a8ff },
 } as const;
 
-/** The silhouette of what each biome's boss throws; the rim's color stays the hostile one (render/bossShots.ts). */
-export type BossShot = 'thorn' | 'bell' | 'drop' | 'page' | 'needle' | 'crown';
-export const BOSS_SHOTS: Readonly<Record<string, BossShot>> = {
-  'biome.forgotten_forest': 'thorn', 'biome.abyssal_catacombs': 'bell', 'biome.crimson_citadel': 'drop',
-  'biome.arcane_ruins': 'page', 'biome.void_dimension': 'needle', 'biome.prison_heart': 'crown',
-};
-
 // ------------------------------------------------------------------ biome look
 export type RoomMood = 'explore' | 'combat' | 'cleared' | 'boss' | 'bossPhase3';
 

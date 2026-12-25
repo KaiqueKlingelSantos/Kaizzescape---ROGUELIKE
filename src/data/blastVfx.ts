@@ -26,8 +26,8 @@ export interface Debris {
   from: readonly [number, number];
 }
 
-export interface BlastVfx {
-  weave: BlastWeave;
+export interface BlastVfx<W extends string = BlastWeave> {
+  weave: W;
   /** Hottest, middle and coldest color: the shape is drawn in these three, never in one. */
   hot: number;
   body: number;
@@ -46,7 +46,7 @@ export interface BlastVfx {
 }
 
 /** Floor dust the front pushes: the world answers every blast, whatever it is made of. */
-const DUST: Debris = { shape: 'smoke', color: 0x5f5344, count: 9, speed: [2.2, 4.2], up: [0.2, 0.7], life: [0.45, 0.85], size: [0.35, 0.7], grow: 1.9, gravity: -0.2, drag: 4.5, hdr: 0.5, from: [0.55, 0.85] };
+export const DUST: Debris = { shape: 'smoke', color: 0x5f5344, count: 9, speed: [2.2, 4.2], up: [0.2, 0.7], life: [0.45, 0.85], size: [0.35, 0.7], grow: 1.9, gravity: -0.2, drag: 4.5, hdr: 0.5, from: [0.55, 0.85] };
 
 export const BLAST_VFX: Readonly<Record<ElementId | 'raw', BlastVfx>> = {
   raw: {

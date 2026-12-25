@@ -692,7 +692,7 @@ export function startEchoReplay(world: World, a: Actor, atk: AttackDef): void {
           if (a.alive) launchRingWave(world, m.x, m.y, { ...toll.wave!, count: 1, gaps: toll.wave!.gaps + 1 }, packet, a.def!.accent, true);
         });
       } else {
-        world.strikes.push({ id, x: m.x, y: m.y, radius: m.radius, timer: cfg.echoTelegraph, damage: atk.damage * a.damageMul, team: TEAM_ENEMY, element: null, telegraphId: id });
+        world.strikes.push({ id, x: m.x, y: m.y, radius: m.radius, timer: cfg.echoTelegraph, damage: atk.damage * a.damageMul, team: TEAM_ENEMY, element: null, telegraphId: id, by: a.def!.id });
         world.events.emit('telegraph', { id, kind: 'circle', x: m.x, y: m.y, radius: m.radius, angle: 0, arcDeg: 360, width: 0, duration: cfg.echoTelegraph, actorId: 0 });
       }
     });

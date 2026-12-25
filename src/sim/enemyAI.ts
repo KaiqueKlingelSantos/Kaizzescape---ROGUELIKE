@@ -356,7 +356,7 @@ function scheduleRootSlams(world: World, a: Actor, atk: AttackDef, telegraph: nu
     const imposed = imposedElement(a);
     const element = imposed !== undefined ? imposed : atk.strikeElement === undefined ? 'nature' : atk.strikeElement;
     world.strikes.push({
-      id, x: p.x, y: p.y, radius: atk.radius, timer: telegraph, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element, telegraphId: id,
+      id, x: p.x, y: p.y, radius: atk.radius, timer: telegraph, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element, telegraphId: id, by: a.def!.id,
       flags: imposed !== undefined ? DMG_NO_STATUS : 0,
     });
     world.events.emit('telegraph', { id, kind: 'circle', x: p.x, y: p.y, radius: atk.radius, angle: 0, arcDeg: 360, width: 0, duration: telegraph, actorId: 0 });
@@ -406,31 +406,39 @@ function spawnEnemyProjectiles(world: World, a: Actor, atk: AttackDef, baseAngle
     world.spawnProjectile({
       team: TEAM_ENEMY, x: a.x + Math.cos(ang) * (a.radius + 0.2), y: a.y + Math.sin(ang) * (a.radius + 0.2),
       vx: Math.cos(ang) * spec.speed, vy: Math.sin(ang) * spec.speed, radius: spec.radius, life: spec.life,
-      homing: spec.homing ?? 0, shape: 'orb', color, tint, boss: a.def!.archetype === 'boss', packet: enemyPacket(a, atk),
+      homing: spec.homing ?? 0, shape: 'orb', color, tint, by: a.def!.id, boss: a.def!.archetype === 'boss', packet: enemyPacket(a, atk),
     });
   }
 }
 
+/** Radians to each side of a sweeping beam or vine that it hits, on top of the hero's own body. */
+const SWEEP_SPREAD = 0.12;
+
 function beginActive(world: World, a: Actor, ai: AIState): void {
   const atk = ai.attack!;
   ai.state = 'active';
-  ai.timer = atk.active;
+  // A charge ends when its path does.
+  ai.timer = atk.kind === 'charge' ? Math.min(atk.active, ai.reach / ENEMY_RULES.chargeSpeed + 0.15) : atk.active;
   ai.emitTimer = 0;
   ai.emitAngle = Math.atan2(ai.dirY, ai.dirX);
   const baseAngle = ai.emitAngle;
+  world.events.emit('enemyStrike', {
+    actorId: a.id, by: a.def!.id, kind: atk.kind, x: a.x, y: a.y, angle: baseAngle, radius: atk.radius, arcDeg: atk.arcDeg,
+    length: atk.kind === 'charge' ? ai.reach : atk.kind === 'lunge' || atk.kind === 'dive' ? rayReach(world, a.x, a.y, baseAngle, atk.radius) : atk.radius, duration: ai.timer,
+  });
   switch (atk.kind) {
     case 'swipe':
       hitPlayerIfInCone(world, a, atk);
       hitPropsArc(world, a.x, a.y, atk.radius, baseAngle, (atk.arcDeg * Math.PI) / 360, atk.damage);
       break;
     case 'slam':
-      world.events.emit('explosion', { x: a.x, y: a.y, radius: atk.radius, color: a.def!.accent, element: null, enemy: true });
+      world.events.emit('explosion', { x: a.x, y: a.y, radius: atk.radius, color: a.def!.accent, element: null, enemy: true, by: a.def!.id });
       world.events.emit('shake', { trauma: 0.25 });
       burstHit(world, a, atk);
       hitPropsCircle(world, a.x, a.y, atk.radius, atk.damage, [], a.x, a.y);
       break;
     case 'explode':
-      explode(world, a.x, a.y, atk.radius, enemyPacket(a, atk), a.def!.accent, { hitsAll: true });
+      explode(world, a.x, a.y, atk.radius, enemyPacket(a, atk), a.def!.accent, { hitsAll: true, by: a.def!.id });
       world.killActor(a);
       break;
     case 'volley': {
@@ -454,7 +462,6 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       break;
     }
     case 'echoReplay': startEchoReplay(world, a, atk); break;
-    case 'charge': ai.timer = Math.min(atk.active, ai.reach / ENEMY_RULES.chargeSpeed + 0.15); break;
     case 'rootSlam': if (atk.grimoire) scheduleRootSlams(world, a, atk, BOSS_RULES.archivist.strikeTelegraph); break;
     case 'prism': {
       const st = ruleState(a);
@@ -467,7 +474,7 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
     }
     case 'glyph': drawGlyphs(world, a, atk, ai.aimX, ai.aimY, Math.atan2(ai.dirY, ai.dirX), enemyPacket(a, atk, ai.aimX, ai.aimY)); break;
     case 'implode': {
-      world.events.emit('explosion', { x: a.x, y: a.y, radius: atk.radius, color: a.def!.accent, element: null, enemy: true });
+      world.events.emit('explosion', { x: a.x, y: a.y, radius: atk.radius, color: a.def!.accent, element: null, enemy: true, by: a.def!.id });
       world.events.emit('shake', { trauma: 0.2 });
       burstHit(world, a, atk);
       hitPropsCircle(world, a.x, a.y, atk.radius, atk.damage, [], a.x, a.y);
@@ -660,7 +667,7 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       const st = ruleState(a);
       if ((world.tick & 1) === 0) {
         for (let k = 0; k < st.pathCount; k++) {
-          world.events.emit('enemyBeam', { x0: st.path[k * 4], y0: st.path[k * 4 + 1], x1: st.path[k * 4 + 2], y1: st.path[k * 4 + 3], color: a.def!.accent, width: 0.3 });
+          world.events.emit('enemyBeam', { x0: st.path[k * 4], y0: st.path[k * 4 + 1], x1: st.path[k * 4 + 2], y1: st.path[k * 4 + 3], color: a.def!.accent, width: 0.3, by: a.def!.id });
         }
       }
       break;
@@ -683,14 +690,14 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       if ((world.tick & 1) === 0) {
         const imposed = imposedElement(a);
         const color = imposed ? ELEMENTS[imposed].color : a.def!.accent;
-        world.events.emit('enemyBeam', { x0: a.x, y0: a.y, x1: a.x + Math.cos(ai.emitAngle) * reach, y1: a.y + Math.sin(ai.emitAngle) * reach, color, width: atk.kind === 'beamSweep' ? 0.32 : 0.5, tint: !!imposed && !!a.rule?.echo });
+        world.events.emit('enemyBeam', { x0: a.x, y0: a.y, x1: a.x + Math.cos(ai.emitAngle) * reach, y1: a.y + Math.sin(ai.emitAngle) * reach, color, width: atk.kind === 'beamSweep' ? 0.32 : 0.5, by: a.def!.id, tint: !!imposed && !!a.rule?.echo, spread: SWEEP_SPREAD });
       }
       hitPropsSegment(world, a.x, a.y, a.x + Math.cos(ai.emitAngle) * reach, a.y + Math.sin(ai.emitAngle) * reach, 0.16, atk.damage, []);
       const d = length(p.x - a.x, p.y - a.y);
       if (!ai.hitDone && d <= reach) {
         let diff = Math.abs(Math.atan2(p.y - a.y, p.x - a.x) - ai.emitAngle) % (Math.PI * 2);
         if (diff > Math.PI) diff = Math.PI * 2 - diff;
-        if (diff < 0.12 + p.radius / Math.max(1, d)) {
+        if (diff < SWEEP_SPREAD + p.radius / Math.max(1, d)) {
           ai.hitDone = true;
           const dealt = applyDamage(world, p, enemyPacket(a, atk));
           if (dealt > 0 && atk.inflict) inflictStatus(world, p, atk.inflict.status, atk.inflict.duration, atk.inflict.stacks ?? 0);

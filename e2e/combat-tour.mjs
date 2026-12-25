@@ -18,6 +18,7 @@ const PRESET = arg('preset', 'medium');
 const FOES = [[3.4, 0], [4.6, 0.9], [4.4, -1.1], [5.6, 0.1]];
 const CROWD = [[3, 0], [3.6, 1.2], [3.8, -1.2], [4.8, 0.4], [5, -0.6], [2.6, 2], [2.8, -2.1], [5.8, 1.3], [5.9, -1.5], [6.6, 0]];
 const AT = arg('at', '-2,1,3,6,10,16,26,44').split(',').map(Number);
+const STRUCK = arg('struck', '0,3,7,14,26').split(',').map(Number);
 /** Loom, foes, where the hero aims, and the event the strip is counted from. */
 const SCENES = {
   strike: { loom: ['spark_bolt'], foes: [[1.5, 0], [1.6, 0.9]], aim: 1.6, strike: true, on: 'playerStrike' },
@@ -34,6 +35,23 @@ const SCENES = {
   boss: { loom: ['element.fire', 'rune_burst'], boss: true, aim: 4, on: 'explosion' },
   crowd: { loom: ['element.fire', 'rune_burst', 'element.lightning', 'arc_chain'], foes: CROWD, aim: 4.4, on: 'explosion' },
   storm: { loom: ['element.fire', 'multishot', 'rune_burst', 'mire_field', 'heavy_orb'], foes: CROWD, aim: 4.4, on: 'explosion', live: true },
+  // The enemies' blows (they attack by themselves; the strip starts as the blow lands).
+  claw: { biome: 'forgotten_forest', foe: ['enemy.thornling', 3], want: 'swipe' },
+  leap: { biome: 'forgotten_forest', foe: ['enemy.duskstalker', 2], want: 'lunge' },
+  slam: { biome: 'forgotten_forest', foe: ['enemy.barkhide', 1], want: 'floor' },
+  spores: { biome: 'forgotten_forest', foe: ['enemy.sporecaster', 2], want: 'volley', later: 24 },
+  lantern: { biome: 'abyssal_catacombs', foe: ['enemy.lamplighter', 2], want: 'beamSweep' },
+  spine: { biome: 'abyssal_catacombs', foe: ['enemy.crawler', 3], want: 'swipe' },
+  axe: { biome: 'crimson_citadel', foe: ['enemy.executioner', 1], want: 'charge' },
+  hounds: { biome: 'crimson_citadel', foe: ['enemy.blood_hound', 3], want: 'lunge' },
+  pages: { biome: 'arcane_ruins', foe: ['enemy.scribe', 2], want: 'volley', later: 10 },
+  shard: { biome: 'void_dimension', foe: ['enemy.inverse_shard', 1], want: 'floor' },
+  thornveil: { biome: 'forgotten_forest', boss: true, want: 'floor' },
+  morvane: { biome: 'abyssal_catacombs', boss: true, want: 'floor' },
+  hemora: { biome: 'crimson_citadel', boss: true, want: 'lunge' },
+  archivist: { biome: 'arcane_ruins', boss: true, want: 'floor' },
+  unraveler: { biome: 'void_dimension', boss: true, want: 'cut' },
+  sovereign: { biome: 'prison_heart', boss: true, want: 'swipe' },
 };
 const ONLY = arg('only', Object.keys(SCENES).join(',')).split(',');
 mkdirSync(OUT, { recursive: true });
@@ -58,12 +76,35 @@ const burnt = (page, png) => page.evaluate(async (b64) => {
   return Math.round((n / (d.length / 4)) * 10000) / 100;
 }, png.toString('base64'));
 
+/** An enemy's blow: steps until it lands (second time, so nothing in the strip is a first use), then the stills after it. */
+async function struck(id, s, page, stage) {
+  if (s.boss) await stage('boss', 1);
+  else for (let i = 0; i < s.foe[1]; i++) await stage('spawn', s.foe[0], 3.2 + i * 0.4, (i - (s.foe[1] - 1) / 2) * 1.6);
+  await page.evaluate((want) => {
+    window.__seen = 0;
+    const ev = window.__kzs.world().events;
+    if (want === 'floor') ev.on('explosion', (e) => { if (e.by && e.radius >= 1.2) window.__seen++; });
+    else ev.on('enemyStrike', (e) => { if (e.kind === want) window.__seen++; });
+  }, s.want);
+  const come = () => page.evaluate(() => { const n0 = window.__seen; let n = 0; while (window.__seen === n0 && n < 3600) { window.__kzs.stage.step(1); n++; } return window.__seen > n0; });
+  for (let k = 0; k < 2; k++) if (!(await come())) { errors.push(`${id}: ${s.want} never came`); return; }
+  if (s.later) await stage('step', s.later);
+  const values = [];
+  for (const [i, at] of STRUCK.entries()) {
+    await stage('step', at - (STRUCK[i - 1] ?? 0));
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    values.push(await burnt(page, await page.screenshot({ path: path.join(OUT, `${id}-${i}.png`), clip: CLIP })));
+  }
+  report[id] = { burntPercent: values, worst: Math.max(...values), renderStats: await page.evaluate(() => window.__kzs.renderStats()) };
+  console.log(`${id}: burnt ${values.join(' ')} %`);
+}
+
 async function capture(id, page) {
   const s = SCENES[id];
   const stage = (fn, ...a) => page.evaluate(([f, args]) => window.__kzs.stage[f](...args), [fn, a]);
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${id}: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`${id}: ${e.message}`));
-  await page.goto(`http://localhost:${PORT}/?debug=1&seed=8919&biome=biome.forgotten_forest`, { waitUntil: 'load' });
+  await page.goto(`http://localhost:${PORT}/?debug=1&seed=8919&biome=biome.${s.biome ?? 'forgotten_forest'}`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
   await page.addStyleTag({ content: '.toasts, .toast, .banner { display: none !important; }' });
   if (REDUCE) await page.evaluate(() => { const p = window.__kzs.profile(); window.__kzs.patchProfile({ settings: { ...p.settings, reduceFlashing: true } }); });
@@ -71,7 +112,8 @@ async function capture(id, page) {
   await stage('freeze', true);
   await stage('quality', PRESET);
   await stage('setGod', true);
-  await stage('loom', s.loom.map((x) => `sigil.${x}`));
+  if (s.loom) await stage('loom', s.loom.map((x) => `sigil.${x}`));
+  if (s.want) return struck(id, s, page, stage);
   if (s.boss) await stage('boss', 1);
   else {
     for (const [dx, dy] of s.foes) await stage('spawn', 'enemy.thornling', dx, dy);

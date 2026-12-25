@@ -1,3 +1,5 @@
+import { THREAT_BEAMS, THREAT_SOUNDS } from './threatSounds';
+import type { Matter } from '../data/threatVfx';
 import { BLAST_SOUNDS, GATHER, type Voices } from './blastSounds';
 import type { PickupKind, TraitEventKind } from '../sim/types';
 import type { PropMaterial } from '../data/props';
@@ -277,15 +279,26 @@ export class AudioEngine {
    * A blast. The player's are built in layers from what the element is made of (`blastSounds.ts`); foes' and small splashes
    * keep the plain boom.
    */
-  explosion(radius: number, enemy: boolean, element: ElementId | null = null): void {
+  /** A blast of the player's magic or of an object, in the sound of its element. Small splashes keep to a short thump. */
+  explosion(radius: number, element: ElementId | null = null): void {
     if (!this.allow('boom', 3, 0.05, 0.5)) return;
     const big = Math.min(1, radius / 3);
-    if (!enemy && radius >= BLAST.minRadius) {
-      BLAST_SOUNDS[element ?? 'raw'](this.voicesOfSpells, big);
-      return;
-    }
-    this.hiss(this.sfxBus, 0.35 + big * 0.3, { gain: 0.16 + big * 0.12, type: 'lowpass', freq: enemy ? 900 : 1600, endFreq: 200 });
-    this.tone(this.sfxBus, 110, 0.3 + big * 0.2, { wave: 'sine', gain: 0.22, endFreq: 38 });
+    if (radius >= BLAST.minRadius) { BLAST_SOUNDS[element ?? 'raw'](this.voicesOfSpells, big); return; }
+    this.hiss(this.sfxBus, 0.35, { gain: 0.16 + big * 0.12, type: 'lowpass', freq: 1600, endFreq: 200 });
+    this.tone(this.sfxBus, 110, 0.3, { wave: 'sine', gain: 0.22, endFreq: 38 });
+  }
+
+  /** An enemy's blow in its own matter: a swipe, a shot let go, or what hits the floor (`radius` m). */
+  threat(what: 'swing' | 'loose' | 'burst', matter: Matter, radius = 2): void {
+    if (!this.allow(`threat:${what}`, what === 'burst' ? 3 : 2, 0.07, 0.4)) return;
+    const s = THREAT_SOUNDS[matter];
+    if (what === 'burst') s.burst(this.voicesOfSpells, Math.min(1, radius / 3));
+    else s[what](this.voicesOfSpells);
+  }
+
+  /** A beam that turns for `seconds`. */
+  threatBeam(matter: Matter, seconds: number): void {
+    if (this.allow('threat:beam', 2, 0.2, seconds)) THREAT_BEAMS[matter]?.(this.voicesOfSpells, seconds);
   }
 
   /** The next blast gathering while the Loom rewinds: a low breath that rises and ends as it is ready. */

@@ -308,6 +308,14 @@ Direction and reasons: `docs/combat-overhaul/COMBAT_ART_DIRECTION.md` (Portugues
 - **Reduce flashing:** no brighter first instant, three quarters of the brightness, the shape unchanged.
 - The other eight elements, enemy blasts and bursts under 1.2 m keep the older ring until the owner approves the pilot.
 
+### 8.4 Enemy and boss blows (`data/threatVfx.ts`, `render/threatView.ts`, `threatShapes.ts`, `threatShots.ts`, `audio/threatSounds.ts`)
+
+The hero's magic is thread and light; an enemy's blow is **dark matter with one hot wire**. Ten matters (root, gloom, bone, bronze, wax, steel, blood, ink, rift, cable), one per enemy family; the table and the rules are in `docs/combat-overhaul/COMBAT_ART_DIRECTION.md`.
+- Four forms: swipe, dash, beam and floor burst, each drawn with the numbers of its hit test (reach, arc, walls, spread). Swipe gone by 0.32 s; dash 0.22 s after the body arrives.
+- The warning is unchanged while it warns. When the blow lands its inside is dropped at once and the outline lingers 0.1 s.
+- Shots keep the threat color; the shooter shows only in the silhouette, never smaller than the collision.
+- Bursts and shots share the pools and draw calls of §8.3; strokes are capped at 24.
+
 ### 8.2 Feedback tiers and game feel (Phase 6, token `FEEDBACK`)
 
 Written before the code, with its acceptance criteria. Feedback scales with importance, and it never hides a threat or takes control (combat-feel-designer).

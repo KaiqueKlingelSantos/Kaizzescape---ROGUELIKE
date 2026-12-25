@@ -1,7 +1,7 @@
 import type { SynergyEffects } from '../data/synergies';
 import type { ElementId, ReactionId, StatusId } from '../data/elements';
 import { STATUS_IDS } from '../data/elements';
-import type { AttackDef, EnemyDef } from '../data/enemies';
+import type { AttackDef, AttackKind, EnemyDef } from '../data/enemies';
 import type { PropKindId, PropRewardType } from '../data/props';
 import type { DeliveryKind, VisualShape } from '../data/sigils';
 import type { RewardType } from '../world/dungeon';
@@ -354,6 +354,8 @@ export interface Projectile {
    * copied element); its core stays dark, so it still reads as a threat. Player projectiles ignore it.
    */
   tint: boolean;
+  /** Definition id of the enemy that fired it, empty for the player's: its silhouette and its sound. */
+  by: string;
   /** Fired by a boss: no synergy of the player removes it. */
   boss: boolean;
   pullRadius: number;
@@ -462,6 +464,8 @@ export interface GroundStrike {
   team: number;
   element: ElementId | null;
   telegraphId: number;
+  /** Definition id of the enemy that called it (its look and sound). */
+  by?: string;
   /** Damage flags of the hit (DMG_NO_STATUS: Your Echo's copied element deals its damage type only). */
   flags?: number;
 }
@@ -548,7 +552,8 @@ export interface SimEvents {
   heal: { x: number; y: number; amount: number };
   immune: { x: number; y: number; targetId: number };
   kill: { x: number; y: number; enemyId: string; elite: boolean; boss: boolean; actorId: number; color: number };
-  explosion: { x: number; y: number; radius: number; color: number; element: ElementId | null; enemy: boolean };
+  /** `by`: the enemy (definition id) whose blow this is; absent for the player's magic and for objects. */
+  explosion: { x: number; y: number; radius: number; color: number; element: ElementId | null; enemy: boolean; by?: string };
   /** One per foe that set the reaction off; `lead` marks the first of those that share one burst. */
   reaction: { x: number; y: number; id: ReactionId; name: string; color: number; radius: number; lead: boolean };
   /** `gain` dims a fan of beams that share one origin, whose light adds up (1 when absent). */
@@ -570,6 +575,8 @@ export interface SimEvents {
   telegraphCancel: { id: number };
   spawnPortal: { x: number; y: number; duration: number; elite: boolean };
   enemyAttack: { actorId: number; kind: string; x: number; y: number };
+  /** The warning is over and the attack lands: the numbers its hit test uses. `length` is how far it goes (reach, or the way of a lunge). */
+  enemyStrike: { actorId: number; by: string; kind: AttackKind; x: number; y: number; angle: number; radius: number; arcDeg: number; length: number; duration: number };
   stagger: { actorId: number; x: number; y: number };
   roomEnter: { room: number; type: string };
   roomLocked: { room: number };
@@ -618,7 +625,7 @@ export interface SimEvents {
   ringWave: { id: number; x: number; y: number; color: number; heavy: boolean };
   /** An enemy beam segment this tick (sweeping lantern light, fire jets, vine sweeps). */
   /** `tint`: draw the rim in `color` (Your Echo's copies) instead of the hostile magenta; the core stays dark. */
-  enemyBeam: { x0: number; y0: number; x1: number; y1: number; color: number; width: number; tint?: boolean };
+  enemyBeam: { x0: number; y0: number; x1: number; y1: number; color: number; width: number; by: string; tint?: boolean; /** Radians to each side of a sweeping beam that it also hits: it opens with the distance. */ spread?: number };
   /** Echo Thief: Echoes taken from the run, returned (doubled) on its death, or lost when it escapes. */
   echoStolen: { x: number; y: number; amount: number };
   echoReturned: { x: number; y: number; amount: number };

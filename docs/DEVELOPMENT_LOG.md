@@ -2,6 +2,21 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-25 — Combat visual overhaul: ten element blasts, and the enemies' and bosses' blows
+
+**Status: Implemented, awaiting the owner's play.** The owner approved the pilot and asked for enemies and bosses too. Before and after: `docs/combat-overhaul/depois/golpes-inimigos.jpg`. Rules: `ART_BIBLE.md` §8.3 and §8.4.
+
+**Built:**
+- **A blast of its own**, in shape and sound, for each of the ten elements.
+- **Enemy and boss blows** in ten matters: swipes, lunges, charges, beams, floor bursts and 14 shot silhouettes, each with its sound. They are drawn with the numbers of the hit test.
+- **The warning lets go of the floor** when the blow lands; its fill used to white out whoever stood there.
+- KZS-093 and KZS-094 closed. No damage, reach, timing or number of shots changed.
+
+**Found while looking at the captures:** lunges had no trail in the game, because the event said they went nowhere; claws passed behind the body they hit. Both looked right on the test bench, which has no bodies.
+
+**Verified:** type check clean; 1,492 unit tests (9 opt-in skipped); benchmark 12/12. The browser battery (tours of four worlds, seven browser flows, notices, lessons, recovery, Chronicles, exploration, playtest build, soak, screens) had no failures, on the build before three last corrections (width of the sweeping beam, length and shape of a charge). On the final build: unit tests, benchmark, draw budget on Low and Medium, the keyboard flow and a full autopilot run (two bosses, 101 kills).
+**Not verified:** a real GPU and its frame rate; the sounds by ear (levels measured offline only); any real player; blows of the Wax Twins and Your Echo in the game (only on the bench).
+
 ## 2026-12-25 — Combat visual overhaul: audit, direction and the Rune Burst pilot
 
 **Status: Implemented, awaiting the owner's approval.** Documents (Portuguese): `docs/combat-overhaul/`. Look rules: `ART_BIBLE.md` §8.3.
