@@ -14,15 +14,15 @@ Versão 0.1 · 2026-12-24 · Status: **NÃO PREPARADO PARA COMERCIALIZAÇÃO**. 
 | B6 | Termos, privacidade, suporte, reembolso e validade técnica só em rascunho | Advogado, proprietário |
 | B7 | Sem canal de suporte | Proprietário |
 | B8 | Sem versão desktop; sem teste em GPU, Steam Deck, controle físico; áudio nunca ouvido por pessoa | Engenharia, proprietário |
-| B9 | Sem créditos e licenças no jogo; pacote de arquivo único sem licenças | Engenharia |
-| B10 | Sem aviso nem análise de fotossensibilidade | Engenharia |
+| B9 | ~~Sem créditos e licenças no jogo; pacote de arquivo único sem licenças~~ Resolvido em 25/12/2026; falta só o nome do autor nos créditos | Proprietário |
+| B10 | Aviso de fotossensibilidade feito em 25/12/2026; falta analisar o vídeo do combate e revisar o texto | Engenharia, profissional de saúde, advogado |
 | B11 | Fontes legais não lidas na íntegra | Advogado |
 
 ## 2. Checklist
 
 **Antes do playtest com pessoas**
 - [ ] PT1–PT9 de [PRIVACY](PRIVACY_AND_LGPD.md#3-gravador-de-playtest-srcplaytest-em-construção)
-- [ ] Aviso de fotossensibilidade, ainda que no termo
+- [x] Aviso de fotossensibilidade: no jogo, para cada participante novo, antes do pedido de consentimento (25/12/2026). Texto sem revisão profissional
 
 **Antes de criar a página de loja**
 - [ ] B2, B4 e B5 resolvidos
@@ -38,14 +38,16 @@ Versão 0.1 · 2026-12-24 · Status: **NÃO PREPARADO PARA COMERCIALIZAÇÃO**. 
 
 ## 3. Recomendações técnicas
 
-Nada foi alterado no código. Linhas da árvore de trabalho de 2026-12-24, às 14h UTC; `src/app/main.ts`, `src/save/save.ts` e `src/ui/styles.css` estão em edição, então procure pelo nome citado se a linha mudou. Ordem: risco para a venda.
+**Situação em 2026-12-25:** REC-05 e REC-06 feitas; REC-07 feita, menos a análise de vídeo do combate; REC-13 em parte. As outras seguem como na auditoria.
+
+Na auditoria nada foi alterado no código. Linhas da árvore de trabalho de 2026-12-24, às 14h UTC; `src/app/main.ts`, `src/save/save.ts` e `src/ui/styles.css` estão em edição, então procure pelo nome citado se a linha mudou. Ordem: risco para a venda.
 
 | REC | Arquivo:linha | Mudança | Teste |
 |---|---|---|---|
-| **REC-07** | `src/app/main.ts` (`boot`), `src/ui/i18n.ts` | Aviso de fotossensibilidade na primeira execução, PT e EN, com atalho para "Reduzir clarões" | e2e: perfil novo mostra; perfil existente não. Análise de vídeo de combate |
-| **REC-05** | `src/ui/menus.ts:36-43` | Item "Créditos e licenças", com os textos de `public/licenses/`, disponível offline | e2e com teclado e controle; teste que compara com as dependências de produção |
-| **REC-06** | `scripts/build-single.mjs:39-42` | Embutir os 4 textos de licença no HTML único. Até lá, não distribuir `dist-single/` nem `release/*-single.html` | Falhar se o HTML não contiver os textos MIT e OFL |
-| **REC-13** | `docs/ASSET_LICENSES.md:14-30`, `public/licenses/THIRD_PARTY_NOTICES.txt:3-5` | Informar que código e scripts foram escritos com assistente de IA; trocar "no AI-generated content" por descrição exata; corrigir "by the game's own source code" | Revisão do proprietário e do advogado |
+| **REC-07** | `src/app/main.ts` (`boot`), `src/ui/i18n.ts` | **Feito em 25/12/2026** ([especificação](../specs/SAFETY_AND_CREDITS.md), `e2e/notices.mjs`). Falta a análise de vídeo do combate e a revisão médica e jurídica do texto. Pedido original: aviso de fotossensibilidade na primeira execução, PT e EN, com atalho para "Reduzir clarões" | e2e: perfil novo mostra; perfil existente não. Análise de vídeo de combate |
+| **REC-05** | `src/ui/menus.ts:36-43` | **Feito em 25/12/2026** (`src/ui/credits.ts`, `tests/notices.test.ts`). Falta o nome do autor, que o proprietário decide. Pedido original: item "Créditos e licenças", com os textos de `public/licenses/`, disponível offline | e2e com teclado e controle; teste que compara com as dependências de produção |
+| **REC-06** | `scripts/build-single.mjs:39-42` | **Feito em 25/12/2026**: os textos vão dentro do jogo e o script recusa um arquivo sem eles. O arquivo antigo em `release/` continua sem os textos e não deve ser distribuído. Pedido original: embutir os 4 textos de licença no HTML único | Falhar se o HTML não contiver os textos MIT e OFL |
+| **REC-13** | `docs/ASSET_LICENSES.md:14-30`, `public/licenses/THIRD_PARTY_NOTICES.txt:3-5` | **Em parte:** o aviso de terceiros foi corrigido em 25/12/2026. Informar o uso de IA, no registro e nos créditos, espera a decisão do proprietário (B5). Pedido original: informar que código e scripts foram escritos com assistente de IA; trocar "no AI-generated content" por descrição exata; corrigir "by the game's own source code" | Revisão do proprietário e do advogado |
 | **REC-02** | `src/app/main.ts:88` (`const DEBUG`) | **No desktop, já inacessível:** o endereço é fixo e a porta de depuração é recusada. Na web, pendente. Ligar debug só em desenvolvimento ou em build de teste (variável do Vite). Os testes e2e usam `?debug` no build de produção: criar um build próprio para eles | e2e: no build público, `?debug=1` não cria `__kzs` |
 | **REC-16** | novo pacote desktop | **Feito em 24/12/2026, menos a assinatura do executável** (`desktop/src/`, `e2e/desktop.mjs`; sem revisão externa e sem teste em Windows). Pedido original: `contextIsolation` e `sandbox` ligados, `nodeIntegration` desligado, bloquear navegação e janelas externas, ponte mínima, CSP, save em arquivo com gravação atômica, avisos de licença, executável assinado | Testes do pacote e revisão de segurança |
 | **REC-01** | `index.html:3-7`, `:21` | **No desktop, feito** (`desktop/src/assets.ts`). Na web, pendente. CSP: `default-src 'self'`; `connect-src` e `img-src` com `blob:`/`data:` conforme o carregador 3D precisar. Mover o script embutido para arquivo ou usar hash. `style` em atributo (`src/ui/menus.ts:382`) exige ajuste ou exceção. O HTML único precisa de política própria | e2e sem violação de CSP no console |

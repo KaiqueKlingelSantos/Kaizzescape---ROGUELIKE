@@ -20,9 +20,9 @@ Conferência feita antes de surgir `public/chronicles/` (ver L5). Não há áudi
 | # | Lacuna | Ação |
 |---|---|---|
 | L1 | O registro diz "Original content (owned by the project)", "no AI-generated content" e "not AI-generated", mas não conta que os **scripts foram escritos com assistente de IA**. Um leitor (loja, comprador, investidor) pode entender errado | REC-13 |
-| L2 | `public/licenses/THIRD_PARTY_NOTICES.txt` diz que tudo foi gerado "by the game's own source code"; os heróis vêm de scripts do Blender | REC-13 |
+| L2 | `public/licenses/THIRD_PARTY_NOTICES.txt` diz que tudo foi gerado "by the game's own source code"; os heróis vêm de scripts do Blender. **Corrigido em 25/12/2026** | REC-13 |
 | L3 | Origem dos trechos de ruído nos shaders | REC-12 |
-| L4 | `dist-single/index.html` e `release/kaizzescape-v0.1.0-single.html` incluem three.js e fontes **sem os textos de licença** | REC-06. Não distribuir esses arquivos |
+| L4 | `dist-single/index.html` e `release/kaizzescape-v0.1.0-single.html` incluem three.js e fontes **sem os textos de licença**. **Corrigido em 25/12/2026** para arquivos novos; o de `release/` é antigo | REC-06. Não distribuir o de `release/` |
 | L5 | A pasta nova `public/chronicles/` (de outro engenheiro, não commitada) ainda não tem linha no registro | Registrar antes do commit: script, data, uso de IA |
-| L6 | Não há tela de créditos ou licenças no jogo (menu: `src/ui/menus.ts:36-43`) | REC-05 |
+| L6 | Não havia tela de créditos ou licenças no jogo. **Feita em 25/12/2026** | REC-05 |
 | L7 | Logo, cápsulas de loja, trailer e ícones de conquista não existem | Registrar quando forem criados |

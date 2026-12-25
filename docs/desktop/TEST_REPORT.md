@@ -26,14 +26,14 @@ Data: 24/12/2026. Electron 45.8.2, versão do jogo 0.1.0.
 | O que | Resultado |
 |---|---|
 | Regras de saves, janela, arquivos e registro (`tests/desktop-shell.test.ts`) | 17 de 17 |
-| Janela, teclas, isolamento, queda e reabertura (`--only shell`) | 20 de 20 |
+| Janela, teclas, isolamento, queda e reabertura (`--only shell`) | 23 de 23 |
 | Saves (`--only saves`) | 9 de 9 |
 | Lar e seis biomas (`--only worlds`) | 9 de 9 |
-| Pacote Linux final, usado só pelo teclado (`--only package`) | 7 de 7 |
+| Pacote Linux final, usado só pelo teclado (`--only package`) | 8 de 8 |
 | Conferência do pacote Windows | 12 de 12 |
 | Montar duas vezes o mesmo código | Os 25 arquivos saíram idênticos |
 
-Tudo menos a última linha foi repetido em 24/12/2026 com as Crônicas completas (commit `c18e7d1`, cópia limpa do repositório), com o mesmo resultado.
+Tudo menos a última linha foi repetido em 24/12/2026 com as Crônicas completas (commit `c18e7d1`, cópia limpa do repositório), com o mesmo resultado. Em 25/12/2026, com o aviso de luzes piscantes e os créditos, as partes `shell`, `saves`, `worlds` e `package` passaram de novo (49 verificações, quatro delas novas).
 
 As três primeiras partes dirigem o jogo não empacotado, pela porta de testes. O pacote final recusa essa porta, e isso também é testado.
 
@@ -63,7 +63,7 @@ O primeiro também pode acontecer na versão web ao fechar a aba: ali só o nave
 
 Extrair o `.zip` em uma pasta comum e abrir `Kaizzescape.exe`.
 
-1. Abre em tela cheia, sem barra do Windows? Quanto tempo até o menu?
+1. Abre em tela cheia, sem barra do Windows? Quanto tempo até o menu? Aparece um clarão branco antes da primeira imagem? No Linux, com desenho por software, a janela ficou branca por até 0,3 s. Na primeira vez, o aviso de luzes piscantes vem antes do menu?
 2. F11 e Alt+Enter trocam para janela? Em Configurações → Vídeo, os tamanhos funcionam?
 3. A imagem fica nítida com escala do Windows em 100, 125, 150 e 200%?
 4. Jogar uma expedição da Floresta até o chefe. Há travadas? Anotar placa, resolução e qualidade.

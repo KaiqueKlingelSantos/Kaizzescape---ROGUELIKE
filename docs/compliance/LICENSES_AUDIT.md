@@ -18,7 +18,7 @@ Não há GPL, AGPL ou LGPL no `package-lock.json`. Não foi identificada incompa
 | three.js 0.187.0 (MIT) | Manter aviso de copyright e licença | Texto em `dist/licenses/`. O minificador remove os comentários do bundle, então a pasta é indispensável |
 | Cinzel e Inter 5.3.0 (OFL-1.1) | Acompanhar a licença; não vender a fonte sozinha | Textos em `dist/licenses/`. Os cabeçalhos não declaram "Reserved Font Name" |
 
-Falhas: o pacote de arquivo único não leva licenças (REC-06) e o jogo não tem tela de licenças (REC-05).
+As duas falhas da auditoria foram corrigidas em 25/12/2026: o pacote de arquivo único leva as licenças (REC-06) e o jogo tem a tela de créditos (REC-05). A EB Garamond (OFL-1.1) entrou depois desta auditoria e está na tela e em `public/licenses/`.
 
 ## 3. Desenvolvimento
 

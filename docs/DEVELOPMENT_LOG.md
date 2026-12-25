@@ -2,6 +2,22 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-25 — Photosensitivity warning, credits and licenses
+
+**Status: Implemented, awaiting professional review of the warning's text and two decisions of the owner** (the name in the credits; whether and how they mention the AI assistant that wrote the code). Spec: `docs/specs/SAFETY_AND_CREDITS.md`. Audit items: REC-05 and REC-06 closed; REC-07 closed except the video analysis of combat; REC-13 in part.
+
+**Built:**
+- **A warning before the first menu**, for a player without a save, over a dark still screen. It can turn "Reduce flashing" on in the same press. In a playtest build it comes before the consent question, and again for each new participant. Settings → Accessibility shows it again.
+- **Main menu → Credits**: the game, then three.js and the three typefaces with their whole license, readable offline. The Windows version adds Electron.
+- **The single-file build** carries the licenses, and its script refuses to write a file without them.
+- The third-party notice no longer says that the game's own source code made everything: the heroes come from Blender scripts.
+
+**Found while building and fixed:** with one more menu item, the menu's spindle hung over the footer in very low windows. The first two versions of the package check took the loading screen, then a still blank window, for the warning; it now looks for the warning's text and button.
+
+**Verified:** Type check clean; 1,421 unit tests (8 opt-in skipped); benchmark 12/12; the seven browser flows of the game 78/78; Chronicles flows 32/32; playtest dashboard 32/32 and playtest build 26/26; `e2e/notices.mjs` 45/45 (keyboard, virtual gamepad, both languages, five window and interface sizes); desktop shell and package 49/49 on Linux, both packages rebuilt. The single file, opened from disk without network, shows the four licenses.
+
+**Not verified:** the warning on Windows; a real gamepad; a screen reader; combat footage against the flash limits. On Linux with software drawing, the desktop window is white for up to 0.3 s before its first picture. The shell already asks for a dark window, so this is on the list for the Windows test.
+
 ## 2026-12-25 — The Forest's forks, root gates and events (first playable part)
 
 **Status: Implemented behind a switch that is off, awaiting the owner's play.** The shipped Forest does not change. How to open it: `docs/biome-exploration/HOW_TO_PLAY.md`; state per step: `docs/biome-exploration/VERTICAL_SLICE_PLAN.md` §7.

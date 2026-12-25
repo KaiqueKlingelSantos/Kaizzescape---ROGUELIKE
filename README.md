@@ -55,9 +55,11 @@ Then open http://localhost:5173. Production build, tests and debug options: [`do
 | Check | Command | Latest result |
 |---|---|---|
 | Types | `npm run typecheck` | clean |
-| Unit + simulation tests | `npm test` | 1,415 passed, 8 opt-in measurements skipped |
+| Unit + simulation tests | `npm test` | 1,421 passed, 8 opt-in measurements skipped |
 | Simulation benchmark | `npm run bench` | 12/12 within budget |
 | E2E on the production bundle | `npm run build && npm run e2e` | 78/78: keyboard/mouse, virtual gamepad, six heroes, Hearth, expedition loop, full autopilot run |
+
+The first run shows a photosensitivity warning; main menu → **Credits** has the third-party licenses ([spec](docs/specs/SAFETY_AND_CREDITS.md), `node e2e/notices.mjs`).
 
 Known limits: FPS on a real GPU and on a Steam Deck hasn't been measured (the development container renders in software); audio hasn't been reviewed by ear. See [`docs/BUG_TRACKER.md`](docs/BUG_TRACKER.md).
 

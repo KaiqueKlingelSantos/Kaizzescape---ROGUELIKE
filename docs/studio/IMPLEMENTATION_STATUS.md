@@ -38,6 +38,7 @@ As of 2026-12-24. Status words are defined in `QUALITY_GATES.md` §1.
 | 7 | Playtest recorder and dashboard | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/playtest/`; no real person has used it |
 | 8 | Windows version: shell, saves in files, package, Steam script | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/desktop/TEST_REPORT.md`; tested on Linux, never opened on Windows |
 | 8 | Steamworks features | BLOQUEADA | Needs the owner's App ID |
+| 8 | Photosensitivity warning; credits and licenses | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/SAFETY_AND_CREDITS.md`; `e2e/notices.mjs`; the warning's text needs professional review |
 | 8 | Legal and store compliance: audit | PARCIAL | `docs/compliance/`; no professional review |
 | 3 | Biome exploration: Forest forks, root gates, events | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/biome-exploration/VERTICAL_SLICE_PLAN.md` §7; off by default, waits for the owner to play it |
 | 3 | Biome exploration: special rooms, secret, map signs, other biomes | NÃO INICIADA | The same plan, steps 7 to 17 |

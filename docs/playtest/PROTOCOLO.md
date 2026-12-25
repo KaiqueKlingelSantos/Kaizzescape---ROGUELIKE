@@ -34,7 +34,7 @@ De 10 a 20 pessoas, **todas com 18 anos ou mais**. Não convide menores enquanto
 5. O link pode levar o grupo: `?grupo=A`, `?grupo=B` ou `?grupo=C`.
 6. Não use janela anônima: ao fechar, ela apaga os dados.
 
-**Mesmo computador para várias pessoas:** entre uma e outra, use Configurações → Jogabilidade → **Novo participante**. Isso apaga o progresso do jogo e mostra o consentimento à nova pessoa; só depois do sim ela ganha um código novo. Os dados anteriores continuam guardados.
+**Mesmo computador para várias pessoas:** entre uma e outra, use Configurações → Jogabilidade → **Novo participante**. Isso apaga o progresso do jogo e mostra à nova pessoa o aviso de luzes piscantes e depois o consentimento; só depois do sim ela ganha um código novo. Os dados anteriores continuam guardados.
 
 ## 3. Consentimento
 
@@ -61,7 +61,7 @@ Ninguém precisa terminar o jogo. Uma sessão curta e sincera vale mais que uma 
 
 | Tempo | O que fazer |
 |---|---|
-| 0–5 min | Boas-vindas, consentimento, grupo |
+| 0–5 min | Boas-vindas, aviso de luzes piscantes (o jogo mostra; dê tempo para ler), consentimento, grupo |
 | 5–45 min | Jogo livre, sem ajuda |
 | 45–55 min | Questionário |
 | 55–60 min | Exportar e entregar o arquivo |

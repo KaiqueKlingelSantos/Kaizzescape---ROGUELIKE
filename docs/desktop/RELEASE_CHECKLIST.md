@@ -25,7 +25,7 @@ Situação em 24/12/2026. Nada foi enviado, comprado ou registrado.
 - [ ] Corrigir o que o teste no Windows mostrar
 - [ ] Medir FPS e memória em placas Intel, AMD e NVIDIA
 - [ ] Controle físico e Steam Deck
-- [ ] Aviso de fotossensibilidade e tela de créditos e licenças
+- [x] Aviso de fotossensibilidade e tela de créditos e licenças (25/12/2026). Falta revisão profissional do texto e o nome do autor
 - [ ] Separar ajustes gráficos do progresso, antes da nuvem
 - [ ] Integração Steamworks (fase 6), só com App ID real
 

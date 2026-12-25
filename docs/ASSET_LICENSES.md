@@ -53,7 +53,7 @@ All of the following is made by this repository's own code: at runtime, or offli
 
 `npm run desktop:verify` fails if these texts are missing. For the legal review: Electron's `ffmpeg.dll` can decode patented formats (H.264, AAC). The game uses none of them, since all its sound is synthesized; Electron also publishes an FFmpeg without them, which could replace the file.
 
-OFL 1.1 allows bundling and redistributing the fonts with software, including commercial software, provided the license accompanies them. The fonts must not be sold on their own. A combined notice is in `public/licenses/THIRD_PARTY_NOTICES.txt`.
+OFL 1.1 allows bundling and redistributing the fonts with software, including commercial software, provided the license accompanies them. The fonts must not be sold on their own. A combined notice is in `public/licenses/THIRD_PARTY_NOTICES.txt`. The same texts are built into the game (main menu → **Credits**, data in `src/data/credits.ts`), so the single-file build carries them too; `tests/notices.test.ts` fails when a component is added or updated without its entry.
 
 ## 3. Development-only tools (not shipped)
 

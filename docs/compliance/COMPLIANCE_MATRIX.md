@@ -33,7 +33,7 @@ Status possíveis: NOT ANALYZED · NOT APPLICABLE — JUSTIFIED · NOT IMPLEMENT
 | C-25 | F-08 | 49 | Cessão escrita de terceiros | Se houver colaboradores | Autor único no Git | Contratos | Prop. | NOT IMPLEMENTED | Confirmar que não há terceiros | Advogado de PI |
 | C-26 | F-10, F-24 | 124, 128, 129 | Não violar marca; registrar | Sim | Busca simples, inconclusiva | Busca profissional | Prop. | BLOCKED | Acesso às bases e autorização | Agente ou advogado |
 | C-27 | F-21 | Lei 9.279, 2º, VI | Registro de jogo no INPI | Facultativo; procedimento não localizado | Página do INPI | Acompanhar | Prop. | BLOCKED | Regulamento | Advogado de PI |
-| C-28 | MIT, OFL | — | Levar avisos de licença | Sim | `dist/licenses/` conferido | Manter pasta; REC-05 e 06 | Eng. | IN PROGRESS | Arquivo único e tela | Advogado |
+| C-28 | MIT, OFL | — | Levar avisos de licença | Sim | `dist/licenses/` conferido; tela de créditos e arquivo único com os textos (25/12/2026) | Manter pasta e `tests/notices.test.ts` | Eng. | IN PROGRESS | Revisão jurídica | Advogado |
 | C-29 | F-30 | GPL | Scripts do Blender | Só se distribuídos | Repositório privado; scripts fora do build | Não publicar | Prop. | IMPLEMENTED — NOT VALIDATED | Parecer se publicar | Advogado de PI |
 | C-30 | S-05, S-12 | — | Declarar IA e conteúdo no Steam | Sim | Rascunho em DISTRIBUTION §2 | Questionário | Prop. | NOT IMPLEMENTED | Conta | Proprietário |
 | C-31 | S-08 | — | Requisitos do Steam Deck | Para o selo | Piso de texto de 9 px testado em código | Teste em aparelho | Eng. | IN PROGRESS | Hardware | Teste físico |

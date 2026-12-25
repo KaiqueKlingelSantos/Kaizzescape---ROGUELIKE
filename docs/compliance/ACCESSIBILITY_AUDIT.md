@@ -26,7 +26,7 @@ Versão 0.1 · 2026-12-24 · Leitura de código e testes automatizados existente
 
 | ID | Prioridade | Falta | Ação |
 |---|---|---|---|
-| ACC-01 | Alta | Aviso de fotossensibilidade antes de jogar | REC-07 |
+| ACC-01 | Alta | Aviso de fotossensibilidade antes de jogar. **Feito em 25/12/2026**; texto sem revisão profissional e combate sem análise de vídeo | REC-07 |
 | ACC-02 | Alta | "Reduzir clarões" seguir a preferência do sistema na primeira vez | REC-08 |
 | ACC-03 | Alta | Alternar em vez de segurar o botão de lançar | REC-09 |
 | ACC-04 | Média | Aviso visual opcional para sons importantes; áudio mono | REC-09 |
