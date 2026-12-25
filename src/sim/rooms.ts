@@ -1,4 +1,5 @@
 import { getPath } from '../data/sigilPaths';
+import { ExploreDirector } from './explore';
 import { rearmFusion } from './traits';
 import { CHEST_REWARDS, ECONOMY, FEEL, HEART, ROOMS } from '../data/balance';
 import { bossTitleOf, getEnemy, type EnemyDef } from '../data/enemies';
@@ -49,6 +50,8 @@ export class RoomDirector {
   private fightsCleared = 0;
   /** Last room the player stood in (corridors keep the previous value). */
   current = -1;
+  /** Events, root gates and what they do to the next fight. */
+  readonly explore: ExploreDirector;
   private promptId: number | null = null;
   private bossSpawned = false;
 
@@ -57,6 +60,8 @@ export class RoomDirector {
     this.state = floor.rooms.map((r) => ({ phase: isCombatRoom(r) ? 'idle' : 'cleared', wave: 0, waveDelay: 0, visited: false }));
     if (floor.kind === 'hub') this.placeStations();
     else for (const room of floor.rooms) if (!isCombatRoom(room)) this.placeStaticContent(room);
+    this.explore = new ExploreDirector(world);
+    this.explore.placeGates((room, x, y, itemId) => this.addInteractable('feature', room, x, y, { itemId }));
   }
 
   /** The Hearth: one reusable interactable per station, on its layout spot (no start kit, shop or chest). */
@@ -64,6 +69,11 @@ export class RoomDirector {
     const floor = this.world.floor;
     const room = floor.rooms[floor.startRoom];
     for (const s of floor.stations ?? []) this.addInteractable('station', room, s.x + 0.5, s.y + 0.5, { itemId: s.id });
+  }
+
+  /** The hero stands in a sealed fight. */
+  get fighting(): boolean {
+    return this.current >= 0 && this.state[this.current].phase === 'active';
   }
 
   get bossRoom(): Room {
@@ -129,6 +139,7 @@ export class RoomDirector {
   private seal(room: Room): void {
     const w = this.world;
     const st = this.state[room.index];
+    this.explore.beforeSeal(room);
     st.phase = 'active';
     this.setDoors(room, Tile.DoorClosed);
     w.events.emit('roomLocked', { room: room.index });
@@ -269,7 +280,8 @@ export class RoomDirector {
         break;
       case 'event': {
         const s = this.freeSpotNear(cx, cy);
-        this.addInteractable('shrine', room, s.x, s.y, { price: ROOMS.shrineHpCost });
+        if (room.eventId) this.addInteractable('feature', room, s.x, s.y, { itemId: room.eventId });
+        else this.addInteractable('shrine', room, s.x, s.y, { price: ROOMS.shrineHpCost });
         break;
       }
       case 'start':
@@ -389,6 +401,10 @@ export class RoomDirector {
         break;
       case 'fusionLoom':
         // The presentation layer opens the Fusion Loom screen and calls fuse().
+        w.events.emit('interact', { interactable: it });
+        break;
+      case 'feature':
+        // The presentation layer shows `explore.quote` and calls `explore.resolve`.
         w.events.emit('interact', { interactable: it });
         break;
       case 'station':
@@ -555,6 +571,12 @@ export class RoomDirector {
     }
   }
 
+  /** A choice an event pays out, beside the place that paid it. It opens at once and waits there if left for later. */
+  offer(kind: 'sigilChoice' | 'relicChoice', by: Interactable, choices: string[]): void {
+    const s = this.freeSpotNear(by.x, by.y);
+    this.world.events.emit('interact', { interactable: this.addInteractable(kind, this.world.floor.rooms[by.room], s.x, s.y, { choices }) });
+  }
+
   /** A rare find in a destructible object: a sigil choice on the spot, through the same dialog as a room's reward. */
   offerSigils(room: number, x: number, y: number, count: number): void {
     const r = this.world.floor.rooms[room];
@@ -576,8 +598,7 @@ export class RoomDirector {
     const w = this.world;
     const p = w.player;
     const map = w.map;
-    const fighting = this.current >= 0 && this.state[this.current].phase === 'active';
-    const magnet = fighting ? ROOMS.magnetRadius : ROOMS.clearedMagnetRadius;
+    const magnet = this.fighting ? ROOMS.magnetRadius : ROOMS.clearedMagnetRadius;
     const decay = Math.exp(-6 * dt);
     for (let i = w.pickups.length - 1; i >= 0; i--) {
       const k = w.pickups[i];

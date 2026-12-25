@@ -1,8 +1,10 @@
 import { Rng, streamFor } from '../core/rng';
 import type { BiomeDef } from '../data/biomes';
 import { getEnemy, type Archetype } from '../data/enemies';
+import { EXPLORE, EXPLORE_DEFAULT, type ExploreTable } from '../data/exploration';
 import { ROOM_SHAPES, SHAPE_RULES, type RoomShapeId, type ShapedRoomType } from '../data/roomShapes';
 import { floorKindOf, type FloorKind } from '../data/runPlan';
+import { dressEvents, shutGates, validateForks, weaveForks, type ForkLink } from './explore';
 import { generateHubFloor, validateHubFloor, type HubStation } from './hub';
 import { planProps, type PropSpec } from './props';
 import { planShape } from './roomShapes';
@@ -11,6 +13,7 @@ import { Tile, TileMap } from './tilemap';
 /**
  * Floor generation in deterministic stages:
  *  1. Abstract graph (critical path start → boss, then branches with constraints).
+ *     Biomes with exploration (data/exploration.ts) then get forks that rejoin the path (world/explore.ts).
  *  2. Grid embedding (one room per coarse cell ⇒ rooms can never overlap) + corridor carving.
  *  3. Population (obstacles, hazards, spawn points, encounter waves from budgets, rewards).
  *  4. Validation (connectivity, secrecy, single boss entrance, spawn counts) with bounded retries.
@@ -59,6 +62,8 @@ export interface Room {
   shapeCells?: number[];
   /** Those of `shapeCells` that stand alone as columns; the rest belong to a run (ridge, tomb wall, altar). */
   shapePillars?: number[];
+  /** Event rooms of a biome with exploration: what waits here (data/events.ts). Without one, the old shrine stands. */
+  eventId?: string;
 }
 
 export interface Floor {
@@ -80,6 +85,8 @@ export interface Floor {
   props: PropSpec[];
   /** The Hearth's stations ('hub' floors only, world/hub.ts). */
   stations?: HubStation[];
+  /** Side rooms that rejoin the path; only on floors generated with exploration. */
+  forks?: ForkLink[];
 }
 
 /** Run-dependent generation options (pure data: the same seed and options always give the same floor). */
@@ -91,6 +98,11 @@ export interface FloorOptions {
    * graph, rooms, encounters and rewards are identical, so measurements can compare the two (W3b).
    */
   shapes?: boolean;
+  /**
+   * Forks, root gates and events, in biomes with a table (data/exploration.ts); other biomes ignore it. `seenEvents` are
+   * the events this run has already met. Missing: `EXPLORE_DEFAULT`.
+   */
+  explore?: false | { seenEvents: readonly string[] };
 }
 
 export const GEN = {
@@ -104,7 +116,7 @@ export const GEN = {
   hazardChance: 0.45,
 } as const;
 
-interface GNode {
+export interface GNode {
   type: RoomType;
   depth: number;
   parent: number;
@@ -180,7 +192,8 @@ function roomSize(type: RoomType, rng: Rng, secretArena: boolean): [number, numb
   }
 }
 
-function carveRooms(nodes: GNode[], rng: Rng, secretArena: boolean): { map: TileMap; rooms: Room[] } {
+/** `forks`: side rooms joined to the path a second time; each grows to `forkSide` so two doors and its content fit. */
+function carveRooms(nodes: GNode[], rng: Rng, secretArena: boolean, forks: readonly ForkLink[] = [], forkSide = 0): { map: TileMap; rooms: Room[] } {
   const minGx = Math.min(...nodes.map((n) => n.gx));
   const minGy = Math.min(...nodes.map((n) => n.gy));
   const spanX = Math.max(...nodes.map((n) => n.gx)) - minGx + 1;
@@ -189,7 +202,8 @@ function carveRooms(nodes: GNode[], rng: Rng, secretArena: boolean): { map: Tile
   const rooms: Room[] = nodes.map((n, index) => {
     const gx = n.gx - minGx;
     const gy = n.gy - minGy;
-    const [w, h] = roomSize(n.type, rng, secretArena);
+    const size = roomSize(n.type, rng, secretArena);
+    const [w, h] = forks.some((f) => f.via === index) ? size.map((s) => Math.max(s, forkSide)) : size;
     const x = 1 + gx * GEN.cell + 2 + rng.int(0, GEN.cell - 4 - w + 1);
     const y = 1 + gy * GEN.cell + 2 + rng.int(0, GEN.cell - 4 - h + 1);
     for (let ty = y; ty < y + h; ty++) {
@@ -207,7 +221,9 @@ function carveRooms(nodes: GNode[], rng: Rng, secretArena: boolean): { map: Tile
   nodes.forEach((n, i) => {
     if (n.parent >= 0) carveCorridor(map, rooms[n.parent], rooms[i], n.type === 'secret');
   });
+  for (const f of forks) carveCorridor(map, rooms[f.via], rooms[f.to], false);
   for (const room of rooms) sealRoom(map, room);
+  shutGates(map, rooms, forks);
   return { map, rooms };
 }
 
@@ -359,6 +375,9 @@ function findSpawnPoints(map: TileMap, room: Room, rng: Rng): void {
   }
 }
 
+/** Share of a fight room's budget that its second wave spends. */
+const SECOND_WAVE = 0.45;
+
 /** Encounter budget grows with depth; elites spend part of it on one empowered enemy. */
 export function encounterBudget(depth: number, type: RoomType): number {
   const base = 6 + depth * 2.4;
@@ -406,6 +425,21 @@ function assignSpawns(room: Room, enemyIds: string[], eliteFirst: boolean, rng: 
   });
 }
 
+/** One more wave for a fight room, as strong as its second one (an event's harder next fight, sim/explore.ts). */
+export function addWave(room: Room, biome: BiomeDef, rng: Rng): void {
+  room.waves.push(assignSpawns(room, rollWave(biome, room.depth, encounterBudget(room.depth, 'combat') * SECOND_WAVE, rng), false, rng));
+}
+
+/** An elite joins the room's first wave. */
+export function addElite(room: Room, biome: BiomeDef, rng: Rng): void {
+  room.waves[0].push(...assignSpawns(room, [pickElite(biome, room.depth, rng)], true, rng));
+}
+
+function pickElite(biome: BiomeDef, depth: number, rng: Rng): string {
+  const elites = biome.encounters.filter((e) => getEnemy(e.enemyId).cost >= 3 && e.minDepth <= depth + 1);
+  return elites.length ? rng.pick(elites).enemyId : biome.encounters[0].enemyId;
+}
+
 /** `secretBoss`: the bosses waiting in the secret room (the biome's secret boss, or its rift boss), if any. */
 function populate(map: TileMap, rooms: Room[], biome: BiomeDef, seed: number, secretBoss: readonly string[] | undefined): void {
   const layoutRng = streamFor(seed, 'layout');
@@ -418,12 +452,11 @@ function populate(map: TileMap, rooms: Room[], biome: BiomeDef, seed: number, se
     if (room.type === 'combat') {
       room.waves = [
         assignSpawns(room, rollWave(biome, room.depth, budget * 0.55, encounterRng), false, encounterRng),
-        assignSpawns(room, rollWave(biome, room.depth, budget * 0.45, encounterRng), false, encounterRng),
+        assignSpawns(room, rollWave(biome, room.depth, budget * SECOND_WAVE, encounterRng), false, encounterRng),
       ];
       room.reward = (['sigil', 'sigil', 'gold', 'gold', 'heal'] as RewardType[])[rewardRng.int(0, 5)];
     } else if (room.type === 'elite') {
-      const elites = biome.encounters.filter((e) => getEnemy(e.enemyId).cost >= 3 && e.minDepth <= room.depth + 1);
-      const eliteId = elites.length ? encounterRng.pick(elites).enemyId : biome.encounters[0].enemyId;
+      const eliteId = pickElite(biome, room.depth, encounterRng);
       room.waves = [assignSpawns(room, [eliteId, ...rollWave(biome, room.depth, budget * 0.7, encounterRng)], true, encounterRng)];
       room.reward = 'relic';
     } else if (room.type === 'boss') {
@@ -485,6 +518,7 @@ export function validateFloor(floor: Floor): string[] {
   const boss = rooms[floor.bossRoom];
   if (boss.doors.length !== 1) errors.push(`boss room has ${boss.doors.length} entrances`);
   const counts = (t: RoomType) => rooms.filter((r) => r.type === t).length;
+  errors.push(...validateForks(floor));
   if (floor.rift) {
     // The rift: exactly one secret room, and it holds the rift boss.
     const secrets = rooms.filter((r) => r.type === 'secret');
@@ -515,18 +549,24 @@ export function generateFloor(seed: number, biome: BiomeDef, kind: FloorKind = f
   }
   const rift = !!opts.rift && !!biome.riftBoss?.length;
   const secretBoss = rift ? biome.riftBoss : biome.secretBoss;
+  const wanted = opts.explore ?? (EXPLORE_DEFAULT ? { seenEvents: [] } : false);
+  const table: ExploreTable | undefined = wanted ? EXPLORE[biome.id] : undefined;
   const graphRng = streamFor(seed, 'graph');
   for (let attempt = 1; attempt <= GEN.maxAttempts; attempt++) {
     const nodes = buildGraph(graphRng, rift);
     if (!nodes) continue;
-    const { map, rooms } = carveRooms(nodes, graphRng, !!secretBoss?.length);
     const attemptSeed = (seed + attempt * 7919) >>> 0;
+    const forks = table ? weaveForks(nodes, streamFor(attemptSeed, 'explore.graph'), table.forks) : undefined;
+    if (table && forks!.length === 0 && attempt <= table.forks.requiredUntilAttempt) continue;
+    const { map, rooms } = carveRooms(nodes, graphRng, !!secretBoss?.length, forks, table?.forks.minRoomSide);
     populate(map, rooms, biome, attemptSeed, secretBoss);
     const floor: Floor = {
       seed, biomeId: biome.id, kind, rift, width: map.width, height: map.height, map, rooms,
       startRoom: 0, bossRoom: rooms.findIndex((r) => r.type === 'boss'), attempts: attempt, props: [],
+      ...(forks ? { forks } : {}),
     };
     if (validateFloor(floor).length === 0) {
+      if (table && wanted) dressEvents(rooms, table, streamFor(attemptSeed, 'explore.rooms'), wanted.seenEvents);
       if (opts.shapes !== false) shapeRooms(floor, biome, attemptSeed);
       floor.props = planProps(floor);
       return floor;

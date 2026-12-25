@@ -14,6 +14,11 @@ export const Tile = {
    * flyers hover over it, projectiles and line of sight pass over it, and the player's dash crosses it.
    */
   Rift: 8,
+  /**
+   * A root gate on a fork's side room (world/explore.ts): shut to everything, shots and sight included, until the hero
+   * opens it (sim/explore.ts). Fights and spells never change it.
+   */
+  Gate: 9,
 } as const;
 export type TileType = (typeof Tile)[keyof typeof Tile];
 
@@ -65,7 +70,7 @@ export class TileMap {
 
   /** Blocks projectiles and beams. */
   isSolidTile(t: number): boolean {
-    return t === Tile.Wall || t === Tile.Obstacle || t === Tile.DoorClosed || t === Tile.SecretWall || t === Tile.Wax;
+    return t === Tile.Wall || t === Tile.Obstacle || t === Tile.DoorClosed || t === Tile.SecretWall || t === Tile.Wax || t === Tile.Gate;
   }
 
   walkableAt(x: number, y: number): boolean {

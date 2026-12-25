@@ -43,6 +43,7 @@ export class RunTracker {
         if (e.room === this.trackingRoom && !this.hurtInRoom) this.flawlessRooms++;
         this.trackingRoom = -1;
       }),
+      ev.on('eventResolved', (e) => { if (e.eventId === 'event.shrine') this.shrinesAccepted++; }),
       ev.on('secretRevealed', () => { this.secretsFound++; this.secretBiomes.add(world.biome.id); }),
     );
   }

@@ -1,5 +1,6 @@
 import { CHARACTER_BY_ID, type CharacterDef } from '../data/characters';
 import { CHEST_REWARDS, ECONOMY, FLOORS, type ChestReward } from '../data/balance';
+import { EXPLORE_DEFAULT } from '../data/exploration';
 import { EXPEDITION } from '../data/hearth';
 import { getBoon, type BoonDef } from '../data/props';
 import { activeRunPlan, floorSeed, type FloorPlan } from '../data/runPlan';
@@ -69,6 +70,10 @@ export class RunState {
    * Set by the app from the profile when the run starts; the Void floor then holds Your Echo in its secret room.
    */
   riftOpen = false;
+  /** Biomes with exploration get forks, root gates and events (data/exploration.ts). Set before the first floor is built. */
+  explore = EXPLORE_DEFAULT;
+  /** Events answered this run that must not come back (data/events.ts, `repeat: 'run'`). */
+  readonly eventsSeen: string[] = [];
   /**
    * The Loom (sigil ids) the player held at the end of their previous run, for Your Echo's phase 2; null when no
    * record has one (the Echo then uses the hero's starting Loom).
@@ -329,6 +334,27 @@ export class RunState {
     return RARITIES[this.lootRng.weightedIndex(list)];
   }
 
+  /** Droppable sigils of these rarities that this run may find. */
+  sigilsBetween(min: Rarity, max: Rarity): string[] {
+    const [lo, hi] = [RARITIES.indexOf(min), RARITIES.indexOf(max)];
+    return LOOT_SIGILS.filter((s) => { const r = RARITIES.indexOf(s.rarity); return r >= lo && r <= hi && this.unlocked.has(s.id); }).map((s) => s.id);
+  }
+
+  /** Distinct sigils of these rarities only, by the depth's own odds: fewer than `count` when no more exist. */
+  rollSigilsBetween(depth: number, count: number, min: Rarity, max: Rarity): string[] {
+    const odds = ECONOMY.rarityWeightsByDepth(depth + this.difficultyIndex * FLOORS.lootDepthPerFloor);
+    const left = this.sigilsBetween(min, max);
+    const picks: string[] = [];
+    while (picks.length < count && left.length > 0) {
+      const inTier = RARITIES.map((r) => left.filter((id) => getSigil(id).rarity === r));
+      const pool = inTier[this.lootRng.weightedIndex(RARITIES.map((r, i) => (inTier[i].length ? Math.max(odds[r], 1e-6) : 0)))];
+      const id = this.lootRng.pick(pool);
+      picks.push(id);
+      left.splice(left.indexOf(id), 1);
+    }
+    return picks;
+  }
+
   /** Three distinct sigil choices biased toward the player's current build tags. */
   rollSigilChoices(depth: number, count = 3, minRarity: Rarity = 'common'): string[] {
     const owned = new Set([...this.bag, ...this.loom.filter((x): x is string => !!x)]);
@@ -357,6 +383,11 @@ export class RunState {
       return from === 'standard' ? c === 'standard' || c === 'set' : c === from;
     });
     return this.lootRng.shuffle([...pool]).slice(0, count).map((r) => r.id);
+  }
+
+  /** Standard relics (set pieces included) the player does not hold yet. */
+  relicsLeft(): number {
+    return RELICS.filter((r) => !this.relics.includes(r.id) && ['standard', 'set'].includes(relicCategory(r))).length;
   }
 
   /** Sigil ids the player holds (bag and Loom). */

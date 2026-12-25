@@ -466,8 +466,9 @@ export interface GroundStrike {
   flags?: number;
 }
 
+/** `feature`: an event or a root gate (sim/explore.ts); `itemId` is its id in data/events.ts. */
 /** `station`: a Weavers' Hearth station (spec H3); `itemId` is its `HearthStationDef` id, and it is never used up. */
-export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal' | 'fusionLoom' | 'pathKnot' | 'station';
+export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal' | 'fusionLoom' | 'pathKnot' | 'station' | 'feature';
 
 export interface Interactable {
   id: number;
@@ -483,6 +484,8 @@ export interface Interactable {
   choices: string[];
   /** Shrine: the HP offering has been made. */
   paid: boolean;
+  /** Event: the option the hero took. */
+  answer?: string;
 }
 
 export type TraitEventKind =
@@ -602,6 +605,10 @@ export interface SimEvents {
   purchaseFailed: { id: number; reason: 'gold' | 'full' | 'owned' };
   /** A knot set a sigil on a path (data/sigilPaths.ts). */
   pathTaken: { path: string; sigil: string; x: number; y: number };
+  /** An event's option was paid and applied. */
+  eventResolved: { eventId: string; optionId: string };
+  /** The roots on a fork's side room let go; `by` is the option chosen. */
+  gateOpened: { room: number; by: string };
   fusionFailed: { id: number; reason: 'gold' | 'recipe' };
   /** A hero trait did something worth showing (`value` is a count or amount, per kind). */
   trait: { kind: TraitEventKind; x: number; y: number; value: number };
