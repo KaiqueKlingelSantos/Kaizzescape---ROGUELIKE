@@ -1,6 +1,6 @@
 # KAIZZESCAPE — Release Readiness
 
-As of 2026-12-22: **not ready for release.** Nothing has been published, and no store page or account exists in this repository.
+As of 2026-12-25: **not ready for release.** The current picture, with evidence, is `docs/quality-transformation/FULL_GAME_AUDIT.md`; where a row below disagrees, the audit is right. Nothing has been published, and no store page or account exists in this repository.
 
 | Requirement | Status | Missing |
 |---|---|---|
@@ -14,6 +14,6 @@ As of 2026-12-22: **not ready for release.** Nothing has been published, and no 
 | Physical gamepads | NÃO INICIADA | Only a virtual pad was tested |
 | Audio reviewed by ear | NÃO INICIADA | A person must listen |
 | CI | NÃO INICIADA | Workflow for types, tests and build |
-| Desktop build and Steam | NÃO INICIADA | Wrapper, App ID, owner's credentials |
-| Credits, licenses in game, privacy text | NÃO INICIADA | Texts and a legal review by a person |
+| Desktop build and Steam | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | Never opened on Windows; App ID and the owner's credentials |
+| Credits, licenses in game, privacy text | PARCIAL | Credits and licenses are in the game; privacy text and a legal review are missing |
 | Store page, trailer, demo | NÃO INICIADA | Owner's authorization and scope |

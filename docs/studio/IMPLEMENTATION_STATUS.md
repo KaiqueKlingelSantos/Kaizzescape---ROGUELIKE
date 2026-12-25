@@ -46,3 +46,4 @@ As of 2026-12-24. Status words are defined in `QUALITY_GATES.md` §1.
 | 6 | Measurements on a real GPU and a Steam Deck | BLOQUEADA | Needs the hardware |
 | 7 | CI, error handling, final QA | NÃO INICIADA | |
 | 8 | Commercial preparation | NÃO INICIADA | `RELEASE_READINESS.md` |
+| 7 | The 10/10 transformation, phase 1: whole-game audit, scores, roadmap | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/quality-transformation/`; 62 problems, 1 critical (onboarding); owner's review |

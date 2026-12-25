@@ -2,6 +2,18 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-25 — Whole-game audit (10/10 transformation, phase 1)
+
+**Status: Done, awaiting the owner's reading.** No game file changed.
+
+**Built:** `docs/quality-transformation/`: `FULL_GAME_AUDIT.md` (62 problems: 1 critical, 27 high, 30 medium, 4 low, each with evidence, files, impact, solution and acceptance), `QUALITY_SCORECARD.md` (14 areas, average 5.8, none above 7 because no outside player and no real device has judged the game), `MASTER_ROADMAP.md` (phases 2 to 7 and the owner's decisions) and a gallery of the game as it is.
+
+**How:** the real game in a browser in six biomes and six boss fights; 68 screens in four configurations; three separate code reviews whose heaviest evidence was read again; measurements on 400 generated floors per biome. Ten defects entered the bug tracker (KZS-080 to KZS-089).
+
+**Tools:** new `e2e/quality-tour.mjs` (same seed, before and after). `e2e/uimatrix.mjs` had been broken since the Chronicles started opening a chapter in place of the first portal's panel, and nobody knew, because no routine run includes it; repaired, 68 of 68 pass.
+
+**Verified:** type check clean; 1,421 unit tests and 12 benchmark tests pass on the audited version. **Not verified:** frame rate, real GPU, Windows, Steam Deck, physical gamepad, sound by ear, fun, clarity for beginners.
+
 ## 2026-12-25 — Photosensitivity warning, credits and licenses
 
 **Status: Implemented, awaiting professional review of the warning's text and two decisions of the owner** (the name in the credits; whether and how they mention the AI assistant that wrote the code). Spec: `docs/specs/SAFETY_AND_CREDITS.md`. Audit items: REC-05 and REC-06 closed; REC-07 closed except the video analysis of combat; REC-13 in part.
