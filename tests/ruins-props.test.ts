@@ -168,7 +168,7 @@ describe('placement and budget over 1,000 Ruins floors', () => {
       expect(wells).toBeLessThanOrEqual(table.healPerFloor[1]);
       expect(f.props.length).toBeLessThanOrEqual(P.maxPerFloor);
     }
-  });
+  }, 30_000); // about 3 s alone; the default 5 s is too close on a busy machine
 
   it('matches each reward table within two points', () => {
     for (const def of PROPS.filter((p) => p.biome === ID)) {

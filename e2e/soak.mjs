@@ -3,7 +3,8 @@
 // of every floor. Shared caches (enemy and prop models built once) fill during the first run, so the check
 // compares the last run with the one before it: in steady state the same floor must hold the same number of
 // geometries and textures every time it is visited. A leak shows as growth from run to run.
-// Usage: npm run build && node e2e/soak.mjs [--runs 3] [--out path.json] [--hearth]
+// Usage: npm run build && node e2e/soak.mjs [--runs 3] [--out path.json] [--hearth] [--port n]
+//   [--query 'explore=1'] (extra URL parameters, e.g. the Forest with forks, gates and events)
 // `--hearth` (hub step H3b) opens the Weavers' Hearth before every run (debug entry; H5 makes the seams start the
 // expeditions), so the Hearth ↔ run change is soaked too: the Hearth visit is sampled and compared like a floor.
 // The floors are cleared by the debug stage (`stage.finish(true)`: the boss dies by the regular kill path and
@@ -36,7 +37,8 @@ const PROGRAMS_PER_FLOOR_MAX = 1;
  * Hearth releases them, and the next visit compiles them again inside the view's prewarm, during the change.
  */
 const HEARTH_ENTRY_PROGRAMS_MAX = 8;
-const PORT = 4184;
+const PORT = Number(arg('port', '4184'));
+const QUERY = arg('query', '');
 const BASE = `http://localhost:${PORT}/`;
 
 const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
@@ -49,7 +51,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-await page.goto(`${BASE}?debug=1&seed=8919`, { waitUntil: 'load' });
+await page.goto(`${BASE}?debug=1&seed=8919${QUERY && `&${QUERY}`}`, { waitUntil: 'load' });
 await page.waitForFunction(() => !!window.__kzs?.stage);
 
 const stage = (fn, ...args) => page.evaluate(([f, a]) => window.__kzs.stage[f](...a), [fn, args]);
