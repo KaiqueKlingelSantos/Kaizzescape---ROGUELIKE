@@ -231,6 +231,8 @@ async function runConfig(browser, cfg) {
   // The UI is DOM: the 3D backdrop stays on the cheapest preset so 4K frames stay fast under SwiftShader.
   await stage(page, 'quality', 'low');
   await stage(page, 'uiScale', cfg.scale);
+  // A portal whose chronicle was never read opens the codex in place of its panel (CHRONICLES_SPEC R3): this script checks the panel.
+  await page.evaluate(() => { const c = window.__kzs.profile().chronicles; window.__kzs.patchProfile({ chronicles: { ...c, read: ['biome.forgotten_forest'] } }); });
   await page.waitForTimeout(1500);
   await shot(page, cfg, 'menu');
   // Play lands in the Hearth; its stations open the screens (spec HUB_AND_PROGRESSION D9, D14).
