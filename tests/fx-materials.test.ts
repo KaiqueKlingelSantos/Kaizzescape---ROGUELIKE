@@ -5,9 +5,9 @@ import { ENEMIES } from '../src/data/enemies';
 import { SHOT_OF } from '../src/data/threatVfx';
 import { threatShotGeometry } from '../src/render/threatShots';
 import { applyActorShader, createActorUniforms } from '../src/render/actorShader';
-import { fieldSheet, fxClock, fxMaterial, glyphSheet, tailCone, waveSheet, type FxSurface } from '../src/render/fxMaterials';
+import { fieldSheet, fxClock, fxMaterial, glyphSheet, waveSheet, type FxSurface } from '../src/render/fxMaterials';
 
-const SURFACES: FxSurface[] = ['wave', 'field', 'glyph', 'halo', 'threat', 'tail'];
+const SURFACES: FxSurface[] = ['wave', 'field', 'glyph', 'threat'];
 type Shader = { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string };
 const compile = (m: THREE.Material, lib: { vertexShader: string; fragmentShader: string }): Shader => {
   const s: Shader = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
@@ -18,7 +18,6 @@ const compile = (m: THREE.Material, lib: { vertexShader: string; fragmentShader:
 describe('hostile shots (KZS-085)', () => {
   it('the glow is drawn from its far side only, so it can never cover the dark core', () => {
     expect(fxMaterial('threat').side).toBe(THREE.BackSide);
-    expect(fxMaterial('halo').side).toBe(THREE.FrontSide);
   });
 
   it('every boss has its own silhouette, and all are honest to the collision circle: at most twice as long, never wider', () => {
@@ -56,17 +55,13 @@ describe('magic surfaces', () => {
     }
   });
 
-  it('keep the radius of the thing they show: sheets reach exactly 1 m, a tail is 1 m long', () => {
+  it('keep the radius of the thing they show: sheets reach exactly 1 m', () => {
     for (const make of [waveSheet, fieldSheet, glyphSheet]) {
       const g = make();
       g.computeBoundingBox();
       expect(g.boundingBox!.max.x).toBeCloseTo(1, 5);
       expect(g.boundingBox!.max.y).toBeCloseTo(0, 5);
     }
-    const t = tailCone();
-    t.computeBoundingBox();
-    expect(t.boundingBox!.min.x).toBeCloseTo(-1, 5);
-    expect(t.boundingBox!.max.x).toBeCloseTo(0, 5);
   });
 });
 

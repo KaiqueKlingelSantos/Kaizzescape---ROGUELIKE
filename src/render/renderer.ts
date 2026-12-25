@@ -224,13 +224,15 @@ export class GameRenderer {
    */
   precompile(samples: THREE.Object3D[]): void {
     const holder = new THREE.Scene();
+    // A sample that is already in a scene goes back to its place: taken out for good, it would never be drawn.
+    const homes = samples.map((o) => o.parent);
     for (const o of samples) holder.add(o);
     const previous = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this.composer.readBuffer);
     this.renderer.compile(this.scene, this.iso.camera);
     this.renderer.compile(holder, this.iso.camera, this.scene);
     this.renderer.setRenderTarget(previous);
-    for (const o of samples) holder.remove(o);
+    samples.forEach((o, i) => (homes[i] ? homes[i]!.add(o) : holder.remove(o)));
     this.pins.keep(this.renderer.info.programs);
   }
 

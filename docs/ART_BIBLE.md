@@ -306,7 +306,7 @@ Direction and reasons: `docs/combat-overhaul/COMBAT_ART_DIRECTION.md` (Portugues
 - **Struck foes** lean away from the blow by its strength and their weight, hold for under three frames and swing back. A staggered foe hangs bent and sways for as long as the rule lasts. Bosses barely move. The flash takes the color of the blow.
 - **Hit stop:** a blast that connects holds time for 0.011 s per meter of radius, at most 0.04 s, inside the shared limit of one stop every 0.25 s.
 - **Reduce flashing:** no brighter first instant, three quarters of the brightness, the shape unchanged.
-- The other eight elements, enemy blasts and bursts under 1.2 m keep the older ring until the owner approves the pilot.
+- All ten elements have their own blast. A burst smaller than `BOLT.end.small` draws no front: the end of its shot is enough.
 
 ### 8.4 Enemy and boss blows (`data/threatVfx.ts`, `render/threatView.ts`, `threatShapes.ts`, `threatShots.ts`, `audio/threatSounds.ts`)
 
@@ -315,6 +315,14 @@ The hero's magic is thread and light; an enemy's blow is **dark matter with one 
 - The warning is unchanged while it warns. When the blow lands its inside is dropped at once and the outline lingers 0.1 s.
 - Shots keep the threat color; the shooter shows only in the silhouette, never smaller than the collision.
 - Bursts and shots share the pools and draw calls of §8.3; strokes are capped at 24.
+
+### 8.5 Player shots, areas and traps (`data/boltVfx.ts`, `render/boltView.ts`, `boltShapes.ts`, `fieldView.ts`, `fieldShapes.ts`)
+
+- **A shot is an object with a silhouette**, not a ball of light: eleven matters (thread, flame, crystal, branch, bubble, rune, hollow, ray, coil, splash, sprout), told apart in grey. The head takes the last element, the tail the first. The head is never smaller than what hits.
+- The tail bends with the flight. A ricochet leaves a mark and starts a new tail. Every shot has an end: full on a hit or a wall, smaller when it only runs out. A blade that comes back to the hand has none.
+- **An area has ground**: it opens, swells at each tick of damage, and leaves in patches. Its edge is torn (a clean circle is a warning), stops at walls, and covers at most half of the floor; the middle, where the foes stand, about a quarter.
+- **A trap** is a knot whose threads reach exactly as far as it triggers: slack while it arms, taut when ready.
+- One draw call for all shots, orbiting shards and ends; one per area and per trap. Crumbs are shaped by element (`SPLINTER`); shadow crumbs are dark and do not glow.
 
 ### 8.2 Feedback tiers and game feel (Phase 6, token `FEEDBACK`)
 

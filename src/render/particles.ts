@@ -39,6 +39,8 @@ export interface BurstOptions {
   spread?: number;
   endSize?: number;
   jitter?: number;
+  /** One of SHAPE; a soft dot when left out. */
+  shape?: number;
 }
 
 const VERT = /* glsl */ `
@@ -235,7 +237,7 @@ export class ParticleSystem {
       }
       const sx = o.inward ? x + Math.cos(a) * Math.abs(o.inward) * 0.25 : x + ox;
       const sy = o.inward ? y + Math.sin(a) * Math.abs(o.inward) * 0.25 : y + oy;
-      this.emit(sx, sy, h + (Math.random() - 0.5) * j, vx, vy, vh, color, o.life * (0.6 + Math.random() * 0.5), o.size * (0.6 + Math.random() * 0.6), o.endSize ?? 0, o.gravity ?? 0, o.drag ?? 1.5, intensity);
+      this.emit(sx, sy, h + (Math.random() - 0.5) * j, vx, vy, vh, color, o.life * (0.6 + Math.random() * 0.5), o.size * (0.6 + Math.random() * 0.6), o.endSize ?? 0, o.gravity ?? 0, o.drag ?? 1.5, intensity, o.shape ?? 0);
     }
   }
 

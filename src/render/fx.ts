@@ -3,19 +3,18 @@ import { throneModel } from './kits/prisonKit';
 import { hdrFor, ROLE_COLORS } from '../data/artDirection';
 import { shotOf, type ThreatShot } from '../data/threatVfx';
 import { threatShotGeometry } from './threatShots';
-import { BOSS_RULES, COMBAT, ENEMY_RULES, SYNERGY } from '../data/balance';
+import { BOSS_RULES, ENEMY_RULES, SYNERGY } from '../data/balance';
 import { SYNERGY_VFX } from '../data/spellVfx';
 import { ISO } from './isoCamera';
 import { TEAM_ENEMY, type BeamSegment } from '../sim/types';
 import type { World } from '../sim/world';
 import type { ParticleSystem } from './particles';
 import { disposeTree } from './dispose';
-import { fieldSheet, fxClock, fxMaterial, glyphSheet, tailCone, waveSheet } from './fxMaterials';
+import { fieldSheet, fxClock, fxMaterial, glyphSheet, waveSheet } from './fxMaterials';
 
 /**
- * Pooled, allocation-free (per frame) views for transient magic: projectiles (instanced, HDR cores
- * with additive halos), beams, chain arcs, shock rings, flash lights, ground areas, traps, orbitals,
- * summons and pickups. Hostile projectiles use a reserved look (dark core, hot magenta rim) so they
+ * Pooled, allocation-free (per frame) views for transient magic: enemy shots, beams, chain arcs, shock rings,
+ * flash lights, burning lines, summons and pickups (the player's shots, areas and traps: boltView.ts, fieldView.ts). Hostile projectiles use a reserved look (dark core, hot magenta rim) so they
  * never read like player spells.
  */
 const HOSTILE_RIM = new THREE.Color(...ROLE_COLORS.hostileRim);
@@ -26,8 +25,6 @@ const BEAM_FULL_WIDTH = 0.3;
 const EMBER_COLOR = SYNERGY_VFX['syn.ashen_mirror'].color;
 const tmpColor = new THREE.Color();
 const tmpObj = new THREE.Object3D();
-/** A bolt's tail: how much of its path it still holds, in seconds, and its length limits (m). */
-const BOLT_TAIL = { seconds: 0.09, min: 0.25, max: 1.5 } as const;
 /** Points per weaver thread (a gentle sag). */
 const THREAD_POINTS = 9;
 
@@ -88,11 +85,6 @@ interface Transient {
 
 export class FxView {
   readonly group = new THREE.Group();
-  private readonly orbs: InstancedPool;
-  private readonly shards: InstancedPool;
-  private readonly halos: InstancedPool;
-  /** What bolts drag behind them (as long as they are fast). */
-  private readonly tails: InstancedPool;
   private readonly hostileHalos: InstancedPool;
   /** Enemy shots, a pair of pools (dark core, hot edge) for each outline; made for the first one fired. */
   private readonly shots = new Map<ThreatShot, { cores: InstancedPool; edges: InstancedPool }>();
@@ -100,11 +92,8 @@ export class FxView {
   private readonly healOrbs: InstancedPool;
   private readonly manaMotes: InstancedPool;
   private readonly boonRings: InstancedPool;
-  private readonly orbitals: InstancedPool;
   private readonly wisps: InstancedPool;
-  private readonly areaPool: THREE.Mesh[] = [];
   private readonly linePool: THREE.Mesh[] = [];
-  private readonly trapPool: THREE.Mesh[] = [];
   /** Hostile floor glyphs (Ruins scribes, Archivist): dark core disc + magenta hex rim, one pair per glyph. */
   private readonly glyphCorePool: THREE.Mesh[] = [];
   private readonly glyphRimPool: THREE.Mesh[] = [];
@@ -133,12 +122,6 @@ export class FxView {
 
   constructor(private readonly particles: ParticleSystem) {
     const sphere = new THREE.SphereGeometry(1, 12, 8);
-    const shardGeo = new THREE.OctahedronGeometry(1, 0);
-    shardGeo.scale(1.9, 0.55, 0.55);
-    this.orbs = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 1024);
-    this.shards = new InstancedPool(shardGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), 512);
-    this.halos = new InstancedPool(sphere, fxMaterial('halo', 0.75), 1024);
-    this.tails = new InstancedPool(tailCone(), fxMaterial('tail', 0.8), 1024);
     this.hostileHalos = new InstancedPool(sphere, fxMaterial('threat', 0.42), 512);
     const coinGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.04, 10);
     coinGeo.rotateX(Math.PI / 2);
@@ -146,9 +129,8 @@ export class FxView {
     this.healOrbs = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 2.4, 0.9) }), 64);
     this.manaMotes = new InstancedPool(new THREE.OctahedronGeometry(0.2, 0).scale(0.75, 1.25, 0.75), new THREE.MeshBasicMaterial({ color: new THREE.Color(...ROLE_COLORS.pickupMana) }), 32);
     this.boonRings = new InstancedPool(new THREE.TorusGeometry(0.2, 0.05, 6, 18), new THREE.MeshBasicMaterial({ color: new THREE.Color(...ROLE_COLORS.pickupBoon) }), 16);
-    this.orbitals = new InstancedPool(shardGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), COMBAT.orbitalCap);
     this.wisps = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 16);
-    for (const p of [this.halos, this.tails, this.orbs, this.shards, this.hostileHalos, this.coins, this.healOrbs, this.manaMotes, this.boonRings, this.orbitals, this.wisps]) this.group.add(p.mesh);
+    for (const p of [this.hostileHalos, this.coins, this.healOrbs, this.manaMotes, this.boonRings, this.wisps]) this.group.add(p.mesh);
     for (let i = 0; i < 4; i++) {
       const light = new THREE.PointLight(0xffffff, 0, 9, 2);
       light.position.set(0, -100, 0);
@@ -294,7 +276,7 @@ export class FxView {
     this.time += dt;
     fxClock.value = this.time;
     this.trailToggle = !this.trailToggle;
-    this.updateProjectiles(world);
+    this.updateHostileShots(world);
     this.updateZones(world);
     this.updatePickups(world);
     for (let i = this.transients.length - 1; i >= 0; i--) {
@@ -319,45 +301,25 @@ export class FxView {
     }
   }
 
-  private updateProjectiles(world: World): void {
-    this.orbs.begin(); this.shards.begin(); this.halos.begin(); this.tails.begin(); this.hostileHalos.begin();
+  /** The enemies' shots; the player's are drawn by boltView.ts. */
+  private updateHostileShots(world: World): void {
+    this.hostileHalos.begin();
     for (const s of this.shots.values()) { s.cores.begin(); s.edges.begin(); }
     for (const p of world.projectiles) {
-      if (!p.active) continue;
-      const h = p.team === TEAM_ENEMY ? 0.8 : 0.95;
-      tmpObj.position.set(p.x, h, p.y);
-      tmpObj.rotation.set(0, -Math.atan2(p.vy, p.vx), 0);
-      const r = p.radius;
-      if (p.team === TEAM_ENEMY) {
-        const rim = p.tint ? hdr(p.color, 2.2) : HOSTILE_RIM;
-        const own = this.shotPools(shotOf(p.by));
-        // It rocks as it flies, each in its own time: thrown things are not on rails. Never edge-on: the outline is the warning.
-        tmpObj.rotation.set(Math.sin(world.time * 7 + p.id * 2.4) * 0.4, -Math.atan2(p.vy, p.vx), 0, 'YXZ');
-        tmpObj.scale.setScalar(r * HOSTILE_SHOT.core);
-        own.cores.push(tmpObj);
-        tmpObj.scale.setScalar(r * HOSTILE_SHOT.edge);
-        own.edges.push(tmpObj, rim);
-        tmpObj.scale.setScalar(r * HOSTILE_SHOT.glow);
-        this.hostileHalos.push(tmpObj, rim);
-        continue;
-      }
-      const core = hdr(p.color, 2.6);
-      if (p.shape === 'shard') {
-        tmpObj.scale.setScalar(r * 0.9);
-        this.shards.push(tmpObj, core);
-      } else {
-        const k = r * (p.shape === 'heavyOrb' ? 0.85 : 0.62);
-        tmpObj.scale.set(k * 1.35, k, k);
-        this.orbs.push(tmpObj, core);
-      }
-      tmpObj.scale.setScalar(r * (p.shape === 'heavyOrb' ? 2.6 : 2.3));
-      this.halos.push(tmpObj, hdr(p.color, 1.2));
-      const length = Math.min(BOLT_TAIL.max, Math.hypot(p.vx, p.vy) * BOLT_TAIL.seconds);
-      if (length < BOLT_TAIL.min) continue;
-      tmpObj.scale.set(length, r * 0.95, r * 0.95);
-      this.tails.push(tmpObj, hdr(p.color, 1.5));
+      if (!p.active || p.team !== TEAM_ENEMY) continue;
+      const rim = p.tint ? hdr(p.color, 2.2) : HOSTILE_RIM;
+      const own = this.shotPools(shotOf(p.by));
+      tmpObj.position.set(p.x, 0.8, p.y);
+      // It rocks as it flies, each in its own time: thrown things are not on rails. Never edge-on: the outline is the warning.
+      tmpObj.rotation.set(Math.sin(world.time * 7 + p.id * 2.4) * 0.4, -Math.atan2(p.vy, p.vx), 0, 'YXZ');
+      tmpObj.scale.setScalar(p.radius * HOSTILE_SHOT.core);
+      own.cores.push(tmpObj);
+      tmpObj.scale.setScalar(p.radius * HOSTILE_SHOT.edge);
+      own.edges.push(tmpObj, rim);
+      tmpObj.scale.setScalar(p.radius * HOSTILE_SHOT.glow);
+      this.hostileHalos.push(tmpObj, rim);
     }
-    this.orbs.end(); this.shards.end(); this.halos.end(); this.tails.end(); this.hostileHalos.end();
+    this.hostileHalos.end();
     for (const s of this.shots.values()) { s.cores.end(); s.edges.end(); }
   }
 
@@ -374,35 +336,18 @@ export class FxView {
     return own;
   }
 
-  private zoneMesh(pool: THREE.Mesh[], i: number, trap: boolean): THREE.Mesh {
-    if (pool[i]) return pool[i];
-    const m = trap ? new THREE.Mesh(glyphSheet(), fxMaterial('glyph')) : new THREE.Mesh(fieldSheet(), fxMaterial('field'));
-    pool[i] = m;
+  private lineMesh(i: number): THREE.Mesh {
+    if (this.linePool[i]) return this.linePool[i];
+    const m = new THREE.Mesh(fieldSheet(), fxMaterial('field'));
+    this.linePool[i] = m;
     this.group.add(m);
     return m;
   }
 
   private updateZones(world: World): void {
-    world.areas.forEach((a, i) => {
-      const m = this.zoneMesh(this.areaPool, i, false);
-      m.visible = true;
-      m.position.set(a.x, 0.035 + i * 0.001, a.y);
-      m.scale.setScalar(a.radius);
-      const fadeIn = Math.min(1, (a.maxLife - a.life) * 6);
-      const fadeOut = Math.min(1, a.life * 2);
-      const mat = m.material as THREE.MeshBasicMaterial;
-      mat.color.copy(hdr(a.color, 0.95));
-      mat.opacity = 0.7 * fadeIn * fadeOut;
-      if (Math.random() < 0.35) {
-        const ang = Math.random() * Math.PI * 2;
-        const rr = Math.sqrt(Math.random()) * a.radius;
-        this.particles.emit(a.x + Math.cos(ang) * rr, a.y + Math.sin(ang) * rr, 0.1, 0, 0, 0.8 + Math.random(), a.color, 0.8, 0.22, 0.05, -0.5, 1, 1.6);
-      }
-    });
-    for (let i = world.areas.length; i < this.areaPool.length; i++) this.areaPool[i].visible = false;
     // Burning lines (Ashen Mirror): the field sheet stretched along the lance's path, with a few rising embers.
     world.weave.lines.forEach((l, i) => {
-      const m = this.zoneMesh(this.linePool, i, false);
+      const m = this.lineMesh(i);
       const dx = l.x1 - l.x0;
       const dy = l.y1 - l.y0;
       m.visible = true;
@@ -418,31 +363,11 @@ export class FxView {
       }
     });
     for (let i = world.weave.lines.length; i < this.linePool.length; i++) this.linePool[i].visible = false;
-    world.traps.forEach((t, i) => {
-      const m = this.zoneMesh(this.trapPool, i, true);
-      m.visible = true;
-      m.position.set(t.x, 0.05, t.y);
-      m.rotation.y = this.time * (t.armTime > 0 ? 0.6 : 2.2);
-      const armed = t.armTime <= 0;
-      m.scale.setScalar(armed ? 0.85 + Math.sin(this.time * 6) * 0.04 : 0.6);
-      const mat = m.material as THREE.MeshBasicMaterial;
-      mat.color.copy(hdr(t.color, armed ? 1.25 : 0.7));
-      mat.opacity = armed ? 0.8 : 0.45;
-    });
-    for (let i = world.traps.length; i < this.trapPool.length; i++) this.trapPool[i].visible = false;
     this.updateGlyphs(world);
     this.updateBubbles(world);
     this.updateThreads(world);
     this.updateThrone(world);
 
-    this.orbitals.begin();
-    for (const o of world.orbitals) {
-      tmpObj.position.set(o.x, 1.0, o.y);
-      tmpObj.rotation.set(0, -o.angle - Math.PI / 2, 0);
-      tmpObj.scale.setScalar(o.radius * 0.9);
-      this.orbitals.push(tmpObj, hdr(o.color, 2.6));
-    }
-    this.orbitals.end();
     this.wisps.begin();
     for (const s of world.summons) {
       const bob = Math.sin(this.time * 4 + s.index) * 0.15;

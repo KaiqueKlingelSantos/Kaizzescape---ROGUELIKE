@@ -74,7 +74,7 @@ export const ELEMENT_VFX: Record<ElementId, ElementVfx> = {
   poison: {
     cast: { count: 5, speed: 1.2, life: 0.22, size: 0.22, gravity: 3, drag: 2, endSize: 0.28, hdr: 1.6 },
     trail: t('drip', 0.4, 0.9, 0.5, 1.5, 0.4, 6, 1),
-    impact: { count: 12, speed: 1.4, life: 0.5, size: 0.3, gravity: -1.6, drag: 2, spread: 0.6, endSize: 0.4, hdr: 1.6 },
+    impact: { count: 7, speed: 2.2, life: 0.45, size: 0.17, gravity: -1.6, drag: 2, spread: 0.7, endSize: 0.24, hdr: 1.1 },
     residue: { count: 3, speed: 0.15, life: 1.6, size: 0.1, gravity: -0.6, spread: 0.7, drag: 1, endSize: 0.16, hdr: 1.3 },
   },
   arcane: {

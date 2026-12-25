@@ -1,10 +1,11 @@
 import { hdrFor, VFX } from '../data/artDirection';
 import { ELEMENTS, type ElementId, type ReactionId } from '../data/elements';
 import { ELEMENT_VFX, HIT_READS, RAW_VFX, REACTION_VFX, SYNERGY_VFX, type ElementVfx, type EmitterSpec, type TrailSpec } from '../data/spellVfx';
+import { MOTES, SPLINTER, SPLINTER_SCALE } from '../data/boltVfx';
 import { TEAM_ENEMY, type Projectile } from '../sim/types';
 import type { World } from '../sim/world';
 import type { FxView } from './fx';
-import type { ParticleSystem } from './particles';
+import { SHAPE, type ParticleSystem } from './particles';
 
 /**
  * Spell VFX composer (art bible §8.1): turns simulation events into layered visuals from the data in
@@ -85,6 +86,7 @@ export class SpellVfx {
   private readonly residue = new ResidueBudget(VFX.residuePerSecond);
   private time = 0;
   private toggle = false;
+  private frame = 0;
   /** When the last swallowing ring was drawn: one per blast, however many shots it took. */
   private swallowAt = -1;
 
@@ -99,20 +101,22 @@ export class SpellVfx {
   }
 
   /** Burst from a spec, its count scaled and clamped to the per-event budget. */
-  private emitSpec(s: EmitterSpec, color: number, x: number, y: number, h: number, scale: number, budget: number): void {
+  private emitSpec(s: EmitterSpec, element: ElementId | null, color: number, x: number, y: number, h: number, scale: number, budget: number): void {
     if (s.count <= 0) return;
-    const count = Math.min(budget, s.count * scale);
+    const count = Math.min(budget, s.count * scale), shape = SPLINTER[element ?? 'raw'], k = SPLINTER_SCALE[shape];
+    // Smoke covers instead of glowing: it takes the dark of its matter, not the color of the element.
+    if (shape === 'smoke') color = MOTES[element ?? 'raw'].color;
     this.particles.burst(x, y, h, color, {
-      count, speed: s.speed, life: s.life, size: s.size, gravity: s.gravity, drag: s.drag, up: s.up,
-      flat: s.flat, inward: s.inward, spread: s.spread, endSize: s.endSize,
-    }, hdrFor(color, s.hdr));
+      count, speed: s.speed, life: s.life, size: s.size * k, gravity: s.gravity, drag: s.drag, up: s.up,
+      flat: s.flat, inward: s.inward, spread: s.spread, endSize: (s.endSize ?? 0) * k, shape: SHAPE[shape],
+    }, shape === 'smoke' ? 1 : hdrFor(color, s.hdr));
   }
 
   // ------------------------------------------------------------------ events
   cast(x: number, y: number, dirX: number, dirY: number, elements: readonly ElementId[], fallback: number): void {
     const e = elements.length ? elements[elements.length - 1] : null;
     const s = this.spec(e).cast;
-    this.emitSpec(s, this.color(e, fallback), x + dirX * 0.6, y + dirY * 0.6, 1.0, 1, VFX.budget.cast.count);
+    this.emitSpec(s, e, this.color(e, fallback), x + dirX * 0.6, y + dirY * 0.6, 1.0, 1, VFX.budget.cast.count);
   }
 
   impact(h: HitLike, targetRadius: number): void {
@@ -121,7 +125,7 @@ export class SpellVfx {
     const H = HIT_READS.impactHeight;
     const budget = VFX.budget.impact.count;
     if (h.toPlayer) {
-      this.emitSpec(RAW_VFX.impact, this.color(h.element, PLAYER_HURT_COLOR), pt.x, pt.y, H, HIT_READS.normalScale, budget);
+      this.emitSpec(RAW_VFX.impact, h.element, this.color(h.element, PLAYER_HURT_COLOR), pt.x, pt.y, H, HIT_READS.normalScale, budget);
       return;
     }
     const read = hitRead(h.crit, h.resist);
@@ -136,10 +140,10 @@ export class SpellVfx {
     const spec = this.spec(h.element);
     if (h.element2) {
       const f = HIT_READS.fusedScale;
-      this.emitSpec(spec.impact, color, pt.x, pt.y, H, scale * f, budget / 2);
-      this.emitSpec(this.spec(h.element2).impact, this.color(h.element2, color), pt.x, pt.y, H, scale * f, budget / 2);
+      this.emitSpec(spec.impact, h.element, color, pt.x, pt.y, H, scale * f, budget / 2);
+      this.emitSpec(this.spec(h.element2).impact, h.element2, this.color(h.element2, color), pt.x, pt.y, H, scale * f, budget / 2);
     } else {
-      this.emitSpec(spec.impact, color, pt.x, pt.y, H, scale, budget);
+      this.emitSpec(spec.impact, h.element, color, pt.x, pt.y, H, scale, budget);
     }
     if (spec.impactGlyph) this.fx.hexMark(h.x, h.y, Math.max(0.6, targetRadius * 1.2), color, 1.6, 0.4, 'glyph');
     if (read === 'crit') {
@@ -149,7 +153,7 @@ export class SpellVfx {
       this.particles.emit(pt.x, pt.y, H, 0, 0, 0, core, C.coreLife, C.coreSize, 0, 0, 0, hdrFor(core, C.hdr));
     }
     if (spec.residue.count > 0 && this.residue.take()) {
-      this.emitSpec(spec.residue, color, h.x, h.y, 0.15, 1, VFX.budget.residue.count);
+      this.emitSpec(spec.residue, h.element, color, h.x, h.y, 0.15, 1, VFX.budget.residue.count);
     }
   }
 
@@ -161,7 +165,7 @@ export class SpellVfx {
   explosion(x: number, y: number, radius: number, color: number, element: ElementId | null): void {
     if (radius < 0.8) return;
     const s = this.spec(element).impact;
-    this.emitSpec(s, color, x, y, 0.6, Math.min(2, 0.6 + radius * 0.5), VFX.budget.impact.count);
+    this.emitSpec(s, element, color, x, y, 0.6, Math.min(2, 0.6 + radius * 0.5), VFX.budget.impact.count);
   }
 
   /** A synergy did something, from (x, y) to (toX, toY): each has its own motion (LOOM_2 §3). */
@@ -292,14 +296,13 @@ export class SpellVfx {
     this.time += dt;
     this.toggle = !this.toggle;
     this.residue.refill(dt);
-    // Same throttle as before: past 260 live projectiles, trails are emitted every other frame.
-    if (world.activeProjectiles >= 260 && this.toggle) return;
+    // The body and the tail are painted (boltView.ts); these are the crumbs that fall off, from every shot every other frame,
+    // and every fourth past 260 live shots.
+    this.frame++;
+    const every = world.activeProjectiles >= 260 ? 4 : 2;
     for (const p of world.projectiles) {
-      if (!p.active || p.team === TEAM_ENEMY) continue;
+      if (!p.active || p.team === TEAM_ENEMY || (p.id + this.frame) % every) continue;
       this.trail(p);
-    }
-    for (const o of world.orbitals) {
-      if (this.toggle) this.particles.emit(o.x, o.y, 1.0, 0, 0, 0, o.color, 0.25, o.radius, 0, 0, 2, hdrFor(o.color, 1.6));
     }
   }
 
@@ -309,66 +312,68 @@ export class SpellVfx {
     const primary = els.length ? els[els.length - 1] : null;
     const secondary = els.length > 1 && els[0] !== primary ? els[0] : null;
     const e = secondary && this.toggle ? secondary : primary;
-    const color = e ? ELEMENTS[e].color : p.color;
-    this.emitTrail(this.spec(e).trail, p, 0.95, color);
+    const piece = SPLINTER[e ?? 'raw'];
+    const color = piece === 'smoke' ? MOTES[e ?? 'raw'].color : e ? ELEMENTS[e].color : p.color;
+    this.emitTrail(this.spec(e).trail, p, 0.95, color, piece);
   }
 
-  private emitTrail(t: TrailSpec, p: Projectile, h: number, color: number): void {
+  private emitTrail(t: TrailSpec, p: Projectile, h: number, color: number, piece: keyof typeof SPLINTER_SCALE): void {
     const sp = Math.hypot(p.vx, p.vy) || 1;
     const nx = -p.vy / sp;
     const ny = p.vx / sp;
-    const r = p.radius;
+    const r = p.radius * SPLINTER_SCALE[piece];
+    const shape = SHAPE[piece];
     const size = t.size * r;
     const end = t.endSize * r;
-    const hdr = hdrFor(color, t.hdr);
+    const hdr = piece === 'smoke' ? 1 : hdrFor(color, t.hdr);
     const P = this.particles;
     const rnd = Math.random;
     const a = t.amount;
     switch (t.mode) {
       case 'rise':
-        P.emit(p.x + (rnd() - 0.5) * 0.12, p.y + (rnd() - 0.5) * 0.12, h, -p.vx * 0.03, -p.vy * 0.03, a, color, t.life, size, end, t.gravity, t.drag, hdr);
+        P.emit(p.x + (rnd() - 0.5) * 0.12, p.y + (rnd() - 0.5) * 0.12, h, -p.vx * 0.03, -p.vy * 0.03, a, color, t.life, size, end, t.gravity, t.drag, hdr, shape);
         break;
       case 'streak':
-        P.emit(p.x, p.y, h, 0, 0, 0, color, t.life, size, end, 0, 0, hdr);
+        P.emit(p.x, p.y, h, 0, 0, 0, color, t.life, size, end, 0, 0, hdr, shape);
         break;
       case 'crackle': {
         const off = (rnd() * 2 - 1) * a;
-        P.emit(p.x + nx * off, p.y + ny * off, h + (rnd() - 0.5) * a, 0, 0, 0, color, t.life, size, end, 0, 0, hdr);
+        P.emit(p.x + nx * off, p.y + ny * off, h + (rnd() - 0.5) * a, 0, 0, 0, color, t.life, size, end, 0, 0, hdr, shape);
         break;
       }
       case 'drip':
-        P.emit(p.x, p.y, h, nx * (rnd() - 0.5) * a, ny * (rnd() - 0.5) * a, -a * 0.5, color, t.life, size, end, t.gravity, t.drag, hdr);
+        P.emit(p.x, p.y, h, nx * (rnd() - 0.5) * a, ny * (rnd() - 0.5) * a, -a * 0.5, color, t.life, size, end, t.gravity, t.drag, hdr, shape);
         break;
       case 'orbit': {
         const ang = this.time * 14 + p.id * 1.7;
         const c = Math.cos(ang) * a;
-        P.emit(p.x + nx * c, p.y + ny * c, h + Math.sin(ang) * a, -p.vx * 0.02, -p.vy * 0.02, 0, color, t.life, size, end, 0, t.drag, hdr);
+        P.emit(p.x + nx * c, p.y + ny * c, h + Math.sin(ang) * a, -p.vx * 0.02, -p.vy * 0.02, 0, color, t.life, size, end, 0, t.drag, hdr, shape);
         break;
       }
       case 'sink':
-        P.emit(p.x, p.y, h, -p.vx * 0.04, -p.vy * 0.04, -a, color, t.life, size, end, t.gravity, t.drag, hdr);
+        P.emit(p.x, p.y, h, -p.vx * 0.04, -p.vy * 0.04, -a, color, t.life, size, end, t.gravity, t.drag, hdr, shape);
         break;
       case 'ribbon':
-        P.emit(p.x, p.y, h, 0, 0, 0, color, t.life, size, end, 0, 0, hdr);
+        P.emit(p.x, p.y, h, 0, 0, 0, color, t.life, size, end, 0, 0, hdr, shape);
         break;
       case 'spiralIn': {
         const ang = rnd() * Math.PI * 2;
         const ox = nx * Math.cos(ang) * a;
         const oy = ny * Math.cos(ang) * a;
         const oh = Math.sin(ang) * a;
-        P.emit(p.x + ox, p.y + oy, h + oh, -ox / t.life, -oy / t.life, -oh / t.life, color, t.life, size, end, 0, 0, hdr);
+        P.emit(p.x + ox, p.y + oy, h + oh, -ox / t.life, -oy / t.life, -oh / t.life, color, t.life, size, end, 0, 0, hdr, shape);
         break;
       }
       case 'arc':
-        P.emit(p.x, p.y, h, nx * (rnd() - 0.5) * 1.4, ny * (rnd() - 0.5) * 1.4, a, color, t.life, size, end, t.gravity, t.drag, hdr);
+        P.emit(p.x, p.y, h, nx * (rnd() - 0.5) * 1.4, ny * (rnd() - 0.5) * 1.4, a, color, t.life, size, end, t.gravity, t.drag, hdr, shape);
         break;
       case 'flutter': {
         const side = Math.sin(this.time * 7 + p.id) * a;
-        P.emit(p.x, p.y, h, nx * side, ny * side, 0.3, color, t.life, size, end, t.gravity, t.drag, hdr);
+        P.emit(p.x, p.y, h, nx * side, ny * side, 0.3, color, t.life, size, end, t.gravity, t.drag, hdr, shape);
         break;
       }
       default:
-        P.emit(p.x, p.y, h, -p.vx * 0.05, -p.vy * 0.05, 0.2, color, t.life, size, end, 0, t.drag, hdr);
+        P.emit(p.x, p.y, h, -p.vx * 0.05, -p.vy * 0.05, 0.2, color, t.life, size, end, 0, t.drag, hdr, shape);
     }
   }
 }

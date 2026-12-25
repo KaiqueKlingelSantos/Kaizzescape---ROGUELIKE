@@ -20,11 +20,21 @@ const CROWD = [[3, 0], [3.6, 1.2], [3.8, -1.2], [4.8, 0.4], [5, -0.6], [2.6, 2],
 const AT = arg('at', '-2,1,3,6,10,16,26,44').split(',').map(Number);
 const STRUCK = arg('struck', '0,3,7,14,26').split(',').map(Number);
 /** Loom, foes, where the hero aims, and the event the strip is counted from. */
+/** The same foes farther away: a shot is in the air long enough to be seen. */
+const FAR = FOES.map(([x, y]) => [x + 2.5, y]);
 const SCENES = {
   strike: { loom: ['spark_bolt'], foes: [[1.5, 0], [1.6, 0.9]], aim: 1.6, strike: true, on: 'playerStrike' },
   field: { loom: ['element.poison', 'mire_field'], foes: FOES, aim: 4.4, on: 'cast' },
   bolt: { loom: ['element.lightning', 'spark_bolt'], foes: FOES, aim: 4.4, on: 'cast' },
   heavy: { loom: ['element.ice', 'heavy_orb'], foes: FOES, aim: 4.4, on: 'cast' },
+  fused: { loom: ['element.ice', 'element.fire', 'spark_bolt'], foes: FAR, aim: 7, on: 'cast' },
+  swarm: { loom: ['element.nature', 'multishot', 'homing', 'spark_bolt'], foes: FAR, aim: 7, on: 'cast' },
+  coil: { loom: ['element.poison', 'coil_bolt'], foes: FAR, aim: 7, on: 'cast' },
+  glaive: { loom: ['element.blood', 'boomerang_blade'], foes: FAR, aim: 7, on: 'cast' },
+  orbit: { loom: ['element.light', 'orbit_shards'], foes: FAR, aim: 7, on: 'cast' },
+  well: { loom: ['element.gravity', 'gravity_well'], foes: FOES, aim: 4.4, on: 'cast' },
+  snare: { loom: ['element.arcane', 'thread_snare'], foes: FAR, aim: 3, on: 'cast' },
+  pyre: { loom: ['element.fire', 'mire_field'], foes: FOES, aim: 4.4, on: 'cast' },
   blast: { loom: ['element.fire', 'rune_burst'], foes: FOES, aim: 4.4, on: 'explosion' },
   rawblast: { loom: ['rune_burst'], foes: FOES, aim: 4.4, on: 'explosion' },
   meteor: { loom: ['element.fire', 'meteor_rune'], foes: FOES, aim: 4.4, on: 'explosion' },

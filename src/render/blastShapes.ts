@@ -12,13 +12,8 @@ export const SHEET = 1.12;
 
 export const defineIds = (names: readonly string[]): string => names.map((w, i) => `#define ${w.toUpperCase()} ${i}`).join('\n');
 
-/** Noise, plates, letters and the reach: what every painted shape is drawn with, here and in threatShapes.ts. */
-export const HELPERS = /* glsl */ `
-uniform int uWeave;
-uniform float uFront;
-uniform float uSeed;
-uniform float uTime;
-uniform vec4 uReach[16];      // 64 directions, 4 to a vector: how far the blast gets before a wall (share of the radius)
+/** The parts every painted shape is drawn with (here, threatShapes.ts, boltShapes.ts, fieldShapes.ts). `uSeed` is a uniform or a define. */
+export const NOISE = /* glsl */ `
 // A different factor and offset per axis: with the same one, x and y can be swapped, and every blast was a mirror image of
 // itself across the camera's own axis (KZS-093).
 float hash( vec3 p ) { p = fract( p * vec3( 0.3183099, 0.3678794, 0.2971411 ) + vec3( 0.1, 0.37, 0.71 ) ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
@@ -31,14 +26,23 @@ float noise( vec3 x ) {
     mix( mix( hash( i + vec3( 0, 0, 1 ) ), hash( i + vec3( 1, 0, 1 ) ), w.x ), mix( hash( i + vec3( 0, 1, 1 ) ), hash( i + vec3( 1, 1, 1 ) ), w.x ), w.y ),
     w.z );
 }
-float reach( vec2 d ) {
-  float a = atan( d.y, d.x ) / 6.2831853 * 64.0 + 64.0;
-  int i = int( floor( a ) ) % 64, j = ( i + 1 ) % 64;
-  return mix( uReach[ i / 4 ][ i % 4 ], uReach[ j / 4 ][ j % 4 ], fract( a ) );
-}
 const float TURN = 6.2831853;
 /** Straight steps between random heights: the zigzag of a spark. */
-float zig( float x, float s ) { float i = floor( x ); return mix( hash( vec3( i, s, 1.7 ) ), hash( vec3( i + 1.0, s, 1.7 ) ), fract( x ) ); }
+float zig( float x, float s ) { float i = floor( x ); return mix( hash( vec3( i, s, 1.7 ) ), hash( vec3( i + 1.0, s, 1.7 ) ), fract( x ) ); }`;
+
+export const LETTER = /* glsl */ `
+float stroke( vec2 p, vec2 a, vec2 b ) { vec2 q = p - a, e = b - a; return length( q - e * clamp( dot( q, e ) / dot( e, e ), 0.0, 1.0 ) ); }
+/** A letter of the Loom: stitches between six pins, three to five of them chosen by the number. */
+float letter( vec2 p, float h ) {
+  float l = stroke( p, vec2( 0.0, -0.42 ), vec2( 0.0, 0.42 ) ) + step( h, 0.35 ) * 9.0;
+  l = min( l, stroke( p, vec2( -0.3, 0.3 ), vec2( 0.3, -0.05 ) ) + step( fract( h * 7.0 ), 0.4 ) * 9.0 );
+  l = min( l, stroke( p, vec2( 0.3, 0.38 ), vec2( -0.3, 0.02 ) ) + step( fract( h * 13.0 ), 0.5 ) * 9.0 );
+  l = min( l, stroke( p, vec2( -0.3, -0.4 ), vec2( 0.3, -0.18 ) ) + step( fract( h * 29.0 ), 0.35 ) * 9.0 );
+  l = min( l, stroke( p, vec2( -0.3, -0.4 ), vec2( -0.3, 0.3 ) ) + step( fract( h * 41.0 ), 0.6 ) * 9.0 );
+  return smoothstep( 0.11, 0.05, l );
+}`;
+
+export const PLATES = /* glsl */ `
 vec2 plateAt;
 /** Uneven plates: distance to the nearest center (left in plateAt), how far the second one is behind it, and the plate's own number. */
 vec3 plates( vec2 p ) {
@@ -52,17 +56,25 @@ vec3 plates( vec2 p ) {
     if ( l < f1 ) { f2 = f1; f1 = l; id = h; plateAt = o; } else f2 = min( f2, l );
   }
   return vec3( f1, f2 - f1, id );
-}
-float stroke( vec2 p, vec2 a, vec2 b ) { vec2 q = p - a, e = b - a; return length( q - e * clamp( dot( q, e ) / dot( e, e ), 0.0, 1.0 ) ); }
-/** A letter of the Loom: stitches between six pins, three to five of them chosen by the number. */
-float letter( vec2 p, float h ) {
-  float l = stroke( p, vec2( 0.0, -0.42 ), vec2( 0.0, 0.42 ) ) + step( h, 0.35 ) * 9.0;
-  l = min( l, stroke( p, vec2( -0.3, 0.3 ), vec2( 0.3, -0.05 ) ) + step( fract( h * 7.0 ), 0.4 ) * 9.0 );
-  l = min( l, stroke( p, vec2( 0.3, 0.38 ), vec2( -0.3, 0.02 ) ) + step( fract( h * 13.0 ), 0.5 ) * 9.0 );
-  l = min( l, stroke( p, vec2( -0.3, -0.4 ), vec2( 0.3, -0.18 ) ) + step( fract( h * 29.0 ), 0.35 ) * 9.0 );
-  l = min( l, stroke( p, vec2( -0.3, -0.4 ), vec2( -0.3, 0.3 ) ) + step( fract( h * 41.0 ), 0.6 ) * 9.0 );
-  return smoothstep( 0.11, 0.05, l );
 }`;
+
+export const REACH = /* glsl */ `
+uniform vec4 uReach[16];      // 64 directions, 4 to a vector: how far it gets before a wall (share of the radius)
+float reach( vec2 d ) {
+  float a = atan( d.y, d.x ) / 6.2831853 * 64.0 + 64.0;
+  int i = int( floor( a ) ) % 64, j = ( i + 1 ) % 64;
+  return mix( uReach[ i / 4 ][ i % 4 ], uReach[ j / 4 ][ j % 4 ], fract( a ) );
+}`;
+
+export const HELPERS = /* glsl */ `
+uniform int uWeave;
+uniform float uFront;
+uniform float uSeed;
+uniform float uTime;
+${NOISE}
+${REACH}
+${PLATES}
+${LETTER}`;
 
 const COMMON = `${defineIds(WEAVES)}
 ${HELPERS}`;

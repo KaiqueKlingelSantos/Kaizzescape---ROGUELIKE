@@ -1,8 +1,8 @@
 # Direção artística do combate
 
-**Estado:** piloto aprovado pelo dono ("Aprovar e expandir"). Em expansão: prontas as explosões dos dez elementos e os
-ataques de inimigos e chefes (seção própria, abaixo; imagens em `depois/golpes-inimigos.jpg`). Faltam: projéteis e áreas do
-herói, lança, corrente, golpe básico, mortes por elemento, sinais de chefe e o acabamento.
+**Estado:** piloto aprovado pelo dono ("Aprovar e expandir"). Em expansão: prontas as explosões dos dez elementos, os
+ataques de inimigos e chefes (`depois/golpes-inimigos.jpg`) e os tiros, áreas e armadilhas do herói
+(`depois/tiros-do-heroi.jpg`). Faltam: lança, corrente, golpe básico, invocações, mortes por elemento, sinais de chefe e o acabamento.
 
 ## A ideia: magia é fio
 
@@ -85,6 +85,37 @@ Regras que valem só para eles:
 5. **Fica embaixo dos avisos seguintes.** Nenhum golpe cobre um aviso novo.
 6. **O tiro mantém a cor de perigo;** quem atirou se reconhece só pela silhueta. A silhueta nunca é menor que a colisão.
 7. **Nada muda em dano, alcance, tempo ou número de tiros.**
+
+## O tiro do herói tem corpo, a área tem chão
+
+**Projéteis.** Cada elemento voa com o corpo da sua matéria, e a cauda é o que essa matéria deixa para trás. Com dois elementos, a
+cabeça é do último e a cauda é do primeiro.
+
+| Matéria | Cabeça | Cauda | Ao bater |
+|---|---|---|---|
+| Magia pura | novelo apertado que gira | fios soltos | os fios chicoteiam |
+| Fogo | brasa com línguas para trás | chama que se rasga | línguas que se abrem e apagam |
+| Gelo | lança facetada | agulhas de geada paradas no ar | lascas |
+| Raio | ponta viva sem corpo | faísca que pula | quatro ramos em zigue-zague |
+| Veneno | bolha mole que ondula | gotas | respingo que esburaca |
+| Arcano | letra dentro de um hexágono | letras que ficam no ar e somem | o hexágono se parte |
+| Sombra | meia-lua lilás | véu rasgado | fecha para dentro |
+| Luz | losango comprido | raios finos | estrela de riscos |
+| Gravidade | pedra escura com anéis | linhas que se apertam | espiral que fecha |
+| Sangue | gota pontuda | gotas menores | leque de gotas para a frente |
+| Natureza | folha que gira | gavinha com folhinhas | folhas que se abrem |
+
+O jeito de voar também muda: o **Orbe Pesado** empurra uma onda na frente e levanta poeira; a **Lâmina Bumerangue** gira; os
+**cacos em órbita** são lâminas viradas para o caminho; quem persegue ou ondula **curva a cauda** pelo caminho que fez.
+
+**Áreas.** São chão, não bolha: escurecem um pouco, têm borda rasgada, o meio fica calmo e uma onda baixa sai do centro a cada vez
+que a área causa dano. Duas no mesmo lugar não somam brilho. O desenho para onde não há mais piso. As que puxam mostram a
+correnteza para dentro.
+
+**Armadilhas.** Um nó no meio e fios esticados até onde ela dispara. Enquanto arma, os fios saem do nó; armada, ficam retos. A que
+prende tem os fios ligados entre si, como uma rede.
+
+Regras: a cabeça nunca é menor que a colisão; todo projétil que some deixa um fim visível; nada disso muda dano, velocidade ou tamanho.
 
 ## Como saber que ficou bom
 

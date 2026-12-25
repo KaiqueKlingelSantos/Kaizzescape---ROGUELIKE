@@ -16,7 +16,10 @@ import { contentName } from '../ui/i18n';
 import { EntityView, hexToCss, SCHOOL_GLOW, type DeathTier } from './entities';
 import type { HeroTemplate } from './heroAssets';
 import type { ModelRig } from './models';
+import { BOLT } from '../data/boltVfx';
 import { BlastView, blowColor } from './blastView';
+import { BoltView } from './boltView';
+import { FieldView } from './fieldView';
 import { ThreatView } from './threatView';
 import { matterOf, THREAT_BURST_FROM } from '../data/threatVfx';
 import { ISO } from './isoCamera';
@@ -69,6 +72,9 @@ export class WorldView {
   readonly hearth: HearthView | null;
   /** The player's explosions and the sign of the next one. */
   readonly blasts: BlastView;
+  /** The player's shots, and the areas and traps on the floor. */
+  readonly bolts: BoltView;
+  readonly fields: FieldView;
   readonly threats: ThreatView;
   private readonly subs: Unsubscribe[] = [];
   private ambientTimer = 0;
@@ -98,6 +104,8 @@ export class WorldView {
     this.fx = new FxView(this.particles);
     this.blasts = new BlastView(this.particles);
     this.threats = new ThreatView(this.particles);
+    this.bolts = new BoltView(this.particles);
+    this.fields = new FieldView(this.particles);
     this.vfx = new SpellVfx(this.particles, this.fx);
     this.traits = new TraitView(world, this.particles, this.fx);
     this.rootPatches = new RootPatchView(this.look);
@@ -106,15 +114,16 @@ export class WorldView {
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate);
     r.setBiomeLook(this.look);
-    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.threats.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.threats.group, this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) r.scene.add(this.hearth.group);
     this.applyFeel(feel);
     r.iso.snap(world.player.x, world.player.y);
     this.bind();
     // Shader prewarm during the floor transition: no program compiles mid-combat.
     this.shaderSamples = this.entities.shaderSamples();
-    this.fxSamples = this.fx.shaderSamples();
+    this.fxSamples = [...this.fx.shaderSamples(), ...this.fields.samples()];
     this.telegraphs.beginPrewarm();
+    this.bolts.beginPrewarm();
     this.blasts.beginPrewarm();
     this.threats.beginPrewarm();
     const wave = this.waves.shaderSample();
@@ -122,6 +131,7 @@ export class WorldView {
     r.precompile([...this.shaderSamples.map((s) => s.root), ...this.fxSamples, wave]);
     wave.visible = false;
     this.telegraphs.endPrewarm();
+    this.bolts.endPrewarm();
     this.blasts.endPrewarm();
     this.threats.endPrewarm();
   }
@@ -138,7 +148,7 @@ export class WorldView {
     this.telegraphs.colorblind = feel.colorblindTelegraphs;
     this.fx.lightScale = feel.reduceFlashing ? 0.4 : 1;
     this.level.reduceFlashing = feel.reduceFlashing;
-    this.blasts.reduceFlashing = feel.reduceFlashing;
+    this.blasts.reduceFlashing = this.bolts.reduceFlashing = this.fields.reduceFlashing = feel.reduceFlashing;
     this.threats.reduceFlashing = this.threats.bursts.reduceFlashing = feel.reduceFlashing;
     this.entities.reduceFlashing = feel.reduceFlashing;
     if (this.hearth) this.hearth.reduceFlashing = feel.reduceFlashing;
@@ -202,6 +212,8 @@ export class WorldView {
         this.fx.flashLight(e.x, e.y, e.color, e.radius);
         return;
       }
+      // The end of a shot: boltView.ts saw it, with its direction and its matter.
+      if (!e.enemy && e.radius < BOLT.end.small) return;
       this.fx.shockwave(e.x, e.y, e.radius, e.color, e.enemy, e.radius >= 1.6);
       if (!e.enemy) this.vfx.explosion(e.x, e.y, e.radius, e.color, e.element);
     }));
@@ -675,6 +687,8 @@ export class WorldView {
     this.fx.update(dt, w);
     this.blasts.update(dt);
     this.threats.update(dt);
+    this.bolts.update(dt, w);
+    this.fields.update(dt, w);
     this.blasts.prepare(this.nextBlast(), dt);
     this.vfx.update(dt, w);
     this.telegraphs.update(dt, w);
@@ -739,7 +753,7 @@ export class WorldView {
   detach(): void {
     for (const u of this.subs) u();
     this.subs.length = 0;
-    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.threats.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.threats.group, this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) this.r.scene.remove(this.hearth.group);
   }
 
@@ -761,6 +775,8 @@ export class WorldView {
     this.fx.dispose();
     this.blasts.dispose();
     this.threats.dispose();
+    this.bolts.dispose();
+    this.fields.dispose();
     this.telegraphs.dispose();
     this.particles.dispose();
     this.numbers.clear();

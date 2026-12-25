@@ -6,7 +6,7 @@ import * as THREE from 'three';
  * hard disc. Each is a basic material with a small patch: color, opacity and fog work as before, and opacity doubles
  * as how much of the weave is left.
  */
-export type FxSurface = 'wave' | 'field' | 'glyph' | 'halo' | 'threat' | 'tail';
+export type FxSurface = 'wave' | 'field' | 'glyph' | 'threat';
 
 /** Seconds, shared by every patched material (frozen with the simulation). */
 export const fxClock = { value: 0 };
@@ -55,15 +55,9 @@ float lines = smoothstep( 0.035, 0.012, abs( hx - 0.93 ) ) + smoothstep( 0.03, 0
 float ticks = step( 0.68, hx ) * step( hx, 0.84 ) * smoothstep( 0.75, 0.95, abs( sin( a * 18.0 ) ) ) * 0.7;
 float spokes = smoothstep( 0.03, 0.008, abs( sin( a * 3.0 ) ) * r * 0.33 ) * step( 0.2, r ) * step( h2, 0.62 ) * 0.7;
 diffuseColor.a = opacity * min( 1.0, lines + ticks + spokes );`,
-  // Soft light around a bolt: full toward the eye, gone at the outline.
-  halo: /* glsl */ `diffuseColor.a = opacity * pow( clamp( vFxP.x, 0.0, 1.0 ), 2.2 );`,
   // The glow around a hostile shot. Only the far side of the sphere is drawn, so the dark core in the middle hides it: a
   // near side would be added over the core and turn the whole shot into a flat pink disc (KZS-085).
   threat: /* glsl */ `diffuseColor.a = opacity * pow( clamp( -vFxP.x, 0.0, 1.0 ), 1.5 );`,
-  // What a bolt drags behind it: frayed toward the end.
-  tail: /* glsl */ `
-float f = fxNoise( vec2( vFxP.x * 5.0 - uFxTime * 9.0, vFxP.y * 4.0 ) );
-diffuseColor.a = opacity * pow( clamp( vFxP.x, 0.0, 1.0 ), 1.6 ) * smoothstep( 0.0, 0.35, vFxP.x + f - 0.35 );`,
 };
 
 /** How far the surface turns to the camera, in view space: 1 toward it, −1 away. */
@@ -81,9 +75,7 @@ const COORD: Record<FxSurface, string> = {
   wave: 'vFxP = position.xz;',
   field: 'vFxP = position.xz;',
   glyph: 'vFxP = position.xz;',
-  halo: FACING,
   threat: FACING,
-  tail: 'vFxP = vec2( position.x + 1.0, position.y + position.z );',
 };
 
 export function fxMaterial(surface: FxSurface, opacity = 1): THREE.MeshBasicMaterial {
@@ -106,5 +98,3 @@ export function fxMaterial(surface: FxSurface, opacity = 1): THREE.MeshBasicMate
 export const waveSheet = (): THREE.BufferGeometry => new THREE.RingGeometry(0.5, 1, 56).rotateX(-Math.PI / 2);
 export const fieldSheet = (): THREE.BufferGeometry => new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
 export const glyphSheet = (): THREE.BufferGeometry => new THREE.RingGeometry(0.15, 1, 24).rotateX(-Math.PI / 2);
-/** A bolt's tail along −x: one meter long, a hand wide at the bolt. */
-export const tailCone = (): THREE.BufferGeometry => new THREE.ConeGeometry(1, 1, 8, 4, true).rotateZ(Math.PI / 2).translate(-0.5, 0, 0);

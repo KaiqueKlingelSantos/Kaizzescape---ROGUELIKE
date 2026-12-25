@@ -2,6 +2,16 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-25 — Combat visual overhaul: the hero's shots, areas and traps
+
+**Status: Implemented, awaiting the owner's play.** Before and after: `docs/combat-overhaul/depois/tiros-do-heroi.jpg`. Rules: `ART_BIBLE.md` §8.5.
+
+**Built:** eleven silhouettes for shots (raw Weave and ten elements) with a tail that bends, ricochet marks and an end; heavy orb, returning blade and orbiting shards; areas and traps with ground instead of added light; crumbs shaped by element. No damage, speed, radius or timing changed.
+
+**Found while looking at the game:** the shader prewarm took the shots' mesh out of the scene, so no shot was drawn, while every unit test passed and the bench looked right. The prewarm now puts samples back where they were, with a test. Areas hid the foes that stood in them: their middle is now clearer than their edge.
+
+**Verified:** type check clean; 1,507 unit tests (9 opt-in skipped); benchmark 12/12; draw budget on Low and Medium; the keyboard flow (22 checks) and a full autopilot run (8/8). The other browser flows were not repeated for this step. **Not verified:** a real GPU and its frame rate, any real player.
+
 ## 2026-12-25 — Combat visual overhaul: ten element blasts, and the enemies' and bosses' blows
 
 **Status: Implemented, awaiting the owner's play.** The owner approved the pilot and asked for enemies and bosses too. Before and after: `docs/combat-overhaul/depois/golpes-inimigos.jpg`. Rules: `ART_BIBLE.md` §8.3 and §8.4.
