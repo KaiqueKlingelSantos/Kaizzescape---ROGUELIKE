@@ -1,6 +1,6 @@
 # KAIZZESCAPE — Implementation Status
 
-As of 2026-12-24. Status words are defined in `QUALITY_GATES.md` §1.
+As of 2026-12-25. Status words are defined in `QUALITY_GATES.md` §1.
 
 | Phase | Item | Status | Evidence or what is missing |
 |---|---|---|---|
@@ -35,6 +35,8 @@ As of 2026-12-24. Status words are defined in `QUALITY_GATES.md` §1.
 | 5 | Visual overhaul, Prison Heart (rooms, arena, throne, the Hollow Sovereign) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/`; owner's review |
 | 5 | Health, mana and boss bars | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/UI_UX_AUDIT.md`, "Bars" |
 | 5 | The Chronicles: codex, six worlds, six heroes, reveals | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/chronicles/`; `tests/chronicles.test.ts`, `e2e/chronicles.mjs` |
+| 5 | 10/10 transformation, phase 2: hints, Continue, shop cards, map signs, boss framing, fault screens | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/quality-transformation/PHASE_2_REPORT.md`; no beginner has tried the hints |
+| 5 | Group fights in worlds 2 to 5 | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/GROUP_FIGHTS.md`; `tests/encounters.test.ts`; owner's play |
 | 7 | Playtest recorder and dashboard | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/playtest/`; no real person has used it |
 | 8 | Windows version: shell, saves in files, package, Steam script | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/desktop/TEST_REPORT.md`; tested on Linux, never opened on Windows |
 | 8 | Steamworks features | BLOQUEADA | Needs the owner's App ID |

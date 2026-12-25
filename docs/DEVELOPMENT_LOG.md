@@ -2,6 +2,23 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-25 — Teaching, safe progress, clear choices and group fights (10/10 transformation, phase 2)
+
+**Status: Implemented, awaiting the owner's play.** Report with the before and after numbers: `docs/quality-transformation/PHASE_2_REPORT.md`. Specs: `docs/specs/ONBOARDING.md`, `docs/specs/GROUP_FIGHTS.md`.
+
+**Built:**
+- **Hints while playing**, one at a time, with the keys of the device in use; each goes once the player does it. A new player reads one page before the first fight, not six.
+- **Continue journey** from the menu, at the start of the floor in progress. Errors that repeat, a lost graphics context and a second window each have a message and a way on.
+- **Shop cards** say what an item does; the map shows what waits behind each door; the camera keeps the boss below its bar; hostile shots have a dark core again.
+- **Group fights** in worlds 2 to 5: hand-written squads and a budget. No wave has a single foe (it was 52 to 67 %).
+- Eleven tracked bugs closed: KZS-080 to KZS-086, KZS-088 to KZS-091.
+
+**Found while looking at the captures:** the ring of the Inverse Shard's pull whited out the room (KZS-091). It had always done so; a lone foe rarely showed it.
+
+**Verified:** type check clean; 1,467 unit tests (9 opt-in skipped); benchmark 12/12; the seven browser flows 80/80; hints 17, recovery 18, notices 45, Chronicles 32, Forest exploration 23, playtest build 24, all without a failure; 34 screens in two configurations; draw budget on Low and Medium; three soaked runs without growth. The ring's width (KZS-091) changed after the browser flows; the unit tests, the benchmark, the draw budget and the fault flow were run again on the final build.
+
+**Not verified:** whether beginners learn from the hints; how hard the group fights are for a person; a real gamepad; a graphics card; Windows; sound by ear.
+
 ## 2026-12-25 — Whole-game audit (10/10 transformation, phase 1)
 
 **Status: Done, awaiting the owner's reading.** No game file changed.

@@ -23,6 +23,21 @@ Data: 25/12/2026 · versão `512a797` · base: `FULL_GAME_AUDIT.md`.
 
 **Média: 5,8.** Ela esconde o essencial: as partes são melhores que o conjunto.
 
+## Depois da Fase 2 (provisório)
+
+Só mudam as áreas em que algo foi corrigido **e** conferido no jogo. Nenhuma passa de 7: ninguém de fora jogou ainda.
+
+| Área | Antes | Agora | Por quê |
+|---|---|---|---|
+| Combate | 6,5 | **7** | Fenda, controle, toque curto e mira de chão corrigidos, um teste para cada |
+| Inimigos | 5 | **6,5** | Grupos de 3 a 6 nas regiões 2 a 5; elites e variedade continuam como estavam |
+| Exploração | 4,5 | **5** | O mapa diz o que há nas portas; o andar continua um corredor |
+| Narrativa | 6 | **6,5** | Toda página abre; uma só antes da primeira luta. Os personagens ainda não falam |
+| UI/UX | 6 | **7** | Ensina, continua e explica a loja. Falta provar com iniciantes |
+| Estabilidade | 6 | **7** | Falha, perda de imagem e duas janelas tratadas; falta bateria automática e uso em Windows |
+
+**Média: 6,1** (era 5,8). As outras oito áreas não mudaram.
+
 ## Detalhe por área
 
 ### 1. Combate — 6,5

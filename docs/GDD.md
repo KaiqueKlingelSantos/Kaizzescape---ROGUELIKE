@@ -44,6 +44,7 @@ Sanctum (spend Echoes, pick Weaver) → Floor (procedural rooms) → fight / loo
 - The six-floor run above stays as **the Traversal**, opened after the Prison Heart.
 
 - **Moment to moment (seconds):** move, aim, cast the Loom, dash through danger, strike up close for mana.
+- **First minutes:** one hint at a time, with the player's own keys, gone once done (`docs/specs/ONBOARDING.md`).
 - **Room to room (minutes):** doors seal → waves → doors open → reward (sigil choice, gold, healing, relic) → choose the next door.
 - **Run (20–30 min target):** build a Loom that breaks the game in a new way each time.
 - **Meta (hours):** Constellation nodes, characters, new sigils in the loot pool, achievements.
@@ -137,7 +138,7 @@ Elite variants (bigger, +HP/poise/damage, more gold) appear in elite rooms.
 
 ## 8. Dungeon Generation (implemented, validated on 500 seeds)
 
-Graph-first: critical path start → 4–6 combat rooms → boss; branches: shop, treasure, elite (required), event shrine, extra combat, extra treasure, secret (probabilistic). Grid embedding guarantees no overlaps; obstacles never disconnect a room; spawn points keep 5 m from doors; encounter budgets scale with depth; validation retries up to 40 attempts. The seed reproduces the floor; there is no screen to enter one yet.
+Graph-first: critical path start → 4–6 combat rooms → boss; branches: shop, treasure, elite (required), event shrine, extra combat, extra treasure, secret (probabilistic). Grid embedding guarantees no overlaps; obstacles never disconnect a room; spawn points keep 5 m from doors; encounter budgets scale with depth; from the Catacombs on, a wave is one of the biome's hand-written squads of three to six foes (`docs/specs/GROUP_FIGHTS.md`); validation retries up to 40 attempts. The seed reproduces the floor; there is no screen to enter one yet.
 
 **Destructible objects (Forest pilot):** a plain, a healing and an explosive object stand at room edges and react to every spell, strike and dash. Each pays its fixed reward once. Rules in `docs/world/DESTRUCTIBLE_OBJECTS.md`, odds in `REWARD_TABLES.md`.
 

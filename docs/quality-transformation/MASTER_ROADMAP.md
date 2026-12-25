@@ -4,8 +4,8 @@ Base: `FULL_GAME_AUDIT.md` e `QUALITY_SCORECARD.md` (25/12/2026). Cada fase term
 
 | Fase | Conteúdo | Estado |
 |---|---|---|
-| 1. Auditoria | Este conjunto de documentos | Concluída, aguardando sua leitura |
-| 2. Prioridades críticas | Ensinar a jogar e consertar o que é certo | Não iniciada |
+| 1. Auditoria | Este conjunto de documentos | Concluída |
+| 2. Prioridades críticas | Ensinar a jogar e consertar o que é certo | Implementada, aguardando você jogar (`PHASE_2_REPORT.md`). Falta 2E, que depende do seu sim |
 | 3. Fatia premium | A Floresta e o Lar no nível final | Não iniciada |
 | 4. Expansão | Os outros mundos no nível da Floresta | Não iniciada |
 | 5. Polimento | Acabamento, acessibilidade, limpeza | Não iniciada |
@@ -35,7 +35,7 @@ Tudo no nível final num mundo só, para servir de régua.
 3. Tema musical, ambiente e eventos mudos da Floresta e do Lar (AUD-1, 3, 4), com sessão de escuta (AUD-2).
 4. Falas de Thornveil, Garrow, Sel e heróis; os dois personagens refeitos (NAR-2, ART-4); telas do Lar (UX-10).
 5. Traços de elite e primeiras relíquias que mudam ações (ENM-3, BLD-1).
-6. Continuar partida (UX-2 passo 2), cartões e tela de derrota (UX-5, UX-6).
+6. ~~Continuar partida (UX-2 passo 2)~~ feito na Fase 2; cartões e tela de derrota (UX-5, UX-6).
 7. Montagem de andar e escolha de qualidade (PRF-2, PRF-3), com medidas no seu computador (PRF-1).
 
 **Aprovação:** galeria antes e depois; orçamento de desenho mantido; Combate, Direção artística, Exploração e UI ≥ 7,5 e Áudio ≥ 7, com evidência; você responde "sim" à pergunta do jogador para a primeira hora de jogo.
@@ -64,7 +64,7 @@ Regressão completa, Windows e Steam Deck, revisão jurídica (`docs/compliance/
 
 | Decisão | Minha recomendação | Quando |
 |---|---|---|
-| Adiantar as lutas em grupo (piloto Catacumbas) | Sim | Fase 2 |
+| Adiantar as lutas em grupo | Feito nas regiões 2 a 5, com medição antes e depois | Fase 2 |
 | Testes automáticos no GitHub | Sim; usa a cota do seu plano, e confirmo os limites antes de ligar | Fase 2 |
 | Ligar a exploração nova da Floresta | Depois de você jogar (`docs/biome-exploration/HOW_TO_PLAY.md`) | Fase 3 |
 | Trilha composta em código ou por músico | Começar em código na Floresta, ouvir, e só então decidir se contrata | Fase 3 |

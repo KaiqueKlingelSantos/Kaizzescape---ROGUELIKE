@@ -24,7 +24,7 @@ The portals open onto places the player knows nothing about, and a new hero arri
 |---|---|
 | R1 | A chapter's id is the biome or hero id. The expedition started from a chapter uses that same id |
 | R2 | A biome without a chapter keeps today's flow. The codex lists only chapters that exist. Every world and hero has one today; the Traversal has none |
-| R3 | An open portal whose chapter was never finished, skipped or started from opens the book. After that it opens the panel |
+| R3 | An open portal whose chapter was never finished, skipped or started from opens the book. After that it opens the panel. A newcomer's very first portal (no journey yet, nothing read) shows only the story's first page and does not count as read, so the whole chapter opens on the next visit (NAR-3) |
 | R4 | Closing the book from a portal returns to the Hearth and starts nothing |
 | R5 | *Skip* starts the expedition at once |
 | R6 | Any input during a page turn, the opening or the reveal finishes it at once. No animation blocks an action |
