@@ -2,6 +2,29 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-25 — The Forest's forks, root gates and events (first playable part)
+
+**Status: Implemented behind a switch that is off, awaiting the owner's play.** The shipped Forest does not change. How to open it: `docs/biome-exploration/HOW_TO_PLAY.md`; state per step: `docs/biome-exploration/VERTICAL_SLICE_PLAN.md` §7.
+
+**Built:**
+- **Paths that split and rejoin.** A fight on the path can be passed through the room beside it. That room holds its own fight, or roots close its far door.
+- **Root gates** open for 10 % of max health, or for fire in the Loom and one more wave in the next fight. No gate can block the boss.
+- **One event engine**, with the shrine as its first entry and three new Forest events. Every cost and effect is on screen before the choice, read from the rule that will apply it.
+- **Models, light and sound** for the three places and the gate, made by the project's own code.
+
+**Found while building and fixed:** an event could promise a rarity the player had not unlocked; the promise is now lowered to what exists for them, and shown lowered. The Forest shrine no longer opens when the price would take all health.
+
+**Verified:** Type check clean; 1,415 unit tests (8 opt-in skipped); benchmark 12/12; the seven browser flows of the game 78/78; Chronicles flows 32/32; playtest dashboard 32/32 and playtest build 23/23. With the switch off, 250 floors of each of the six biomes are identical to those of `570945b`. With it on:
+- `e2e/explore.mjs`, keyboard: six flows, 23/23 (gate and stone in Portuguese, the others in English).
+- The default bot, which cannot be hurt, ends 100 of 100 Forest floors without opening a gate. Average time 111 s, against 107 s today.
+- 1,000 floors: 1 fork in 97 %, 2 in 3 %; 65 % have a closed gate. Generation p99 17 ms, the same as today.
+- Render budgets hold on Low, Medium and High, and in each event room and at the gate. Ultra was not measured.
+- Soak: 3 runs with the Hearth, no growth.
+
+One Ruins test went over its 5 s limit while the machine was busy. It takes 3 s alone and the floors and their speed are unchanged, so it now has a 30 s limit. What it checks is the same.
+
+**Not verified:** whether choosing a way is interesting, which only people can say. Sound by ear, a gamepad on these screens, frame rate on real hardware.
+
 ## 2026-12-24 — The Chronicles, every world and hero
 
 **Status: Implemented, awaiting the owner's review.** The owner approved the prototype the same day. State per item: `docs/chronicles/IMPLEMENTATION_STATUS.md`; tests: `docs/chronicles/QA_REPORT.md`.

@@ -1,6 +1,6 @@
 # Biome exploration: the Forest slice, step by step
 
-> Phase 3 plan. **Nothing here is implemented.** The design is in `ARCHITECTURE.md`, the content and texts in `CONTENT_MATRIX.md`, the facts about today in `AUDIT.md`. Where they disagree with this file, they win.
+> Phase 3 plan. **Steps 1, 2, 4, 5 and 6 are built and wait for the owner to play them; step 3 is built in part; 7 to 17 are not started** (§7). The switch is off. How to open it: `HOW_TO_PLAY.md`. The design is in `ARCHITECTURE.md`, the content and texts in `CONTENT_MATRIX.md`, the facts about today in `AUDIT.md`. Where they disagree with this file, they win.
 > Line numbers are of the working tree of 2026-12-24, with the Chronicles prototype and the playtest recorder in it, both uncommitted.
 
 ## 1. What the slice is
@@ -328,3 +328,29 @@ With few players these are hints, not proof. `docs/playtest/PROTOCOLO.md` asks f
 | 8 | Two new codex pages, and who writes and approves their lore | Yes, both | Step 16 |
 | 9 | A round of playtests on the old Forest, to compare | Yes, if people are available | Step 17 |
 | 10 | Touch controls | A separate project | Not needed for the slice |
+
+## 7. State on 2026-12-25
+
+The owner accepted decisions 1 to 4 of §6 by starting the slice. The work stops here, at "First playable moment" (§2).
+
+| Step | State | Evidence |
+|---|---|---|
+| 1 Tables, switch | Built | `tests/explore-data.test.ts` |
+| 2 Forks | Built | `tests/explore-floors.test.ts`; with the switch off, 250 floors of each of the six biomes are identical to those of `570945b` |
+| 3 Dressing | **Partial**: events are drawn for event rooms. The four layouts and their slots are not built | The same file |
+| 4 Event engine | Built | `tests/explore-events.test.ts` |
+| 5 Event screen | Built | `tests/explore-ui.test.ts`; `e2e/explore.mjs` with the keyboard, in English and Portuguese. Not run: a gamepad, the event screen at 150 % in `uimatrix.mjs` |
+| 6 Root gate | Built | `tests/event-places.test.ts`; the default bot ends 100 of 100 Forest floors with the switch on, as with it off, without opening a gate |
+| 7 to 17 | Not started | |
+
+**Different from the plan, with the reason:**
+
+- `dressRooms` waits for steps 8 to 11. A layout with no room to use it would be code without a purpose.
+- The events `featureChanged` and `challenge` are not declared yet: nothing would send them.
+- Models of the events and the gate, and the gate's sounds, came forward from steps 13 and 14. The owner should judge the idea on a finished look.
+- The map shows gates, and every room once the lamp is hung. The signs of step 7 are still to come.
+- A path of five fights gets one fork, not two, when two would share a room.
+- The rarity an event promises is lowered to what the player has unlocked, and the screen says the lowered one. In a new profile *Leave a sigil* therefore takes only common sigils.
+- `VITE_EXPLORE=1` turns the switch on for a whole build.
+
+**Not verified:** whether choosing a way is interesting. No probe can tell. Also sound by ear, a gamepad, real hardware.

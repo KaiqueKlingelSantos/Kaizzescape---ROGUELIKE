@@ -39,7 +39,8 @@ As of 2026-12-24. Status words are defined in `QUALITY_GATES.md` §1.
 | 8 | Windows version: shell, saves in files, package, Steam script | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/desktop/TEST_REPORT.md`; tested on Linux, never opened on Windows |
 | 8 | Steamworks features | BLOQUEADA | Needs the owner's App ID |
 | 8 | Legal and store compliance: audit | PARCIAL | `docs/compliance/`; no professional review |
-| 3 | Biome exploration: audit and Forest plan | PARCIAL | `docs/biome-exploration/`; nothing built |
+| 3 | Biome exploration: Forest forks, root gates, events | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/biome-exploration/VERTICAL_SLICE_PLAN.md` §7; off by default, waits for the owner to play it |
+| 3 | Biome exploration: special rooms, secret, map signs, other biomes | NÃO INICIADA | The same plan, steps 7 to 17 |
 | 5 | Onboarding, accessibility gaps | NÃO INICIADA | |
 | 6 | Measurements on a real GPU and a Steam Deck | BLOQUEADA | Needs the hardware |
 | 7 | CI, error handling, final QA | NÃO INICIADA | |

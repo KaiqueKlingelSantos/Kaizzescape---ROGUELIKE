@@ -1,6 +1,6 @@
 # Biome exploration: architecture
 
-> Phase 2. A design, not a description of the game: **nothing here is implemented**. Facts about today are in `AUDIT.md`. The Forest's content is in `CONTENT_MATRIX.md`, the build order in `VERTICAL_SLICE_PLAN.md`.
+> Phase 2. A design, not a description of the game: **only what `VERTICAL_SLICE_PLAN.md` §7 lists as built exists**, behind a switch that is off. Facts about today are in `AUDIT.md`. The Forest's content is in `CONTENT_MATRIX.md`, the build order in `VERTICAL_SLICE_PLAN.md`.
 > Line numbers are of 2026-12-24.
 
 ## 1. The idea
