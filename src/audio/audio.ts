@@ -1,4 +1,4 @@
-import { BOSS_VOICES, morvaneToll } from './bossVoices';
+import { BOSS_VOICES, hemoraParry, hemoraRain, morvaneToll } from './bossVoices';
 import { THREAT_BEAMS, THREAT_SOUNDS } from './threatSounds';
 import type { Matter } from '../data/threatVfx';
 import { BLAST_SOUNDS, GATHER, type Voices } from './blastSounds';
@@ -311,6 +311,12 @@ export class AudioEngine {
   bossWarns(id: string, kind: AttackKind, seconds: number): void {
     const warn = BOSS_VOICES[id]?.warn[kind];
     if (warn && this.allow(`bossvoice:${kind}`, 2, 0.2, seconds)) warn(this.voicesOfSpells, seconds);
+  }
+
+  /** Lady Hemora's steel and her rain (`seconds`: until it is asked for again). */
+  hemora(what: 'parry' | 'rain', seconds = 0): void {
+    if (!this.allow(`hemora:${what}`, 2, 0.1, Math.max(0.4, seconds))) return;
+    if (what === 'parry') hemoraParry(this.voicesOfSpells); else hemoraRain(this.voicesOfSpells, seconds);
   }
 
   /** A step of a boss's special attack: how many are left. */

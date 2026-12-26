@@ -23,6 +23,12 @@ const SHOTS: Record<ThreatShot, () => THREE.BufferGeometry> = {
   ].map((g) => g.toNonIndexed()))!,
   // A bell that swings mouth first.
   bell: () => outline([[0, -0.95], [0.34, -0.85], [0.5, -0.45], [0.58, 0.2], [0.98, 0.72], [0.98, 0.86], [0, 0.86]], 10),
+  // A crescent of blood, lying flat, its back to where it flies.
+  crescent: () => {
+    const half = 1.62, r = 1.12, tip = new THREE.Vector2(Math.cos(half) * r, Math.sin(half) * r), back = -0.95, inner = Math.hypot(tip.x - back, tip.y), a = Math.atan2(tip.y, tip.x - back);
+    const moon = new THREE.Shape().absarc(0, 0, r, -half, half, false).absarc(back, 0, inner, a, -a, true);
+    return new THREE.ExtrudeGeometry(moon, { depth: 0.24, bevelEnabled: false, curveSegments: 9 }).scale(1.6, 1, 1).translate(-0.7, 0, -0.12).rotateX(-Math.PI / 2);
+  },
   // A heavy drop of blood, its tail behind.
   drop: () => outline([[0, -1.5], [0.16, -0.95], [0.5, -0.3], [0.78, 0.25], [0.66, 0.72], [0.34, 0.95], [0, 1]], 8),
   // A torn page, flat to the ground so its corners are seen from above.

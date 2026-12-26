@@ -12,6 +12,7 @@ import { hitPropsArc, hitPropsCircle, hitPropsSegment, shatterPropsAround } from
 import { DMG_NO_STATUS, TEAM_ENEMY, type Actor, type AIState } from './types';
 import type { World } from './world';
 import { breakHush, dragBell, phraseTime, planHush, planPhrase, startPhrase, startResonance } from './bellAttacks';
+import { answer, nextWatch, packHeld, startRain, surround, throwCrescents, warnRain } from './duel';
 import { startLanterns, startRootHunt } from './rootAttacks';
 import { length } from '../core/math';
 
@@ -139,6 +140,8 @@ function updateEnemy(world: World, a: Actor, ai: AIState, dt: number): void {
       if (ai.chainLeft > 0 && ai.attack && a.alive) {
         ai.chainLeft--;
         startWindup(world, a, ai, ai.attack, true);
+      } else if (a.rule && a.rule.watch > 0) {
+        startWindup(world, a, ai, nextWatch(world, a), true);
       } else {
         ai.state = 'chase';
         // Thornveil uprooted strides before its next attack (the brain only picks attacks; locomotion keeps running).
@@ -201,7 +204,8 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
   if (ai.brainTimer > 0) return;
   ai.brainTimer = 0.1 + world.rngAi.next() * 0.06;
   const p = world.player;
-  if (!p.alive || isFleeing(a)) return;
+  if (!p.alive || isFleeing(a) || packHeld(world, a)) return;
+  if (a.rule) { a.rule.watch = 0; a.rule.counter = false; }
   const d = length(p.x - a.x, p.y - a.y);
   const def = a.def!;
   const reached = canReach(world.map, a.x, a.y, p);
@@ -320,6 +324,16 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
       world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + (toll ? 1.6 : 1.1), ...toll });
       break;
     }
+    case 'guard': {
+      // Two signs: the guard going up, then the time it is held (its end is her opening).
+      world.nextId();
+      ai.extraTelegraphs = 1;
+      world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 0.9, hold: true });
+      break;
+    }
+    case 'bloodRain': warnRain(world, a, ai.telegraphId, ai.timer); break;
+    case 'crescents':
+    case 'watches': world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 0.7 }); break;
     case 'resonance':
       startResonance(world, a, atk, ai.timer);
       world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 0.8 });
@@ -525,6 +539,13 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       break;
     }
     case 'hush': breakHush(world, a, atk); break;
+    case 'guard':
+      ruleState(a).parried = false;
+      world.events.emit('telegraph', { id: ai.telegraphId + 1, kind: 'ring', x: a.x, y: a.y, radius: a.radius + 0.9, angle: baseAngle, arcDeg: 0, width: 0, duration: ai.timer, actorId: a.id, hold: true });
+      break;
+    case 'crescents': throwCrescents(world, a, atk); break;
+    case 'bloodRain': startRain(world, a, atk); break;
+    case 'watches': ruleState(a).watch = BOSS_RULES.hemora.watches.score.length; break;
     case 'bellThrow':
     case 'bough': {
       const x1 = a.x + ai.dirX * ai.reach;
@@ -587,7 +608,8 @@ function summonMinions(world: World, a: Actor, atk: AttackDef): void {
   // A capped summon tops its pack back up to the cap (Hemora's hounds); others always call their full count.
   const count = atk.summonCap !== undefined ? Math.min(atk.summonCount ?? 1, atk.summonCap - a.summonCount) : (atk.summonCount ?? 1);
   if (count <= 0) return;
-  summonAround(world, a, atk.summonId!, count);
+  if (atk.surrounds) surround(world, a, atk.summonId!, count, atk.surrounds);
+  else summonAround(world, a, atk.summonId!, count);
   world.events.emit('summon', { actorId: a.id, enemyId: atk.summonId!, count, x: a.x, y: a.y });
 }
 
@@ -665,6 +687,17 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
   const p = world.player;
   ai.timer -= dt;
   switch (atk.kind) {
+    case 'guard':
+      a.vx *= 0.7;
+      a.vy *= 0.7;
+      a.facing = Math.atan2(p.y - a.y, p.x - a.x);
+      if (ruleState(a).parried) {
+        cancelTelegraphs(world, ai);
+        setCooldown(world, ai, atk.id, atk.cooldown);
+        startWindup(world, a, ai, answer(world, a), true);
+        return;
+      }
+      break;
     case 'lunge':
     case 'dive': {
       const speed = atk.radius / atk.active;
@@ -768,7 +801,14 @@ function beginRecover(world: World, a: Actor, ai: AIState): void {
     world.events.emit('bossCore', { exposed: false });
   }
   // Between the links of a chain the recovery is short and nothing opens; the last link pays it all.
-  const last = ai.chainLeft <= 0;
+  const rule = a.rule, last = ai.chainLeft <= 0;
+  if (rule && (rule.watch > 0 || rule.counter)) {
+    // Between two of the nine watches, and after an answer to a parried hit, nothing opens.
+    ai.timer = rule.watch > 0 ? BOSS_RULES.hemora.watches.rest : BOSS_RULES.hemora.counterRest;
+    if (atk.kind === 'watches') setCooldown(world, ai, atk.id, atk.cooldown);
+    rule.counter = false;
+    return;
+  }
   ai.timer = last ? (atk.finalRecovery ?? atk.recovery) : atk.recovery;
   if (!last) return;
   setCooldown(world, ai, atk.id, atk.cooldown * (isBoss(a) && a.phase >= 3 ? 0.75 : 1));

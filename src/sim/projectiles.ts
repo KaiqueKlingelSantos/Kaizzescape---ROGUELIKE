@@ -28,6 +28,11 @@ export function updateProjectiles(world: World, frameDt: number): void {
     if (p.boomerang && steerBoomerang(world, p)) continue;
     if (p.homing > 0) steerHoming(world, p, dt);
     if (p.pullRadius > 0) pullEnemies(world, p, dt);
+    if (p.turn) {
+      const c = Math.cos(p.turn * dt), s = Math.sin(p.turn * dt), vx = p.vx;
+      p.vx = vx * c - p.vy * s;
+      p.vy = vx * s + p.vy * c;
+    }
     if (p.wave > 0) weave(world, p, dt);
     // A Light Devourer swallows matching player projectiles within its reach (body + ENEMY_RULES.swallow.reach). The
     // check runs before the move: no projectile covers that margin in one tick, so none reaches the body unswallowed.

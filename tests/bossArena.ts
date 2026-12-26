@@ -39,4 +39,4 @@ export function begin(w: World, boss: Actor, id: string): void {
   boss.ai!.cooldowns.set(id, 1e9);
 }
 export const seconds = (s: number): number => Math.ceil(s / DT);
-export const hits = (ev: Heard[], w: World): number => ev.filter((x) => x.type === 'hit' && x.e.targetId === w.player.id).length;
+export const hits = (ev: Heard[], w: World): number => ev.filter((x) => x.type === 'hit' && x.e.targetId === w.player.id && !x.e.dot).length;

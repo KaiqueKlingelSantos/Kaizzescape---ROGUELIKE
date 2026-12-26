@@ -16,17 +16,20 @@ export type Archetype = 'melee' | 'ranged' | 'assassin' | 'tank' | 'summoner' | 
  * across the arena through its center with one gap (Thornveil, sim/bossRules.ts); `bough` fells a limb along a straight
  * strip; `rootHunt` sends a furrow of eruptions after the player and `lanterns` waves of root spokes (Thornveil, sim/rootAttacks.ts);
  * `bellThrow` flings the bell down a strip and drags it back, `resonance` strikes the room in alternating bands and `hush`
- * warns the whole floor but for one opening (Morvane, sim/bellAttacks.ts).
+ * warns the whole floor but for one opening (Morvane, sim/bellAttacks.ts); `guard` waits and answers
+ * whoever strikes it, `crescents` are shots that arc in from both sides, `bloodRain` falls outside a circle around her and
+ * `watches` is a score of nine blows (Lady Hemora, sim/duel.ts).
  */
 export type AttackKind =
   | 'swipe' | 'lunge' | 'volley' | 'slam' | 'summon' | 'dive' | 'explode' | 'radial' | 'spiral' | 'rootSlam' | 'vineSweep'
   | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay' | 'charge' | 'prism' | 'glyph' | 'implode' | 'bubble' | 'cut' | 'sever'
-  | 'reel' | 'mend' | 'rootwall' | 'bough' | 'rootHunt' | 'lanterns' | 'bellThrow' | 'resonance' | 'hush';
+  | 'reel' | 'mend' | 'rootwall' | 'bough' | 'rootHunt' | 'lanterns' | 'bellThrow' | 'resonance' | 'hush'
+  | 'guard' | 'crescents' | 'bloodRain' | 'watches';
 /** Attacks of a body at arm's length: a wall in between stops them, and none is begun through one (docs/specs/FAIR_COMBAT.md §2). */
 export const SHELTERED_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>(['swipe', 'slam', 'implode', 'explode']);
 /** Attacks that cross the room from their owner: begun outside the screen, they get a mark at its edge (FAIR_COMBAT.md §3). */
 export const TRAVELLING_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>([
-  'volley', 'lunge', 'dive', 'charge', 'beamSweep', 'vineSweep', 'prism', 'cut', 'radial', 'spiral', 'ringWave', 'bough', 'rootHunt', 'lanterns', 'bellThrow', 'resonance', 'hush',
+  'volley', 'lunge', 'dive', 'charge', 'beamSweep', 'vineSweep', 'prism', 'cut', 'radial', 'spiral', 'ringWave', 'bough', 'rootHunt', 'lanterns', 'bellThrow', 'resonance', 'hush', 'crescents', 'bloodRain',
 ]);
 export type TokenType = 'melee' | 'ranged' | 'none';
 export type EnemyShape =
@@ -105,6 +108,8 @@ export interface AttackDef {
   damage: number;
   /** Swipe reach, slam/explosion radius, lunge distance, a bough's length. */
   radius: number;
+  /** `summon`: they come up evenly around the player, this far away (m), instead of beside the summoner. */
+  surrounds?: number;
   /** Full width of the strip of a `bough` or a `bellThrow` (m). */
   width?: number;
   arcDeg: number;
@@ -404,12 +409,16 @@ export const ENEMIES: EnemyDef[] = [
     cost: 0, gold: 150, color: 0x3a0e18, accent: 0xff4a6a, flying: false, preferredRange: [2.5, 7], knockbackResist: 1,
     boss: { rules: 'hemora' },
     attacks: [
-      { id: 'atk.crimson_lunge', kind: 'lunge', minRange: 2, maxRange: 9, telegraph: 0.72, active: 0.28, recovery: 0.3, cooldown: 4, damage: 18, radius: 7.5, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], chain: 3, finalRecovery: 1.3, exposesCore: true },
-      { id: 'atk.rapier_riposte', kind: 'swipe', minRange: 0, maxRange: 3, telegraph: 0.6, active: 0.15, recovery: 0.8, cooldown: 2.6, damage: 16, radius: 3.2, arcDeg: 120, token: 'none', weight: 2, phases: [1, 2, 3] },
-      { id: 'atk.blood_fan', kind: 'volley', minRange: 2, maxRange: 14, telegraph: 0.7, active: 0.1, recovery: 0.8, cooldown: 4.5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3],
-        projectile: { speed: 9, radius: 0.32, count: 5, spreadDeg: 13, life: 2.4, color: 0xff4a6a, element: 'blood' } },
-      { id: 'atk.call_hounds', kind: 'summon', minRange: 0, maxRange: 22, telegraph: 1.0, active: 0.1, recovery: 0.9, cooldown: 14, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2, summonId: 'enemy.blood_hound', summonCount: 3, summonCap: 3, phases: [2, 3] },
-      { id: 'atk.sanguine_rain', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 5, damage: 16, radius: 2.0, arcDeg: 0, token: 'none', weight: 3, repeats: 3, phases: [3], strikeElement: 'blood' },
+      { id: 'atk.crimson_lunge', kind: 'lunge', minRange: 2, maxRange: 9, telegraph: 0.72, active: 0.28, recovery: 0.3, cooldown: 4, damage: 18, radius: 7.5, arcDeg: 0, token: 'none', weight: 2.5, phases: [1, 2, 3], chain: 3, finalRecovery: 1.3, exposesCore: true },
+      { id: 'atk.rapier_riposte', kind: 'swipe', minRange: 0, maxRange: 3, telegraph: 0.6, active: 0.15, recovery: 0.8, cooldown: 2.6, damage: 16, radius: 3.2, arcDeg: 120, token: 'none', weight: 2, near: 2, phases: [1, 2, 3] },
+      { id: 'atk.en_garde', kind: 'guard', minRange: 0, maxRange: 14, telegraph: 0.6, active: 1.9, recovery: 2.3, cooldown: 10, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2.5, phases: [1, 2, 3], exposesCore: true },
+      { id: 'atk.blood_fan', kind: 'crescents', minRange: 2, maxRange: 14, telegraph: 0.8, active: 0.1, recovery: 0.8, cooldown: 4.5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3],
+        projectile: { speed: 9, radius: 0.32, count: 4, spreadDeg: 34, life: 3, color: 0xff4a6a, element: 'blood' } },
+      { id: 'atk.call_hounds', kind: 'summon', minRange: 0, maxRange: 22, telegraph: 1.0, active: 0.1, recovery: 0.9, cooldown: 14, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2, summonId: 'enemy.blood_hound', summonCount: 3, summonCap: 3, surrounds: 5.5, phases: [2, 3] },
+      { id: 'atk.sanguine_rain', kind: 'bloodRain', minRange: 0, maxRange: 22, telegraph: 1.4, active: 0.15, recovery: 0.5, cooldown: 15, damage: 8, radius: 0, arcDeg: 0, token: 'none', weight: 2.5, phases: [2] },
+      { id: 'atk.nine_watches', kind: 'watches', minRange: 0, maxRange: 30, telegraph: 1.5, active: 0.1, recovery: 0.15, cooldown: 26, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 12, phases: [3] },
+      // The ninth blow of the nine watches: never chosen by itself.
+      { id: 'atk.ninth_watch', kind: 'lunge', minRange: 0, maxRange: 30, telegraph: 1.1, active: 0.3, recovery: 3, cooldown: 1, damage: 24, radius: 9, arcDeg: 0, token: 'none', weight: 0, phases: [], exposesCore: true },
     ],
   },
   // ---------------------------------------------------------------- Arcane Ruins (content step C6)

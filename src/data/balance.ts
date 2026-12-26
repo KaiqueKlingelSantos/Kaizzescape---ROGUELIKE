@@ -321,6 +321,16 @@ export const BOSS_RULES = {
     /** A guard break staggers her for `breakStagger` s and exposes her core for `breakCore` s. */
     breakStagger: 1.4,
     breakCore: 3.5,
+    /** Nearer than this (m) she answers a parried hit with the blade, farther with a lunge; the answer leaves her this long to rest (s). */
+    riposteRange: 3.4,
+    counterRest: 0.5,
+    /** The rain falls beyond `radius` m of where she called it, for `time` s, and burns every `every` s. */
+    rain: { radius: 6.2, time: 6, every: 0.7 },
+    /**
+     * The nine watches: her own blows in this order (`blade` is the riposte up close and the lunge farther off), `rest` s
+     * between them. The first time comes `after` s into phase 3. Only ice cuts them short.
+     */
+    watches: { score: ['blade', 'blade', 'crescents', 'blade', 'blade', 'crescents', 'blade', 'blade', 'ninth'] as const, rest: 0.12, after: 3 },
     /** Phase 2: Blood Hounds formed from the cape. */
     hounds: 3,
     /**

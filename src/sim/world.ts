@@ -97,6 +97,8 @@ export class World {
   /** Thornveil's phase-3 root trail: a fixed pool (BOSS_RULES.warden.trail.max); a patch with `life` ≤ 0 is free. */
   readonly rootPatches: RootPatch[] = Array.from({ length: BOSS_RULES.warden.trail.max }, () => ({ id: 0, x: 0, y: 0, radius: 0, life: 0 }));
   /** The Unraveler's sever (mark and cut Loom slot). */
+  /** Lady Hemora's rain: time left, where it does not fall and when it next burns. */
+  readonly rain = { left: 0, x: 0, y: 0, next: 0, damage: 0, telegraphId: 0, within: [0, 0, 0, 0] as [number, number, number, number] };
   readonly sever: SeverState = { ownerId: 0, mark: -1, slot: -1, timer: 0 };
   /** The Hollow Sovereign's throne, reel and closing hand (Prison Heart). */
   readonly heart: HeartState = { ownerId: 0, x: 0, y: 0, reel: 0, closes: 0, closeTimer: -1, walls: [], inset: 0 };
@@ -532,14 +534,14 @@ export class World {
 const PROJECTILE_DEFAULTS: Readonly<Omit<Projectile, 'packet' | 'hitIds'>> = {
   active: false, id: 0, team: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 0, radius: 0.2, life: 1, maxLife: 1, pierce: 0,
   bounces: 0, homing: 0, homingTarget: 0, homingTimer: 0, splits: 0, generation: 0, detonate: false, shape: 'orb',
-  color: 0xffffff, boss: false, tint: false, by: '', pullRadius: 0, bounceBurst: 0, areaMul: 1, boomerang: false, returning: false, wave: 0, wavePhase: 0,
+  color: 0xffffff, boss: false, tint: false, by: '', pullRadius: 0, bounceBurst: 0, areaMul: 1, boomerang: false, returning: false, wave: 0, wavePhase: 0, turn: 0,
 };
 
 function emptyProjectile(): Projectile {
   return {
     active: false, id: 0, team: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 0, radius: 0.2, life: 1, maxLife: 1, pierce: 0,
     bounces: 0, homing: 0, homingTarget: 0, homingTimer: 0, splits: 0, generation: 0, detonate: false, shape: 'orb',
-    color: 0xffffff, tint: false, by: '', boss: false, pullRadius: 0, bounceBurst: 0, areaMul: 1, boomerang: false, returning: false, wave: 0, wavePhase: 0,
+    color: 0xffffff, tint: false, by: '', boss: false, pullRadius: 0, bounceBurst: 0, areaMul: 1, boomerang: false, returning: false, wave: 0, wavePhase: 0, turn: 0,
     packet: { amount: 0, elements: [], potency: 1, critChance: 0, critMul: 2, sourceTeam: 0, sourceX: 0, sourceY: 0, knockback: 0, lifesteal: 0, chillBonus: 0, root: false, flags: 0, weave: null },
     hitIds: [],
   };

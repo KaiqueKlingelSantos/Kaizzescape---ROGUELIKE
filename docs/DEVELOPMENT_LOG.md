@@ -2,6 +2,19 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-26 — Boss identity: Lady Hemora
+
+She asks what you do, not where or when (`docs/enemy-boss-overhaul/HEMORA.md`). With her the three quality standards are ready to be compared (`COMPARACAO_DOS_TRES.md`).
+
+- **En garde:** a direct hit on her raised guard deals nothing and is answered once, with a whole warning; who waits gets her weak point. Burns, reactions and allies do not set it off, ice goes through, and her hounds hold while it lasts.
+- **Crescents** leave wide on both sides and close on where the player stood. **The rain** falls outside a dry circle around her. **The nine watches** are nine of her own blows, counted by nine blades that go out; only ice cuts them short, because ordinary staggers ended them before the ninth in every measured fight.
+- The hounds come up around the player, at 4 m or more. The riposte, never used before, is chosen up close. Health is unchanged.
+- Looks: `render/bosses/hemoraStage.ts`; two new warnings, `beyond` (all but a circle) and `hold` (cold white: do not strike). Sound: steel and silk, a parry, a falling count, an ending.
+
+**Verified:** type check clean; 1,629 unit tests (10 opt-in skipped); benchmark 12/12; draw budget on Low (70 of 180) and Medium (87 of 195) in phase 3; soak over 18 floor visits with no growth; the keyboard flow (22 checks); a full autopilot run (8/8); the fight measured before and after and filmed.
+
+**Not verified:** no sound has been heard by a person; no real player has fought her; a real GPU.
+
 ## 2026-12-26 — Boss identity: Morvane
 
 Where Thornveil asks where you stand, Morvane asks when you move (`docs/enemy-boss-overhaul/MORVANE.md`).

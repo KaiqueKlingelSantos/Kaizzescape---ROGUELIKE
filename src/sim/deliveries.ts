@@ -5,7 +5,7 @@ import type { CastNode } from '../magic/compiler';
 import { canReach, moveActor, rayFreeDistance, distToSegment, touchesStrip } from './motion';
 import { commandedFoe, leaveLines, returnCurrent, swallowShots } from './synergies';
 import { hitPropsCircle, hitPropsSegment } from './props';
-import { TEAM_ENEMY, TEAM_PLAYER, type AreaZone, type BeamSegment, type DamagePacket, type Orbital, type Projectile } from './types';
+import { DMG_SUMMON, TEAM_ENEMY, TEAM_PLAYER, type AreaZone, type BeamSegment, type DamagePacket, type Orbital, type Projectile } from './types';
 import type { World } from './world';
 import { length } from '../core/math';
 
@@ -366,7 +366,7 @@ function updateSummons(world: World, dt: number): void {
           const a = base + (k - (n - 1) / 2) * 0.21;
           world.spawnProjectile({
             team: TEAM_PLAYER, x: s.x, y: s.y, vx: Math.cos(a) * 17, vy: Math.sin(a) * 17, radius: 0.16 * shotScale(s.areaMul),
-            life: 0.9, pierce: s.pierce, bounces: s.bounces, homing: s.homing, shape: 'orb', color: s.color, packet: { ...s.packet },
+            life: 0.9, pierce: s.pierce, bounces: s.bounces, homing: s.homing, shape: 'orb', color: s.color, packet: { ...s.packet, flags: s.packet.flags | DMG_SUMMON },
           });
         }
       } else s.fireTimer = 0.15;

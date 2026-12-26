@@ -5,6 +5,7 @@ import { length } from '../core/math';
 import { onPlayerHitEnemy } from '../sim/traits';
 import { harvestVenom, rootInThorns } from '../sim/synergies';
 import { crownGuarded, onArchivistHit, onHemoraHit } from '../sim/bossRules';
+import { parries, unbroken } from '../sim/duel';
 import { applyLinkShares, onAdoptingHit, onMendHit, resistOf, shareLinkedDamage } from '../sim/enemyRules';
 import {
   DMG_DOT, DMG_GUARANTEED_CRIT, DMG_LINKED, DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC,
@@ -227,6 +228,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
     world.events.emit('guarded', { actorId: target.id, x: target.x + Math.cos(target.facing) * target.radius, y: target.y + Math.sin(target.facing) * target.radius, angle: target.facing });
     return 0;
   }
+  if (parries(world, target, p)) return 0;
   const fromPlayer = world.isPlayerTeam(p.sourceTeam);
   if (fromPlayer && target.def?.boss?.rules === 'hemora') onHemoraHit(world, target, p);
   const primary: ElementId | null = p.elements.length ? p.elements[p.elements.length - 1] : null;
@@ -311,7 +313,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
 
   // Poise / stagger and knockback.
   if (!(p.flags & DMG_DOT) && target.ai && target.def) {
-    target.poise -= amount * (crit ? 1.5 : 1);
+    if (!unbroken(target)) target.poise -= amount * (crit ? 1.5 : 1);
     if (target.poise <= 0) world.staggerActor(target);
     const kb = p.knockback * (1 - target.def.knockbackResist);
     if (kb > 0) {

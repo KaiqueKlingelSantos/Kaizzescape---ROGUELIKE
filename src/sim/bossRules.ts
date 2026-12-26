@@ -1,3 +1,4 @@
+import { HOUND_RING, surround, updateRain } from './duel';
 import { BOSS_RULES, ROOMS } from '../data/balance';
 import type { AttackDef } from '../data/enemies';
 import type { Room } from '../world/dungeon';
@@ -11,7 +12,7 @@ import {
   addRootPatch, clearRootPatches, closeRifts, hazardFraction, hostilePacket, launchRingWave, lowerWax, nearRoomDoor, openRift, raiseWax, tilesAlong,
   warnThenHazard, warnThenRift,
 } from './arena';
-import { cancelTelegraphs, releaseToken, summonAround } from './enemyAI';
+import { cancelTelegraphs, releaseToken } from './enemyAI';
 import { ruleState } from './enemyRules';
 import { DMG_DOT, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket, type EchoEntry, type EchoState, type Shelf } from './types';
 import type { World } from './world';
@@ -68,8 +69,11 @@ export function onBossPhase(world: World, boss: Actor): void {
       else if (boss.phase === 3) boss.ai?.cooldowns.set('atk.hush', world.time + ROOMS.bossTransition + BOSS_RULES.morvane.hush.after);
       break;
     case 'hemora':
-      if (boss.phase === 2) summonAround(world, boss, 'enemy.blood_hound', BOSS_RULES.hemora.hounds);
-      else if (boss.phase === 3) raiseMaze(world, room, boss);
+      if (boss.phase === 2) surround(world, boss, 'enemy.blood_hound', BOSS_RULES.hemora.hounds, HOUND_RING);
+      else if (boss.phase === 3) {
+        raiseMaze(world, room, boss);
+        boss.ai?.cooldowns.set('atk.nine_watches', world.time + ROOMS.bossTransition + BOSS_RULES.hemora.watches.after);
+      }
       break;
     case 'archivist':
       if (boss.phase === 2) copyDelivery(world, boss);
@@ -785,6 +789,7 @@ export function updateBossRules(world: World, dt: number): void {
     else if (a.ai.state === 'dormant' && isMantle(a)) updateOpenMantle(world, a, dt);
     else if (isEcho(a)) updateEcho(world, a, dt);
   }
+  if (world.rain.left > 0) updateRain(world, dt);
   if (world.sever.ownerId) updateSever(world, dt);
   if (world.heart.ownerId) updateHeart(world, dt);
 }

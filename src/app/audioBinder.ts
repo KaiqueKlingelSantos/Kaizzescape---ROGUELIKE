@@ -37,6 +37,9 @@ export class AudioBinder {
       }),
       ev.on('lineStrike', (e) => a.threat('burst', matterOf(e.by), e.width * 1.5)),
       ev.on('lantern', (e) => a.bossCounts('enemy.warden', e.left)),
+      ev.on('watch', (e) => a.bossCounts('enemy.hemora', e.left)),
+      ev.on('parried', () => a.hemora('parry')),
+      ev.on('bloodRain', (e) => { if (e.beat) a.hemora('rain', e.beat); }),
       ev.on('enemyStrike', (e) => {
         const how = STRIKE_SOUND[e.kind];
         if (how === 'beam') a.threatBeam(matterOf(e.by), e.duration);
@@ -61,6 +64,8 @@ export class AudioBinder {
         if (e.reward === 'sigil') a.loot(RARITIES.indexOf('rare'));
       }),
       ev.on('telegraph', (e) => {
+        // The danger beep says "now": not what already falls, nor a guard that says "hold".
+        if (e.falling || e.hold) return;
         const actor = world.actorById(e.actorId);
         a.telegraph(actor?.def?.archetype === 'boss');
         // The implode's pull ring (the second of its two telegraphs) starts the inward rush.

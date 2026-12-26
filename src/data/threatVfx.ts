@@ -8,7 +8,7 @@ import { DUST, type BlastVfx, type Debris } from './blastVfx';
 export type Matter = 'root' | 'gloom' | 'bone' | 'bronze' | 'wax' | 'steel' | 'blood' | 'ink' | 'rift' | 'cable';
 export const MATTERS: readonly Matter[] = ['root', 'gloom', 'bone', 'bronze', 'wax', 'steel', 'blood', 'ink', 'rift', 'cable'];
 
-export type ThreatShot = 'orb' | 'spore' | 'splinter' | 'thorn' | 'bell' | 'gob' | 'bolt' | 'drop' | 'letter' | 'quill' | 'page' | 'glass' | 'needle' | 'crown';
+export type ThreatShot = 'orb' | 'crescent' | 'spore' | 'splinter' | 'thorn' | 'bell' | 'gob' | 'bolt' | 'drop' | 'letter' | 'quill' | 'page' | 'glass' | 'needle' | 'crown';
 
 export const ENEMY_MATTER: Readonly<Record<string, Matter>> = {
   'enemy.thornling': 'root', 'enemy.sporecaster': 'root', 'enemy.barkhide': 'root', 'enemy.shaman': 'root', 'enemy.bramblebomb': 'root',
@@ -28,7 +28,7 @@ export const matterOf = (enemyId: string): Matter => ENEMY_MATTER[enemyId] ?? 'r
 /** The outline of what each shooter throws. Your Echo throws the player's own magic back, so it keeps the plain shape. */
 export const SHOT_OF: Readonly<Record<string, ThreatShot>> = {
   'enemy.sporecaster': 'spore', 'enemy.shaman': 'splinter', 'enemy.warden': 'thorn', 'enemy.morvane': 'bell', 'enemy.wax_ember': 'gob',
-  'enemy.shieldbearer': 'bolt', 'enemy.hemora': 'drop', 'enemy.wandering_glyph': 'letter', 'enemy.scribe': 'quill', 'enemy.archivist': 'page',
+  'enemy.shieldbearer': 'bolt', 'enemy.hemora': 'crescent', 'enemy.wandering_glyph': 'letter', 'enemy.scribe': 'quill', 'enemy.archivist': 'page',
   'enemy.light_devourer': 'glass', 'enemy.unthreaded_weaver': 'needle', 'enemy.unraveler': 'needle', 'enemy.sovereign': 'crown', 'enemy.echo': 'orb',
 };
 export const shotOf = (enemyId: string): ThreatShot => SHOT_OF[enemyId] ?? 'orb';

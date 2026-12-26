@@ -70,6 +70,10 @@ export interface RuleState {
   /** Morvane: recent impacts (ring wave origins and ground strikes) for the echo replay. */
   marks: Array<{ kind: 'strike' | 'ring'; x: number; y: number; radius: number }>;
   /** Morvane: the phrase being tolled and where the hush opens (rad). */
+  /** Lady Hemora: a hit on her guard waits for its answer, the blow in hand is that answer, and blows left of the nine watches. */
+  parried: boolean;
+  counter: boolean;
+  watch: number;
   phrase: Toll[];
   hush: number;
   /** Echo Thief: Echoes held, and the time left before it escapes with them. */
@@ -337,6 +341,8 @@ export const DMG_GUARANTEED_CRIT = 32;
 export const DMG_SHOCK_ARC = 64;
 /** Damage shared through Brann's chain-links (never shared again). */
 export const DMG_LINKED = 128;
+/** A summoned ally's shot. */
+export const DMG_SUMMON = 256;
 
 export interface Projectile {
   active: boolean;
@@ -378,6 +384,8 @@ export interface Projectile {
   /** Sideways weave amplitude (m) and its phase. */
   wave: number;
   wavePhase: number;
+  /** Turns this fast as it flies (rad/s; a crescent's arc). */
+  turn: number;
   packet: DamagePacket;
   hitIds: number[];
 }
@@ -534,7 +542,7 @@ export interface Pickup {
 
 export interface TelegraphShape {
   id: number;
-  kind: 'circle' | 'cone' | 'line' | 'ring';
+  kind: 'circle' | 'cone' | 'line' | 'ring' | 'beyond';
   x: number;
   y: number;
   radius: number;
@@ -555,6 +563,12 @@ export interface TelegraphShape {
   gapHalf?: number;
   /** Covers much of the room: its outline is as strong as ever, its inside kept dim so that what stands in it is still seen. */
   wide?: boolean;
+  /** Not a blow to step out of but one to hold: Lady Hemora's guard. */
+  hold?: boolean;
+  /** Already falling: drawn full for its whole duration. */
+  falling?: boolean;
+  /** `beyond`: everything outside the circle, up to the edges of this room (x0, y0, x1, y1). */
+  within?: readonly [number, number, number, number];
 }
 
 export interface BeamSegment {
@@ -647,6 +661,12 @@ export interface SimEvents {
   /** A ring wave started (presentation reads the live wave from `world.waves`). */
   ringWave: { id: number; x: number; y: number; color: number; heavy: boolean; voice?: WaveVoice };
   /** Morvane's bell has landed `length` m away on its chain and comes back in `back` s. */
+  /** Lady Hemora turned a hit aside and will answer it. */
+  parried: { actorId: number; x: number; y: number; angle: number };
+  /** The blood rain falls outside this circle for `seconds` more (0: it stopped); sent at each burn, `beat` s before the next. */
+  bloodRain: { x: number; y: number; radius: number; seconds: number; beat: number };
+  /** One of the nine watches begins: how many are left after it. */
+  watch: { actorId: number; left: number };
   bellThrow: { actorId: number; x: number; y: number; angle: number; length: number; back: number };
   /** Morvane holds the bell still for `seconds`, then lets the last toll go; `gap` (rad) is where its wave opens. */
   hush: { actorId: number; x: number; y: number; gap: number; state: 'still' | 'toll'; seconds: number };

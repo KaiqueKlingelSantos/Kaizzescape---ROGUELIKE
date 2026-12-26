@@ -55,6 +55,28 @@ export function morvaneToll(v: Voices, voice: WaveVoice): void {
   v.hiss(last ? 1.8 : 0.7, { gain: last ? 0.14 : 0.07, type: 'lowpass', freq: 520, endFreq: 110, attack: 0.02 });
 }
 
+/** A thin blade: drawn along its scabbard, or struck. High, inharmonic partials; no bass anywhere near her. */
+const steel = (v: Voices, f: number, gain: number, s: number, delay = 0): void => {
+  for (const [i, r] of [1, 1.52, 2.31, 3.77].entries()) v.tone(f * r, s / (1 + i * 0.6), { gain: gain / (1 + i * 0.8), delay, attack: 0.002 });
+};
+const drawn = (v: Voices, s: number, gain: number, from = 1800, to = 6200): void => {
+  v.hiss(s, { gain, type: 'bandpass', freq: from, endFreq: to, q: 5, attack: s * 0.7 });
+};
+/** Heavy silk turning. */
+const silk = (v: Voices, s: number, gain: number): void => v.hiss(s, { gain, type: 'bandpass', freq: 480, endFreq: 1100, q: 0.9, attack: s * 0.5 });
+
+/** She turns a blow aside: two blades meet, and the note keeps ringing while she answers. */
+export function hemoraParry(v: Voices): void {
+  v.hiss(0.05, { gain: 0.2, type: 'highpass', freq: 3800 });
+  steel(v, 1180, 0.1, 0.9);
+  steel(v, 1570, 0.06, 0.7, 0.03);
+}
+/** Rain on stone for as long as one burn lasts: it is asked for again while it falls. */
+export function hemoraRain(v: Voices, seconds: number): void {
+  v.hiss(seconds * 1.5, { gain: 0.075, type: 'highpass', freq: 2300, endFreq: 1900, attack: seconds * 0.4 });
+  v.hiss(seconds * 1.4, { gain: 0.05, type: 'bandpass', freq: 620, endFreq: 540, q: 0.8, attack: seconds * 0.4 });
+}
+
 export const BOSS_VOICES: Readonly<Record<string, BossVoice>> = {
   'enemy.warden': {
     warn: {
@@ -109,5 +131,31 @@ export const BOSS_VOICES: Readonly<Record<string, BossVoice>> = {
       v.tone(294, 4, { gain: 0.05, delay: 0.75, attack: 0.004 });
       v.hiss(2.8, { gain: 0.16, type: 'lowpass', freq: 900, endFreq: 80, delay: 0.3, attack: 0.4 });
     },
+  },
+  'enemy.hemora': {
+    warn: {
+      lunge: (v, s) => { drawn(v, s, 0.12); v.tone(740, s, { gain: 0.03, endFreq: 1110, attack: s * 0.8 }); },
+      swipe: (v, s) => { silk(v, s, 0.08); drawn(v, s * 0.8, 0.07, 2600, 4200); },
+      // The hilt to the lips, one clear note; then it is held.
+      guard: (v, s) => { steel(v, 880, 0.07, 1.6, s * 0.15); drawn(v, s, 0.05, 3000, 3600); },
+      crescents: (v, s) => { silk(v, s, 0.07); for (let i = 0; i < 4; i++) v.tone(330 + i * 62, s * 0.7, { gain: 0.03, endFreq: 420 + i * 70, delay: i * s * 0.08, attack: s * 0.4 }); },
+      summon: (v, s) => { silk(v, s, 0.12); for (const [i, f] of [233, 311].entries()) v.tone(f, s * 0.8, { wave: 'sawtooth', gain: 0.03, endFreq: f * 1.5, filter: 900, delay: i * s * 0.2, attack: s * 0.5 }); },
+      bloodRain: (v, s) => { v.hiss(s, { gain: 0.11, type: 'highpass', freq: 4200, endFreq: 1700, attack: s * 0.85 }); v.tone(207, s, { gain: 0.05, endFreq: 196, attack: s * 0.5 }); },
+      // Nine blades stand up, one after another.
+      watches: (v, s) => { for (let i = 0; i < 9; i++) steel(v, 660 * 2 ** (i / 12), 0.032, 0.5, (s * 0.8 * i) / 9); v.tone(110, s, { gain: 0.06, endFreq: 165, attack: s * 0.7 }); },
+    },
+    phase(v, phase) {
+      silk(v, 1.1, 0.2);
+      steel(v, phase === 2 ? 660 : 990, 0.09, 1.8);
+      v.tone(phase === 2 ? 156 : 185, 1.6, { wave: 'triangle', gain: 0.07, endFreq: phase === 2 ? 147 : 220, attack: 0.3 });
+    },
+    fall(v) {
+      // Point to the floor, one last clear note; then nine small ones, each relieved by the next.
+      steel(v, 880, 0.1, 2.6, 0.2);
+      silk(v, 1.8, 0.14);
+      for (let i = 0; i < 9; i++) v.tone(1320 / 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19][i] / 12), 1.1, { gain: 0.035, delay: 0.5 + i * 0.13, attack: 0.004 });
+    },
+    /** A step down for each watch that begins; the ninth stands alone, low and long. */
+    count(v, left) { if (left) steel(v, 1245 / 2 ** ((8 - left) / 12), 0.05, 0.6); else { steel(v, 415, 0.11, 2.2); v.tone(104, 1.6, { gain: 0.1, endFreq: 98, attack: 0.01 }); } },
   },
 };

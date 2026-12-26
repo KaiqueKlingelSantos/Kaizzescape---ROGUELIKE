@@ -1,3 +1,4 @@
+import { stopRain } from './duel';
 import { getPath } from '../data/sigilPaths';
 import { ExploreDirector } from './explore';
 import { rearmFusion } from './traits';
@@ -723,6 +724,7 @@ export class RoomDirector {
     for (const s of w.strikes) w.events.emit('telegraphCancel', { id: s.telegraphId });
     w.strikes.length = 0;
     w.waves.length = 0;
+    stopRain(w);
     clearGlyphs(w);
   }
 

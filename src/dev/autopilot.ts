@@ -1,3 +1,4 @@
+import { BOSS_RULES } from '../data/balance';
 import { pathsOf } from '../data/sigilPaths';
 import { hasLineOfSight, touchesStrip } from '../sim/motion';
 import { crownGuarded } from '../sim/bossRules';
@@ -111,7 +112,8 @@ export class Autopilot {
     inp.aimY = e.y;
     const los = hasLineOfSight(w.map, p.x, p.y, e.x, e.y);
     const spawning = e.ai?.state === 'spawning';
-    inp.castHeld = los && !spawning;
+    const held = e.ai?.attack?.kind === 'guard' && (e.ai.state === 'active' || (e.ai.state === 'windup' && e.ai.timer < 0.35));
+    inp.castHeld = los && !spawning && !held;
     this.strafeTimer -= dt;
     if (this.strafeTimer <= 0) {
       this.strafeTimer = 1.3;
@@ -125,7 +127,10 @@ export class Autopilot {
       inp.moveX = (-dy / d) * this.strafe;
       inp.moveY = (dx / d) * this.strafe;
     }
-    if (d < 2.2 && !spawning) inp.strikePressed = true;
+    if (d < 2.2 && !spawning && !held) inp.strikePressed = true;
+    // Out in the rain, or about to be: into the dry circle.
+    const r = w.rain, raining = r.left > 0 || (e.ai?.attack?.kind === 'bloodRain' && e.ai.state === 'windup');
+    if (raining && Math.hypot(p.x - r.x, p.y - r.y) > BOSS_RULES.hemora.rain.radius - 0.8) this.walkTo(r.x, r.y);
     this.avoidThreats();
   }
 
@@ -174,7 +179,7 @@ export class Autopilot {
     }
     for (const a of w.actors) {
       if (!a.alive || a.team !== TEAM_ENEMY || a.ai?.state !== 'windup' || !a.ai.attack) continue;
-      const reach = a.ai.attack.kind === 'radial' || a.ai.attack.kind === 'volley' || a.ai.attack.kind === 'lanterns' || a.ai.attack.kind === 'rootHunt' || a.ai.attack.kind === 'hush' ? 0 : a.ai.attack.radius + a.radius + 0.6;
+      const reach = a.ai.attack.kind === 'radial' || a.ai.attack.kind === 'volley' || a.ai.attack.kind === 'lanterns' || a.ai.attack.kind === 'rootHunt' || a.ai.attack.kind === 'hush' || !a.ai.attack.radius ? 0 : a.ai.attack.radius + a.radius + 0.6;
       if (Math.hypot(a.x - p.x, a.y - p.y) > reach) continue;
       away(a.x, a.y, a.ai.attack.kind === 'lunge' || a.ai.attack.kind === 'dive' || a.ai.attack.kind === 'bough' || a.ai.attack.kind === 'bellThrow', a.ai.timer < 0.25);
       return;

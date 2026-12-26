@@ -151,17 +151,23 @@ export const BOSS_PRESENCE: Readonly<Record<string, BossPresence>> = {
     arms: 0.07,
     stance: [{ lean: -0.03, twist: -0.12 }, { lean: 0.04, twist: -0.2, L: [0, 0, -0.2] }, { lean: 0.11, twist: -0.08, y: -0.04, L: [-0.15, 0, -0.35], R: [0.1, 0, 0.12] }],
     rise: { lean: -0.17, y: 0.1, L: [-0.6, 0, -0.9], R: [-1.0, 0, 0.35] },
-    down: { lean: 0.3, side: 0.06, y: -0.3, L: [-0.3, 0, 0.1], R: [0.45, 0, 0.1] },
+    down: { lean: 0.2, y: -0.42, L: [-0.55, 0, 0.45], R: [-0.95, 0, -0.35] },
     acts: {
       // The blade goes back past the hip; then she is behind it.
       lunge: [{ lean: -0.15, twist: 0.6, y: -0.12, R: [0.75, 0, 0.2], L: [-0.8, 0, -0.1] }, { lean: 0.32, twist: -0.4, y: -0.1, R: [-0.45, 0, -0.05], L: [0.85, 0, -0.45] }],
       swipe: [{ lean: -0.06, twist: -0.55, R: [-0.5, -0.9, 0], L: [0.3, 0, -0.35] }, { lean: 0.13, twist: 0.5, R: [-0.35, 0.9, 0.3], L: [0.45, 0, -0.5] }],
       // Opens her hand and lets it fly.
-      volley: [{ lean: -0.1, twist: -0.35, L: [-0.6, 0.9, 0.35], R: [0.25, 0, 0.15] }, { lean: 0.12, twist: 0.3, L: [-0.9, -0.7, -0.5], R: [0.4, 0, 0.3] }],
+      crescents: [{ lean: -0.1, twist: -0.35, L: [-0.6, 0.9, 0.35], R: [0.25, 0, 0.15] }, { lean: 0.12, twist: 0.3, L: [-0.9, -0.7, -0.5], R: [0.4, 0, 0.3] }],
       summon: [{ lean: 0.18, y: -0.08, L: [-0.2, 0, 0.2], R: [0.3, 0, 0.1] }, { lean: -0.16, y: 0.08, L: [-0.4, 0, -1.2], R: [-0.3, 0, 0.9] }],
       // The blade to the sky, and it rains.
-      rootSlam: [{ lean: -0.17, y: 0.08, R: [-1.9, 0, 0.1], L: [0.2, 0, -0.5] }, { lean: 0.18, y: -0.06, R: [0.1, 0, 0.35], L: [0.3, 0, -0.3] }],
+      bloodRain: [{ lean: -0.2, y: 0.08, R: [-1.9, 0, 0.1], L: [0.2, 0, -0.5] }, { lean: 0.18, y: -0.06, R: [0.1, 0, 0.35], L: [0.3, 0, -0.3] }],
+      // Salutes, then stands side on behind the upright blade, the free hand at her back.
+      guard: [{ lean: -0.1, y: 0.1, twist: -0.15, R: [-1.75, 0, -0.2], L: [0.35, 0, -0.1] }, { lean: 0.05, twist: -0.5, y: -0.05, R: [-1.05, 0.35, -0.25], L: [0.7, 0, 0.1] }],
+      // Nine blades stand up behind her as she opens her arms.
+      watches: [{ lean: -0.24, y: 0.16, R: [-0.5, 0, 1.0], L: [-0.5, 0, -1.0] }, { lean: 0.12, twist: -0.3, y: -0.05, R: [-0.7, 0, 0.1], L: [0.5, 0, -0.3] }],
     },
+    // Relieved of her watch: she goes down on one knee behind the blade she presents, and only then comes apart.
+    end: { time: 1.6, hold: 0.55 },
   },
   // A hunchback of books: he goes bent, and the wheel of hands behind him goes by ticks.
   'enemy.archivist': {

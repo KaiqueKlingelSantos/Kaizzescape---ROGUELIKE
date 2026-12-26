@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { World } from '../../sim/world';
 import type { ParticleSystem } from '../particles';
 import type { ThreatView } from '../threatView';
+import { HemoraStage } from './hemoraStage';
 import { MorvaneStage } from './morvaneStage';
 import { ThornveilStage } from './thornveilStage';
 
@@ -27,6 +28,7 @@ export function bossStageFor(t: StageTools): BossStage | null {
   switch (t.world.biome.bossId) {
     case 'enemy.warden': return new ThornveilStage(t);
     case 'enemy.morvane': return new MorvaneStage(t);
+    case 'enemy.hemora': return new HemoraStage(t);
     default: return null;
   }
 }

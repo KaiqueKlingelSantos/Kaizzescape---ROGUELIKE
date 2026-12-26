@@ -31,6 +31,7 @@ uniform float uGapCount;         // a ring broken where the wave it announces wi
 uniform float uGap;
 uniform float uGapHalf;
 uniform float uSheltered;
+uniform vec4 uWithin;             // the room a beyond shape stops at, in the shape's own frame
 uniform float uSweep;             // 1 or -1: a beam will run across the cone this way; 0: it lands all at once
 uniform vec4 uReach[16];      // 64 directions, 4 to a vector: how far the attack gets before a wall (share of the radius)
 void main() {
@@ -58,6 +59,10 @@ void main() {
     inside = step(abs(p.y), 1.0) * step(abs(p.x), 1.0);
     edge = max(smoothstep(0.78, 0.92, abs(p.y)), smoothstep(0.94, 0.99, abs(p.x))) * inside;
     fill = step((p.x + 1.0) * 0.5, uProgress);
+  } else if (uKind > 3.5) {     // beyond: all of the room but this circle; it closes in from the walls to the circle's edge
+    inside = step(uBand, d) * step(uWithin.x, p.x) * step(uWithin.y, -p.y) * step(p.x, uWithin.z) * step(-p.y, uWithin.w);
+    edge = (1.0 - smoothstep(0.004, 0.011, d - uBand)) * inside;
+    fill = step(mix(1.45, uBand, uProgress), d);
   } else {                      // ring: angular sweep around the actor (support rings are a thin band)
     inside = step(uBand, d) * step(d, 1.0);
     if (uGapCount > 0.5) {
@@ -106,6 +111,12 @@ const WIDE_INSIDE = 0.42;
 /** Seconds the outline lingers after the blow. */
 const LINGER = 0.1;
 
+/** Beyond: how far the drawn square reaches from the circle's middle (m), more than any boss room is wide. */
+const FAR = 24;
+
+/** Lady Hemora's guard: cold white, the one mark on her that does not say "move" but "hold". */
+const HOLD = new THREE.Color(0.36, 0.42, 0.56);
+
 /** Directions sampled around a sheltered shape (the shader's 16 vectors of 4). */
 const REACH_DIRS = 64;
 /** The shape follows its attacker: its reach is traced again once that has moved this far (m). */
@@ -137,7 +148,7 @@ export class TelegraphView {
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.NormalBlending,
-      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uLanded: { value: 0 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 }, uSweep: { value: 0 }, uBand: { value: 0.78 }, uInside: { value: 1 }, uGapCount: { value: 0 }, uGap: { value: 0 }, uGapHalf: { value: 0 }, uSheltered: { value: 0 }, uReach: { value: new Float32Array(REACH_DIRS).fill(1) } },
+      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uLanded: { value: 0 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 }, uSweep: { value: 0 }, uBand: { value: 0.78 }, uInside: { value: 1 }, uGapCount: { value: 0 }, uGap: { value: 0 }, uGapHalf: { value: 0 }, uSheltered: { value: 0 }, uWithin: { value: new THREE.Vector4() }, uReach: { value: new Float32Array(REACH_DIRS).fill(1) } },
     });
     const mesh = new THREE.Mesh(geo, mat);
     // Telegraphs draw after every player effect (particles 10, transients 0): a spell never covers a threat (§8).
@@ -159,22 +170,23 @@ export class TelegraphView {
   add(shape: TelegraphShape): void {
     const mesh = this.take();
     const u = mesh.material.uniforms;
-    const kind = shape.kind === 'circle' ? 0 : shape.kind === 'cone' ? 1 : shape.kind === 'line' ? 2 : 3;
+    const kind = shape.kind === 'circle' ? 0 : shape.kind === 'cone' ? 1 : shape.kind === 'line' ? 2 : shape.kind === 'beyond' ? 4 : 3;
     u.uKind.value = kind;
     u.uArc.value = ((shape.arcDeg || 360) * Math.PI) / 360;
     u.uProgress.value = 0;
     u.uAlpha.value = 1;
     u.uLanded.value = 0;
     const support = shape.support === true;
-    u.uStripes.value = this.colorblind && !support ? 1 : 0;
+    u.uStripes.value = this.colorblind && !support && !shape.hold ? 1 : 0;
     u.uSoft.value = support ? 1 : 0;
-    u.uBand.value = ringInner(shape.radius, support);
+    u.uBand.value = shape.kind === 'beyond' ? shape.radius / FAR : shape.hold ? 0.94 : ringInner(shape.radius, support);
+    if (shape.within) (u.uWithin.value as THREE.Vector4).set(shape.within[0] - shape.x, shape.within[1] - shape.y, shape.within[2] - shape.x, shape.within[3] - shape.y).divideScalar(FAR);
     u.uSheltered.value = shape.sheltered ? 1 : 0;
     u.uSweep.value = shape.sweep ?? 0;
     u.uInside.value = shape.wide ? WIDE_INSIDE : 1;
     u.uGapCount.value = shape.gaps?.length ?? 0;
     if (shape.gaps?.length) { u.uGap.value = shape.gaps[0] - shape.angle; u.uGapHalf.value = shape.gapHalf ?? 0; }
-    (u.uColor.value as THREE.Color).copy(support ? (this.colorblind ? SUPPORT_CB : SUPPORT) : this.colorblind ? THREAT_CB : THREAT);
+    (u.uColor.value as THREE.Color).copy(shape.hold ? HOLD : support ? (this.colorblind ? SUPPORT_CB : SUPPORT) : this.colorblind ? THREAT_CB : THREAT);
     this.live.push({ id: shape.id, mesh, shape: { ...shape }, elapsed: 0, flash: 0, tracedX: NaN, tracedY: NaN });
     this.place(this.live[this.live.length - 1], shape.x, shape.y);
   }
@@ -196,7 +208,7 @@ export class TelegraphView {
       m.scale.set(len / 2, 1, s.width / 2);
     } else {
       m.position.set(x, 0.045 + (s.kind === 'ring' ? 0.01 : 0), y);
-      m.scale.set(s.radius, 1, s.radius);
+      m.scale.set(s.kind === 'beyond' ? FAR : s.radius, 1, s.kind === 'beyond' ? FAR : s.radius);
     }
   }
 
@@ -223,7 +235,7 @@ export class TelegraphView {
       }
       l.elapsed += dt;
       const t = Math.min(1, l.elapsed / Math.max(0.01, l.shape.duration));
-      u.uProgress.value = t;
+      u.uProgress.value = l.shape.falling ? 1 : t;
       if (l.shape.actorId) {
         const a = world.actorById(l.shape.actorId);
         if (a) this.place(l, a.x, a.y);
