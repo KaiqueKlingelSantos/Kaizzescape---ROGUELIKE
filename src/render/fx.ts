@@ -88,10 +88,6 @@ export class FxView {
   private readonly hostileHalos: InstancedPool;
   /** Enemy shots, a pair of pools (dark core, hot edge) for each outline; made for the first one fired. */
   private readonly shots = new Map<ThreatShot, { cores: InstancedPool; edges: InstancedPool }>();
-  private readonly coins: InstancedPool;
-  private readonly healOrbs: InstancedPool;
-  private readonly manaMotes: InstancedPool;
-  private readonly boonRings: InstancedPool;
   private readonly wisps: InstancedPool;
   private readonly linePool: THREE.Mesh[] = [];
   /** Hostile floor glyphs (Ruins scribes, Archivist): dark core disc + magenta hex rim, one pair per glyph. */
@@ -123,14 +119,8 @@ export class FxView {
   constructor(private readonly particles: ParticleSystem) {
     const sphere = new THREE.SphereGeometry(1, 12, 8);
     this.hostileHalos = new InstancedPool(sphere, fxMaterial('threat', 0.42), 512);
-    const coinGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.04, 10);
-    coinGeo.rotateX(Math.PI / 2);
-    this.coins = new InstancedPool(coinGeo, new THREE.MeshStandardMaterial({ color: 0xffc94a, emissive: new THREE.Color(0xffb020), emissiveIntensity: 1.4, metalness: 0.8, roughness: 0.3 }), 256);
-    this.healOrbs = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 2.4, 0.9) }), 64);
-    this.manaMotes = new InstancedPool(new THREE.OctahedronGeometry(0.2, 0).scale(0.75, 1.25, 0.75), new THREE.MeshBasicMaterial({ color: new THREE.Color(...ROLE_COLORS.pickupMana) }), 32);
-    this.boonRings = new InstancedPool(new THREE.TorusGeometry(0.2, 0.05, 6, 18), new THREE.MeshBasicMaterial({ color: new THREE.Color(...ROLE_COLORS.pickupBoon) }), 16);
     this.wisps = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 16);
-    for (const p of [this.hostileHalos, this.coins, this.healOrbs, this.manaMotes, this.boonRings, this.wisps]) this.group.add(p.mesh);
+    for (const p of [this.hostileHalos, this.wisps]) this.group.add(p.mesh);
     for (let i = 0; i < 4; i++) {
       const light = new THREE.PointLight(0xffffff, 0, 9, 2);
       light.position.set(0, -100, 0);
@@ -278,7 +268,6 @@ export class FxView {
     this.trailToggle = !this.trailToggle;
     this.updateHostileShots(world);
     this.updateZones(world);
-    this.updatePickups(world);
     for (let i = this.transients.length - 1; i >= 0; i--) {
       const t = this.transients[i];
       t.life -= dt;
@@ -545,34 +534,6 @@ export class FxView {
       n++;
     }
     for (let i = n; i < this.threadPool.length; i++) this.threadPool[i].visible = false;
-  }
-
-  private updatePickups(world: World): void {
-    this.coins.begin();
-    this.healOrbs.begin();
-    this.manaMotes.begin();
-    this.boonRings.begin();
-    for (const k of world.pickups) {
-      const bob = 0.35 + Math.sin(this.time * 5 + k.id) * 0.08;
-      tmpObj.position.set(k.x, bob, k.y);
-      if (k.kind === 'gold') {
-        tmpObj.rotation.set(0, this.time * 5 + k.id, 0);
-        tmpObj.scale.setScalar(1);
-        this.coins.push(tmpObj);
-      } else if (k.kind === 'mana' || k.kind === 'boon') {
-        tmpObj.rotation.set(0, this.time * 2.5 + k.id, 0);
-        tmpObj.scale.setScalar(1);
-        (k.kind === 'mana' ? this.manaMotes : this.boonRings).push(tmpObj);
-      } else {
-        tmpObj.rotation.set(0, 0, 0);
-        tmpObj.scale.setScalar(0.2 + Math.sin(this.time * 6) * 0.02);
-        this.healOrbs.push(tmpObj);
-      }
-    }
-    this.coins.end();
-    this.healOrbs.end();
-    this.manaMotes.end();
-    this.boonRings.end();
   }
 
   clear(): void {

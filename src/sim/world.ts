@@ -428,7 +428,7 @@ export class World {
   dropPickup(kind: PickupKind, x: number, y: number, amount: number, rng = this.rngCombat, boon: string | null = null): void {
     const ang = rng.next() * Math.PI * 2;
     const sp = 2 + rng.next() * 3;
-    this.pickups.push({ id: this.nextId(), kind, x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, amount, life: 40, boon });
+    this.pickups.push({ id: this.nextId(), kind, x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, amount, life: 40, boon, age: 0, pull: 0 });
   }
 
   /** Advances the simulation by one fixed step. */

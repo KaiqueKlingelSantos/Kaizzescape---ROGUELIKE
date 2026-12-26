@@ -416,9 +416,11 @@ export class AudioEngine {
       this.tone(this.uiBus, f * 1.5, 0.12, { wave: 'sine', gain: 0.04, delay: 0.03 });
       return;
     }
-    // A rising chord per kind: heal major, mana open fifths, a boon a longer run.
-    const chord = kind === 'heal' ? [1, 1.25, 1.5] : kind === 'mana' ? [1.5, 2.25] : [1, 1.2, 1.5, 2];
-    for (const [i, r] of chord.entries()) this.tone(this.uiBus, 523 * r, 0.3, { wave: 'sine', gain: 0.06, delay: i * 0.05 });
+    // Heal: a warm major chord that swells. Mana: open fifths, glassy, sliding up. Boon: a longer run that rings.
+    const step = 1 + (Math.random() - 0.5) * 0.02;
+    if (kind === 'heal') for (const [i, r] of [1, 1.25, 1.5].entries()) this.tone(this.uiBus, 392 * r * step, 0.42, { wave: 'sine', gain: 0.06, attack: 0.04, delay: i * 0.05 });
+    else if (kind === 'mana') for (const [i, r] of [1.5, 2.25, 3].entries()) this.tone(this.uiBus, 523 * r * step, 0.2, { wave: 'triangle', gain: 0.035, endFreq: 560 * r, delay: i * 0.035 });
+    else for (const [i, r] of [1, 1.2, 1.5, 2, 2.4].entries()) this.tone(this.uiBus, 523 * r, 0.34, { wave: 'sine', gain: 0.055, delay: i * 0.06 });
   }
 
   /** A destructible object: shaken (`hit`), lit (`fuse`) or broken, voiced by what it is made of. */
@@ -944,8 +946,39 @@ export class AudioEngine {
   }
 
   loot(rarityIndex: number): void {
+    if (!this.allow('loot', 3, 0.05, 0.6)) return;
     const notes = [0, 4, 7, 11, 14].slice(0, 2 + rarityIndex);
     for (const [i, n] of notes.entries()) this.tone(this.uiBus, 440 * Math.pow(2, n / 12), 0.45, { wave: 'triangle', gain: 0.06, delay: i * 0.06 });
+    // From rare up the last note is held, with its octave over it: heard before the name is read.
+    if (rarityIndex >= 2) this.tone(this.uiBus, 880 * Math.pow(2, notes.at(-1)! / 12), 0.7 + rarityIndex * 0.2, { wave: 'sine', gain: 0.035, attack: 0.05, delay: notes.length * 0.06 });
+  }
+
+  /**
+   * A chest opening, in time with what is seen (render/chest.ts): the knock, the lock giving, the lid creaking up and
+   * the light let out, brighter the rarer it is. `wood`: the Forest's log; elsewhere there is iron in it.
+   */
+  chest(rarityIndex: number, wood: boolean): void {
+    if (!this.allow('chest', 1, 0.2, 1)) return;
+    const bus = this.sfxBus;
+    this.tone(bus, 120, 0.12, { wave: 'triangle', gain: 0.16, endFreq: 70 });
+    this.hiss(bus, 0.06, { gain: 0.09, type: 'bandpass', freq: 520, q: 1.2 });
+    // The lock: resin cracks high and dry, iron clacks.
+    this.hiss(bus, 0.07, { gain: 0.13, type: 'highpass', freq: wood ? 2600 : 1700, delay: 0.14 });
+    this.tone(bus, wood ? 1500 : 640, 0.09, { wave: wood ? 'triangle' : 'square', gain: 0.05, endFreq: wood ? 620 : 380, delay: 0.14 });
+    this.tone(bus, wood ? 96 : 150, 0.3, { wave: 'sawtooth', gain: 0.05, filter: 620, endFreq: wood ? 178 : 260, attack: 0.05, delay: 0.24 });
+    this.tone(bus, 84, 0.16, { wave: 'sine', gain: 0.13, endFreq: 58, delay: 0.5 });
+    this.tone(bus, 392 * Math.pow(2, (rarityIndex * 2) / 12), 0.6, { wave: 'sine', gain: 0.045, endFreq: 784 * Math.pow(2, (rarityIndex * 2) / 12), attack: 0.16, delay: 0.26 });
+  }
+
+  /** Something dropped touches the floor. Many coins make a shower, never a wall of sound. */
+  land(kind: PickupKind): void {
+    if (kind === 'gold') {
+      if (!this.allow('coin-land', 3, 0.028, 0.16)) return;
+      const f = 2300 + Math.random() * 1500;
+      this.tone(this.sfxBus, f, 0.1, { wave: 'sine', gain: 0.028 });
+      this.tone(this.sfxBus, f * 1.47, 0.06, { wave: 'sine', gain: 0.016 });
+      this.tone(this.sfxBus, f * 1.04, 0.07, { wave: 'sine', gain: 0.012, delay: 0.19 });
+    } else if (this.allow('drop-land', 2, 0.05, 0.2)) this.tone(this.sfxBus, 420, 0.12, { wave: 'sine', gain: 0.04, endFreq: 250 });
   }
 
   /** Hero-trait cues (procedural, voice-limited like every other SFX). Frequent kinds stay quiet. */

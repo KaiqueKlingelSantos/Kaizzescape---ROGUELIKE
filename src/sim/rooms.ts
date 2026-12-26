@@ -2,14 +2,17 @@ import { stopRain } from './duel';
 import { getPath } from '../data/sigilPaths';
 import { ExploreDirector } from './explore';
 import { rearmFusion } from './traits';
-import { CHEST_REWARDS, ECONOMY, FEEL, HEART, ROOMS } from '../data/balance';
+import { CHEST_REWARDS, ECONOMY, FEEL, HEART, PICKUPS, ROOMS } from '../data/balance';
 import { bossTitleOf, getEnemy, type EnemyDef } from '../data/enemies';
 import { onBossPhase, pairPartner } from './bossRules';
 import type { Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
 import { cancelTelegraphs, releaseToken, setCooldown } from './enemyAI';
 import { clearGlyphs } from './arena';
-import { TEAM_ENEMY, type Actor, type Interactable, type InteractableKind, type PickupKind } from './types';
+import { updatePickups } from './pickups';
+import { getSigil, type Rarity } from '../data/sigils';
+import { getRelic } from '../data/relics';
+import { TEAM_ENEMY, type Actor, type Interactable, type InteractableKind, type SimEvents } from './types';
 import type { SimInput, World } from './world';
 import { length } from '../core/math';
 
@@ -45,6 +48,9 @@ function waveBoss(room: Room): EnemyDef | null {
 
 const introOf = bossTitleOf;
 
+/** An opened chest whose lid is still coming up. */
+interface Spill { it: Interactable; wait: number; loot: Pick<SimEvents['loot'], 'kind' | 'id' | 'amount'> | null; purse: number }
+
 export class RoomDirector {
   readonly state: RoomRuntime[];
   /** Fights won on this floor. */
@@ -55,6 +61,7 @@ export class RoomDirector {
   readonly explore: ExploreDirector;
   private promptId: number | null = null;
   private bossSpawned = false;
+  private readonly spills: Spill[] = [];
 
   constructor(private readonly world: World) {
     const floor = world.floor;
@@ -88,7 +95,8 @@ export class RoomDirector {
     const idx = w.map.roomAt(p.x, p.y);
     if (idx >= 0 && idx !== this.current) this.enterRoom(idx);
     if (this.current >= 0) this.updateRoom(w.floor.rooms[this.current], dt);
-    this.updatePickups(dt);
+    updatePickups(w, dt, this.fighting);
+    this.spill(dt);
     this.updateInteraction(input);
   }
 
@@ -293,7 +301,7 @@ export class RoomDirector {
           const tx = door ? cx + Math.sign(door.x + 0.5 - cx) * Math.min(3, Math.abs(door.x + 0.5 - cx)) : cx;
           const ty = door ? cy + Math.sign(door.y + 0.5 - cy) * Math.min(3, Math.abs(door.y + 0.5 - cy)) : cy;
           const s = this.freeSpotNear(tx, ty);
-          w.pickups.push({ id: w.nextId(), kind: 'heal', x: s.x, y: s.y, vx: 0, vy: 0, amount: w.player.maxHp * HEART.healFraction, life: Infinity, boon: null });
+          w.pickups.push({ id: w.nextId(), kind: 'heal', x: s.x, y: s.y, vx: 0, vy: 0, amount: w.player.maxHp * HEART.healFraction, life: Infinity, boon: null, age: PICKUPS.settle.heal, pull: 0 });
         }
         if (w.run.floorIndex === 0) this.placeStartChoices(room);
         break;
@@ -509,7 +517,10 @@ export class RoomDirector {
     return true;
   }
 
-  /** Chest contents roll on CHEST_REWARDS for the current floor; every chest also spills a little gold. */
+  /**
+   * Chest contents roll on CHEST_REWARDS for the current floor; every chest also spills a little gold. The bag has them
+   * at the touch, so nothing is lost; they are shown, and the gold falls, once the lid is up (`spill`).
+   */
   private openChest(it: Interactable): void {
     const w = this.world;
     const room = w.floor.rooms[it.room];
@@ -517,12 +528,15 @@ export class RoomDirector {
     it.used = true;
     w.events.emit('interact', { interactable: it });
     const reward = w.run.rollChestReward(secret);
+    const out: Spill = { it, wait: ROOMS.chestOpening, loot: null, purse: 0 };
+    let tier: Rarity = 'uncommon';
     switch (reward) {
       case 'sigil': {
         const sigil = w.run.rollSigilChoices(room.depth + 1, 1, secret ? 'rare' : 'uncommon')[0];
         if (sigil) {
           w.run.addSigil(sigil);
-          w.events.emit('loot', { kind: 'sigil', id: sigil, amount: 1, x: it.x, y: it.y });
+          tier = getSigil(sigil).rarity;
+          out.loot = { kind: 'sigil', id: sigil, amount: 1 };
         }
         break;
       }
@@ -530,26 +544,43 @@ export class RoomDirector {
         const relic = w.run.rollRelicChoices(1)[0];
         if (relic) {
           w.run.addRelic(relic);
-          w.events.emit('loot', { kind: 'relic', id: relic, amount: 1, x: it.x, y: it.y });
-        } else w.dropGold(it.x, it.y, CHEST_REWARDS.purseGold * w.stats.goldMul);
+          tier = getRelic(relic).rarity;
+          out.loot = { kind: 'relic', id: relic, amount: 1 };
+        } else out.purse = CHEST_REWARDS.purseGold;
         break;
       }
       case 'gold':
-        w.dropGold(it.x, it.y, CHEST_REWARDS.purseGold * w.stats.goldMul);
-        w.events.emit('loot', { kind: 'gold', id: null, amount: CHEST_REWARDS.purseGold, x: it.x, y: it.y });
+        out.purse = CHEST_REWARDS.purseGold;
+        out.loot = { kind: 'gold', id: null, amount: CHEST_REWARDS.purseGold };
         break;
       case 'catalyst':
         w.run.fusionCatalysts++;
-        w.events.emit('loot', { kind: 'catalyst', id: null, amount: 1, x: it.x, y: it.y });
+        tier = 'rare';
+        out.loot = { kind: 'catalyst', id: null, amount: 1 };
         break;
       case 'echoCache': {
         const amount = w.run.echoCacheAmount();
         w.run.bonusEchoes += amount;
-        w.events.emit('loot', { kind: 'echoes', id: null, amount, x: it.x, y: it.y });
+        tier = 'rare';
+        out.loot = { kind: 'echoes', id: null, amount };
         break;
       }
     }
-    w.dropGold(it.x, it.y, ROOMS.chestGold * w.stats.goldMul);
+    this.spills.push(out);
+    w.events.emit('chestOpen', { id: it.id, x: it.x, y: it.y, tier, secret, delay: ROOMS.chestOpening });
+  }
+
+  /** Lids that are up let go of what they held. */
+  private spill(dt: number): void {
+    const w = this.world;
+    for (let i = this.spills.length - 1; i >= 0; i--) {
+      const s = this.spills[i], { x, y } = s.it;
+      if ((s.wait -= dt) > 0) continue;
+      this.spills.splice(i, 1);
+      if (s.purse) w.dropGold(x, y, s.purse * w.stats.goldMul);
+      if (s.loot) w.events.emit('loot', { ...s.loot, x, y, from: 'chest' });
+      w.dropGold(x, y, ROOMS.chestGold * w.stats.goldMul);
+    }
   }
 
   private buy(it: Interactable): void {
@@ -593,57 +624,6 @@ export class RoomDirector {
     const s = this.freeSpotNear(x, y);
     const choices = this.world.run.rollSigilChoices(r.depth, count, 'rare');
     if (choices.length) this.addInteractable('sigilChoice', r, s.x, s.y, { choices });
-  }
-
-  // ------------------------------------------------------------------ pickups
-  /** Heals and mana wait on the ground until some is missing: nothing is wasted. */
-  private wantsPickup(kind: PickupKind): boolean {
-    const w = this.world;
-    if (kind === 'heal') return w.player.hp < w.player.maxHp;
-    if (kind === 'mana') return w.ps.mana < w.stats.maxMana - 1;
-    return true;
-  }
-
-  private updatePickups(dt: number): void {
-    const w = this.world;
-    const p = w.player;
-    const map = w.map;
-    const magnet = this.fighting ? ROOMS.magnetRadius : ROOMS.clearedMagnetRadius;
-    const decay = Math.exp(-6 * dt);
-    for (let i = w.pickups.length - 1; i >= 0; i--) {
-      const k = w.pickups[i];
-      const dx = p.x - k.x;
-      const dy = p.y - k.y;
-      const d = length(dx, dy) || 0.001;
-      const wanted = p.alive && this.wantsPickup(k.kind);
-      if (wanted && d < magnet) {
-        const speed = 9 + (magnet - d) * 1.5;
-        k.vx = (dx / d) * speed;
-        k.vy = (dy / d) * speed;
-      } else {
-        k.vx *= decay;
-        k.vy *= decay;
-      }
-      const nx = k.x + k.vx * dt;
-      const ny = k.y + k.vy * dt;
-      if (map.isFlyableTile(map.get(Math.floor(nx), Math.floor(k.y)))) k.x = nx;
-      else k.vx = 0;
-      if (map.isFlyableTile(map.get(Math.floor(k.x), Math.floor(ny)))) k.y = ny;
-      else k.vy = 0;
-      if (wanted && length(p.x - k.x, p.y - k.y) <= ROOMS.collectRadius + p.radius) {
-        if (k.kind === 'gold') {
-          const amount = Math.max(1, Math.round(k.amount));
-          w.run.gold += amount;
-          w.events.emit('pickup', { kind: 'gold', amount, x: k.x, y: k.y, boon: null });
-        } else {
-          if (k.kind === 'heal') w.healPlayer(k.amount);
-          else if (k.kind === 'mana') w.ps.mana = Math.min(w.stats.maxMana, w.ps.mana + k.amount);
-          else if (k.boon) w.run.grantBoon(k.boon);
-          w.events.emit('pickup', { kind: k.kind, amount: k.amount, x: k.x, y: k.y, boon: k.boon });
-        }
-        w.pickups.splice(i, 1);
-      }
-    }
   }
 
   // ------------------------------------------------------------------ secrets

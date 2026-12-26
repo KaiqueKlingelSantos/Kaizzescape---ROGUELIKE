@@ -11,6 +11,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ELEMENTS, STATUS_IDS, STATUS_INDEX } from '../data/elements';
 import { ENEMIES } from '../data/enemies';
 import { getEvent } from '../data/events';
+import { chestPose, forestChest, type ChestPose } from './chest';
 import { getRelic } from '../data/relics';
 import { getSigil, RARITIES, type Rarity } from '../data/sigils';
 import { type WaveVoice, TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
@@ -227,6 +228,9 @@ export class EntityView {
   playerId = 0;
   /** "Reduce flashing": pulses become steady (art bible §11). */
   reduceFlashing = false;
+  private readonly hero = { x: 0, y: 0 };
+  private readonly chestNow: ChestPose = chestPose(0);
+  private biome = '';
 
   /**
    * `heroTemplate`: the player hero's authored file, when it has loaded (render/heroAssetLoader.ts); the player is
@@ -488,6 +492,9 @@ export class EntityView {
   update(dt: number, world: World): void {
     this.time += dt;
     setActorShaderTime(this.time);
+    this.hero.x = world.player.x;
+    this.hero.y = world.player.y;
+    this.biome = world.biome.id;
     for (const a of world.actors) {
       if (!this.actors.has(a.id) && a.alive) this.create(a, world);
     }
@@ -888,7 +895,7 @@ export class EntityView {
 
   private createProp(it: Interactable): void {
     const color = this.propColor(it);
-    const rig = it.kind === 'feature' ? buildEventPlace(getEvent(it.itemId!).presentation as EventPlace, color) : buildProp(it.kind, color);
+    const rig = it.kind === 'feature' ? buildEventPlace(getEvent(it.itemId!).presentation as EventPlace, color) : it.kind === 'chest' && this.biome === 'biome.forgotten_forest' ? forestChest() : buildProp(it.kind, color);
     rig.root.position.set(it.x, 0, it.y);
     rig.root.rotation.y = Math.PI / 4;
     this.group.add(rig.root);
@@ -943,9 +950,9 @@ export class EntityView {
       settleAnswer(rig, p.it.answer);
     }
     if (rig.parts.spin) rig.parts.spin.rotation.z = this.time * 2;
-    if (rig.parts.lid) {
-      if (used) p.opened = Math.min(1, p.opened + dt * 3);
-      rig.parts.lid.rotation.x = -p.opened * 1.9;
+    if (p.it.kind === 'chest') {
+      if (used) p.opened += dt;
+      this.poseChest(p);
     }
     if (!used && Math.random() < dt * 6) {
       const c = this.propColor(p.it);
@@ -978,6 +985,19 @@ export class EntityView {
         }
       }
     }
+  }
+
+  /** A chest stirs when the hero is near, then opens as `chestPose` says. */
+  private poseChest(p: PropView): void {
+    const { parts, body } = p.rig, c = chestPose(p.opened, this.chestNow);
+    const near = p.it.used ? 0 : Math.max(0, Math.min(1, (3.4 - Math.hypot(this.hero.x - p.it.x, this.hero.y - p.it.y)) / 1.8));
+    const breath = near * (0.5 + 0.5 * Math.sin(this.time * 4));
+    body.rotation.z = c.jolt + near * Math.sin(this.time * 23) * 0.004 * breath;
+    body.position.x = c.jolt * 0.35;
+    parts.lid.rotation.x = -(c.lid + breath * 0.045);
+    if (parts.lock) parts.lock.scale.setScalar(c.lock * (1 + breath * 0.07) || 1e-3);
+    if (parts.lock) parts.lock.visible = c.lock > 0;
+    if (parts.clasps) parts.clasps.rotation.x = c.free * 1.25 - Math.sin(c.free * Math.PI) * 0.12;
   }
 
   clear(): void {
@@ -1035,8 +1055,7 @@ export function rewardTier(it: Interactable): Rarity | null {
     }
     case 'shopRelic':
       return it.itemId ? getRelic(it.itemId).rarity : null;
-    case 'chest':
-      return 'uncommon';
+    // Not the chest: what it holds is unknown until it opens, so no light may promise a rarity.
     default:
       return null;
   }

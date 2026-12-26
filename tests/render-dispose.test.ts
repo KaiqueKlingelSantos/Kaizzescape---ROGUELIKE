@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { forestChest } from '../src/render/chest';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getEnemy } from '../src/data/enemies';
 import { EntityView } from '../src/render/entities';
@@ -24,6 +25,7 @@ const materialDispose = THREE.Material.prototype.dispose;
 // Sculpted models keep one CPU-side template each for the session (`sculpted` in render/sculpt.ts); views draw clones of
 // it, and those are what must go with the floor. Build the templates before tracking starts.
 beforeAll(() => {
+  forestChest();
   for (const kind of ['chest', 'relicChoice', 'shrine', 'fusionLoom'] as const) buildProp(kind, 0xffffff);
   const { shape, color, accent } = getEnemy('enemy.thornling');
   buildEnemy(shape, color, accent);

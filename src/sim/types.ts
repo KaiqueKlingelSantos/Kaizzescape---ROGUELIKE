@@ -4,7 +4,7 @@ import type { ElementId, ReactionId, StatusId } from '../data/elements';
 import { STATUS_IDS } from '../data/elements';
 import type { AttackDef, AttackKind, EnemyDef } from '../data/enemies';
 import type { PropKindId, PropRewardType } from '../data/props';
-import type { DeliveryKind, VisualShape } from '../data/sigils';
+import type { DeliveryKind, Rarity, VisualShape } from '../data/sigils';
 import type { RewardType } from '../world/dungeon';
 
 export const TEAM_PLAYER = 0;
@@ -580,6 +580,9 @@ export interface Pickup {
   life: number;
   /** Boon id of a `boon` pickup. */
   boon: string | null;
+  /** Seconds since it was dropped, and seconds it has been coming to the hero (0: at rest). */
+  age: number;
+  pull: number;
 }
 
 export interface TelegraphShape {
@@ -685,7 +688,12 @@ export interface SimEvents {
   floorComplete: { floor: number };
   /** The player paid health for a cast (Blood Tithe). */
   hpPaid: { x: number; y: number; amount: number };
-  loot: { kind: 'sigil' | 'relic' | 'gold' | 'heal' | 'catalyst' | 'echoes'; id: string | null; amount: number; x: number; y: number };
+  /** `from: 'chest'`: it comes out of an opened chest. */
+  loot: { kind: 'sigil' | 'relic' | 'gold' | 'heal' | 'catalyst' | 'echoes'; id: string | null; amount: number; x: number; y: number; from?: 'chest' };
+  /** Something dropped has touched the floor. */
+  pickupLand: { kind: PickupKind; amount: number; x: number; y: number };
+  /** The hero touched a chest: its contents (`tier`: how rare) come out after `delay` s. */
+  chestOpen: { id: number; x: number; y: number; tier: Rarity; secret: boolean; delay: number };
   /** A Fusion Loom turned two sigils into `result`. `free` when a catalyst paid for it. */
   fusion: { a: string; b: string; result: string; free: boolean; x: number; y: number };
   purchaseFailed: { id: number; reason: 'gold' | 'full' | 'owned' };

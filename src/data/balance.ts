@@ -144,6 +144,22 @@ export const ENCOUNTERS = {
   maxWave: 6,
 } as const;
 
+/** Things on the floor (docs/loot-overhaul/PILOTO.md §5): they land, then come to the hero. Reach: `ROOMS.magnetRadius`. */
+export const PICKUPS = {
+  /** Seconds after a drop before it can be drawn in or taken: the fall is seen. */
+  settle: { gold: 0.65, heal: 0.5, mana: 0.45, boon: 0.5 },
+  /** Seconds after a drop when it first touches the floor (0: it never does, it floats). */
+  land: { gold: 0.34, heal: 0.4, mana: 0, boon: 0 },
+  /** Speed (m/s) after `t` seconds of pull: start + gain × t², up to top, well over a running hero. */
+  pull: { start: 2, gain: 46, top: 20 },
+  /** How fast the flight bends toward the hero (1/s), growing by the second, so it curves in and never circles. */
+  turn: { start: 8, gain: 60 },
+  /** In a fight, a hero this many times the reach away has left it behind. */
+  release: 1.5,
+  /** Behind a wall it waits this long (s), then comes anyway: nothing is ever lost. */
+  patience: 3,
+} as const;
+
 export const ROOMS = {
   /** Distance inside the room bounds the player must reach before doors seal. */
   lockInset: 1.3,
@@ -160,6 +176,8 @@ export const ROOMS = {
   roomGoldBase: 18,
   roomGoldPerDepth: 5,
   chestGold: 25,
+  /** Seconds from the touch to the contents coming out; the bag has them at the touch. */
+  chestOpening: 0.45,
   /** The knot that sets a sigil on a path (LOOM_2 §6) waits after this many cleared fights of a floor. */
   pathKnotAfter: 2,
   healRewardFraction: 0.25,

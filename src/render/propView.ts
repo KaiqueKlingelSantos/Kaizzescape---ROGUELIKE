@@ -14,8 +14,30 @@ const WOBBLE = 0.32;
 const COLLAPSE = 0.16;
 /** Height and width of the husk left on the floor, as shares of the standing model, and how dark it gets. */
 const HUSK = { height: 0.1, width: 1.12, shade: 0.34 } as const;
-/** Solid chips thrown by a break: how many per object, the pool, and how long they live. */
-const CHIPS = { perBreak: 9, max: 54, life: 0.75, gravity: 11 } as const;
+/**
+ * How things come apart (docs/loot-overhaul/PILOTO.md §6). `per` object, `max` alive, seconds of `life`, `bounce` kept off
+ * the floor, `drag` through the air, `lift` of the throw and `hot`: how much brighter than its paint a piece is.
+ */
+type Debris = 'splinter' | 'slab' | 'shard' | 'scrap' | 'drop';
+const DEBRIS: Readonly<Record<Debris, { per: number; max: number; life: number; gravity: number; bounce: number; drag: number; spin: number; speed: number; lift: number; hot: number }>> = {
+  splinter: { per: 10, max: 40, life: 0.9, gravity: 14, bounce: 0.35, drag: 0.4, spin: 13, speed: 2.8, lift: 3, hot: 1 },
+  slab: { per: 7, max: 28, life: 1.1, gravity: 20, bounce: 0.14, drag: 0.2, spin: 6, speed: 1.9, lift: 2.6, hot: 1 },
+  shard: { per: 11, max: 44, life: 0.95, gravity: 9, bounce: 0.5, drag: 0.5, spin: 16, speed: 3.4, lift: 3.2, hot: 1.9 },
+  scrap: { per: 10, max: 40, life: 1.4, gravity: 3.6, bounce: 0, drag: 2.6, spin: 5, speed: 2.6, lift: 3.4, hot: 1 },
+  drop: { per: 9, max: 36, life: 0.7, gravity: 15, bounce: 0, drag: 0.6, spin: 0, speed: 2.4, lift: 3, hot: 1.25 },
+};
+const COMES_APART: Readonly<Record<PropMaterial, Debris>> = {
+  silk: 'scrap', sap: 'drop', spore: 'drop', clay: 'slab', wax: 'drop', bronze: 'slab', wood: 'splinter', silver: 'shard',
+  cask: 'splinter', paper: 'scrap', ink: 'shard', crystal: 'shard', thread: 'scrap', star: 'shard', knot: 'scrap',
+};
+const DEBRIS_FORM: Readonly<Record<Debris, () => THREE.BufferGeometry>> = {
+  splinter: () => new THREE.ConeGeometry(0.035, 0.34, 4).scale(1, 1, 0.6),
+  slab: () => new THREE.CylinderGeometry(0.13, 0.15, 0.055, 5),
+  shard: () => new THREE.OctahedronGeometry(0.085, 0).scale(0.6, 1.7, 0.6),
+  scrap: () => new THREE.PlaneGeometry(0.2, 0.1, 2, 1),
+  drop: () => new THREE.IcosahedronGeometry(0.062, 0),
+};
+export const debrisOf = (m: PropMaterial): Debris => COMES_APART[m];
 
 const CHIP_COLORS: Readonly<Record<PropMaterial, readonly number[]>> = {
   silk: [0xb9ad8c, 0x8f8468, 0x5a4430],
@@ -702,9 +724,8 @@ export class PropView {
   /** Per object index: seconds left of the hit wobble, and seconds since it broke (−1 while standing). */
   private readonly wobble: number[];
   private readonly collapse: number[];
-  private readonly chips: THREE.InstancedMesh | null = null;
-  private readonly chipState: Chip[] = [];
-  private nextChip = 0;
+  /** One pool per way of coming apart found on this floor. */
+  private readonly debris: Array<{ kind: Debris; mesh: THREE.InstancedMesh; next: number; chips: Chip[] }> = [];
   private moving = false;
   private readonly dummy = new THREE.Object3D();
   private readonly color = new THREE.Color();
@@ -726,13 +747,18 @@ export class PropView {
       this.kinds.push(entry);
       this.group.add(mesh);
     }
-    this.chips = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.1), new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), CHIPS.max);
-    this.chips.name = 'props.chips';
-    this.chips.frustumCulled = false;
-    this.chips.count = 0;
-    this.chips.setColorAt(0, this.color.set(0xffffff));
-    for (let i = 0; i < CHIPS.max; i++) this.chipState.push({ life: 0, x: 0, y: 0, h: 0, vx: 0, vy: 0, vh: 0, spin: 0, size: 1 });
-    this.group.add(this.chips);
+    for (const { props } of this.kinds) {
+      const kind = COMES_APART[props[0].def.material];
+      if (this.debris.some((d) => d.kind === kind)) continue;
+      const { max } = DEBRIS[kind];
+      const mesh = new THREE.InstancedMesh(DEBRIS_FORM[kind](), new THREE.MeshStandardMaterial({ roughness: kind === 'shard' ? 0.35 : 0.9, flatShading: true, side: kind === 'scrap' ? THREE.DoubleSide : THREE.FrontSide }), max);
+      mesh.name = 'props.chips';
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      mesh.setColorAt(0, this.color.set(0xffffff));
+      this.debris.push({ kind, mesh, next: 0, chips: Array.from({ length: max }, () => ({ life: 0, x: 0, y: 0, h: 0, vx: 0, vy: 0, vh: 0, spin: 0, size: 1 })) });
+      this.group.add(mesh);
+    }
   }
 
   onHit(index: number): void {
@@ -756,21 +782,21 @@ export class PropView {
     this.collapse[index] = 0;
     this.moving = true;
     this.particles.burst(p.x, p.y, 0.6, p.def.accent, { count: p.def.material === 'sap' ? 26 : 16, speed: 3, life: 0.55, size: 0.17, up: 1.6, gravity: 5, drag: 2.2 }, p.def.material === 'silk' ? 1 : 1.8);
-    if (!this.chips) return;
+    const pool = this.debris.find((d) => d.kind === COMES_APART[p.def.material])!, D = DEBRIS[pool.kind];
     const colors = CHIP_COLORS[p.def.material];
-    for (let i = 0; i < CHIPS.perBreak; i++) {
-      const slot = this.nextChip++ % CHIPS.max;
-      const c = this.chipState[slot];
-      const a = (i / CHIPS.perBreak) * Math.PI * 2 + Math.random();
-      const s = 1.4 + Math.random() * 2.2;
-      c.life = CHIPS.life * (0.75 + Math.random() * 0.25);
+    for (let i = 0; i < D.per; i++) {
+      const slot = pool.next++ % D.max;
+      const c = pool.chips[slot];
+      const a = (i / D.per) * Math.PI * 2 + Math.random();
+      const s = D.speed * (0.5 + Math.random() * 0.7);
+      c.life = D.life * (0.75 + Math.random() * 0.25);
       c.x = p.x; c.y = p.y; c.h = 0.3 + Math.random() * 0.5;
-      c.vx = Math.cos(a) * s; c.vy = Math.sin(a) * s; c.vh = 2 + Math.random() * 2.4;
-      c.spin = Math.random() * 6; c.size = 0.7 + Math.random() * 0.9;
-      this.chips.setColorAt(slot, this.color.set(colors[i % colors.length]));
+      c.vx = Math.cos(a) * s; c.vy = Math.sin(a) * s; c.vh = D.lift * (0.6 + Math.random() * 0.6);
+      c.spin = Math.random() * 6; c.size = 0.7 + Math.random() * 0.8;
+      pool.mesh.setColorAt(slot, this.color.set(colors[i % colors.length]).multiplyScalar(D.hot));
     }
-    this.chips.count = CHIPS.max;
-    this.chips.instanceColor!.needsUpdate = true;
+    pool.mesh.count = D.max;
+    pool.mesh.instanceColor!.needsUpdate = true;
   }
 
   update(dt: number): void {
@@ -834,30 +860,37 @@ export class PropView {
 
   /** Returns true while a chip is in the air. */
   private updateChips(dt: number): boolean {
-    const mesh = this.chips;
-    if (!mesh || mesh.count === 0) return false;
     const d = this.dummy;
-    let alive = false;
-    for (let i = 0; i < CHIPS.max; i++) {
-      const c = this.chipState[i];
-      if (c.life > 0) {
-        c.life -= dt;
-        c.vh -= CHIPS.gravity * dt;
-        c.x += c.vx * dt;
-        c.y += c.vy * dt;
-        c.h = Math.max(0.05, c.h + c.vh * dt);
-        if (c.h <= 0.05) { c.vx *= 0.8; c.vy *= 0.8; }
-        alive = true;
+    let any = false;
+    for (const pool of this.debris) {
+      if (pool.mesh.count === 0) continue;
+      const D = DEBRIS[pool.kind], slow = Math.exp(-D.drag * dt);
+      let alive = false;
+      for (let i = 0; i < D.max; i++) {
+        const c = pool.chips[i];
+        if (c.life > 0) {
+          c.life -= dt;
+          c.vh -= D.gravity * dt;
+          c.vx *= slow; c.vy *= slow; c.vh *= slow;
+          c.x += c.vx * dt;
+          c.y += c.vy * dt;
+          c.h += c.vh * dt;
+          if (c.h <= 0.05) { c.h = 0.05; c.vh = Math.abs(c.vh) > 1 ? -c.vh * D.bounce : 0; c.vx *= 0.75; c.vy *= 0.75; }
+          // It turns while it flies and lies still once it is down.
+          if (c.h > 0.06) c.spin += dt * D.spin;
+          alive = true;
+        }
+        d.position.set(c.x, c.h, c.y);
+        d.rotation.set(c.spin, c.spin * 0.7 + i, c.spin * 0.5);
+        d.scale.setScalar(c.life > 0 ? c.size * Math.min(1, c.life * 4) : 0);
+        d.updateMatrix();
+        pool.mesh.setMatrixAt(i, d.matrix);
       }
-      d.position.set(c.x, c.h, c.y);
-      d.rotation.set(c.spin + c.life * 9, c.spin * 2, c.life * 7);
-      d.scale.setScalar(c.life > 0 ? c.size * Math.min(1, c.life * 4) : 0);
-      d.updateMatrix();
-      mesh.setMatrixAt(i, d.matrix);
+      pool.mesh.instanceMatrix.needsUpdate = true;
+      if (alive) any = true;
+      else pool.mesh.count = 0;
     }
-    mesh.instanceMatrix.needsUpdate = true;
-    if (!alive) mesh.count = 0;
-    return alive;
+    return any;
   }
 
   dispose(): void {

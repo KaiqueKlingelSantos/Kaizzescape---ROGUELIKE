@@ -1,8 +1,10 @@
+import { YAW } from './chest';
+import { LootView } from './lootView';
 import { BossFraming } from './bossFraming';
 import { SYNERGY_VFX } from '../data/spellVfx';
 import { getSynergy } from '../data/synergies';
 import type * as THREE from 'three';
-import { biomeLook, FEEDBACK, hdrFor, POST, ROLE_COLORS, VFX, type BiomeLook, type RoomMood, UI_TOKENS } from '../data/artDirection';
+import { biomeLook, FEEDBACK, hdrFor, POST, VFX, type BiomeLook, type RoomMood, UI_TOKENS } from '../data/artDirection';
 import { ELEMENTS, STATUS_INDEX, type ElementId } from '../data/elements';
 import { BOSS_RULES } from '../data/balance';
 import type { Unsubscribe } from '../core/events';
@@ -77,6 +79,8 @@ export class WorldView {
   readonly bolts: BoltView;
   readonly fields: FieldView;
   readonly threats: ThreatView;
+  /** What the player earns: things on the floor and prizes coming out of chests. */
+  readonly loot: LootView;
   /** What the floor's boss brings to its arena. */
   private readonly stage: BossStage | null;
   private readonly subs: Unsubscribe[] = [];
@@ -105,6 +109,7 @@ export class WorldView {
     this.look = biomeLook(world.biome.id);
     this.level = new LevelView(world.floor, world.biome, q);
     this.fx = new FxView(this.particles);
+    this.loot = new LootView(this.particles, (x, y, color, radius) => this.fx.flashLight(x, y, color, radius));
     this.blasts = new BlastView(this.particles);
     this.threats = new ThreatView(this.particles);
     this.bolts = new BoltView(this.particles);
@@ -118,7 +123,7 @@ export class WorldView {
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate);
     r.setBiomeLook(this.look);
-    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) r.scene.add(this.hearth.group);
     this.applyFeel(feel);
     r.iso.snap(world.player.x, world.player.y);
@@ -131,6 +136,7 @@ export class WorldView {
     this.blasts.beginPrewarm();
     this.threats.beginPrewarm();
     this.stage?.prewarm(true);
+    this.loot.prewarm(true);
     const wave = this.waves.shaderSample();
     wave.visible = true;
     r.precompile([...this.shaderSamples.map((s) => s.root), ...this.fxSamples, wave]);
@@ -140,6 +146,7 @@ export class WorldView {
     this.blasts.endPrewarm();
     this.threats.endPrewarm();
     this.stage?.prewarm(false);
+    this.loot.prewarm(false);
   }
 
   /** World time each synergy's name was last shown. */
@@ -156,7 +163,7 @@ export class WorldView {
     this.level.reduceFlashing = feel.reduceFlashing;
     this.blasts.reduceFlashing = this.bolts.reduceFlashing = this.fields.reduceFlashing = feel.reduceFlashing;
     this.threats.reduceFlashing = this.threats.bursts.reduceFlashing = feel.reduceFlashing;
-    this.entities.reduceFlashing = feel.reduceFlashing;
+    this.entities.reduceFlashing = this.loot.reduceFlashing = feel.reduceFlashing;
     if (this.hearth) this.hearth.reduceFlashing = feel.reduceFlashing;
   }
 
@@ -303,7 +310,10 @@ export class WorldView {
       this.particles.burst(h.x, h.y, 0.5, 0x5cff8a, { count: 14, speed: 1.2, life: 0.9, size: 0.22, gravity: -3, drag: 1.5, spread: 0.8 }, 2);
       this.numbers.spawn(h.x, h.y, h.amount, { color: '#5cff8a', text: `+${Math.round(h.amount)}` });
     }));
-    s.push(ev.on('pickup', (p) => this.particles.burst(p.x, p.y, 0.4, ROLE_COLORS.pickupBurst[p.kind], { count: p.kind === 'boon' ? 18 : 5, speed: 2, life: p.kind === 'boon' ? 0.6 : 0.3, size: 0.16, drag: 3 }, 2)));
+    s.push(ev.on('pickup', (p) => this.loot.absorb(p.kind, p.x, p.y)));
+    s.push(ev.on('pickupLand', (p) => this.loot.land(p.kind, p.x, p.y)));
+    s.push(ev.on('chestOpen', (e) => this.loot.open(e.x, e.y, e.tier, w.biome.id === 'biome.forgotten_forest' ? YAW : 0)));
+    s.push(ev.on('loot', (e) => { if (e.kind !== 'gold' && e.kind !== 'heal') this.loot.reveal(e.kind, e.id, e.x, e.y, e.from === 'chest'); }));
     s.push(ev.on('propHit', (e) => this.props.onHit(e.index)));
     s.push(ev.on('propFuse', (e) => this.props.onFuse(e.index)));
     s.push(ev.on('propBreak', (e) => this.props.onBreak(e.index)));
@@ -693,6 +703,7 @@ export class WorldView {
     this.level.update(dt);
     this.entities.update(dt, w);
     this.fx.update(dt, w);
+    this.loot.update(dt, w, this.r.iso.camera);
     this.blasts.update(dt);
     this.threats.update(dt);
     this.stage?.update(dt, w);
@@ -762,7 +773,7 @@ export class WorldView {
   detach(): void {
     for (const u of this.subs) u();
     this.subs.length = 0;
-    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) this.r.scene.remove(this.hearth.group);
   }
 
@@ -782,6 +793,7 @@ export class WorldView {
     this.level.dispose();
     this.entities.dispose();
     this.fx.dispose();
+    this.loot.dispose();
     this.blasts.dispose();
     this.threats.dispose();
     this.stage?.dispose();

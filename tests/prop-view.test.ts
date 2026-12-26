@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { PropView } from '../src/render/propView';
+import { debrisOf, PropView } from '../src/render/propView';
 import { ParticleSystem } from '../src/render/particles';
 import { hitPropsCircle } from '../src/sim/props';
 import { RunState } from '../src/sim/run';
@@ -21,12 +21,16 @@ const heightOf = (m: THREE.InstancedMesh, i: number) => {
 
 /** The object view (render/propView.ts): draw budget, husks and an idle view that uploads nothing. */
 describe('PropView', () => {
-  it.each(['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins', 'biome.void_dimension'])('%s draws at most one mesh per kind plus the chips, without shadows and inside the triangle budget', (id) => {
+  it.each(['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins', 'biome.void_dimension'])('%s draws at most one mesh per kind plus a pool of chips each, without shadows and inside the triangle budget', (id) => {
     const w = floorOf(id, 4242);
     expect(w.props.length).toBeGreaterThan(0);
     const v = new PropView(w, new ParticleSystem(500));
     const meshes = v.group.children as THREE.InstancedMesh[];
-    expect(meshes.length).toBeLessThanOrEqual(4);
+    const chips = meshes.filter((m) => m.name === 'props.chips');
+    expect(meshes.length - chips.length).toBeLessThanOrEqual(3);
+    // One pool per way of coming apart, and nothing drawn until something breaks.
+    expect(chips.length).toBeLessThanOrEqual(3);
+    expect(chips.every((m) => m.count === 0)).toBe(true);
     let tris = 0;
     for (const m of meshes) {
       expect(m.castShadow).toBe(false);
@@ -56,5 +60,11 @@ describe('PropView', () => {
     v.update(1 / 60);
     expect(mesh.instanceMatrix.version).toBe(version);
     expect((v.group.children.find((m) => m.name === 'props.chips') as THREE.InstancedMesh).count).toBe(0);
+  });
+
+  it('every material comes apart in its own way: long, flat, sharp, light or wet', () => {
+    expect([debrisOf('wood'), debrisOf('clay'), debrisOf('crystal'), debrisOf('silk'), debrisOf('sap')]).toEqual(['splinter', 'slab', 'shard', 'scrap', 'drop']);
+    for (const id of ['biome.forgotten_forest', 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins', 'biome.void_dimension'])
+      expect(new Set(floorOf(id, 4242).props.map((p) => debrisOf(p.def.material))).size, id).toBeGreaterThan(1);
   });
 });

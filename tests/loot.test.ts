@@ -341,6 +341,7 @@ describe('Chest reward table', () => {
       w.interactables.push(chest);
       const ev = record(w, ['loot']);
       w.rooms.interact(chest);
+      step(w, 30); // the lid comes up
       const kinds = (ev.loot as Array<{ kind: string }>).map((e) => e.kind);
       for (const k of kinds) seen.add(k);
       if (kinds.includes('echoes')) expect(w.run.bonusEchoes).toBeGreaterThan(0);

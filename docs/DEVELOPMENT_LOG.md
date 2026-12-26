@@ -2,6 +2,17 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-26 — Rewards: chests, drops and pickup (Forest pilot)
+
+Audit, spec, result and scores: `docs/loot-overhaul/`. Phases 1 to 5 of the request; phase 6 (the other biomes' chests) waits for the owner's approval.
+
+- **Rule.** Amounts and odds are unchanged. A chest pays into the bag at the touch; `chestOpen` is sent then, and `loot` and the gold come 0.45 s later, with the lid (`rooms.ts`). Drops land before they are drawn in, speed up along a curve, need a clear line to set off and always arrive (`src/sim/pickups.ts`, `PICKUPS`).
+- **Presentation.** `src/render/chest.ts` (the opening and the Forest's log, shut by roots and resin) and `src/render/lootView.ts` (coins, flask, splinter and braid, each with its own fall; the prize that rises from the chest). Objects come apart by material: splinters, slabs, shards, scraps, drops. Chest, lock, lid and coin sounds; nobody has listened to them yet. Gold gained shows beside the purse.
+- **Changed expectations.** `feel.test.ts`: a chest has no light pillar any more, because it promised a rarity nobody knew. `loot.test.ts` waits for the lid. `prop-view.test.ts`: one chip pool per way of breaking, not drawn at rest.
+- **Found by the soak test and fixed.** The new layer was not taken out of the scene with its floor (7 geometries a floor).
+- **Found, not changed.** A secret chest asks for a rare sigil, but a new profile has none unlocked and gets any sigil (LT-18).
+- **Gates.** Typecheck; 1692 unit tests; bench 12/12; render check in the Forest (102 of 195 on Medium, 84 of 180 on Low); soak; keyboard 22/22; autopilot 8/8 (on the build just before the scene fix).
+
 ## 2026-12-26 — Boss identity: the Unraveler
 
 Spec, result and scores: `docs/enemy-boss-overhaul/DESFIADOR.md`. Awaits the owner's validation.

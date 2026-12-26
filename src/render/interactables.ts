@@ -519,7 +519,7 @@ function relicItem(): THREE.BufferGeometry[] {
 }
 
 /** Healing: a squat flask of living sap, stoppered and tied. */
-function healItem(): THREE.BufferGeometry[] {
+export function healItem(): THREE.BufferGeometry[] {
   return [
     piece(turned([[0, -0.21], [0.11, -0.2], [0.17, -0.11], [0.165, -0.02], [0.1, 0.06], [0.05, 0.1], [0.046, 0.16], [0.075, 0.175], [0.07, 0.2], [0, 0.2]], 9, { wobble: 0.05, seed: 2 }), (p, _n, out) => out.setScalar(p.y < 0.0 ? 0.3 + 0.4 * smooth(-p.y * 7 - 0.1) : p.y < 0.09 ? 0.16 : 0.3), 1, 40),
     piece(turned([[0.04, 0.19], [0.05, 0.21], [0.045, 0.27], [0, 0.285]], 6, { wobble: 0.1 }), (_p, _n, out) => out.setScalar(0.08), 1),
@@ -541,7 +541,7 @@ function knotItem(): THREE.BufferGeometry[] {
 const crown = () => [0, 1, 2].map((i) => piece(blob([0.028, 0.09, 0.02], { detail: 0, lump: 0.2, seed: i + 2 }), (_p, _n, out) => out.setScalar(0.8), 1, 10).rotateZ(0.35).translate(0.31, 0.02 + (i - 1) * 0.07, 0).rotateY((i / 3) * Math.PI * 2 + 0.4));
 
 /** Everything a pedestal may need, sculpted together so no first offer pays for it in the middle of a run. */
-function pedestalSet(): Pieces {
+export function pedestalSet(): Pieces {
   return {
     ...pedestalPieces(),
     sigil: put(join(sigilItem()), [0, 0.01, 0], [0, 0, 0], 1.12), relic: join(relicItem()), heal: join(healItem()), knot: join(knotItem()), sigilCrowned: put(join([...sigilItem(), ...crown()]), [0, 0.01, 0], [0, 0, 0], 1.12), relicCrowned: join([...relicItem(), ...crown()]),

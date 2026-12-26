@@ -147,8 +147,8 @@ describe('reward pillars', () => {
     expect(rewardTier(prop('relicChoice', [cursed.id]))).toBe('epic');
     expect(rewardTier(prop('relicChoice', [plain.id]))).toBe(plain.rarity);
     expect(rewardTier(prop('shopRelic', [], plain.id))).toBe(plain.rarity);
-    expect(rewardTier(prop('chest'))).toBe('uncommon');
-    for (const k of ['shopHeal', 'shrine', 'exitPortal', 'fusionLoom', 'pathKnot'] as const) expect(rewardTier(prop(k))).toBeNull();
+    // A chest shows no pillar: what it holds is unknown until it opens (docs/loot-overhaul, LT-06).
+    for (const k of ['chest', 'shopHeal', 'shrine', 'exitPortal', 'fusionLoom', 'pathKnot'] as const) expect(rewardTier(prop(k))).toBeNull();
   });
 });
 

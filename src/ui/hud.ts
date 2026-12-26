@@ -87,6 +87,9 @@ class ResourceBar {
 
 interface Toast { el: HTMLElement; life: number; text: string }
 
+/** Seconds the gold just gained stays beside the purse; more within it adds to the same number. */
+const GOLD_GAIN = 1.4;
+
 export class Hud {
   /** The Citadel shield hint shows once per floor. */
   private shieldHinted = false;
@@ -119,6 +122,10 @@ export class Hud {
   private readonly statusEls: HTMLElement[] = [];
   private readonly gold = h('div', { class: 'gold' });
   private readonly goldText = h('span');
+  /** What the last second or so brought in, added up into one number. */
+  private readonly goldGain = h('span', { class: 'gain' });
+  private gained = 0;
+  private gainLeft = 0;
   private readonly relicRow = h('div', { class: 'relic-row' });
   private readonly loomBar = h('div', { class: 'loom-bar' });
   private readonly rechargeOverlay = h('div', { class: 'recharge' });
@@ -172,7 +179,7 @@ export class Hud {
   private readonly threats = new ThreatMarks();
 
   constructor(private readonly input: InputManager) {
-    this.gold.append(icon('gold'), this.goldText);
+    this.gold.append(this.goldGain, icon('gold'), this.goldText);
     for (const id of STATUS_IDS) {
       const el = h('div', { class: 'status-chip', style: { '--sc': statusColor(id), display: 'none' } });
       this.statusEls.push(el);
@@ -622,6 +629,7 @@ export class Hud {
     if (!world) return;
     this.time += dt;
     this.card.update(dt);
+    if (this.gainLeft > 0 && (this.gainLeft -= dt) <= 0) this.goldGain.classList.remove('on');
     if (this.noManaToast > 0) this.noManaToast -= dt;
     const p = world.player;
     const ps = world.ps;
@@ -671,6 +679,10 @@ export class Hud {
     // Gold + relics.
     if (run.gold !== this.lastGold) {
       if (this.lastGold >= 0 && run.gold > this.lastGold) {
+        this.gained = (this.gainLeft > 0 ? this.gained : 0) + run.gold - this.lastGold;
+        this.gainLeft = GOLD_GAIN;
+        this.goldGain.textContent = `+${formatNumber(this.gained)}`;
+        this.goldGain.classList.add('on');
         this.gold.classList.remove('bump');
         void this.gold.offsetWidth;
         this.gold.classList.add('bump');
