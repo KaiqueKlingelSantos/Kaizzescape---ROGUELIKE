@@ -5,7 +5,7 @@ import { BOSS_RULES, ENEMY_RULES } from '../data/balance';
 import type { AttackDef, RingWaveSpec } from '../data/enemies';
 import type { Room } from '../world/dungeon';
 import { Tile, type TileMap } from '../world/tilemap';
-import { TEAM_ENEMY, type Actor, type DamagePacket, type Projectile, type TimeBubble } from './types';
+import { TEAM_ENEMY, type Actor, type DamagePacket, type Projectile, type TimeBubble, type WaveVoice } from './types';
 import type { World } from './world';
 import { damageMulOf } from './enemyRules';
 
@@ -18,18 +18,19 @@ import { damageMulOf } from './enemyRules';
 
 /**
  * Launches one ring wave from (x, y) with `spec.gaps` gaps at a random rotation (AI stream). `heavy`
- * marks a boss wave for presentation (deeper bell); it does not change the rules.
+ * marks a boss wave for presentation (deeper bell); it does not change the rules. Morvane's tolls name their `voice` and where
+ * the `first` gap opens.
  */
-export function launchRingWave(world: World, x: number, y: number, spec: RingWaveSpec, packet: DamagePacket, color: number, heavy = false): void {
+export function launchRingWave(world: World, x: number, y: number, spec: RingWaveSpec, packet: DamagePacket, color: number, heavy = false, toll?: { voice: WaveVoice; first: number }): void {
   const gapAngles: number[] = [];
-  const base = world.rngAi.next() * Math.PI * 2;
+  const base = toll ? toll.first : world.rngAi.next() * Math.PI * 2;
   for (let g = 0; g < spec.gaps; g++) gapAngles.push(base + (g / Math.max(1, spec.gaps)) * Math.PI * 2);
   const wave = {
     id: world.nextId(), x, y, radius: 0.4, speed: spec.speed, width: spec.width, maxRadius: spec.maxRadius,
-    gapAngles, gapHalf: (spec.gapDeg * Math.PI) / 360, stun: spec.stun, packet, hit: false, color,
+    gapAngles, gapHalf: (spec.gapDeg * Math.PI) / 360, stun: spec.stun, packet, hit: false, color, voice: toll?.voice,
   };
   world.waves.push(wave);
-  world.events.emit('ringWave', { id: wave.id, x, y, color, heavy });
+  world.events.emit('ringWave', { id: wave.id, x, y, color, heavy, voice: toll?.voice });
 }
 
 /**

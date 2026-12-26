@@ -76,7 +76,7 @@ function link(at: Vec3, along: THREE.Vector3, facing: THREE.Vector3, len: number
 }
 
 /** Links along `path`, each turned a quarter from the last. */
-function chain(path: readonly Vec3[], size: number, how: Paint | number): THREE.BufferGeometry[] {
+export function chain(path: readonly Vec3[], size: number, how: Paint | number): THREE.BufferGeometry[] {
   const curve = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(...p)));
   const n = Math.max(1, Math.round(curve.getLength() / (size * 1.45)));
   return Array.from({ length: n }, (_, i) => {
@@ -90,7 +90,7 @@ function chain(path: readonly Vec3[], size: number, how: Paint | number): THREE.
 
 // ---------------------------------------------------------------- Morvane
 
-const BELL: Vec3 = [0, 3.55, -0.55];
+export const BELL: Vec3 = [0, 3.55, -0.55];
 const CLAPPER: Vec3 = [0, -0.42, 0.1];
 const GIANT: Vec3 = [1.15, 2.7, 0.2];
 
@@ -326,8 +326,11 @@ function veilLight(): THREE.BufferGeometry[] {
  * Morvane, the bellringer who became the bell's frame: a stooped, drowned giant whose own ribs have closed around the
  * cracked bell on its back. Parts: core (the clapper, its own glow) inside `swing` (bell and yoke), armL/armR.
  */
+/** The pieces of Morvane, each its own copy: whoever takes one frees it. */
+export const morvaneParts = (color: number, accent: number): Pieces => sculpted(`morvane ${color} ${accent}`, () => morvanePieces(color, accent));
+
 export function morvane(color: number, accent: number): ModelRig {
-  const g = sculpted(`morvane ${color} ${accent}`, () => morvanePieces(color, accent));
+  const g = morvaneParts(color, accent);
   const r = rig(4.8);
   const flesh = hide();
   const glow = glowMat(accent, 2.2);

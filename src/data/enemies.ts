@@ -14,17 +14,19 @@ export type Archetype = 'melee' | 'ranged' | 'assassin' | 'tank' | 'summoner' | 
  * leave a chasm; `sever` cuts one Loom slot the player picks (the Unraveler); `mend` heals wounded allies around the
  * caster when its windup ends and can be interrupted (Lantern Stag, sim/enemyAI.ts); `rootwall` raises a line of roots
  * across the arena through its center with one gap (Thornveil, sim/bossRules.ts); `bough` fells a limb along a straight
- * strip; `rootHunt` sends a furrow of eruptions after the player and `lanterns` waves of root spokes (Thornveil, sim/rootAttacks.ts).
+ * strip; `rootHunt` sends a furrow of eruptions after the player and `lanterns` waves of root spokes (Thornveil, sim/rootAttacks.ts);
+ * `bellThrow` flings the bell down a strip and drags it back, `resonance` strikes the room in alternating bands and `hush`
+ * warns the whole floor but for one opening (Morvane, sim/bellAttacks.ts).
  */
 export type AttackKind =
   | 'swipe' | 'lunge' | 'volley' | 'slam' | 'summon' | 'dive' | 'explode' | 'radial' | 'spiral' | 'rootSlam' | 'vineSweep'
   | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay' | 'charge' | 'prism' | 'glyph' | 'implode' | 'bubble' | 'cut' | 'sever'
-  | 'reel' | 'mend' | 'rootwall' | 'bough' | 'rootHunt' | 'lanterns';
+  | 'reel' | 'mend' | 'rootwall' | 'bough' | 'rootHunt' | 'lanterns' | 'bellThrow' | 'resonance' | 'hush';
 /** Attacks of a body at arm's length: a wall in between stops them, and none is begun through one (docs/specs/FAIR_COMBAT.md §2). */
 export const SHELTERED_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>(['swipe', 'slam', 'implode', 'explode']);
 /** Attacks that cross the room from their owner: begun outside the screen, they get a mark at its edge (FAIR_COMBAT.md §3). */
 export const TRAVELLING_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>([
-  'volley', 'lunge', 'dive', 'charge', 'beamSweep', 'vineSweep', 'prism', 'cut', 'radial', 'spiral', 'ringWave', 'bough', 'rootHunt', 'lanterns',
+  'volley', 'lunge', 'dive', 'charge', 'beamSweep', 'vineSweep', 'prism', 'cut', 'radial', 'spiral', 'ringWave', 'bough', 'rootHunt', 'lanterns', 'bellThrow', 'resonance', 'hush',
 ]);
 export type TokenType = 'melee' | 'ranged' | 'none';
 export type EnemyShape =
@@ -103,7 +105,7 @@ export interface AttackDef {
   damage: number;
   /** Swipe reach, slam/explosion radius, lunge distance, a bough's length. */
   radius: number;
-  /** Full width of a `bough`'s strip (m). */
+  /** Full width of the strip of a `bough` or a `bellThrow` (m). */
   width?: number;
   arcDeg: number;
   token: TokenType;
@@ -321,10 +323,14 @@ export const ENEMIES: EnemyDef[] = [
     cost: 0, gold: 140, color: 0x2a3640, accent: 0x9fffe0, flying: false, preferredRange: [3, 9], knockbackResist: 1,
     boss: { rules: 'morvane' },
     attacks: [
-      { id: 'atk.bell_toll', kind: 'ringWave', minRange: 0, maxRange: 22, telegraph: 1.0, active: 1.6, recovery: 1.2, cooldown: 5, damage: 14, radius: 21, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true, echo: true,
+      { id: 'atk.bell_toll', kind: 'ringWave', minRange: 0, maxRange: 22, telegraph: 1.0, active: 1.6, recovery: 1.1, cooldown: 5.5, damage: 14, radius: 21, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true, echo: true,
         wave: { speed: 6.5, width: 0.75, maxRadius: 21, gaps: 3, gapDeg: 36, count: 3, interval: 0.75, stun: 0 } },
-      { id: 'atk.clapper_swing', kind: 'swipe', minRange: 0, maxRange: 4.2, telegraph: 0.75, active: 0.15, recovery: 0.9, cooldown: 2.8, damage: 20, radius: 4.3, arcDeg: 150, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true },
-      { id: 'atk.bell_drop', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 4.8, damage: 18, radius: 2.4, arcDeg: 0, token: 'none', weight: 2, repeats: 2, phases: [1, 2, 3], strikeElement: null, echo: true },
+      { id: 'atk.clapper_swing', kind: 'swipe', minRange: 0, maxRange: 4.2, telegraph: 0.75, active: 0.15, recovery: 0.9, cooldown: 2.8, damage: 20, radius: 4.3, arcDeg: 150, token: 'none', weight: 3, near: 2, phases: [1, 2, 3] },
+      { id: 'atk.bell_throw', kind: 'bellThrow', minRange: 2.5, maxRange: 12, telegraph: 1.0, active: 1.0, recovery: 0.9, cooldown: 6, damage: 20, radius: 11, width: 2.2, arcDeg: 0, token: 'none', weight: 2, far: 1.5, phases: [1, 2, 3] },
+      { id: 'atk.resonance', kind: 'resonance', minRange: 0, maxRange: 22, telegraph: 1.45, active: 2.2, recovery: 0.8, cooldown: 11, damage: 15, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3] },
+      { id: 'atk.hush', kind: 'hush', minRange: 0, maxRange: 30, telegraph: 2.8, active: 1.4, recovery: 2.2, cooldown: 20, damage: 24, radius: 21, arcDeg: 0, token: 'none', weight: 12, phases: [3], exposesCore: true,
+        wave: { speed: 5.5, width: 1.8, maxRadius: 21, gaps: 1, gapDeg: 52, count: 1, interval: 0, stun: 0 } },
+      { id: 'atk.bell_drop', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 4.8, damage: 18, radius: 2.4, arcDeg: 0, token: 'none', weight: 1.4, repeats: 2, phases: [1, 2, 3], strikeElement: null, echo: true },
       { id: 'atk.drowned_chorus', kind: 'summon', minRange: 0, maxRange: 22, telegraph: 1.1, active: 0.1, recovery: 1.0, cooldown: 12, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2, summonId: 'enemy.lamplighter', summonCount: 2, phases: [2, 3] },
       { id: 'atk.tide_ring', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 0.8, active: 0.1, recovery: 1.0, cooldown: 6, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [2, 3],
         projectile: { speed: 6, radius: 0.36, count: 16, spreadDeg: 360, life: 4, color: 0x9fffe0 } },

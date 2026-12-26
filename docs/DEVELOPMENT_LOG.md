@@ -2,6 +2,20 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-26 — Boss identity: Morvane
+
+Where Thornveil asks where you stand, Morvane asks when you move (`docs/enemy-boss-overhaul/MORVANE.md`).
+
+- **The toll is a phrase**, one per phase, in two voices: slow and thick, fast and thin. The gaps walk one way, the first is already open in the warning ring, and two tolls that meet open at the same angle.
+- **The bell on its chain** flies down a strip, hangs there, and comes back along it. **The resonance** strikes the room in alternating bands on a beat. **The hush** holds the bell still, warns the whole floor but for one opening, and lets one great toll go.
+- The clapper is bare only while the bell sounds, while it is away and after the hush. Health is unchanged; Carillons are unchanged.
+- Looks: a drawing per voice inside the exact band, the real bell leaving the back, water standing up in the bands. Warnings that cover much of the room are now drawn dimmer inside, with the same outline.
+- Sound: two notes of one bell, the music falling away for the hush, a voice per blow and an ending.
+
+**Verified:** type check clean; 1,609 unit tests (10 opt-in skipped); benchmark 12/12; draw budget on Low (51 of 180) and Medium (68 of 195) in phase 3; soak over 18 floor visits with no growth; the keyboard flow (22 checks); a full autopilot run (8/8); the fight measured before and after and filmed.
+
+**Not verified:** no sound has been heard by a person; no real player has fought Morvane; a real GPU.
+
 ## 2026-12-26 — Boss identity: Thornveil
 
 **Status: Implemented, awaiting the owner's play.** First of the three quality standards of the enemy and boss overhaul. Audit: `docs/enemy-boss-overhaul/FULL_COMBAT_AUDIT.md`; spec, results and scores: `THORNVEIL.md`.

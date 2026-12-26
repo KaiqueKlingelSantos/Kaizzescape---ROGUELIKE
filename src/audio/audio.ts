@@ -1,8 +1,8 @@
-import { BOSS_VOICES } from './bossVoices';
+import { BOSS_VOICES, morvaneToll } from './bossVoices';
 import { THREAT_BEAMS, THREAT_SOUNDS } from './threatSounds';
 import type { Matter } from '../data/threatVfx';
 import { BLAST_SOUNDS, GATHER, type Voices } from './blastSounds';
-import type { PickupKind, TraitEventKind } from '../sim/types';
+import type { PickupKind, TraitEventKind, WaveVoice } from '../sim/types';
 import type { PropMaterial } from '../data/props';
 import type { ElementId } from '../data/elements';
 import { BLAST } from '../data/blastVfx';
@@ -111,6 +111,15 @@ export class AudioEngine {
     this.musicBus.gain.setTargetAtTime(v.music * 0.55, t, 0.05);
     this.sfxBus.gain.setTargetAtTime(v.sfx * 0.9, t, 0.05);
     this.uiBus.gain.setTargetAtTime(v.ui * 0.8, t, 0.05);
+  }
+
+  /** The music falls almost silent for `seconds`, then comes back with the blow. */
+  hushMusic(seconds: number): void {
+    if (!this.ctx) return;
+    const g = this.musicBus.gain, t = this.ctx.currentTime, full = this.volumes.music * 0.55;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(full * 0.06, t, 0.22);
+    g.setTargetAtTime(full, t + seconds, 0.12);
   }
 
   setMusic(state: MusicState, rootMidi = 50, bpm = 92): void {
@@ -527,7 +536,8 @@ export class AudioEngine {
    * Bell toll for each expanding ring wave: a struck bell (inharmonic partials, long decay). The boss
    * bell is a fifth lower and louder. Voice-limited so overlapping peals never stack into noise.
    */
-  bellToll(boss: boolean): void {
+  bellToll(boss: boolean, voice?: WaveVoice): void {
+    if (voice) { if (this.allow(`bell:${voice}`, 3, 0.2, 1.2)) morvaneToll(this.voicesOfSpells, voice); return; }
     if (!this.allow('bell', 2, 0.25, 1.6)) return;
     const f = boss ? 98 : 147;
     for (const [i, r] of [1, 2.01, 2.76, 4.07].entries()) {

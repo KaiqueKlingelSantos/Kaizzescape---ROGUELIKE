@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { World } from '../../sim/world';
 import type { ParticleSystem } from '../particles';
 import type { ThreatView } from '../threatView';
+import { MorvaneStage } from './morvaneStage';
 import { ThornveilStage } from './thornveilStage';
 
 /** What a boss brings to its arena besides its own body (docs/enemy-boss-overhaul/): drawn from the simulation, never read by it. */
@@ -25,6 +26,7 @@ export interface StageTools {
 export function bossStageFor(t: StageTools): BossStage | null {
   switch (t.world.biome.bossId) {
     case 'enemy.warden': return new ThornveilStage(t);
+    case 'enemy.morvane': return new MorvaneStage(t);
     default: return null;
   }
 }

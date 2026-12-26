@@ -11,6 +11,7 @@ import { canReach, hasLineOfSight, moveActor, slideAlongWalls, touchesStrip } fr
 import { hitPropsArc, hitPropsCircle, hitPropsSegment, shatterPropsAround } from './props';
 import { DMG_NO_STATUS, TEAM_ENEMY, type Actor, type AIState } from './types';
 import type { World } from './world';
+import { breakHush, dragBell, phraseTime, planHush, planPhrase, startPhrase, startResonance } from './bellAttacks';
 import { startLanterns, startRootHunt } from './rootAttacks';
 import { length } from '../core/math';
 
@@ -281,6 +282,7 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
       ai.sweep = atk.kind === 'vineSweep' && world.rngAi.next() < 0.5 ? -1 : 1;
       world.events.emit('telegraph', { ...base, kind: 'cone', radius: atk.radius, arcDeg: atk.arcDeg, actorId: 0, sweep: ai.sweep });
       break;
+    case 'bellThrow':
     case 'bough':
       // It falls from him through where the player stood, up to its length or the first wall.
       ai.reach = rayReach(world, a.x, a.y, ang, atk.radius);
@@ -313,7 +315,21 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
       ai.extraTelegraphs = n - 1;
       break;
     }
-    case 'ringWave': world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 1.1 }); break;
+    case 'ringWave': {
+      const toll = a.def?.boss?.rules === 'morvane' ? { gaps: planPhrase(world, a, atk), gapHalf: (atk.wave!.gapDeg * Math.PI) / 360 } : null;
+      world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + (toll ? 1.6 : 1.1), ...toll });
+      break;
+    }
+    case 'resonance':
+      startResonance(world, a, atk, ai.timer);
+      world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 0.8 });
+      break;
+    case 'hush': {
+      // Everything the wave will reach but the opening.
+      const gap = planHush(world, a), open = atk.wave!.gapDeg;
+      world.events.emit('telegraph', { ...base, actorId: 0, kind: 'cone', radius: atk.wave!.maxRadius, angle: gap + Math.PI, arcDeg: 360 - open, wide: true });
+      break;
+    }
     case 'implode':
       // The filling circle is the burst; the ring right after it marks the pull.
       world.events.emit('telegraph', { ...base, kind: 'circle', radius: atk.radius });
@@ -434,7 +450,8 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
   const atk = ai.attack!;
   ai.state = 'active';
   // A charge ends when its path does.
-  ai.timer = atk.kind === 'charge' ? Math.min(atk.active, ai.reach / ENEMY_RULES.chargeSpeed + 0.15) : atk.active;
+  ai.timer = atk.kind === 'charge' ? Math.min(atk.active, ai.reach / ENEMY_RULES.chargeSpeed + 0.15)
+    : atk.kind === 'ringWave' && ruleState(a).phrase.length ? phraseTime(a.phase) : atk.active;
   ai.emitTimer = 0;
   ai.emitAngle = Math.atan2(ai.dirY, ai.dirX);
   const baseAngle = ai.emitAngle;
@@ -466,7 +483,8 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
     case 'radial': spawnEnemyProjectiles(world, a, atk, baseAngle, 360); break;
     case 'summon': summonMinions(world, a, atk); break;
     case 'ringWave':
-      startRingWaves(world, a, atk, enemyPacket(a, atk));
+      if (ruleState(a).phrase.length) startPhrase(world, a, atk);
+      else startRingWaves(world, a, atk, enemyPacket(a, atk));
       if (atk.echo) recordMark(a, 'ring', a.x, a.y, 1.4);
       break;
     case 'wall': {
@@ -506,6 +524,8 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       landCut(world, a, atk, x1, y1);
       break;
     }
+    case 'hush': breakHush(world, a, atk); break;
+    case 'bellThrow':
     case 'bough': {
       const x1 = a.x + ai.dirX * ai.reach;
       const y1 = a.y + ai.dirY * ai.reach;
@@ -514,6 +534,7 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       hitPropsSegment(world, a.x, a.y, x1, y1, atk.width! / 2, atk.damage, []);
       world.events.emit('lineStrike', { x: a.x, y: a.y, angle: baseAngle, length: ai.reach, width: atk.width!, by: a.def!.id });
       world.events.emit('shake', { trauma: 0.35 });
+      if (atk.kind === 'bellThrow') dragBell(world, a, atk);
       break;
     }
     case 'rootHunt': startRootHunt(world, a, atk); break;

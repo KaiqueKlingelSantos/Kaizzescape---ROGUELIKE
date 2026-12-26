@@ -1,3 +1,4 @@
+import type { Toll } from './bellAttacks';
 import type { SynergyEffects } from '../data/synergies';
 import type { ElementId, ReactionId, StatusId } from '../data/elements';
 import { STATUS_IDS } from '../data/elements';
@@ -68,6 +69,9 @@ export interface AIState {
 export interface RuleState {
   /** Morvane: recent impacts (ring wave origins and ground strikes) for the echo replay. */
   marks: Array<{ kind: 'strike' | 'ring'; x: number; y: number; radius: number }>;
+  /** Morvane: the phrase being tolled and where the hush opens (rad). */
+  phrase: Toll[];
+  hush: number;
   /** Echo Thief: Echoes held, and the time left before it escapes with them. */
   held: number;
   escapeTimer: number;
@@ -251,7 +255,11 @@ export interface RingWave {
   packet: DamagePacket;
   hit: boolean;
   color: number;
+  /** Morvane's tolls: how the wave looks and sounds (a Carillon's have none). */
+  voice?: WaveVoice;
 }
+
+export type WaveVoice = 'low' | 'high' | 'hush';
 
 export interface Actor {
   id: number;
@@ -542,6 +550,11 @@ export interface TelegraphShape {
   sweep?: 1 | -1;
   /** Walls stop this attack: the shape is drawn only where it can reach. */
   sheltered?: boolean;
+  /** A ring broken where the first wave will open (rad), and each opening's half-width. */
+  gaps?: number[];
+  gapHalf?: number;
+  /** Covers much of the room: its outline is as strong as ever, its inside kept dim so that what stands in it is still seen. */
+  wide?: boolean;
 }
 
 export interface BeamSegment {
@@ -632,7 +645,11 @@ export interface SimEvents {
   /** Tiles (map indices) about to turn into hazards: rendered as a pulsing warning. */
   arenaWarning: { room: number; tiles: number[]; duration: number };
   /** A ring wave started (presentation reads the live wave from `world.waves`). */
-  ringWave: { id: number; x: number; y: number; color: number; heavy: boolean };
+  ringWave: { id: number; x: number; y: number; color: number; heavy: boolean; voice?: WaveVoice };
+  /** Morvane's bell has landed `length` m away on its chain and comes back in `back` s. */
+  bellThrow: { actorId: number; x: number; y: number; angle: number; length: number; back: number };
+  /** Morvane holds the bell still for `seconds`, then lets the last toll go; `gap` (rad) is where its wave opens. */
+  hush: { actorId: number; x: number; y: number; gap: number; state: 'still' | 'toll'; seconds: number };
   /** An enemy beam segment this tick (sweeping lantern light, fire jets, vine sweeps). */
   /** `tint`: draw the rim in `color` (Your Echo's copies) instead of the hostile magenta; the core stays dark. */
   enemyBeam: { x0: number; y0: number; x1: number; y1: number; color: number; width: number; by: string; tint?: boolean; /** Radians to each side of a sweeping beam that it also hits: it opens with the distance. */ spread?: number };

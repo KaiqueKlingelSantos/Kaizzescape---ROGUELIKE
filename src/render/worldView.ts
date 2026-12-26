@@ -342,7 +342,8 @@ export class WorldView {
     s.push(ev.on('enemyBeam', (b) => this.threats.beam(b, w.time)));
     s.push(ev.on('ringWave', (e) => {
       this.fx.shockwave(e.x, e.y, 1.4, e.color, true, false, false);
-      this.r.iso.addTrauma(0.12);
+      if (e.voice) this.entities.toll(e.voice);
+      this.r.iso.addTrauma(e.voice === 'high' ? 0.05 : e.voice === 'hush' ? 0.3 : 0.12);
     }));
     s.push(ev.on('echoStolen', (e) => {
       // Motes leave the player and stream to the thief (where the echoes now are).

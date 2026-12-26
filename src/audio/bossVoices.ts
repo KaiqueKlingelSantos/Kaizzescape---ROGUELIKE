@@ -1,4 +1,5 @@
 import type { AttackKind } from '../data/enemies';
+import type { WaveVoice } from '../sim/types';
 import type { Voices } from './blastSounds';
 
 /**
@@ -32,6 +33,28 @@ const lamp = (v: Voices, f: number, gain: number, delay = 0, s = 1.1): void => {
   v.tone(f * 2.76, s * 0.4, { gain: gain * 0.35, delay, attack: 0.002 });
 };
 
+/** A cracked bell: its hum, strike note and partials, a little out of true. */
+const bronze = (v: Voices, f: number, gain: number, s: number, delay = 0, attack = 0.004): void => {
+  for (const [i, r] of [0.5, 1, 1.19, 2.03, 2.76].entries()) v.tone(f * r, s / (1 + i * 0.45), { gain: (gain * (i === 1 ? 1 : 0.55)) / (1 + i * 0.4), delay, attack });
+};
+/** Links running over iron, faster as it goes. */
+const links = (v: Voices, s: number, gain: number, n = 9): void => {
+  for (let i = 0; i < n; i++) v.hiss(0.035, { gain: gain * (0.6 + (0.4 * i) / n), type: 'bandpass', freq: 2100 + ((i * 613) % 1300), q: 6, delay: s * (i / n) ** 0.8 });
+};
+/** Black water heaving somewhere under the floor. */
+const depths = (v: Voices, s: number, gain: number, from: number, to: number): void => {
+  v.hiss(s, { gain, type: 'lowpass', freq: from, endFreq: to, attack: s * 0.6 });
+};
+
+/** Morvane's three notes: the low toll and the high one are the same bell struck in two places, the hush is all of it. */
+export function morvaneToll(v: Voices, voice: WaveVoice): void {
+  if (voice === 'high') { bronze(v, 294, 0.07, 1.1); v.hiss(0.05, { gain: 0.07, type: 'bandpass', freq: 3400, q: 2 }); return; }
+  const last = voice === 'hush';
+  bronze(v, last ? 73.5 : 98, last ? 0.16 : 0.11, last ? 4.2 : 2.3);
+  v.tone(last ? 37 : 49, last ? 2.6 : 1.2, { gain: last ? 0.2 : 0.12, endFreq: last ? 31 : 44, attack: 0.01 });
+  v.hiss(last ? 1.8 : 0.7, { gain: last ? 0.14 : 0.07, type: 'lowpass', freq: 520, endFreq: 110, attack: 0.02 });
+}
+
 export const BOSS_VOICES: Readonly<Record<string, BossVoice>> = {
   'enemy.warden': {
     warn: {
@@ -59,5 +82,32 @@ export const BOSS_VOICES: Readonly<Record<string, BossVoice>> = {
     },
     /** One lamp goes out as each wave lands: the count is heard falling. */
     count(v, left) { if (left < 3) { lamp(v, [440, 523, 659][left], 0.06, 0, 0.7); v.hiss(0.14, { gain: 0.07, type: 'highpass', freq: 2600, endFreq: 1200, delay: 0.05 }); } },
+  },
+  'enemy.morvane': {
+    warn: {
+      ringWave: (v, s) => { depths(v, s, 0.08, 140, 380); bronze(v, 98, 0.018, s, 0, s * 0.8); },
+      swipe: (v, s) => { links(v, s, 0.05, 5); v.hiss(s, { gain: 0.07, type: 'bandpass', freq: 240, endFreq: 620, q: 1.4, attack: s * 0.8 }); },
+      bellThrow: (v, s) => { links(v, s, 0.09, 13); v.tone(62, s, { wave: 'sawtooth', gain: 0.05, endFreq: 104, filter: 420, attack: s * 0.7 }); },
+      // The bands hum before they stand: two tones a hair apart, so the beat between them quickens.
+      resonance: (v, s) => { v.tone(110, s, { gain: 0.08, endFreq: 116, attack: s * 0.5 }); v.tone(112, s, { gain: 0.08, endFreq: 124, attack: s * 0.5 }); depths(v, s, 0.1, 120, 460); },
+      // Almost nothing: one held breath, and drops.
+      hush: (v, s) => { v.tone(55, s, { gain: 0.05, endFreq: 52, attack: s * 0.4 }); for (let i = 0; i < 5; i++) v.tone(1500 - i * 130, 0.09, { gain: 0.03, endFreq: 900, delay: s * (0.12 + i * 0.17) }); },
+      rootSlam: (v, s) => { links(v, s, 0.06, 6); depths(v, s, 0.1, 300, 120); },
+      summon: (v, s) => { depths(v, s, 0.12, 180, 620); for (const [i, f] of [147, 175, 220].entries()) v.tone(f, s, { wave: 'triangle', gain: 0.025, endFreq: f * 0.97, delay: i * 0.08, attack: s * 0.5 }); },
+      radial: (v, s) => v.hiss(s, { gain: 0.11, type: 'bandpass', freq: 900, endFreq: 260, q: 1.2, attack: s * 0.7 }),
+      // The same peal heard backward, from far off.
+      echoReplay: (v, s) => { bronze(v, 147, 0.03, s, 0, s * 0.85); bronze(v, 98, 0.03, s, 0.05, s * 0.9); },
+    },
+    phase(v, phase) {
+      bronze(v, phase === 2 ? 98 : 73.5, 0.13, 3);
+      depths(v, 1.8, 0.2, 700, 120);
+      links(v, 0.9, 0.06, 10);
+    },
+    fall(v) {
+      // The bell rings by itself, once, with no crack in it; then the water goes down.
+      bronze(v, 147, 0.12, 5, 0.75);
+      v.tone(294, 4, { gain: 0.05, delay: 0.75, attack: 0.004 });
+      v.hiss(2.8, { gain: 0.16, type: 'lowpass', freq: 900, endFreq: 80, delay: 0.3, attack: 0.4 });
+    },
   },
 };

@@ -26,6 +26,10 @@ uniform float uStripes;
 uniform float uTime;
 uniform float uSoft;
 uniform float uBand;             // a ring's inner edge, share of the radius
+uniform float uInside;           // how strong the inside is drawn
+uniform float uGapCount;         // a ring broken where the wave it announces will open: evenly spaced, the first at uGap
+uniform float uGap;
+uniform float uGapHalf;
 uniform float uSheltered;
 uniform float uSweep;             // 1 or -1: a beam will run across the cone this way; 0: it lands all at once
 uniform vec4 uReach[16];      // 64 directions, 4 to a vector: how far the attack gets before a wall (share of the radius)
@@ -56,6 +60,10 @@ void main() {
     fill = step((p.x + 1.0) * 0.5, uProgress);
   } else {                      // ring: angular sweep around the actor (support rings are a thin band)
     inside = step(uBand, d) * step(d, 1.0);
+    if (uGapCount > 0.5) {
+      float g = abs(mod((atan(-p.y, p.x) - uGap) * uGapCount + 3.14159265, 6.2831853) - 3.14159265);
+      inside *= step(uGapHalf * uGapCount, g);
+    }
     float ang = (atan(p.y, p.x) + 3.14159265) / 6.2831853;
     edge = inside;
     fill = step(ang, uProgress);
@@ -66,9 +74,9 @@ void main() {
   }
   if (inside < 0.5) discard;
   float stripes = uStripes > 0.5 ? step(0.5, fract((p.x + p.y) * 4.0 - uTime * 2.0)) * 0.5 + 0.5 : 1.0;
-  float a = (edge * 0.95 + (fill * 0.42 * stripes + 0.1) * (1.0 - uLanded)) * uAlpha * (uSoft > 0.5 ? 0.55 : 1.0);
+  float a = (edge * 0.95 + (fill * 0.42 * stripes + 0.1) * uInside * (1.0 - uLanded)) * uAlpha * (uSoft > 0.5 ? 0.55 : 1.0);
   // The fill does not add to the outline: where both met, its bloom whited out whoever stood there as the blow landed.
-  gl_FragColor = vec4(uColor * (0.6 + edge * 0.8 + fill * 0.5 * (1.0 - edge)), a);
+  gl_FragColor = vec4(uColor * (0.6 + edge * 0.8 + fill * 0.5 * uInside * (1.0 - edge)), a);
 }`;
 
 /** Threat telegraphs: hot red (colorblind: yellow-white with stripes). */
@@ -91,6 +99,9 @@ const SUPPORT_CB = new THREE.Color(0.35, 0.6, 0.95);
 export const RING_BAND = { share: 0.22, meters: 0.35, support: 0.05 } as const;
 export const ringInner = (radius: number, support: boolean): number =>
   1 - (support ? RING_BAND.support : Math.min(RING_BAND.share, RING_BAND.meters / Math.max(0.01, radius)));
+
+/** The inside of a warning that covers much of the room, against that of any other: at full strength it washed the whole screen. */
+const WIDE_INSIDE = 0.42;
 
 /** Seconds the outline lingers after the blow. */
 const LINGER = 0.1;
@@ -126,7 +137,7 @@ export class TelegraphView {
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.NormalBlending,
-      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uLanded: { value: 0 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 }, uSweep: { value: 0 }, uBand: { value: 0.78 }, uSheltered: { value: 0 }, uReach: { value: new Float32Array(REACH_DIRS).fill(1) } },
+      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uLanded: { value: 0 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 }, uSweep: { value: 0 }, uBand: { value: 0.78 }, uInside: { value: 1 }, uGapCount: { value: 0 }, uGap: { value: 0 }, uGapHalf: { value: 0 }, uSheltered: { value: 0 }, uReach: { value: new Float32Array(REACH_DIRS).fill(1) } },
     });
     const mesh = new THREE.Mesh(geo, mat);
     // Telegraphs draw after every player effect (particles 10, transients 0): a spell never covers a threat (§8).
@@ -160,6 +171,9 @@ export class TelegraphView {
     u.uBand.value = ringInner(shape.radius, support);
     u.uSheltered.value = shape.sheltered ? 1 : 0;
     u.uSweep.value = shape.sweep ?? 0;
+    u.uInside.value = shape.wide ? WIDE_INSIDE : 1;
+    u.uGapCount.value = shape.gaps?.length ?? 0;
+    if (shape.gaps?.length) { u.uGap.value = shape.gaps[0] - shape.angle; u.uGapHalf.value = shape.gapHalf ?? 0; }
     (u.uColor.value as THREE.Color).copy(support ? (this.colorblind ? SUPPORT_CB : SUPPORT) : this.colorblind ? THREAT_CB : THREAT);
     this.live.push({ id: shape.id, mesh, shape: { ...shape }, elapsed: 0, flash: 0, tracedX: NaN, tracedY: NaN });
     this.place(this.live[this.live.length - 1], shape.x, shape.y);

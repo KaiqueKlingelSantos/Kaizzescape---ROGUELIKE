@@ -95,7 +95,15 @@ export const BOSS_PRESENCE: Readonly<Record<string, BossPresence>> = {
     stance: [{ lean: 0.02 }, { lean: 0.07, side: 0.03, ...arms(-0.05, 0.08) }, { lean: 0.12, side: -0.04, y: -0.05, ...arms(-0.12, 0.16) }],
     rise: { lean: -0.24, y: 0.14, ...arms(-0.7, 0.5) },
     down: { lean: 0.32, side: -0.1, y: -0.2, ...arms(0.4, 0.1) },
+    // Down on its hands while the bell rings once more by itself.
+    end: { time: 1.6, hold: 0.55 },
     acts: {
+      // One hand takes the bell by its lip and slings it over the shoulder; the chain drags the giant after it.
+      bellThrow: [{ lean: -0.2, side: -0.14, twist: -0.55, y: 0.06, R: [-2.4, 0, 0.5], L: [0.35, 0, -0.35] }, { lean: 0.31, side: 0.1, twist: 0.5, y: -0.14, R: [-1.2, 0, -0.15], L: [0.45, 0, -0.6] }],
+      // Both palms to the floor: the room answers through them.
+      resonance: [{ lean: -0.12, y: 0.06, ...arms(-0.95, 0.55) }, { lean: 0.33, y: -0.3, ...arms(0.1, 0.45) }],
+      // Holds the bell shut with both arms, folded over its own silence; then lets go of everything.
+      hush: [{ lean: 0.3, y: -0.24, ...arms(-2.2, -0.35, 0.3) }, { lean: -0.3, y: 0.16, ...arms(-0.4, 1.1) }],
       // The whole back throws the bell.
       ringWave: [{ lean: -0.24, y: 0.1, ...arms(-0.35, 0.25) }, { lean: 0.26, y: -0.12, ...arms(0.15, 0.1) }],
       swipe: [{ lean: -0.04, side: -0.08, twist: 0.5, R: [0.4, 0, 0.75], L: [0.1, 0, 0] }, { lean: 0.17, side: 0.07, twist: -0.52, R: [-0.6, 0, -0.35], L: [0.3, 0, -0.3] }],

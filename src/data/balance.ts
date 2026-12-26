@@ -280,6 +280,23 @@ export const BOSS_RULES = {
     /** Delay between replayed strikes, and the telegraph of each replayed strike. */
     echoStagger: 0.3,
     echoTelegraph: 1.0,
+    /** The bell's two voices: speed (m/s), thickness of the wave (m) and share of the toll's damage. */
+    voices: { low: { speed: 4.6, width: 1.25, damage: 1 }, high: { speed: 9, width: 0.5, damage: 0.7 } },
+    /** One phrase per phase: when each toll sounds (s) and in which voice. */
+    phrases: [
+      [[0, 'high'], [0.5, 'high'], [1.1, 'low']],
+      [[0, 'high'], [0.6, 'low'], [1.7, 'high'], [2.2, 'high'], [2.9, 'low']],
+      [[0, 'low'], [1.1, 'high'], [2.3, 'high'], [2.8, 'high'], [3.4, 'low']],
+    ] as ReadonlyArray<ReadonlyArray<readonly [at: number, voice: 'low' | 'high']>>,
+    /** The gaps walk this far per toll; a high toll that catches a low one within `reach` m opens where that one does. */
+    turnDeg: 30,
+    reach: 16,
+    /** The bell lies at the end of its chain for `back` s, then comes back for this much damage. */
+    chain: { back: 0.9, damage: 14 },
+    /** Bands of the resonance (m), the time between two beats (s) and how many there are (one more in phase 3). */
+    resonance: { band: 2.4, beat: 1.05, beats: 3 },
+    /** The hush opens `nearDeg` to `farDeg` to one side of the player; the first comes `after` s into phase 3. */
+    hush: { nearDeg: 50, farDeg: 110, after: 4 },
   },
   waxTwins: {
     /** Both twins must be put out within this many seconds of each other. */

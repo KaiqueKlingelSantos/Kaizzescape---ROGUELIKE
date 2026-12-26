@@ -12,7 +12,7 @@ import { ENEMIES } from '../data/enemies';
 import { getEvent } from '../data/events';
 import { getRelic } from '../data/relics';
 import { getSigil, RARITIES, type Rarity } from '../data/sigils';
-import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
+import { type WaveVoice, TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
 import type { World } from '../sim/world';
 import { applyActorShader, createActorUniforms, setActorShaderTime, type ActorUniforms } from './actorShader';
 import { buildEventPlace, settleAnswer, type EventPlace } from './eventPlaces';
@@ -29,6 +29,7 @@ import { attackSquash, breath, castPose, flashLeft, flinchCurve, flinchStrength,
 import { ECHO_POSES, gaitOf, type BossPresence } from '../data/bossPresence';
 import { BossPoser, deathFade, type ActInput } from './bossPoser';
 import { CreatureMotion, type MotionInput } from './creatureMotion';
+import { poseMorvane } from './bosses/morvaneStage';
 import { poseThornveil } from './bosses/thornveilPose';
 import { disposeRig, disposeTree } from './dispose';
 
@@ -79,6 +80,8 @@ interface ActorView {
   grown: number;
   lamps: number;
   lampLight: Float32Array;
+  /** Morvane: the side its next toll throws the bell to. */
+  tollSide: number;
   gearSpeed: number;
   /**
    * C8: Thornveil's cage opening (0–1, eased), the Lantern Stag's lantern sputter (s left
@@ -256,6 +259,16 @@ export class EntityView {
     if (v) v.lamps = left;
   }
 
+  /** Morvane's back throws the bell, to the other side each time. */
+  toll(voice: WaveVoice): void {
+    for (const v of this.actors.values()) {
+      if (v.actor.def?.boss?.rules !== 'morvane' || !v.motion) continue;
+      v.tollSide = -v.tollSide;
+      const k = voice === 'high' ? 1.5 : 2.6;
+      v.motion.knock(k * 0.55, k * v.tollSide);
+    }
+  }
+
   private create(a: Actor, world: World): ActorView {
     const isPlayer = a.id === world.player.id;
     const echo = a.def?.shape === 'echo', authored = isPlayer || echo ? this.heroBody(a) : null;
@@ -298,7 +311,7 @@ export class EntityView {
       rallyRing = new THREE.Mesh(this.rallyGeo, new THREE.MeshBasicMaterial({ color: a.def.accent, transparent: true, opacity: 0.28, depthWrite: false }));
       this.group.add(rallyRing);
     }
-    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, grown: 0.3, lamps: 3, lampLight: new Float32Array(3), gearSpeed: 0.6, cage: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, deathHold: 0, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
+    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, grown: 0.3, lamps: 3, lampLight: new Float32Array(3), tollSide: 1, gearSpeed: 0.6, cage: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, deathHold: 0, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
       accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, blowX: 0, blowY: 0, blow: 0, blowT: 99, blowColor: 0xffffff, dazed: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
       animator: authored ? new HeroAnimator(authored, a.id, { gait: GAITS[this.heroTemplate!.entry.hero], hover: HOVERS[this.heroTemplate!.entry.hero] }) : null,
       poser: authored && echo ? new BossPoser(ECHO_POSES) : null, lastAct: '',
@@ -761,6 +774,7 @@ export class EntityView {
       rig.parts.cageL.rotation.y = -v.cage * CAGE_OPEN;
       rig.parts.cageR.rotation.y = v.cage * CAGE_OPEN;
     }
+    if (a.def?.boss?.rules === 'morvane') poseMorvane(rig, walk, a.alive, ai);
     if (rig.parts.growth) poseThornveil(rig, v, a.alive, a.phase, ai, dt, flash > 0);
     // Lantern Stag (C8): the lantern sways as it walks, brightens through a Mend's windup and sputters when a Mend is
     // interrupted (dims for a moment; the sparks come from worldView).

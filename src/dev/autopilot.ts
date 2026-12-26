@@ -174,9 +174,9 @@ export class Autopilot {
     }
     for (const a of w.actors) {
       if (!a.alive || a.team !== TEAM_ENEMY || a.ai?.state !== 'windup' || !a.ai.attack) continue;
-      const reach = a.ai.attack.kind === 'radial' || a.ai.attack.kind === 'volley' || a.ai.attack.kind === 'lanterns' || a.ai.attack.kind === 'rootHunt' ? 0 : a.ai.attack.radius + a.radius + 0.6;
+      const reach = a.ai.attack.kind === 'radial' || a.ai.attack.kind === 'volley' || a.ai.attack.kind === 'lanterns' || a.ai.attack.kind === 'rootHunt' || a.ai.attack.kind === 'hush' ? 0 : a.ai.attack.radius + a.radius + 0.6;
       if (Math.hypot(a.x - p.x, a.y - p.y) > reach) continue;
-      away(a.x, a.y, a.ai.attack.kind === 'lunge' || a.ai.attack.kind === 'dive' || a.ai.attack.kind === 'bough', a.ai.timer < 0.25);
+      away(a.x, a.y, a.ai.attack.kind === 'lunge' || a.ai.attack.kind === 'dive' || a.ai.attack.kind === 'bough' || a.ai.attack.kind === 'bellThrow', a.ai.timer < 0.25);
       return;
     }
   }

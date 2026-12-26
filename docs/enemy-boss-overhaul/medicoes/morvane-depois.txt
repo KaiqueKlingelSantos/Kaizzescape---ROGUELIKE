@@ -1,0 +1,12 @@
+Morvane, the Drowned Bellringer · 8/8 won in 240 s · 62 s a fight (19 / 20 / 23 by phase)
+  17.8 attacks a minute, 3 % repeat the one before · core open 29 % · resting 36 % · walking 5 % · longest quiet 1.1 s
+    bell_toll          22 % of attacks  hits 0.52 each    30 damage a fight
+    clapper_swing       3 % of attacks  hits 0.00 each     0 damage a fight
+    bell_throw         24 % of attacks  hits 0.00 each     0 damage a fight
+    resonance          12 % of attacks  hits 0.00 each     0 damage a fight
+    hush                4 % of attacks  hits 0.83 each    15 damage a fight
+    bell_drop          18 % of attacks  hits 0.12 each     7 damage a fight
+    drowned_chorus      8 % of attacks  hits 0.00 each     0 damage a fight
+    tide_ring           5 % of attacks  hits 0.13 each     1 damage a fight
+    echo_knell          3 % of attacks  hits 1.00 each    10 damage a fight
+    (others, ground)  388 hits, 170 damage a fight

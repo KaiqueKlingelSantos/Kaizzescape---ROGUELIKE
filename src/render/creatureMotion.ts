@@ -57,6 +57,8 @@ class Spring {
   private vx = 0;
   private vz = 0;
 
+  push(x: number, z: number): void { this.vx += x; this.vz += z; }
+
   step(dt: number, tx: number, tz: number, stiff: number, damping: number, max: number): void {
     for (let left = dt; left > 1e-6; left -= SPRING_STEP) {
       const h = Math.min(left, SPRING_STEP);
@@ -102,6 +104,8 @@ export class CreatureMotion {
   private lastVx = 0;
   private lastVz = 0;
   private readonly loose = new Spring();
+  /** Holds its loose part still. */
+  steady = false;
   private readonly trail = new Spring();
   private readonly tilt = new Spring();
   private folded = 0;
@@ -260,11 +264,14 @@ export class CreatureMotion {
     this.roll += this.bank;
   }
 
+  /** The loose part is struck: thrown forward (rad/s) and to a side. */
+  knock(ahead: number, side: number): void { this.loose.push(ahead, side); }
+
   private swingLoose(dt: number, i: MotionInput): void {
     const l = this.gait.loose!, c = Math.cos(i.yaw), s = Math.sin(i.yaw), dx = (i.vx - this.lastVx) / dt, dz = (i.vz - this.lastVz) / dt;
     // What the body's push looks like from inside it; the part is thrown the other way.
     const ahead = Math.max(-40, Math.min(40, dx * s + dz * c)), side = Math.max(-40, Math.min(40, dx * c - dz * s));
-    this.loose.step(dt, this.pitch * -0.8 - (ahead * l.give) / l.stiff, this.roll * -0.8 + (side * l.give) / l.stiff, l.stiff, l.damping, l.max);
+    this.loose.step(dt, this.pitch * -0.8 - (ahead * l.give) / l.stiff, this.roll * -0.8 + (side * l.give) / l.stiff, l.stiff, l.damping * (this.steady ? 7 : 1), l.max);
   }
 
   /** Rises and sinks by the clock (nothing holds it), and tips the way it goes. */

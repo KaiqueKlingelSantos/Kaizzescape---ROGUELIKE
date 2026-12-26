@@ -40,7 +40,7 @@ import type { World } from './world';
  *   hesitates after every dash with its core exposed.
  */
 
-function bossRoom(world: World, boss: Actor): Room | null {
+export function bossRoom(world: World, boss: Actor): Room | null {
   return boss.roomIndex >= 0 ? world.floor.rooms[boss.roomIndex] : null;
 }
 
@@ -62,7 +62,11 @@ export function onBossPhase(world: World, boss: Actor): void {
       thornRing(world, room, boss.phase === 2 ? 2 : 3);
       if (boss.phase === boss.def.boss.uproot?.phase) uproot(world, boss);
       break;
-    case 'morvane': if (boss.phase === 2) flood(world, room); break;
+    case 'morvane':
+      if (boss.phase === 2) flood(world, room);
+      // The hush waits until the player has heard the last phrase.
+      else if (boss.phase === 3) boss.ai?.cooldowns.set('atk.hush', world.time + ROOMS.bossTransition + BOSS_RULES.morvane.hush.after);
+      break;
     case 'hemora':
       if (boss.phase === 2) summonAround(world, boss, 'enemy.blood_hound', BOSS_RULES.hemora.hounds);
       else if (boss.phase === 3) raiseMaze(world, room, boss);

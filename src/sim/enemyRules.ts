@@ -26,7 +26,7 @@ import { interruptMend } from './enemyAI';
  */
 export function ruleState(a: Actor): RuleState {
   return (a.rule ??= {
-    marks: [], held: 0, escapeTimer: 0, snuffedAt: -1, puddleTimer: 0, extinguished: false,
+    marks: [], phrase: [], hush: 0, held: 0, escapeTimer: 0, snuffedAt: -1, puddleTimer: 0, extinguished: false,
     latchTimer: 0, drainTimer: 0, latchHp: 0, coag: 0, coagAt: -99, breakReadyAt: 0,
     adopted: a.def?.adopts ?? null, path: [], pathCount: 0, readIndex: 0, readDamage: 0, readId: 0, school: 0, mimic: null, shelves: [],
     linkOwner: 0, linkTimer: 0, linkPulse: 0, charges: 0, echo: null,
