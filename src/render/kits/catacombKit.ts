@@ -38,7 +38,7 @@ export const stone = (g: Geo, seed: number, o: { tone?: number; dust?: number; f
 }), o.crease);
 const bone = (g: Geo, seed: number, tone = 1): Geo => paint(g, surface({ base: mul(BONE, tone), mottle: mul(BONE_DARK, tone), mottleSize: 4.5, seed }), 60);
 /** Poured wax: pale on top, thick and amber where it gathers. */
-const wax = (g: Geo, seed: number, foot = 0.12): Geo => paint(g, surface({ base: WAX, mottle: WAX_DARK, mottleSize: 5, foot: 0x8d7a5a, footHeight: foot, seed }), 70);
+export const wax = (g: Geo, seed: number, foot = 0.12): Geo => paint(g, surface({ base: WAX, mottle: WAX_DARK, mottleSize: 5, foot: 0x8d7a5a, footHeight: foot, seed }), 70);
 const metal = (g: Geo, seed: number, crease = 40): Geo => paint(g, surface({ base: BRONZE, mottle: 0x3a3428, mottleSize: 3, moss: VERDIGRIS, mossCover: 0.55, edge: 0.6, seed }), crease);
 const iron = (g: Geo): Geo => paint(g, surface({ base: IRON, mottle: 0x211f26, edge: 0.6 }));
 const gold = (g: Geo, seed = 1): Geo => paint(g, surface({ base: GOLD, mottle: 0x7a5526, mottleSize: 5, edge: 0.4, seed }));

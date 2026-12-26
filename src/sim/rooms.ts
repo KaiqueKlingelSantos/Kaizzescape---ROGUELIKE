@@ -1,3 +1,4 @@
+import { SECRET_RULES } from '../data/secrets';
 import { stopRain } from './duel';
 import { getPath } from '../data/sigilPaths';
 import { ExploreDirector } from './explore';
@@ -53,6 +54,8 @@ interface Spill { it: Interactable; wait: number; loot: Pick<SimEvents['loot'], 
 
 export class RoomDirector {
   readonly state: RoomRuntime[];
+  /** When a secret wall last answered a blow it could not open to. */
+  private knockedAt = -Infinity;
   /** Fights won on this floor. */
   private fightsCleared = 0;
   /** Last room the player stood in (corridors keep the previous value). */
@@ -649,7 +652,13 @@ export class RoomDirector {
       for (const door of room.doors) {
         if (!door.secret || !door.tiles.some((t) => t.x === tx && t.y === ty)) continue;
         // Never open an exit out of a sealed fight.
-        if (this.state[room.index].phase === 'active') return false;
+        if (this.state[room.index].phase === 'active') {
+          if (w.time - this.knockedAt >= SECRET_RULES.knockGap) {
+            this.knockedAt = w.time;
+            w.events.emit('secretStruck', { x: tx + 0.5, y: ty + 0.5 });
+          }
+          return false;
+        }
         for (const t of door.tiles) w.map.set(t.x, t.y, Tile.DoorOpen);
         w.flow.invalidate();
         w.events.emit('secretRevealed', { x: tx + 0.5, y: ty + 0.5, room: door.toRoom });

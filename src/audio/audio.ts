@@ -1,3 +1,4 @@
+import type { SealVoice } from '../data/secrets';
 import type { ChestVoice } from '../data/chests';
 import { BOSS_VOICES, hemoraParry, hemoraRain, morvaneToll, waxCatches } from './bossVoices';
 import { THREAT_BEAMS, THREAT_SOUNDS } from './threatSounds';
@@ -942,8 +943,60 @@ export class AudioEngine {
     this.tone(this.uiBus, 180, 0.12, { wave: 'square', gain: 0.05, filter: 900 });
   }
 
-  secret(): void {
-    for (const [i, n] of [0, 3, 7, 10, 14].entries()) this.tone(this.uiBus, 523 * Math.pow(2, n / 12), 0.4, { wave: 'sine', gain: 0.05, delay: i * 0.06 });
+  secret(delay = 0): void {
+    for (const [i, n] of [0, 3, 7, 10, 14].entries()) this.tone(this.uiBus, 523 * Math.pow(2, n / 12), 0.4, { wave: 'sine', gain: 0.05, delay: delay + i * 0.06 });
+  }
+
+  /** A blow on a secret wall that stays shut: a knock with room behind it. */
+  hollow(): void {
+    if (!this.allow('hollow', 1, 0.3, 0.5)) return;
+    this.tone(this.sfxBus, 150, 0.1, { wave: 'triangle', gain: 0.14, endFreq: 92 });
+    this.tone(this.sfxBus, 212, 0.42, { wave: 'sine', gain: 0.06, endFreq: 196, delay: 0.02 });
+    this.hiss(this.sfxBus, 0.22, { gain: 0.035, type: 'highpass', freq: 2600, delay: 0.05 });
+  }
+
+  /** Cold air through a joint. */
+  draft(): void {
+    if (!this.allow('draft', 1, 3, 1.8)) return;
+    this.hiss(this.sfxBus, 1.7, { gain: 0.03, freq: 1050, endFreq: 1420, q: 16, attack: 0.7 });
+    this.hiss(this.sfxBus, 1.5, { gain: 0.022, freq: 420, endFreq: 360, q: 2, attack: 0.5 });
+  }
+
+  /** A secret wall coming apart, in time with its pieces (render/secretSeal.ts): the blow, then each world's own way. */
+  secretWall(voice: SealVoice): void {
+    if (!this.allow('secretWall', 1, 0.5, 1.4)) return;
+    const bus = this.sfxBus;
+    this.tone(bus, 128, 0.14, { wave: 'triangle', gain: 0.17, endFreq: 62 });
+    this.hiss(bus, 0.12, { gain: 0.09, freq: 1300, endFreq: 500 });
+    if (voice === 'stone') {
+      // Roots snap, then stones land one after another.
+      for (const t of [0.05, 0.11, 0.15]) this.hiss(bus, 0.05, { gain: 0.09, type: 'highpass', freq: 2400, delay: t });
+      for (const [i, t] of [0.34, 0.42, 0.47, 0.56, 0.63].entries()) {
+        this.tone(bus, 96 - i * 7, 0.13, { wave: 'triangle', gain: 0.1, endFreq: 48, delay: t });
+        this.hiss(bus, 0.09, { gain: 0.05, freq: 700, endFreq: 320, delay: t });
+      }
+    } else if (voice === 'tomb') {
+      // Wax cracks, slabs drag, three heavy falls.
+      for (const t of [0.04, 0.1]) this.hiss(bus, 0.07, { gain: 0.06, freq: 3100, q: 3, delay: t });
+      this.hiss(bus, 0.4, { gain: 0.07, freq: 260, endFreq: 420, q: 1.4, attack: 0.1, delay: 0.14 });
+      for (const [i, t] of [0.54, 0.64, 0.72].entries()) this.tone(bus, 70 - i * 6, 0.3, { wave: 'sine', gain: 0.17, endFreq: 38, delay: t });
+    } else if (voice === 'hinge') {
+      // Two leaves grind on old iron and stop against the wall.
+      this.tone(bus, 178, 0.5, { wave: 'sawtooth', gain: 0.022, endFreq: 262, filter: 900, attack: 0.12, delay: 0.14 });
+      this.hiss(bus, 0.62, { gain: 0.09, freq: 220, endFreq: 340, q: 1.6, attack: 0.12, delay: 0.14 });
+      for (const t of [0.76, 0.8]) this.tone(bus, 84, 0.24, { wave: 'triangle', gain: 0.15, endFreq: 42, delay: t });
+    } else if (voice === 'rail') {
+      // A latch, then three shelves run down their rails.
+      this.tone(bus, 1240, 0.08, { wave: 'triangle', gain: 0.05, endFreq: 980, delay: 0.1 });
+      for (const [i, t] of [0.16, 0.28, 0.36].entries()) {
+        this.hiss(bus, 0.42, { gain: 0.05, freq: 640 - i * 90, endFreq: 240, q: 1.2, attack: 0.04, delay: t });
+        this.tone(bus, 92 - i * 8, 0.18, { wave: 'triangle', gain: 0.1, endFreq: 52, delay: t + 0.42 });
+      }
+    } else {
+      // Glass lets go of glass, and nothing lands.
+      for (const [i, f] of [1320, 1760, 990, 1480].entries()) this.tone(bus, f, 0.7, { wave: 'sine', gain: 0.035, endFreq: f * 1.06, delay: 0.08 + i * 0.07 });
+      this.tone(bus, 74, 0.9, { wave: 'sine', gain: 0.12, endFreq: 128, attack: 0.2, delay: 0.12 });
+    }
   }
 
   loot(rarityIndex: number): void {

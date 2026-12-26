@@ -103,7 +103,7 @@ Lightning's *shocked* status arcs to 2 nearby enemies on the next hit and is con
 - **Damage pipeline:** crit → elemental resistance → armor → taken multipliers (cursed, vulnerable, chilled bonus, exposed boss core) → reactions → statuses → HP / poise → feedback.
 - **Poise & stagger:** non-DoT damage depletes poise; at 0 the enemy is staggered (attack cancelled, telegraph removed). Bosses expose their core while staggered.
 - **Feel:** input buffer 0.15 s, acceleration 0.07 s, hit stop on crits/reactions/elite kills/boss phases (rate-limited), trauma-based screen shake (scalable / off in settings), hit flash.
-- **Environment:** thornbramble hazard tiles (DoT + slow), cracked walls hiding secret rooms (any spell, explosion, beam or strike breaks them), doors that seal during fights, arena hazards during the boss fight.
+- **Environment:** thornbramble hazard tiles (DoT + slow), walls that hide secret rooms, one form per world, told by odd stonework, cold dust and a faint whistle (any spell, explosion, beam or strike opens them; what lies behind is not shown before), doors that seal during fights, arena hazards during the boss fight.
 - **Fairness (`docs/specs/FAIR_COMBAT.md`):** walls stop every blow and burst, and the red shape on the ground is cut where they shelter. Foes come around a wall instead of waiting behind it. An attack that travels and begins outside the screen has a mark on the screen's edge.
 
 ### Acceptance criteria (combat)

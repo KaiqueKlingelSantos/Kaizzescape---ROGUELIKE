@@ -246,7 +246,7 @@ export class EntityView {
    * then a skinned LOD1 instance with an animator, else the procedural hero.
    */
   constructor(private readonly particles: ParticleSystem, private readonly camera: THREE.Camera, private readonly heroId: string, playerAccent: number,
-    private readonly heroTemplate: HeroTemplate | null = null) {
+    private readonly heroTemplate: HeroTemplate | null = null, private readonly shown: (x: number, y: number) => boolean = () => true) {
     this.shadowGeo.rotateX(-Math.PI / 2);
     const ringGeo = new THREE.RingGeometry(0.5, 0.6, 40);
     ringGeo.rotateX(-Math.PI / 2);
@@ -914,6 +914,7 @@ export class EntityView {
     const tier = rewardTier(it);
     const offer = tier ? this.buildOffer(it, tier) : null;
     if (offer) this.group.add(offer.root);
+    rig.root.visible = this.shown(it.x, it.y);
     this.props.set(it.id, { it, rig, opened: 0, offer, tier, age: 0, settled: false });
     const P = FEEDBACK.offer;
     if (tier === 'legendary') {
@@ -950,6 +951,7 @@ export class EntityView {
 
   private animateProp(p: PropView, dt: number): void {
     const rig = p.rig;
+    if (!rig.root.visible && !(rig.root.visible = this.shown(p.it.x, p.it.y))) return;
     const used = p.it.used;
     if (rig.parts.float) {
       rig.parts.float.position.y = (p.it.kind === 'exitPortal' ? 1.3 : 1.0) + Math.sin(this.time * 2 + p.it.id) * 0.08;

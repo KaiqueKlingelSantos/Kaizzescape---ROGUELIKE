@@ -22,6 +22,8 @@ export interface ChunkCullerOptions {
   chunkSize: number;
   /** Ground-plane widening of every chunk's bounds (the longest shadow a static piece throws), in tiles. */
   margin: number;
+  /** Steps behind a secret wall of a point on the ground (0: seen from the start). Such units wait for `openTo`. */
+  sealed?: (x: number, z: number) => number;
 }
 
 export interface CullStats {
@@ -52,11 +54,16 @@ interface Entry {
   /** Per chunk, the widened bounds of everything it holds. */
   boxes: THREE.Box3[];
   visible: Uint8Array;
+  /** Per chunk: drawn only once the secret wave reached this step (0: always). */
+  sealed: Int16Array;
   total: number;
   drawn: number;
   dirty: boolean;
   trianglesPerUnit: number;
 }
+
+/** Keeps the units of one step behind the secret wall in chunks of their own. */
+const SEAL_KEY = 1e9;
 
 function triangleCount(g: THREE.BufferGeometry): number {
   return (g.index ? g.index.count : g.getAttribute('position').count) / 3;
@@ -70,7 +77,17 @@ export class ChunkCuller {
   private readonly viewProj = new THREE.Matrix4();
   private readonly lastViewProj = new Float32Array(16).fill(Number.NaN);
 
+  /** How far the wave behind the secret wall has come. */
+  private opened = 0;
+
   constructor(private readonly options: ChunkCullerOptions) {}
+
+  /** Lets everything up to `step` behind the secret wall be drawn. */
+  openTo(step: number): void {
+    if (step <= this.opened) return;
+    this.opened = step;
+    this.lastViewProj.fill(Number.NaN);
+  }
 
   /**
    * Takes over an instanced mesh: its instances are reordered by chunk (all still drawn until the first `update`).
@@ -161,7 +178,7 @@ export class ChunkCuller {
       let changed = e.dirty;
       if (moved) {
         for (let k = 0; k < e.boxes.length; k++) {
-          const v = this.frustum.intersectsBox(e.boxes[k]) ? 1 : 0;
+          const v = e.sealed[k] <= this.opened && this.frustum.intersectsBox(e.boxes[k]) ? 1 : 0;
           if (v !== e.visible[k]) { e.visible[k] = v; changed = true; }
         }
       }
@@ -198,7 +215,8 @@ export class ChunkCuller {
     const total = xs.length;
     const size = this.options.chunkSize;
     const keys = new Float64Array(total);
-    for (let i = 0; i < total; i++) keys[i] = Math.floor(zs[i] / size) * 1e6 + Math.floor(xs[i] / size);
+    const { sealed } = this.options;
+    for (let i = 0; i < total; i++) keys[i] = Math.floor(zs[i] / size) * 1e6 + Math.floor(xs[i] / size) + (sealed && instanced ? sealed(xs[i], zs[i]) * SEAL_KEY : 0);
     const distinct = Array.from(new Set(keys)).sort((a, b) => a - b);
     const chunkOf = new Map<number, number>();
     distinct.forEach((k, j) => chunkOf.set(k, j));
@@ -236,9 +254,10 @@ export class ChunkCuller {
       attr.needsUpdate = true;
       return { attr, source, size: per, range: { start: 0, count: 0 } };
     });
+    const steps = Int16Array.from(distinct, (_, k) => (sealed && instanced ? sealed(xs[order[starts[k]]], zs[order[starts[k]]]) : 0));
     const entry: Entry = {
-      mesh, instanced, slots, starts, boxes, visible: new Uint8Array(boxes.length).fill(1),
-      total, drawn: total, dirty: false, trianglesPerUnit: 0,
+      mesh, instanced, slots, starts, boxes, visible: Uint8Array.from(steps, (n) => (n > this.opened ? 0 : 1)), sealed: steps,
+      total, drawn: total, dirty: steps.some((n) => n > this.opened), trianglesPerUnit: 0,
     };
     this.entries.push(entry);
     this.byMesh.set(mesh, entry);

@@ -13,6 +13,8 @@ import { castAffordability } from '../sim/traits';
 import { TEAM_ENEMY } from '../sim/types';
 import type { World } from '../sim/world';
 import { Tile } from '../world/tilemap';
+import { secretDoor } from '../world/hidden';
+import { SECRETS, SECRET_RULES } from '../data/secrets';
 import type { DamageNumbers } from '../ui/damageNumbers';
 import { contentName } from '../ui/i18n';
 import { EntityView, hexToCss, SCHOOL_GLOW, type DeathTier } from './entities';
@@ -58,7 +60,13 @@ const SYNERGY_NAME_EVERY = 4;
 /** Metres it stands above the damage numbers. */
 const SYNERGY_NAME_LIFT = 1.1;
 
+/** From a wall into the room it belongs to, by the wall's side. */
+const OUT_OF = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] } as const;
+
 export class WorldView {
+  /** The floor's breakable wall, if it has one, and seconds until its next breath. */
+  private readonly secret: ReturnType<typeof secretDoor>;
+  private draftWait = 0;
   readonly level: LevelView;
   readonly entities: EntityView;
   readonly fx: FxView;
@@ -107,6 +115,7 @@ export class WorldView {
     this.particles = new ParticleSystem(VFX.particleCap[q]);
     this.particles.density = VFX.density[q];
     this.look = biomeLook(world.biome.id);
+    this.secret = secretDoor(world.floor);
     this.level = new LevelView(world.floor, world.biome, q);
     this.fx = new FxView(this.particles);
     this.loot = new LootView(this.particles, (x, y, color, radius) => this.fx.flashLight(x, y, color, radius));
@@ -121,7 +130,7 @@ export class WorldView {
     this.props = new PropView(world, this.particles);
     this.hearth = world.hub ? new HearthView(world.floor, { surface: this.level.surface, fine: q !== 'low' }) : null;
     const ch = world.run.character;
-    this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate);
+    this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate, (x, y) => this.level.shown(x, y));
     r.setBiomeLook(this.look);
     r.scene.add(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) r.scene.add(this.hearth.group);
@@ -332,10 +341,19 @@ export class WorldView {
     }));
     s.push(ev.on('secretRevealed', (e) => {
       this.level.refreshDynamic();
-      // The Void rift tears in the Echo's violet; other secret walls in the Weave's cyan.
-      const rift = w.floor.rift;
-      this.particles.burst(e.x, e.y, 0.8, rift ? 0xc8b0ff : 0x7cf3ff, { count: rift ? 56 : 40, speed: 5, life: rift ? 1.1 : 0.8, size: 0.3, drag: 2, gravity: rift ? 2 : 6, up: 2 }, 2.2);
+      this.level.openSecret();
+      // Dust is what is seen first; the draft that leaked through the joints comes out with it.
+      const rift = w.floor.rift, look = SECRETS[w.biome.id];
+      if (look) {
+        this.particles.burst(e.x, e.y, 0.5, look.dust, { count: 34, speed: 2.6, life: 0.9, size: 0.34, endSize: 0.7, drag: 2.6, gravity: 1.2, up: 1.2, spread: 2.4, jitter: 1 }, 0.2);
+        this.particles.burst(e.x, e.y, 0.7, look.draft, { count: rift ? 40 : 18, speed: 3.4, life: 0.8, size: 0.14, drag: 2, gravity: 2, up: 1.6, spread: 2.2 }, look.draftHdr * 1.6);
+      }
       this.r.iso.addTrauma(rift ? 0.45 : 0.3);
+    }));
+    s.push(ev.on('secretStruck', (e) => {
+      this.level.knockSecret();
+      const look = SECRETS[w.biome.id];
+      if (look) this.particles.burst(e.x, e.y, 0.6, look.dust, { count: 10, speed: 1.4, life: 0.6, size: 0.24, endSize: 0.4, drag: 2.4, gravity: 3, spread: 1.6 }, 0.25);
     }));
     s.push(ev.on('arenaWarning', (e) => this.level.addWarning(e.tiles, w.time + e.duration)));
     s.push(ev.on('arenaChanged', () => this.level.refreshDynamic()));
@@ -700,7 +718,9 @@ export class WorldView {
     this.r.iso.update(dt, p.x + ox, p.y + oy, aimX + this.bossFrame.x, aimY + this.bossFrame.y, this.bossFrame.lookAhead);
     this.r.followLight(this.r.iso.focusX, this.r.iso.focusY);
     this.level.expireWarnings(this.world.time);
+    this.level.standAt(p.x, p.y);
     this.level.update(dt);
+    this.breatheSecret(dt);
     this.entities.update(dt, w);
     this.fx.update(dt, w);
     this.loot.update(dt, w, this.r.iso.camera);
@@ -750,6 +770,28 @@ export class WorldView {
     const ppm = this.r.height / (ISO.viewHeight / this.r.iso.zoom) * this.r.renderer.getPixelRatio();
     this.particles.setScale(ppm);
     this.particles.update(dt);
+  }
+
+  /** Cold dust from the joints of a standing secret wall when it is quiet, and dust on the edge of the wave behind a broken one. */
+  private breatheSecret(dt: number): void {
+    const w = this.world, look = SECRETS[w.biome.id], door = this.secret, R = SECRET_RULES;
+    if (!look || !door) return;
+    const edge = this.level.waveEdge();
+    if (edge >= 0) {
+      const x = (edge % w.map.width) + Math.random(), y = ((edge / w.map.width) | 0) + Math.random();
+      this.particles.emit(x, y, 0.15, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, 0.7, look.dust, 0.9, 0.35, 0.9, 0.4, 1.6, 0.16);
+      return;
+    }
+    if (w.map.get(door.x, door.y) !== Tile.SecretWall) return;
+    const cur = w.rooms.current;
+    if (cur >= 0 && w.rooms.state[cur].phase === 'active') return;
+    if (Math.hypot(door.x + 0.5 - w.player.x, door.y + 0.5 - w.player.y) > R.draftReach) return;
+    this.draftWait -= dt;
+    if (this.draftWait > 0) return;
+    this.draftWait = R.draftEvery * (0.7 + Math.random() * 0.6);
+    // Out of the wall, into the room, low and slow.
+    const [ox, oy] = OUT_OF[door.dir], along = (Math.random() - 0.5) * 2.4;
+    this.particles.emit(door.x + 0.5 + ox * 0.62 + Math.abs(oy) * along, door.y + 0.5 + oy * 0.62 + Math.abs(ox) * along, 0.15 + Math.random() * 0.5, ox * 0.7, oy * 0.7, 0.12, look.draft, 2.2, 0.1, 0.03, -0.03, 0.5, look.draftHdr);
   }
 
   private currentMood(): RoomMood {

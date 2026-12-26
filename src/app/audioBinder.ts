@@ -7,6 +7,9 @@ import { BLAST_VFX } from '../data/blastVfx';
 import { RARITIES, getSigil } from '../data/sigils';
 import { getRelic } from '../data/relics';
 import type { World } from '../sim/world';
+import { Tile } from '../world/tilemap';
+import { secretDoor } from '../world/hidden';
+import { SECRETS, SECRET_RULES } from '../data/secrets';
 
 /** What an attack sounds like as it lands. The rest have their own cue (tolls, glyphs, cuts, summons) or speak when they hit the floor. */
 const STRIKE_SOUND: Partial<Record<AttackKind, 'swing' | 'loose' | 'beam'>> = {
@@ -20,8 +23,12 @@ const STRIKE_SOUND: Partial<Record<AttackKind, 'swing' | 'loose' | 'beam'>> = {
 export class AudioBinder {
   private readonly subs: Unsubscribe[] = [];
   private music: MusicState = 'explore';
+  /** The floor's breakable wall, if it has one, and when it may next whistle (world time). */
+  private readonly secret: ReturnType<typeof secretDoor>;
+  private whistleAt = 0;
 
   constructor(private readonly audio: AudioEngine, private readonly world: World) {
+    this.secret = secretDoor(world.floor);
     const ev = world.events;
     const a = audio;
     let mapHeard = false;
@@ -79,8 +86,14 @@ export class AudioBinder {
       ev.on('bossIntro', () => a.bossIntro()),
       ev.on('bossPhase', (e) => { if (e.phase > 1) a.bossPhase(world.actors.find((x) => x.alive && x.def?.archetype === 'boss')?.def!.id, e.phase); }),
       ev.on('noMana', () => a.noMana()),
-      // The Void rift's wall has its own tear; every other secret wall plays the secret chord.
-      ev.on('secretRevealed', () => (world.floor.rift ? a.echoCue('rift') : a.secret())),
+      // The Void rift's wall has its own tear; every other one comes apart in its world's voice, then the secret chord.
+      ev.on('secretRevealed', () => {
+        if (world.floor.rift) { a.echoCue('rift'); return; }
+        const look = SECRETS[world.biome.id];
+        if (look) a.secretWall(look.voice);
+        a.secret(SECRET_RULES.chordDelay);
+      }),
+      ev.on('secretStruck', () => a.hollow()),
       ev.on('purchaseFailed', () => a.ui('error')),
       ev.on('trait', (e) => a.trait(e.kind, e.value)),
       ev.on('ringWave', (e) => a.bellToll(e.heavy, e.voice)),
@@ -167,10 +180,20 @@ export class AudioBinder {
         state = cur === w.floor.bossRoom || w.actors.some((x) => x.alive && x.def?.archetype === 'boss') ? 'boss' : 'combat';
       }
     }
+    this.whistle();
     if (state !== this.music) {
       this.music = state;
       this.apply();
     }
+  }
+
+  /** The draft through a secret wall, heard from close by when nothing is fought. */
+  private whistle(): void {
+    const w = this.world, d = this.secret, R = SECRET_RULES;
+    if (!d || w.time < this.whistleAt || this.music === 'combat' || this.music === 'boss') return;
+    if (Math.hypot(d.x + 0.5 - w.player.x, d.y + 0.5 - w.player.y) > R.whistleReach || w.map.get(d.x, d.y) !== Tile.SecretWall) return;
+    this.whistleAt = w.time + R.whistleEvery;
+    this.audio.draft();
   }
 
   /** (Re)applies the current state, e.g. right after the audio context unlocks. */

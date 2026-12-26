@@ -9,7 +9,7 @@
 1. **O segredo não é segredo.** Nos cinco mundos a parede secreta é um bloco liso, claro e colorido, visível do outro lado da sala (`imagens/antes-paredes.jpg`). Os documentos falam em "parede rachada", mas **não há rachadura nenhuma**: a peça é a parede comum com um material antigo, sem o musgo, a sujeira e a luz das vizinhas.
 2. **A abertura é instantânea.** Num passo os três blocos somem, com um estouro de partículas igual em todos os mundos.
 3. **Durante a luta a parede não responde.** Um golpe nela não faz nada e nada avisa. O jogador conclui que ela é comum.
-4. **Toda sala secreta é igual:** baú no centro e duas relíquias amaldiçoadas ao lado. As exceções são as Gêmeas de Cera e Seu Eco.
+4. **Toda sala secreta se joga igual:** baú no centro e duas relíquias amaldiçoadas ao lado. As exceções são as Gêmeas de Cera e Seu Eco. O cenário já varia: cada mundo tem um marco só dela (nascente, poço de ossos, masmorra, jaula do tecelão, duas cadeiras; `src/data/surfaces.ts`).
 5. **O mundo quase não reage à magia.** Os objetos quebráveis e o portão de raízes respondem a elementos. Paredes, água, espinhos, cristais e velas, não.
 6. **Não há mecanismos** (alavancas, placas, runas). Existem só como intenção nos documentos.
 7. **Há uma boa base para reaproveitar:** eventos com preço e consequência em dados, portão com alternativa sem elemento, objetos com 15 tipos, Crônicas que já notam segredos.
@@ -45,7 +45,7 @@ Estados: **OK** implementado e funcionando · **MELHORAR** implementado, precisa
 - **Onde:** `Tile.SecretWall` (`src/world/tilemap.ts`), `carveCorridor` (`src/world/dungeon.ts`), `tryRevealSecret` e `revealAt` (`src/sim/rooms.ts`), `refreshDynamic` (`src/render/level.ts`), evento `secretRevealed`.
 - **Como funciona:** o corredor até a sala secreta começa numa parede de três blocos. Qualquer magia, explosão, raio ou golpe do herói que a toque abre tudo de uma vez. Tiro de inimigo não abre. Uma sala lacrada recusa.
 - **Bom:** uma regra só e fácil de entender; nenhuma magia específica é exigida; nunca abre fuga de uma luta; avisa os inimigos para recalcularem o caminho.
-- **Ruim:** WI-01 a WI-05 (§3).
+- **Ruim:** WI-01 a WI-05 e WI-13 (§3).
 - **Melhorar:** a parede usa as mesmas peças e o mesmo material das vizinhas, com pistas próprias de cada mundo; abertura em etapas; resposta durante a luta.
 - **Risco:** a passagem abrir na imagem e não na regra, ou o contrário. O bot e os testes contam com abertura no mesmo passo.
 
@@ -130,12 +130,13 @@ Ver `docs/loot-overhaul/EXPANSAO.md`. Seis baús, um por mundo mais o da sala se
 | WI-03 | Ao sul e a leste as paredes vizinhas são baixas e a secreta é alta: parece um muro novo | Imagem da Floresta, sul; 43 % dos casos | Alta |
 | WI-04 | Some num quadro, sem rachar nem cair | `revealAt` e `refreshDynamic` | Alta |
 | WI-05 | Golpe durante a luta não tem resposta | `revealAt` devolve `false` | Média |
-| WI-06 | Todas as salas secretas têm a mesma composição | `placeSecretReward` | Média |
+| WI-06 | Todas as salas secretas têm a mesma composição jogável, embora o marco mude por mundo | `placeSecretReward` | Média |
 | WI-07 | O corredor secreto é um corredor comum | Geração | Baixa |
 | WI-08 | Porta de luta troca de estado num quadro | `setDoors` | Baixa |
 | WI-09 | Resistência de objeto a elemento sem resposta visível | `damageProp` | Baixa |
 | WI-10 | Altar igual em todos os mundos | `event.shrine` | Média |
 | WI-11 | Perigos do chão ignoram a magia | `src/sim/arena.ts` | Média |
+| WI-13 | O corredor e a sala escondidos **já aparecem desenhados** atrás da parede desde o começo, com o baú | Imagens da Floresta, leste e sul; `LevelView` desenha o andar inteiro | Alta |
 | WI-12 | Aviso pode alternar entre dois objetos vizinhos | `updateInteraction`, sem margem | Baixa |
 
 ## 4. Dependências, eventos e gravação
@@ -164,7 +165,7 @@ Ver `docs/loot-overhaul/EXPANSAO.md`. Seis baús, um por mundo mais o da sala se
 
 ## 7. Ordem de trabalho
 
-1. **Fase 2, agora:** WI-01 a WI-05 nos cinco mundos, com a Floresta como primeira peça (`SECRET_DISCOVERY_DESIGN.md`). Depois, temas de sala secreta (WI-06).
+1. **Fase 2, agora:** WI-01 a WI-05 e WI-13 nos cinco mundos, com a Floresta como primeira peça (`SECRET_DISCOVERY_DESIGN.md`). Depois, temas de sala secreta (WI-06).
 2. **Fase 3:** poucas respostas a elementos, sempre com alternativa. WI-11 só com medição.
 3. **Fase 4:** mecanismos como dados, primeiro um que abre um segredo sem exigir elemento.
 4. **Fases 5 a 8:** na ordem do pedido, sobre o conteúdo já desenhado em `docs/biome-exploration/`.

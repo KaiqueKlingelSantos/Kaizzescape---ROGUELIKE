@@ -4,7 +4,10 @@ import { biomeLook, ENVIRONMENT, pulse, ROLE_COLORS, type BiomeLook } from '../d
 import type { BiomeDef } from '../data/biomes';
 import type { Floor } from '../world/dungeon';
 import { cellsAxis } from '../world/roomShapes';
+import { hiddenGround, type HiddenGround } from '../world/hidden';
 import { Tile, type TileMap } from '../world/tilemap';
+import { SECRET_RULES } from '../data/secrets';
+import { SealView } from './secretSeal';
 import { BOUNDARY, boundaryKit, type BiomeBoundary } from '../data/boundary';
 import type { QualityPreset } from '../data/quality';
 import { planBoundary, type BoundaryPlan } from './boundary';
@@ -182,27 +185,6 @@ function trimmedBox(w: number, h: number, d: number, drop: ReadonlyArray<readonl
   return g;
 }
 
-/**
- * A jagged seam down the middle of all four faces of a 1×h×1 wall block: three stacked strips per axis, each
- * jogged sideways, merged into one geometry (one instanced draw for every rift wall tile).
- */
-function riftSeamGeometry(h: number, width: number, jog: number): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const seg = h / 3;
-  const offsets = [0, jog, -jog * 0.6];
-  for (let k = 0; k < 3; k++) {
-    const y = seg * (k + 0.5);
-    // Strips overlap by `width` at the joints but stop short of the top face (no line across the wall's top).
-    const sh = Math.min(seg + width, h - 0.02 - (y - (seg + width) / 2));
-    const sy = y - (seg + width) / 2 + sh / 2;
-    parts.push(new THREE.BoxGeometry(width, sh, 1.02).translate(offsets[k], sy, 0));
-    parts.push(new THREE.BoxGeometry(1.02, sh, width).translate(0, sy, -offsets[k]));
-  }
-  const merged = mergeGeometries(parts)!;
-  for (const p of parts) p.dispose();
-  return merged;
-}
-
 export class LevelView {
   readonly group = new THREE.Group();
   private readonly map: TileMap;
@@ -217,7 +199,14 @@ export class LevelView {
   private readonly look: BiomeLook;
   /** "Reduce flashing": every pulse becomes steady (art bible §11). */
   reduceFlashing = false;
-  private secretMesh: THREE.InstancedMesh | null = null;
+  /** What lies behind the secret wall, that wall, and how far the wave past it has come (docs/world-interaction). */
+  private readonly hiding: HiddenGround | null;
+  private readonly seal: SealView | null = null;
+  private wave = 0;
+  private revealing = -1;
+  /** Hidden ground from the wall inward, and how much of it the wave has passed (`waveEdge`). */
+  private readonly edge: number[] = [];
+  private edgeAt = 0;
   private gateMesh: THREE.InstancedMesh | null = null;
   private gateCells: Array<{ idx: number; turn: number }> = [];
   private gateFall: { from: number; burnt: boolean } | null = null;
@@ -244,12 +233,8 @@ export class LevelView {
   private riftEdgeMesh: THREE.InstancedMesh | null = null;
   private riftCoverMat: THREE.MeshBasicMaterial | null = null;
   private riftEdgeMat: THREE.MeshStandardMaterial | null = null;
-  /** Rift floors (C7c): the violet seam on the secret wall that hides Your Echo. */
-  private riftSeamMesh: THREE.InstancedMesh | null = null;
-  private riftSeamMat: THREE.MeshStandardMaterial | null = null;
   private readonly doorMat: THREE.MeshStandardMaterial;
   private readonly warnMat: THREE.MeshBasicMaterial;
-  private readonly secretMat: THREE.MeshStandardMaterial;
   private readonly mushroomMat: THREE.MeshStandardMaterial;
   private readonly dummy = new THREE.Object3D();
   private readonly tmpColor = new THREE.Color();
@@ -257,7 +242,7 @@ export class LevelView {
   /** Paths, plazas, wall-base pebbles and decor rules for this floor (art bible §6.4). */
   private readonly plan: CompositionPlan;
   /** Draws only the chunks of the static meshes near the camera (W3a); the floor's colors are written through it. */
-  private readonly culler = new ChunkCuller(ENVIRONMENT.culling);
+  private readonly culler = new ChunkCuller({ ...ENVIRONMENT.culling, sealed: (x, z) => this.stepsAt(x, z) });
   /** The world boundary of this floor (docs/world/WORLD_BOUNDARY_SYSTEM.md): distance field and pieces. */
   readonly boundary: BoundaryPlan;
   private readonly boundaryKit: BiomeBoundary;
@@ -270,11 +255,11 @@ export class LevelView {
   constructor(readonly floor: Floor, readonly biome: BiomeDef, quality: QualityPreset = 'medium') {
     this.map = floor.map;
     this.plan = planComposition(floor);
+    this.hiding = hiddenGround(floor);
     this.floorIndex = new Int32Array(this.map.width * this.map.height).fill(-1);
     this.floorBase = new Float32Array(this.map.width * this.map.height * 3);
     this.look = biomeLook(biome.id);
     const mats = this.look.materials;
-    const accent = new THREE.Color(biome.palette.accent);
     // Door barriers sit below the player in value (art bible §3, audit R3): a dark translucent body
     // with a faint inner glow, and the rune glow only on a thin frame.
     const door = ENVIRONMENT.door;
@@ -293,7 +278,6 @@ export class LevelView {
     }
     const warn = ROLE_COLORS.arenaWarning;
     this.warnMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(warn[0], warn[1], warn[2]), transparent: true, opacity: WARN_OPACITY, depthWrite: false, toneMapped: false });
-    this.secretMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: accent, emissiveIntensity: 0.12, roughness: 0.95 });
     this.mushroomMat = new THREE.MeshStandardMaterial({ color: 0x1b3b37, emissive: new THREE.Color(mats.decorGlow), emissiveIntensity: mats.decorGlowIntensity, roughness: 0.6 });
     this.boundaryKit = boundaryKit(biome.id);
     this.boundary = planBoundary(floor, this.boundaryKit, { preset: quality, pitchDeg: ISO.pitchDeg, groundY: this.look.terrain.groundY });
@@ -310,6 +294,10 @@ export class LevelView {
     // Low draws the light geometry (MOBILE_BOUNDARY_OPTIMIZATION.md §3): same pieces, fewer faces.
     for (const m of buildBoundaryMeshes(this.boundary, this.boundaryKit, quality === 'low' ? 1 : 0, this.sculpted?.kit.boundary, this.sculpted?.look.air)) this.group.add(m);
     this.registerStatic();
+    if (this.hiding && this.sculpted) {
+      this.seal = new SealView(biome.id, this.hiding.door, this.sculpted.solid, this.sculpted.fine, !!floor.rift);
+      this.group.add(this.seal.mesh);
+    }
     this.buildGates();
     this.refreshDynamic();
   }
@@ -334,6 +322,14 @@ export class LevelView {
     return { kit, look, shared, solid, fine: quality !== 'low' };
   }
 
+  /** Keeps what stands in the secret room out of sight until the wave behind its wall gets there. */
+  private conceal(o: THREE.Object3D, room: number): void {
+    if (this.hiding?.room !== room) return;
+    const r = this.floor.rooms[room];
+    o.userData.behind = this.stepsAt(r.cx, r.cy);
+    o.visible = false;
+  }
+
   /** Focal pieces behind the rooms, one draw each and only when in view, and the light that falls on them. */
   private buildLandmarks(sc: Sculpted): void {
     for (const m of this.landmarks) {
@@ -346,10 +342,17 @@ export class LevelView {
       mesh.scale.setScalar(m.s);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+      this.conceal(mesh, m.room);
       this.group.add(mesh);
     }
-    const shafts = sc.fine ? buildShafts(this.landmarks, sc.look.shaft.color, sc.look.shaft.opacity) : null;
-    if (shafts) this.group.add(shafts);
+    if (!sc.fine) return;
+    const secret = this.hiding?.room ?? -1;
+    for (const some of [this.landmarks.filter((m) => m.room !== secret), this.landmarks.filter((m) => m.room === secret)]) {
+      const shafts = buildShafts(some, sc.look.shaft.color, sc.look.shaft.opacity);
+      if (!shafts) continue;
+      this.conceal(shafts, some[0].room);
+      this.group.add(shafts);
+    }
   }
 
   /** One instanced draw of a kit piece. `write` sets `dummy` for each cell; `tone` may tint it. */
@@ -385,9 +388,63 @@ export class LevelView {
         if (im === this.floorMesh) {
           const rank = this.culler.addInstanced(im);
           for (let i = 0; i < this.floorIndex.length; i++) if (this.floorIndex[i] >= 0) this.floorIndex[i] = rank[this.floorIndex[i]];
-        } else if (im.count >= min) this.culler.addInstanced(im);
+        } else if (im.count >= min || this.hidesPartOf(im)) this.culler.addInstanced(im);
       } else if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.index) this.culler.addIndexed(o as THREE.Mesh);
     }
+  }
+
+  private hidesPartOf(mesh: THREE.InstancedMesh): boolean {
+    const a = mesh.instanceMatrix.array;
+    for (let i = 0; i < mesh.count; i++) if (this.stepsAt(a[i * 16 + 12], a[i * 16 + 14]) > 0) return true;
+    return false;
+  }
+
+  // ------------------------------------------------------------------ the secret wall
+  /** Steps behind the secret wall (0 for whatever is seen from the start). */
+  private stepsAt(x: number, y: number): number {
+    const tx = Math.floor(x), ty = Math.floor(y);
+    return this.hiding && this.map.inBounds(tx, ty) ? this.hiding.steps[ty * this.map.width + tx] : 0;
+  }
+
+  /** Whether the ground at (x, y) is drawn: false behind a wall that still stands. */
+  shown(x: number, y: number): boolean { return this.stepsAt(x, y) <= this.wave; }
+
+  /** The secret wall was broken: its pieces leave and the ground behind it comes up, step by step. */
+  openSecret(): void {
+    if (!this.hiding || this.revealing >= 0 || this.wave > 0) return;
+    this.revealing = 0;
+    const { steps } = this.hiding;
+    for (let i = 0; i < steps.length; i++) if (steps[i] > 0 && isWalkable(this.map.tiles[i])) this.edge.push(i);
+    this.edge.sort((a, b) => steps[a] - steps[b]);
+    this.seal?.open();
+  }
+
+  /** A blow the wall withstood. */
+  knockSecret(): void { this.seal?.knock(); }
+
+  /** The hero's place: ground they already stand on is never dark, however they came there. */
+  standAt(x: number, y: number): void { if (!this.shown(x, y) && this.revealing < 0) this.showTo(this.hiding!.last); }
+
+  /** Some ground the wave behind the wall is just reaching, for the dust on its edge; −1 when it is not running. */
+  waveEdge(): number {
+    if (this.revealing < 0 || this.wave === 0) return -1;
+    const { edge } = this;
+    while (this.edgeAt < edge.length - 1 && this.hiding!.steps[edge[this.edgeAt]] < this.wave) this.edgeAt++;
+    return edge[Math.max(0, this.edgeAt - ((Math.random() * 10) | 0))];
+  }
+
+  private showTo(step: number): void {
+    if (step <= this.wave) return;
+    this.wave = step;
+    this.culler.openTo(step);
+    for (const o of this.group.children) if (!o.visible && o.userData.behind <= step) o.visible = true;
+  }
+
+  private spreadSecret(dt: number): void {
+    this.revealing += dt;
+    const { last } = this.hiding!;
+    this.showTo(Math.min(last, Math.floor((this.revealing - SECRET_RULES.waveDelay) / SECRET_RULES.waveStep) + 1));
+    if (this.wave >= last) this.revealing = -1;
   }
 
   /** Per frame, before rendering: limits the static meshes to the chunks this camera can see. */
@@ -506,7 +563,10 @@ export class LevelView {
           }
         }
         if (near) {
-          const cameraSide = isWalkable(map.get(x - 1, y)) || isWalkable(map.get(x, y - 1)) || isWalkable(map.get(x - 1, y - 1));
+          // Beside a secret way a wall stands as if there were none: a gap in its height would give it away.
+          const own = this.stepsAt(x, y) > 0;
+          const open = (tx: number, ty: number) => isWalkable(map.get(tx, ty)) && this.stepsAt(tx, ty) > 0 === own;
+          const cameraSide = open(x - 1, y) || open(x, y - 1) || open(x - 1, y - 1);
           (cameraSide ? low : high).push([x, y]);
         } else if (ring && hash2(x, y, 9) < ringDensity) trees.push([x, y]);
       }
@@ -1185,16 +1245,14 @@ export class LevelView {
     if (k >= 1) this.gateFall = null;
   }
 
-  /** Rebuilds doors, secret walls and hazards from the current tile state. */
+  /** Rebuilds doors and hazards from the current tile state. */
   refreshDynamic(): void {
     const { map } = this;
     const doors: number[] = [];
-    const secrets: number[] = [];
     const hazards: number[] = [];
     for (let i = 0; i < map.tiles.length; i++) {
       const t = map.tiles[i];
       if (t === Tile.DoorClosed) doors.push(i);
-      else if (t === Tile.SecretWall) secrets.push(i);
       else if (t === Tile.Hazard) hazards.push(i);
     }
     const D = ENVIRONMENT.door;
@@ -1207,19 +1265,6 @@ export class LevelView {
     } else {
       this.doorMesh = this.replace(this.doorMesh, doors, new THREE.BoxGeometry(1, D.height, 1), this.doorMat, D.height / 2);
       this.doorFrameMesh = this.replace(this.doorFrameMesh, doors, doorFrameGeometry(D.height, D.frameWidth), this.doorFrameMat, 0);
-    }
-    const top = this.paletteColor(this.biome.palette.wallTop).multiplyScalar(1.15);
-    const side = this.paletteColor(this.biome.palette.wall).multiplyScalar(1.2);
-    this.secretMesh = sc
-      ? this.replace(this.secretMesh, secrets, this.changing('secret', secrets, (fine) => sc.kit.wallHigh(false, fine)), this.secretMat, 0)
-      : this.replace(this.secretMesh, secrets, colorBoxGeometry(1, WALL_HIGH, 1, top, side, 0.7), this.secretMat, WALL_HIGH / 2);
-    if (this.riftSeamMesh) { this.group.remove(this.riftSeamMesh); this.riftSeamMesh.geometry.dispose(); this.riftSeamMesh.dispose(); this.riftSeamMesh = null; }
-    // One tear per rift wall, on the middle block of its run (a seam on every block reads as a fence).
-    const seams = this.floor.rift ? secrets.filter((i) => this.midSecret(i)) : [];
-    if (seams.length) {
-      const S = ENVIRONMENT.riftSeam;
-      this.riftSeamMat ??= new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(S.color), emissiveIntensity: S.intensity, roughness: 0.6 });
-      this.riftSeamMesh = this.replace(null, seams, riftSeamGeometry(WALL_HIGH, S.width, S.jog), this.riftSeamMat, 0);
     }
     // Hazard floor tint + thorn spikes.
     const hazardTint = new THREE.Color(this.look.materials.hazardTile);
@@ -1500,15 +1545,6 @@ export class LevelView {
     this.group.add(this.hazardEdgeMesh);
   }
 
-  /** A secret-wall tile with secret wall on both sides along one axis (the middle of a door-wide run). */
-  private midSecret(i: number): boolean {
-    const { map } = this;
-    const x = i % map.width;
-    const y = (i / map.width) | 0;
-    const s = (tx: number, ty: number): boolean => map.get(tx, ty) === Tile.SecretWall;
-    return (s(x - 1, y) && s(x + 1, y)) || (s(x, y - 1) && s(x, y + 1));
-  }
-
   private replace(old: THREE.InstancedMesh | null, cells: number[], geo: THREE.BufferGeometry, mat: THREE.Material, y: number, turn?: (idx: number) => number): THREE.InstancedMesh {
     if (old) { this.group.remove(old); old.geometry.dispose(); old.dispose(); }
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, cells.length));
@@ -1579,6 +1615,8 @@ export class LevelView {
     if (this.water) this.water.time.value = this.time;
     if (this.waxAnimating) this.writeWax();
     if (this.gateFall && this.gateMesh) this.fallGates();
+    if (this.revealing >= 0) this.spreadSecret(dt);
+    this.seal?.update(dt);
   }
 
   /** Frees every geometry, material and texture of the floor (materials and the decal atlas leaked before). */
@@ -1601,7 +1639,6 @@ export class LevelView {
     this.waxMat?.dispose();
     this.riftCoverMat?.dispose();
     this.riftEdgeMat?.dispose();
-    this.riftSeamMat?.dispose();
     this.holeRimMat?.dispose();
     this.culler.dispose();
   }

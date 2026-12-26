@@ -28,10 +28,10 @@ const BLOOD = 0xff2a3c;
 const WARD = 0x8fb4ff;
 const EMBER = 0xff8a48;
 
-const stone = (g: Geo, seed: number, o: { tone?: number; ash?: number; foot?: number; crease?: number } = {}): Geo => paint(g, surface({
+export const stone = (g: Geo, seed: number, o: { tone?: number; ash?: number; foot?: number; crease?: number } = {}): Geo => paint(g, surface({
   base: mul(GRANITE, o.tone ?? 1), mottle: mul(GRANITE_DARK, o.tone ?? 1), mottleSize: 2.4, moss: ASH, mossCover: o.ash ?? 0.2, edge: 0.5, foot: FOOT, footHeight: o.foot ?? 0, seed,
 }), o.crease);
-const iron = (g: Geo, seed = 1, tone = 1, crease = 32): Geo => paint(g, surface({ base: mul(IRON, tone), mottle: IRON_DARK, mottleSize: 3, moss: 0x6b4038, mossCover: 0.18, edge: 0.95, seed }), crease);
+export const iron = (g: Geo, seed = 1, tone = 1, crease = 32): Geo => paint(g, surface({ base: mul(IRON, tone), mottle: IRON_DARK, mottleSize: 3, moss: 0x6b4038, mossCover: 0.18, edge: 0.95, seed }), crease);
 const steel = (g: Geo, seed = 1): Geo => paint(g, surface({ base: STEEL, mottle: 0x5d5a66, mottleSize: 4, edge: 0.5, seed }));
 const oak = (g: Geo, seed: number, tone = 1): Geo => paint(g, surface({ base: mul(OAK, tone), mottle: mul(OAK_DARK, tone), mottleSize: 5, edge: 0.45, seed }));
 const gold = (g: Geo, seed = 1): Geo => paint(g, surface({ base: GOLD, mottle: 0x6d4a28, mottleSize: 5, edge: 0.5, seed }));

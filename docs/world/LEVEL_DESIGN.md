@@ -58,7 +58,7 @@ Since W3b (2026-12-16), Forest combat and elite rooms also take a shape (glade, 
 | Open, explored exit | Nothing | — | A soft light pool at the threshold |
 | Unexplored critical-path exit | Nothing | — | The Guiding Thread; the frame brightens one step |
 | Boss door | Single entrance (kept) | ✓ | A knot over the frame, visible from the antechamber |
-| Secret wall | Crack at emissive 0.12 | ✓ | A cold draft of motes and a hairline thread; a faint whistle within 4 m (audio cue, not a flash) |
+| Secret wall | Each world's own odd stonework, a cold draft of motes and a faint whistle within 4 m (`docs/world-interaction/SECRET_DISCOVERY_DESIGN.md`) | ✓ | – |
 
 ## 5. Room-type dressing (Forest pilot)
 

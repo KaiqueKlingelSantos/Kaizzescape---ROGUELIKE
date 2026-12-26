@@ -3,9 +3,10 @@
  * through.
  *
  *   node e2e/secret-tour.mjs --out <folder> --biome forgotten_forest --dirs w,n,e,s [--dist dist] [--port N]
- *     [--every 6] [--frames 90] [--quality medium] [--zoom 1.5] [--back 3.5] [--seeds 1-40] [--closed] [--scale 1]
+ *     [--every 6] [--frames 90] [--quality medium] [--zoom 1.5] [--back 3.5] [--seeds 1-40] [--closed] [--scale 1] [--rift] [--fight]
  *
- * `--dirs`: the side of the room the wall stands on; seeds are tried in turn until one has it. `--closed` never strikes.
+ * `--dirs`: the side of the room the wall stands on; seeds are tried in turn until one has it. `--closed` never strikes; `--fight` strikes while
+ * the room is still fought over, when the wall must hold.
  * Prints the seed and the most draw calls of each shot.
  */
 import { spawn } from 'node:child_process';
@@ -35,7 +36,7 @@ const stage = (fn, ...a) => page.evaluate(([f, args]) => window.__kzs.stage[f](.
 
 const want = new Set(arg('dirs', 'w,n,e,s').split(','));
 for (let seed = FIRST; seed <= LAST && want.size; seed++) {
-  await page.goto(`http://localhost:${PORT}/?debug=1&seed=${seed}&biome=biome.${BIOME}`, { waitUntil: 'load' });
+  await page.goto(`http://localhost:${PORT}/?debug=1&seed=${seed}&biome=biome.${BIOME}${flag('rift') ? '&rift=1' : ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
   await stage('start', 'char.kaizz');
   const dir = await page.evaluate(() => {
@@ -50,7 +51,7 @@ for (let seed = FIRST; seed <= LAST && want.size; seed++) {
   await stage('setGod', true);
   await stage('zoom', Number(arg('zoom', 1.5)));
   if (!flag('hud')) await page.addStyleTag({ content: '#ui, .hud, .toasts, .toast, .banner { display: none !important; }' });
-  await page.evaluate((back) => {
+  await page.evaluate(([back, fight]) => {
     const { stage } = window.__kzs, w = window.__kzs.world(), { room, door } = window.wall, t = door.tiles[1];
     const [ox, oy] = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[door.dir];
     stage.script({});
@@ -60,7 +61,8 @@ for (let seed = FIRST; seed <= LAST && want.size; seed++) {
     window.go = () => stage.script({ aimDx: ox * back, aimDy: oy * back, castHeld: true });
     window.stop = () => stage.script({ aimDx: ox * back, aimDy: oy * back });
     window.stop();
-  }, Number(arg('back', 3.5)));
+    if (fight) { w.rooms.state[room.index].phase = 'active'; w.spawnEnemy('enemy.thornling', room.cx, room.cy, { room: room.index }); w.events.on('secretStruck', () => { window.struck = (window.struck ?? 0) + 1; }); }
+  }, [Number(arg('back', 3.5)), flag('fight')]);
   let still = 0, draws = 0;
   for (let f = 0; f <= FRAMES; f += EVERY) {
     await page.evaluate(() => { window.__kzs.stage.look?.(); return new Promise((r) => requestAnimationFrame(r)); });
@@ -69,7 +71,7 @@ for (let seed = FIRST; seed <= LAST && want.size; seed++) {
     if (flag('closed') && f > 0) break;
     await page.evaluate(([n, k, closed]) => { if (!closed && k === 0) window.go(); if (k === 1) window.stop(); window.__kzs.stage.step(n); }, [EVERY, still - 1, flag('closed')]);
   }
-  console.log(`${BIOME} ${dir}: seed ${seed}, ${still} stills, at most ${draws} draw calls`);
+  console.log(`${BIOME} ${dir}: seed ${seed}, ${still} stills, at most ${draws} draw calls${flag('fight') ? `, struck ${await page.evaluate(() => window.struck ?? 0)} times, ${await page.evaluate(() => window.__kzs.world().map.get(window.wall.door.tiles[1].x, window.wall.door.tiles[1].y))} is the tile` : ''}`);
 }
 if (want.size) console.log(`not found: ${[...want]}`);
 if (errors.length) { console.log('ERRORS', errors.slice(0, 5)); process.exitCode = 1; }

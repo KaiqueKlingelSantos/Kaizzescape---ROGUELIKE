@@ -677,6 +677,8 @@ export interface SimEvents {
   noMana: { needed: number };
   loomRecharge: { duration: number };
   secretRevealed: { x: number; y: number; room: number };
+  /** A secret wall was struck while its room was sealed: it stays shut, but it sounds hollow. */
+  secretStruck: { x: number; y: number };
   bossIntro: { name: string; id: string };
   bossPhase: { phase: number };
   bossCore: { exposed: boolean };

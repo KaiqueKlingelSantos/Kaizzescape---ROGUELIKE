@@ -2,6 +2,18 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-26 — World interaction: walls that hide something (Phase 2, part 1)
+
+Audit and spec: `docs/world-interaction/`. Awaits the owner's validation.
+
+- **Rule.** Unchanged: any blow, spell, beam or blast opens the wall in the same step. New: struck while its room is sealed, it stays shut and sounds hollow (`secretStruck`, at most every 0.5 s).
+- **Data.** `src/data/secrets.ts`: each world's wall, voice, dust and draft.
+- **Presentation.** `src/render/secretSeal.ts`: dry stones under dead roots, grave slabs in fresh wax, a false gate without merlons, a bookcase on a rail, stones that do not touch. Each comes apart in its own way in about a second. They use the world's own stone and stand as low as their neighbors on the camera's side.
+- **What lies behind is no longer drawn** until the wall opens (`src/world/hidden.ts`, `ChunkCuller.openTo`); then it comes up from the wall inward.
+- **Clues.** Cold dust within 9 tiles and a faint whistle within 4, only when nothing is fought.
+- **Seen in the game.** All five walls, high and low, shut, opening and open, and the Void's rift (`docs/world-interaction/imagens/segredos-*.jpg`). The hollow knock ran in the game, but its look was out of frame. Nobody has listened to the sounds.
+- **Gates.** Type check, 850 + 879 unit tests, 12 benchmarks, the production build, keyboard 22/22, autopilot 8/8 over a full two-floor run, the render budget on the usual scenes and on the rift floor, and the soak test (no growth over 18 floor visits). Not run: gamepad, chronicles and desktop suites. Nobody has played it or heard it.
+
 ## 2026-12-26 — Rewards: a chest for every world, hidden chests and offers
 
 The owner approved the Forest pilot. Spec, result and scores: `docs/loot-overhaul/EXPANSAO.md`.

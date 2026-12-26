@@ -903,7 +903,6 @@ export const ENVIRONMENT = {
    * The Void rift (C7c): a jagged pale-violet seam (Your Echo's rim color) down the middle block of the secret wall
    * that hides it, so a rift floor reads apart from an ordinary secret wall. Steady (no pulse); at the hazard-edge cap (1.1), below magic.
    */
-  riftSeam: { color: 0xc8b0ff, intensity: 1.1, width: 0.08, jog: 0.12 },
   /** Sealed-door rune frame (audit R3): dark body, glow only on thin edges. */
   door: { bodyOpacity: 0.78, bodyEmissive: 0.08, frameWidth: 0.07, height: 1.7 },
 } as const;
