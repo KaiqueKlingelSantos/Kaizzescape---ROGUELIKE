@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { type BossPresence } from '../data/bossPresence';
+import type { CreatureFall } from '../data/creatureFall';
 import type { CreatureGait } from '../data/creatureGait';
 import { BossPoser, type ActInput } from './bossPoser';
 import { legSkin } from './legSkin';
@@ -28,6 +29,11 @@ const SPRING_STEP = 1 / 120;
 const inv = new THREE.Matrix4();
 const v = new THREE.Vector3();
 const q = new THREE.Quaternion();
+const over = new THREE.Quaternion();
+const euler = new THREE.Euler();
+const hip = new THREE.Vector3();
+/** How far a dead creature's legs come in, of the way to the hip. */
+const CURL = 0.28;
 /** How much of the body's turn the cloth on the floor takes. */
 const HEM_TURN = 0.35;
 
@@ -100,8 +106,12 @@ export class CreatureMotion {
   private readonly tilt = new Spring();
   private folded = 0;
   private scale = 1;
+  /** How the body was when it died, and where to and how far it goes over. */
+  private end: { pitch: number; roll: number; yaw: number; y: number; squash: number; flap: number; swing: number; x: number; z: number; tip: number; spin: number } | null = null;
+  /** The feet let go of the floor (0–1). */
+  private limp = 0;
 
-  constructor(readonly gait: CreatureGait, private readonly rig: ModelRig, private readonly full: number, private readonly seed: number) {
+  constructor(readonly gait: CreatureGait, private readonly rig: ModelRig, private readonly full: number, private readonly seed: number, readonly down: CreatureFall | null = null) {
     this.phase = dice(1, seed);
     this.time = dice(2, seed) * 60;
     this.beat = dice(3, seed);
@@ -182,7 +192,42 @@ export class CreatureMotion {
     this.y += p.at[3];
   }
 
-  /** The body gives way (a death): nothing walks any more. */
+  /** `since` (s) after the blow along (`dx`, `dz`) that killed it, or (0, 0): the same whatever the frame rate. */
+  die(since: number, dx: number, dz: number, yaw: number): void {
+    const f = this.down;
+    if (!f) return;
+    const e = (this.end ??= this.letGo(f, dx, dz, yaw)), t = Math.min(1, since / f.time), u = Math.pow(t, f.hang), left = 1 - smooth(t * 1.6);
+    const angle = e.tip * u;
+    // Over to that side, turning on the way; what the last step had left of its own dies out.
+    over.set(e.z * Math.sin(angle / 2), 0, -e.x * Math.sin(angle / 2), Math.cos(angle / 2));
+    over.multiply(q.setFromEuler(euler.set(e.pitch * left, e.yaw + e.spin * u, e.roll * left)));
+    euler.setFromQuaternion(over);
+    this.pitch = euler.x;
+    this.yaw = euler.y;
+    this.roll = euler.z;
+    // A wide base or a back on the floor: the middle is that much higher.
+    this.y = e.y * left - (f.drop ?? 0) * u + (f.edge ?? 0) * Math.abs(Math.sin(angle)) + Math.max(0, -Math.cos(angle)) * this.rig.top * 0.9;
+    this.squash = e.squash * left + (f.sag ?? 0) * smooth(t);
+    this.flap = e.flap * left + 1.1 * Math.sin(t * Math.PI * 0.5) * (this.gait.wings ? 1 : 0);
+    this.swing = e.swing * left;
+    this.staff = this.jaw = 0;
+    this.limp = smooth(t * 1.5);
+  }
+
+  private letGo(f: CreatureFall, dx: number, dz: number, yaw: number): NonNullable<typeof this.end> {
+    const speed = Math.hypot(this.lastVx, this.lastVz), own = speed > STILL ? ((f.ahead ?? 0) * Math.min(1, speed / this.full)) / speed : 0;
+    let wx = dx + this.lastVx * own, wz = dz + this.lastVz * own;
+    // Struck from nowhere (poison, a pit): on its face.
+    if (Math.hypot(wx, wz) < 0.05) { wx = Math.sin(yaw); wz = Math.cos(yaw); }
+    // In the body's own space, and never quite the way it was pushed.
+    const way = Math.atan2(wx, wz) - yaw + (dice(21, this.seed) - 0.5) * 0.7;
+    return {
+      pitch: this.pitch, roll: this.roll, yaw: this.yaw, y: this.y, squash: this.squash, flap: this.flap, swing: this.swing,
+      x: Math.sin(way), z: Math.cos(way), tip: f.tip * (0.88 + 0.24 * dice(22, this.seed)), spin: (f.spin ?? 0) * (dice(23, this.seed) < 0.5 ? -1 : 1) * (0.7 + 0.6 * dice(24, this.seed)),
+    };
+  }
+
+  /** A boss's body gives way (a death): nothing walks any more. */
   fall(dt: number, a: ActInput): void {
     if (!this.poser) return;
     const { at } = this.poser, lean = at[0], side = at[1], twist = at[2], y = at[3];
@@ -269,6 +314,8 @@ export class CreatureMotion {
       const f = walker.feet[n], path = gait.legs!.paths[n].path;
       if (gait.hem?.level) this.bones[n].quaternion.copy(this.hem!.quaternion);
       this.bones[n].position.copy(v.set(f.x, f.y + path[path.length - 1][1] * this.scale, f.z).applyMatrix4(inv));
+      // Dead: the leg goes with the body, half drawn in.
+      if (this.limp > 0) this.bones[n].position.lerp(v.fromArray(path[path.length - 1]).lerp(hip.fromArray(path[0]), CURL), this.limp);
     }
   }
 }

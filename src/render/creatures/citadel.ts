@@ -567,7 +567,9 @@ function gargoylePieces(color: number): Pieces {
  */
 export function gargoyle(color: number, accent: number): ModelRig {
   const g = sculpted(`gargoyle ${color}`, () => gargoylePieces(color));
-  const r = rig(1.0);
+  const r = rig(2.1);
+  // It flies: its claws clear the floor.
+  r.body.position.y = 1.1;
   const flesh = hide();
   const glow = glowMat(accent, 2.4);
   track(r, flesh, glow);

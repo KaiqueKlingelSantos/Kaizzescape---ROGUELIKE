@@ -91,6 +91,8 @@ const ONLY = arg('only', Object.keys(SCENES).join(',')).split(',');
 mkdirSync(OUT, { recursive: true });
 
 const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock', '--outDir', path.resolve(arg('dist', path.join(root, 'dist')))], { cwd: root, stdio: 'ignore' });
+// Every common enemy struck down from the side it came to (frame 12).
+for (const [id, s] of Object.entries(SCENES)) if (s.foe) SCENES[`${id}Dies`] = { ...s, run: [[44, {}]], every: 4, at: { 12: 'slay' } };
 process.on('exit', () => server.kill());
 for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${PORT}/`)).ok) break; } catch { /* not up yet */ } await new Promise((r) => setTimeout(r, 200)); }
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -131,6 +133,7 @@ for (const id of ONLY) {
   await stage('step', s.skip ?? 0);
   }
   let still = 0;
+  await page.evaluate(() => { delete window.at; });
   const every = has('film') ? 1 : has('half') ? 2 : +arg('step', s.every ?? EVERY);
   let left = 0;
   const feet = [];
@@ -144,7 +147,7 @@ for (const id of ONLY) {
           if (a) window.at = [a.x, a.y];
           window.__kzs.stage.host.lookAt(...window.at);
         }, s.who);
-        else if (foe) await stage('look');
+        else if (foe) await page.evaluate(() => (window.at ? window.__kzs.stage.host.lookAt(...window.at) : window.__kzs.stage.look()));
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
         await page.screenshot({ path: path.join(OUT, `${id}-${String(still++).padStart(3, '0')}.png`), clip: { x: 200, y: 60, width: 240, height: 240 } });
         left = every;
@@ -152,6 +155,12 @@ for (const id of ONLY) {
       left--;
       if (s.at?.[f]) await page.evaluate((what) => {
         const w = window.__kzs.world(), boss = w.actors.find((a) => a.alive && a.def?.archetype === 'boss');
+        if (what === 'slay') {
+          const foe = w.actors.find((a) => a.alive && a.def);
+          window.at = [foe.x, foe.y];
+          w.killActor(foe);
+          return;
+        }
         if (what === 'phase') { boss.hp = boss.maxHp * 0.66; w.rooms.beginBossPhase(boss); } else w.killActor(boss);
       }, s.at[f]);
       await stage('step', 1);

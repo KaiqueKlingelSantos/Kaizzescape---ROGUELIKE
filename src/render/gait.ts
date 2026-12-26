@@ -23,6 +23,8 @@ export const smooth = (a: number, b: number, v: number): number => { const t = c
 export const wrapAngle = (a: number): number => { const t = (a + Math.PI) % TAU; return (t < 0 ? t + TAU : t) - Math.PI; };
 /** Share of the way covered in `dt` by something that follows at `rate` per second, the same at any frame rate. */
 export const approach = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
+/** The same for a rate tuned as a share per frame at 60 a second (`rate / 60`): that very share at 60, and in step with it at any other. */
+export const follow60 = (rate: number, dt: number): number => 1 - Math.pow(Math.max(0, 1 - rate / 60), dt * 60);
 
 /** Whether a body goes backwards, from the angle between its aim and its way; between the two limits it stays as it was. */
 export const goesBack = (was: boolean, side: number): boolean => (was ? side > 1.45 : side > 1.9);

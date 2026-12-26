@@ -15,7 +15,7 @@ const CREATURES: Creature[] = [
   { id: 'enemy.wandering_glyph', parts: ['adopt', 'halo'], top: 1.7, maxTriangles: 2600, maxMeshes: 7 },
   { id: 'enemy.prism_sentinel', parts: ['halo'], top: 2.2, maxTriangles: 3000, maxMeshes: 7 },
   { id: 'enemy.bibliophage', parts: ['swing'], top: 1.3, maxTriangles: 3400, maxMeshes: 7 },
-  { id: 'enemy.paper_bird', parts: ['wingL', 'wingR'], top: 0.5, maxTriangles: 1000, maxMeshes: 5, floats: true },
+  { id: 'enemy.paper_bird', parts: ['wingL', 'wingR'], top: 1.6, maxTriangles: 1000, maxMeshes: 5, floats: true },
   { id: 'enemy.scribe', parts: ['armL', 'armR'], top: 2.1, maxTriangles: 3600, maxMeshes: 8 },
 ];
 
@@ -88,7 +88,7 @@ describe('Ruins creatures', () => {
   it.each(CREATURES)('$id: feet on the ground, top at the health bar, body around its origin', ({ id, floats }) => {
     const r = build(id);
     const b = bounds(r);
-    if (floats) expect(b.min.y).toBeGreaterThan(-0.2);
+    if (floats) expect(b.min.y, 'a flyer clears the floor (KZS-095)').toBeGreaterThan(0.3);
     else expect(Math.abs(b.min.y)).toBeLessThan(0.06);
     expect(Math.abs(b.max.y - r.top)).toBeLessThanOrEqual(r.top * 0.1);
     const k = getEnemy(id).radius * 2;

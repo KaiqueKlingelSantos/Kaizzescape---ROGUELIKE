@@ -437,7 +437,9 @@ function paperBirdPieces(color: number): Pieces {
 /** Paper Bird: a torn page, folded once in anger. A sharp dart with two broad creased wings, written on and burnt at the edges. */
 export function paperBird(color: number, accent: number): ModelRig {
   const g = sculpted(`paperBird ${color}`, () => paperBirdPieces(color));
-  const r = rig(0.5);
+  const r = rig(1.6);
+  // On the wing, at the height of a chest.
+  r.body.position.y = 1.1;
   // A wing is one sheet: both faces show, and its burnt edge does the work of an outline. The folded body has an inside.
   const paper = std(0xffffff, { vertexColors: true, flatShading: false, roughness: 0.92, side: THREE.DoubleSide });
   const glow = light(accent, 2.0);

@@ -33,6 +33,7 @@ import { RELICS } from '../data/relics';
 import { browserDelay, browserFetchBytes, HeroAssetLoader, heroAssetMode } from '../render/heroAssetLoader';
 import { HeroLineupView } from '../render/heroLineup';
 import { GameRenderer } from '../render/renderer';
+import { StepBlend } from '../render/stepBlend';
 import { WorldView, type FeelSettings } from '../render/worldView';
 import { defaultProfile, freshProgress, SaveStore, type KeyValueStore, type Profile } from '../save/save';
 import { activeRunPlan, type FloorPlan } from '../data/runPlan';
@@ -182,6 +183,8 @@ class App implements UiContext {
   /** The canvas was cleared by a resize: draw the next frame even behind a book. */
   private redraw = true;
   private acc = 0;
+  /** What stands between two steps on a screen that is not in time with them. */
+  private readonly blend = new StepBlend();
   private last = performance.now();
   private time = 0;
   private menuCharacter = 'char.kaizz';
@@ -684,6 +687,7 @@ class App implements UiContext {
     s.world.events.clear();
     this.coach.unbind();
     this.session = null;
+    this.blend.clear();
     this.stage?.onSession(null);
     return s.view;
   }
@@ -1166,6 +1170,7 @@ class App implements UiContext {
         const maxSteps = Math.ceil(5 * this.timeScale);
         while (this.acc >= DT && steps < maxSteps) {
           const input = this.nextInput(s);
+          this.blend.remember(w);
           w.update(DT, input);
           s.tracker?.update();
           this.acc -= DT;
@@ -1183,6 +1188,7 @@ class App implements UiContext {
         }
       } else {
         this.acc = 0;
+        this.blend.clear();
       }
       if (s.demo) {
         s.view.framing = this.backdropFraming();
@@ -1201,7 +1207,13 @@ class App implements UiContext {
       }
       // A frozen capture stage keeps rendering the exact same frame.
       const viewDt = frozen ? 0 : rawDt;
-      if (!held) s.view.update(viewDt, this.aim.x, this.aim.y);
+      // The aim, the blows and the damage are the simulation's; only what is drawn stands between its steps.
+      this.blend.apply(this.acc / DT);
+      try {
+        if (!held) s.view.update(viewDt, this.aim.x, this.aim.y);
+      } finally {
+        this.blend.restore();
+      }
       s.binder?.update();
       if (simulate) this.coach.update(rawDt);
       if (!s.demo) this.hud.showLesson(this.state === 'run' && this.stack.size === 0 ? this.coach.current : null, this.coach.reaction);
@@ -1235,6 +1247,7 @@ class App implements UiContext {
     const w = s.world;
     this.aim.x = input.aimX;
     this.aim.y = input.aimY;
+    this.blend.clear();
     w.update(DT, input);
     s.tracker?.update();
     if (w.gameOver && s.endTimer < 0) s.endTimer = 1.8;

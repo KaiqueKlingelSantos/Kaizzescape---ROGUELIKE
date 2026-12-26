@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CREATURE_FALLS } from '../data/creatureFall';
 import { poseDrift } from './creatures/drift';
 import { StatusPips } from './statusPips';
 import { ACTOR_LOOK, ANIMATION, FEEDBACK, hdrFor, pulse, ROLE_COLORS, STATUS_OVERLAY, VFX, type StatusOverlay } from '../data/artDirection';
@@ -17,7 +18,7 @@ import { applyActorShader, createActorUniforms, setActorShaderTime, type ActorUn
 import { buildEventPlace, settleAnswer, type EventPlace } from './eventPlaces';
 import { buildProp, type ModelRig } from './models';
 import { GAITS, HOVERS } from '../data/gait';
-import { approach } from './gait';
+import { approach, follow60 } from './gait';
 import { HeroAnimator } from './heroAnimator';
 import { instantiateEcho, instantiateHero, type HeroRig, type HeroTemplate } from './heroAssets';
 import { buildHero } from './heroes';
@@ -173,6 +174,9 @@ export function deathSwell(since: number): number {
 const tmp = new THREE.Color();
 const tmpMotion: MotionInput = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, scale: 1, frozen: false, leap: false };
 const tmpAct: ActInput = { state: 'chase', kind: null, wind: 0, back: 0, phase: 1 };
+/** Share of the common sink left to a body that lies down, and how late it comes apart (1 evenly). */
+const OWN_SINK = 0.4;
+const OWN_FADE = 2.3;
 /** Your Echo's hand is out at this share of its warning. */
 const RAISED = 0.6;
 /** What a boss is doing, for its body (the same object every time). */
@@ -285,7 +289,7 @@ export class EntityView {
       accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, blowX: 0, blowY: 0, blow: 0, blowT: 99, blowColor: 0xffffff, dazed: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
       animator: authored ? new HeroAnimator(authored, a.id, { gait: GAITS[this.heroTemplate!.entry.hero], hover: HOVERS[this.heroTemplate!.entry.hero] }) : null,
       poser: authored && echo ? new BossPoser(ECHO_POSES) : null, lastAct: '',
-      motion: gait ? new CreatureMotion(gait, rig, a.def!.speed, a.id) : null };
+      motion: gait ? new CreatureMotion(gait, rig, a.def!.speed, a.id, CREATURE_FALLS[a.def!.shape]) : null };
     this.actors.set(a.id, v);
     return v;
   }
@@ -430,7 +434,7 @@ export class EntityView {
     const D = FLINCH.dazed;
     v.blowT += dt;
     const staggered = v.actor.ai?.state === 'stagger' && !frozen && v.dying <= 0;
-    v.dazed += ((staggered ? 1 : 0) - v.dazed) * Math.min(1, dt * (staggered ? 16 : 7));
+    v.dazed += ((staggered ? 1 : 0) - v.dazed) * follow60(staggered ? 16 : 7, dt);
     // A frozen body is a block of ice: it does not bend.
     const thrown = frozen ? 0 : v.blow * flinchCurve(v.blowT);
     if (thrown !== 0 && (v.blowX !== 0 || v.blowY !== 0)) {
@@ -484,12 +488,14 @@ export class EntityView {
         v.dying -= dt;
         const k = Math.max(0, v.dying / v.deathTime);
         const since = v.deathTime - Math.max(0, v.dying);
-        v.rig.root.position.y = -(1 - k) * D.deathSink;
-        const lurch = FEEDBACK.death.lurch * deathLurch(since);
+        // A common enemy goes down its own way (creatureFall.ts): thrown by its weight, and gone a little later.
+        const own = v.motion?.down;
+        v.rig.root.position.y = -(1 - k) * D.deathSink * (own ? OWN_SINK : 1);
+        const lurch = own ? own.thrown * deathLurch(since * (0.15 / own.time)) : FEEDBACK.death.lurch * deathLurch(since);
         v.rig.root.position.x += v.lurchX * lurch;
         v.rig.root.position.z += v.lurchY * lurch;
         v.rig.root.scale.setScalar(v.deathScale * (1 + FEEDBACK.death.swell * deathSwell(since)));
-        v.uniforms.uKzsDissolve.value = 1 - k;
+        v.uniforms.uKzsDissolve.value = own ? Math.pow(1 - k, OWN_FADE) : 1 - k;
         v.uniforms.uKzsDissolveColor.value.setHex(v.deathColor);
         if (v.dying <= 0) this.remove(v);
       }
@@ -530,11 +536,11 @@ export class EntityView {
     const inv = 1 / Math.max(dt, 1e-4);
     const moved = Math.hypot(a.x - v.lastX, a.y - v.lastY) * inv;
     const prevSpeed = v.speed;
-    const follow = Math.min(1, dt * 12);
+    const follow = follow60(12, dt);
     v.speed += (moved - v.speed) * follow;
     v.velX += ((a.x - v.lastX) * inv - v.velX) * follow;
     v.velY += ((a.y - v.lastY) * inv - v.velY) * follow;
-    if (dt > 0) v.accel += ((v.speed - prevSpeed) / dt - v.accel) * Math.min(1, dt * 8);
+    if (dt > 0) v.accel += ((v.speed - prevSpeed) / dt - v.accel) * follow60(8, dt);
     v.lastX = a.x;
     v.lastY = a.y;
     rig.root.position.set(a.x, rig.root.position.y, a.y);
@@ -553,6 +559,7 @@ export class EntityView {
       m.act = boss ? actOf(a) : undefined;
       walk.update(dt, m);
     } else if (boss) walk!.fall(dt, actOf(a));
+    else walk?.die(v.deathTime - v.dying + dt, v.lurchX, v.lurchY, rig.root.rotation.y);
     const t = frozen ? 0 : this.time;
     const moving = Math.min(1, v.speed / 4);
     const anim = v.animator;
@@ -574,7 +581,7 @@ export class EntityView {
     const cast = isPlayer && !anim ? castPose(v.castT) : 0;
     // Stone on its edge does not lean into its way: the edge would leave the floor.
     const leanTarget = frozen || walk?.gait.edge ? 0 : leanAngle(v.speed, v.accel);
-    v.lean += (leanTarget - v.lean) * Math.min(1, dt * ANIMATION.lean.response);
+    v.lean += (leanTarget - v.lean) * follow60(ANIMATION.lean.response, dt);
     leanAxes(v.lean, v.velX, v.velY, rig.root.rotation.y, tmpLean);
     rig.body.rotation.x = tmpLean.x - cast * ANIMATION.cast.recoil;
     rig.body.rotation.z = tmpLean.z;
@@ -651,7 +658,7 @@ export class EntityView {
     if (rig.parts.cape) rig.parts.cape.rotation.set(0.18 + moving * 0.5 + Math.sin(boss ? walk!.phase * 12.6 : this.time * 8) * 0.05 * moving, 0, 0);
     // Shieldbearer: the shield drops and swings aside while the guard is down (reload, stagger, stun).
     if (rig.parts.shield) {
-      v.guardDown += ((a.alive && !guardUp(a) ? 1 : 0) - v.guardDown) * Math.min(1, dt * 10);
+      v.guardDown += ((a.alive && !guardUp(a) ? 1 : 0) - v.guardDown) * follow60(10, dt);
       rig.parts.shield.position.y = 0.82 - v.guardDown * 0.45;
       rig.parts.shield.rotation.x = v.guardDown * 0.9;
       rig.parts.shield.rotation.y = v.guardDown * 0.5;
@@ -660,12 +667,12 @@ export class EntityView {
     // guard smoothing field doubles as the open amount: an open Mantle is a guard that is down.
     if (a.def?.shape === 'echo') {
       // Your Echo slumps a little while it hesitates (its weak point) and straightens when it moves on.
-      v.guardDown += ((a.alive && ai?.state === 'hesitate' ? 1 : 0) - v.guardDown) * Math.min(1, dt * 10);
+      v.guardDown += ((a.alive && ai?.state === 'hesitate' ? 1 : 0) - v.guardDown) * follow60(10, dt);
       rig.body.rotation.x += v.guardDown * 0.22;
       rig.body.position.y -= v.guardDown * 0.08;
     }
     if (rig.parts.robeL) {
-      v.guardDown += ((a.alive && ai?.state === 'dormant' ? 1 : 0) - v.guardDown) * Math.min(1, dt * 6);
+      v.guardDown += ((a.alive && ai?.state === 'dormant' ? 1 : 0) - v.guardDown) * follow60(6, dt);
       const k = v.guardDown;
       // The halves swing out sideways like wings, so the hollow shows from the front and the back (C7b review).
       rig.parts.robeL.rotation.set(0, -k * 0.45, -k * 0.85);
@@ -677,7 +684,7 @@ export class EntityView {
     if (rig.parts.spin && ai) {
       const charging = ai.attack?.kind === 'charge' && (ai.state === 'windup' || ai.state === 'active');
       const want = frozen ? 0 : charging ? (ai.state === 'active' ? 14 : 3 + anticipation * 8) : 0.6;
-      v.gearSpeed += (want - v.gearSpeed) * Math.min(1, dt * 6);
+      v.gearSpeed += (want - v.gearSpeed) * follow60(6, dt);
       rig.parts.spin.rotation.z += v.gearSpeed * dt;
     }
     if (anim) {
@@ -735,7 +742,7 @@ export class EntityView {
     // Thornveil (C8): the cage's rib halves swing open while its core is exposed (its casts, a stagger).
     // Eased, never snapped; no flashing.
     if (rig.parts.cageL) {
-      v.cage += ((a.alive && a.coreExposed > 0 ? 1 : 0) - v.cage) * Math.min(1, dt * 7);
+      v.cage += ((a.alive && a.coreExposed > 0 ? 1 : 0) - v.cage) * follow60(7, dt);
       rig.parts.cageL.rotation.y = -v.cage * CAGE_OPEN;
       rig.parts.cageR.rotation.y = v.cage * CAGE_OPEN;
     }
@@ -781,7 +788,7 @@ export class EntityView {
       const live = world.time - a.rule.coagAt <= cfg.coagulateWindow ? a.rule.coag / cfg.coagulateHits : 0;
       for (const m of rig.materials) {
         if (!m.userData.frost) continue;
-        const k = (m.userData.frostK = ((m.userData.frostK as number | undefined) ?? 0) + (live - ((m.userData.frostK as number | undefined) ?? 0)) * Math.min(1, dt * 8));
+        const k = (m.userData.frostK = ((m.userData.frostK as number | undefined) ?? 0) + (live - ((m.userData.frostK as number | undefined) ?? 0)) * follow60(8, dt));
         m.color.lerpColors(m.userData.baseColor as THREE.Color, FROST, k * 0.85);
       }
     }

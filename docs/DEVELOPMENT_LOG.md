@@ -2,6 +2,18 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-26 — Movement overhaul: polish
+
+**Status: Implemented, awaiting the owner's play.** The owner approved the bosses. Spec: `docs/character-movement/POLISH.md`.
+
+**Built:** bodies, shots, summons and pickups are drawn between the last two simulation steps (`render/stepBlend.ts`), with the exact state put back before the next step; each of the 27 common enemies falls its own way (`data/creatureFall.ts`); the damped followers of a body give the same result at any frame rate. No simulation file changed.
+
+**Fixed:** KZS-095, two flyers drawn at floor level.
+
+**Verified:** type check clean; 1,578 unit tests (9 opt-in skipped), among them the same simulation at 60, 90, 144 and 240 Hz; benchmark 12/12; draw budget on Low and Medium; soak over 18 floor visits with no growth; keyboard flow; a full autopilot run (8/8). All 27 falls filmed.
+
+**Not verified:** a real fast screen, a real GPU, any real player.
+
 ## 2026-12-26 — Movement overhaul: the bosses
 
 **Status: Implemented, awaiting the owner's play.** The owner approved the enemies. Spec: `docs/character-movement/BOSS_PRESENCE.md`; report: `BOSSES_REPORT.md`.

@@ -21,6 +21,7 @@
 
 | ID | Sev | Area | Description | Fix | Evidence |
 |---|---|---|---|---|---|
+| KZS-095 | S3 | Visual | The Bloodletter Gargoyle and the Paper Bird, both flyers, were drawn at floor level; the Gargoyle stood half inside the floor. | Both models hover 1.1 m higher (drawing only, the hit area is the same); the model tests now require flyers to clear the floor |
 | KZS-094 | S3 | Fairness | A sweeping beam or vine hits 0.12 rad to each side, so its reach opens with the distance, but it was drawn at one width: 5 m away it hit 0.3 m outside of what the player saw. The rule is unchanged. | The beam is drawn as wide as it hits, all along (`enemyBeam.spread`) | `tests/threat-vfx.test.ts` |
 | KZS-093 | S4 | VFX | The noise of the new blasts treated x and y alike, so every blast was a mirror image of itself across the camera's axis. | Each axis of the noise has its own factor and offset | `tools/blasts.mjs` sheets |
 | KZS-092 | S4 | VFX | A foe that died kept its last hit flash at full strength until its body was gone, so every kill was a white blob. The simulation stops counting the flash of a body that fell. | The view counts on from the death (`flashLeft`) | `tests/blast-view.test.ts` |

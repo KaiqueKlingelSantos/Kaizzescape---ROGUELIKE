@@ -15,7 +15,7 @@ const CREATURES: Creature[] = [
   { id: 'enemy.standard_bearer', parts: ['staff'], top: 2.7, maxTriangles: 3600 },
   { id: 'enemy.shieldbearer', parts: ['shield'], top: 1.8, maxTriangles: 3600 },
   { id: 'enemy.executioner', parts: ['armL', 'armR', 'spin'], top: 2.3, maxTriangles: 4500 },
-  { id: 'enemy.gargoyle', parts: ['wingL', 'wingR'], top: 1.0, maxTriangles: 3000, floats: true },
+  { id: 'enemy.gargoyle', parts: ['wingL', 'wingR'], top: 2.1, maxTriangles: 3000, floats: true },
   { id: 'enemy.blood_hound', parts: [], top: 0.95, maxTriangles: 3000, reach: { x: 0.55, front: 1.05, back: 1.1 } },
 ];
 
@@ -89,7 +89,7 @@ describe('Citadel creatures', () => {
   it.each(CREATURES)('$id: feet on the ground, top at the health bar, body around its origin', ({ id, reach, floats }) => {
     const r = build(id);
     const b = bounds(r);
-    if (floats) expect(b.min.y).toBeGreaterThan(-0.5);
+    if (floats) expect(b.min.y, 'a flyer clears the floor (KZS-095)').toBeGreaterThan(0.3);
     else expect(Math.abs(b.min.y)).toBeLessThan(0.06);
     expect(Math.abs(b.max.y - r.top)).toBeLessThanOrEqual(r.top * 0.1);
     const k = getEnemy(id).radius * 1.9;

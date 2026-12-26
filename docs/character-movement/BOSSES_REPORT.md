@@ -1,6 +1,6 @@
 # Os chefes: relatório
 
-**Data:** 2026-12-26 · **Estado:** implementado, aguarda o dono ver em jogo. Especificação: `BOSS_PRESENCE.md`.
+**Data:** 2026-12-26 · **Estado:** aprovado pelo dono em 2026-12-26. Especificação: `BOSS_PRESENCE.md`.
 **Imagem:** `depois/chefes-antes-e-depois.jpg`.
 
 ## O que mudou

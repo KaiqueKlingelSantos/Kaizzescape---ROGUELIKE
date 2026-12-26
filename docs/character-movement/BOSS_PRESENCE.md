@@ -1,6 +1,6 @@
 # A presença dos chefes
 
-**Estado:** implementada em 2026-12-26, aguarda o dono (`BOSSES_REPORT.md`). Escrita antes do código. Etapa 6 do pedido. O andar usa o sistema de `CREATURE_GAITS.md`, aprovado pelo dono; aqui está só o
+**Estado:** aprovada pelo dono em 2026-12-26 (`BOSSES_REPORT.md`). Escrita antes do código. Etapa 6 do pedido. O andar usa o sistema de `CREATURE_GAITS.md`, aprovado pelo dono; aqui está só o
 que um chefe tem a mais.
 
 ## O problema (visto na filmagem de hoje, `antes`)
