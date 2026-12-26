@@ -357,6 +357,19 @@ export const BOSS_RULES = {
     interruptStagger: 1.5,
     interruptCore: 3,
     strikeTelegraph: 0.9,
+    /** The last page torn: the Archivist rests and writes the book again, its core open longer. */
+    blank: { rest: 3.2, core: 4.2 },
+    /** Phase 2: the footnote after a read, how long it warns and how much shorter it is. */
+    note: { warn: 0.8, bolts: 3, shards: 8, lines: 3 },
+    /** The Storm page: ruled lines this far apart; the second set, across, is called `second` s after the first. */
+    ruled: { count: 5, apart: 3.4, width: 1.4, second: 0.75 },
+    /** The correction starts this far behind a running player (m). */
+    correction: { behind: 3 },
+    /**
+     * The turned page: speed (m/s), depth of what it hits, width of each hole; a hole always opens between `least` and
+     * `near` m from the player (going, coming back), and coming back is warned for `back` s.
+     */
+    page: { speed: 8, thick: 0.9, gap: 3.6, least: 2.4, near: [7, 5], back: 1.1 },
     /**
      * Phase 3 shelves: `count` lines of `length` wall tiles that step `step` tiles sideways every `interval` s
      * (warned `warn` s before), between `inner` and `outer` tiles from the arena center.

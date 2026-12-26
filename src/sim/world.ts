@@ -348,9 +348,10 @@ export class World {
       cancelTelegraphs(this, a.ai);
     }
     releaseToken(this, a);
+    // Thrown off balance again while already down: a longer rest is never cut short.
+    a.ai.timer = Math.max(a.ai.state === 'stagger' ? a.ai.timer : 0, boss ? COMBAT.bossStaggerTime : COMBAT.staggerTime);
     a.ai.state = 'stagger';
-    a.ai.timer = boss ? COMBAT.bossStaggerTime : COMBAT.staggerTime;
-    if (boss) a.coreExposed = COMBAT.bossStaggerTime;
+    if (boss) a.coreExposed = Math.max(a.coreExposed, COMBAT.bossStaggerTime);
     this.events.emit('stagger', { actorId: a.id, x: a.x, y: a.y });
   }
 

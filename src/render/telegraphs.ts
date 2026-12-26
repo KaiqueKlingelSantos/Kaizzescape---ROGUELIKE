@@ -26,6 +26,7 @@ uniform float uStripes;
 uniform float uTime;
 uniform float uSoft;
 uniform float uBand;             // a ring's inner edge, share of the radius
+uniform float uRim;               // a line's rim, share of its half width
 uniform float uInside;           // how strong the inside is drawn
 uniform float uGapCount;         // a ring broken where the wave it announces will open: evenly spaced, the first at uGap
 uniform float uGap;
@@ -57,7 +58,7 @@ void main() {
     }
   } else if (uKind < 2.5) {     // line, grows from origin (-x) forward
     inside = step(abs(p.y), 1.0) * step(abs(p.x), 1.0);
-    edge = max(smoothstep(0.78, 0.92, abs(p.y)), smoothstep(0.94, 0.99, abs(p.x))) * inside;
+    edge = max(smoothstep(1.0 - uRim, 1.0 - uRim * 0.36, abs(p.y)), smoothstep(0.94, 0.99, abs(p.x))) * inside;
     fill = step((p.x + 1.0) * 0.5, uProgress);
   } else if (uKind > 3.5) {     // beyond: all of the room but this circle; it closes in from the walls to the circle's edge
     inside = step(uBand, d) * step(uWithin.x, p.x) * step(uWithin.y, -p.y) * step(p.x, uWithin.z) * step(-p.y, uWithin.w);
@@ -148,7 +149,7 @@ export class TelegraphView {
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.NormalBlending,
-      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uLanded: { value: 0 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 }, uSweep: { value: 0 }, uBand: { value: 0.78 }, uInside: { value: 1 }, uGapCount: { value: 0 }, uGap: { value: 0 }, uGapHalf: { value: 0 }, uSheltered: { value: 0 }, uWithin: { value: new THREE.Vector4() }, uReach: { value: new Float32Array(REACH_DIRS).fill(1) } },
+      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uLanded: { value: 0 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 }, uSweep: { value: 0 }, uBand: { value: 0.78 }, uInside: { value: 1 }, uRim: { value: 0.22 }, uGapCount: { value: 0 }, uGap: { value: 0 }, uGapHalf: { value: 0 }, uSheltered: { value: 0 }, uWithin: { value: new THREE.Vector4() }, uReach: { value: new Float32Array(REACH_DIRS).fill(1) } },
     });
     const mesh = new THREE.Mesh(geo, mat);
     // Telegraphs draw after every player effect (particles 10, transients 0): a spell never covers a threat (§8).
@@ -184,6 +185,8 @@ export class TelegraphView {
     u.uSheltered.value = shape.sheltered ? 1 : 0;
     u.uSweep.value = shape.sweep ?? 0;
     u.uInside.value = shape.wide ? WIDE_INSIDE : 1;
+    // A very wide strip keeps a rim in meters, or its light would wash out whoever stands by it.
+    u.uRim.value = Math.min(0.22, 0.44 / Math.max(0.01, shape.width));
     u.uGapCount.value = shape.gaps?.length ?? 0;
     if (shape.gaps?.length) { u.uGap.value = shape.gaps[0] - shape.angle; u.uGapHalf.value = shape.gapHalf ?? 0; }
     (u.uColor.value as THREE.Color).copy(shape.hold ? HOLD : support ? (this.colorblind ? SUPPORT_CB : SUPPORT) : this.colorblind ? THREAT_CB : THREAT);

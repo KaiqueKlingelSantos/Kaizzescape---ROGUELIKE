@@ -4,6 +4,7 @@ import { SHELTERED_KINDS, type AttackDef, type EnemyDef } from '../data/enemies'
 import { applyDamage, canAct, hasStatus, inFront, inflictStatus, makePacket, speedFactor } from '../combat/damage';
 import { ELEMENTS } from '../data/elements';
 import { addBubble, drawGlyphs, segmentDistance, startRingWaves, tracePrism } from './arena';
+import { footnote, raisePage, rulePage, schoolDue, strikeOut, warnCorrection } from './library';
 import { landCut, landSever, onArchivistRead, onEchoCast, planRootwall, raiseRootwall, recordMark, severAvailable, startEchoReplay, startReel, startSever } from './bossRules';
 import { explode } from './deliveries';
 import { damageMulOf, imposedElement, isFleeing, playerHeld, ruleState, spendCharges, startLatch, stealEchoes } from './enemyRules';
@@ -171,14 +172,11 @@ export function cancelTelegraphs(world: World, ai: AIState): void {
   ai.extraTelegraphs = 0;
 }
 
-/** True when `atk` is the grimoire whose turn it is (the Archivist reads its schools in data order). */
+/** True when `atk` is the grimoire whose turn it is (the Archivist reads the pages still in the book in data order). */
 function grimoireTurn(a: Actor, atk: AttackDef): boolean {
-  const attacks = a.def!.attacks;
-  let n = 0;
-  for (const x of attacks) if (x.grimoire) n++;
-  const turn = (a.rule?.readIndex ?? 0) % n;
+  const turn = schoolDue(a);
   let k = 0;
-  for (const x of attacks) {
+  for (const x of a.def!.attacks) {
     if (!x.grimoire) continue;
     if (k === turn) return x === atk;
     k++;
@@ -309,8 +307,7 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
       startLanterns(world, a, atk, ai.timer);
       break;
     case 'rootSlam':
-      // A grimoire read calls its strikes when the read ends (an interrupted read calls none).
-      if (!atk.grimoire) scheduleRootSlams(world, a, atk, ai.timer);
+      scheduleRootSlams(world, a, atk, ai.timer);
       world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 0.8 });
       break;
     case 'prism': {
@@ -398,6 +395,8 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
       world.events.emit('telegraph', { ...base, actorId: 0, kind: 'line', x: p.x - Math.cos(perp) * len / 2, y: p.y - Math.sin(perp) * len / 2, angle: perp, radius: len, width: 1 });
       break;
     }
+    case 'correction': warnCorrection(world, a, ai, atk, base); break;
+    case 'pageTurn': raisePage(world, a, ai, base); break;
     case 'channel': warnChannel(world, a, ai, base); break;
     case 'surge': warnSurge(world, a, ai, atk, base); break;
     case 'vigil':
@@ -456,7 +455,7 @@ function burstHit(world: World, a: Actor, atk: AttackDef): void {
   if (p.alive && length(p.x - a.x, p.y - a.y) <= atk.radius + p.radius && canReach(world.map, a.x, a.y, p)) applyDamage(world, p, enemyPacket(a, atk));
 }
 
-function spawnEnemyProjectiles(world: World, a: Actor, atk: AttackDef, baseAngle: number, spreadTotalDeg: number, count = atk.projectile!.count): void {
+export function spawnEnemyProjectiles(world: World, a: Actor, atk: AttackDef, baseAngle: number, spreadTotalDeg: number, count = atk.projectile!.count): void {
   const spec = atk.projectile!;
   const n = count;
   const full = spreadTotalDeg >= 360;
@@ -530,7 +529,9 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
     case 'channel': raiseChannel(world, a, ai); break;
     case 'vigil': raiseScreens(world, a, ai); break;
     case 'echoReplay': startEchoReplay(world, a, atk); break;
-    case 'rootSlam': if (atk.grimoire) scheduleRootSlams(world, a, atk, BOSS_RULES.archivist.strikeTelegraph); break;
+    // A read calls its strikes when it ends (an interrupted one calls none).
+    case 'ruled': rulePage(world, a, atk); break;
+    case 'correction': strikeOut(world, a, atk); break;
     case 'prism': {
       const st = ruleState(a);
       world.events.emit('prismBeam', { actorId: a.id, path: st.path, count: st.pathCount, color: a.def!.accent });
@@ -584,7 +585,11 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
     case 'rootwall': raiseRootwall(world, a, atk); break;
     default: break;
   }
-  if (atk.grimoire) world.events.emit('grimoire', { actorId: a.id, x: a.x, y: a.y, state: 'cast', school: a.rule?.school ?? 0, fill: 0 });
+  if (atk.grimoire) {
+    const { school } = ruleState(a);
+    world.events.emit('grimoire', { actorId: a.id, x: a.x, y: a.y, state: 'cast', school, fill: 0 });
+    footnote(world, a, school);
+  }
 }
 
 /** A prism beam hits the player once if they touch any segment of its traced path while it is live. */

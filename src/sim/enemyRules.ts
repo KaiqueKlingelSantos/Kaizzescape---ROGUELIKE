@@ -28,7 +28,7 @@ export function ruleState(a: Actor): RuleState {
   return (a.rule ??= {
     marks: [], phrase: [], hush: 0, parried: false, counter: false, watch: 0, held: 0, escapeTimer: 0, snuffedAt: -1, puddleTimer: 0, extinguished: false, walls: [], cueUntil: -1,
     latchTimer: 0, drainTimer: 0, latchHp: 0, coag: 0, coagAt: -99, breakReadyAt: 0,
-    adopted: a.def?.adopts ?? null, path: [], pathCount: 0, readIndex: 0, readDamage: 0, readId: 0, school: 0, mimic: null, shelves: [],
+    adopted: a.def?.adopts ?? null, path: [], pathCount: 0, readIndex: 0, readDamage: 0, readId: 0, school: 0, mimic: null, shelves: [], torn: 0, noteId: 0, line: { x: 0, y: 0, angle: 0, length: 0 }, page: null,
     linkOwner: 0, linkTimer: 0, linkPulse: 0, charges: 0, echo: null,
     mendDamage: 0, mendId: 0, wallAxis: 0, wallTiles: [], wallEnd: 0, wallRaised: [], wallPending: [], trailX: 0, trailY: 0, trailSet: false,
   });

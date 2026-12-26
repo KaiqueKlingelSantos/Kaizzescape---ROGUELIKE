@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { World } from '../../sim/world';
 import type { ParticleSystem } from '../particles';
 import type { ThreatView } from '../threatView';
+import { ArchivistStage } from './archivistStage';
 import { HemoraStage } from './hemoraStage';
 import { MorvaneStage } from './morvaneStage';
 import { ThornveilStage } from './thornveilStage';
@@ -39,6 +40,7 @@ export function bossStageFor(t: StageTools): BossStage | null {
     case 'enemy.warden': return new ThornveilStage(t);
     case 'enemy.morvane': return new Both([new MorvaneStage(t), new TwinsStage(t)]);
     case 'enemy.hemora': return new HemoraStage(t);
+    case 'enemy.archivist': return new ArchivistStage(t);
     default: return null;
   }
 }

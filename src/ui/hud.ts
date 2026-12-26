@@ -93,6 +93,7 @@ export class Hud {
   /** Ruins hints shown once per floor (adoption and grimoire reads repeat often). */
   private adoptHinted = false;
   private readHinted = false;
+  private pageHinted = false;
   /** Once-per-floor rule hints (bit flags): Void 1–8, Prison's Heart 16–64, Your Echo 128, Forest 256–2048. */
   private voidHints = 0;
   /** Loom slot elements by slot index (the sever mark and the cut slot are classes on them). */
@@ -230,6 +231,7 @@ export class Hud {
     this.shieldHinted = false;
     this.adoptHinted = false;
     this.readHinted = false;
+    this.pageHinted = false;
     this.voidHints = 0;
     this.compiledRef = null;
     this.lastGold = -1;
@@ -337,10 +339,16 @@ export class Hud {
       }),
       ev.on('grimoire', (e) => {
         if (e.state === 'interrupted') this.toast(t('toast.interrupted'), 'good big');
+        else if (e.state === 'blank') this.toast(t('toast.blank'), 'good big');
         else if (e.state === 'read' && !this.readHinted) {
           this.readHinted = true;
           this.toast(t('toast.read'), 'warn');
         }
+      }),
+      ev.on('pageTurn', (e) => {
+        if (e.state !== 'rise' || this.pageHinted) return;
+        this.pageHinted = true;
+        this.toast(t('toast.pageTurn'), 'warn big');
       }),
       ev.on('mimic', (e) => this.toast(t('toast.mimic', { kind: t(`delivery.${e.delivery}`) }), 'warn big')),
       ev.on('shelves', (e) => { if (e.step === 0) this.toast(t('toast.shelves'), 'warn big'); }),

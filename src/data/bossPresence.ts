@@ -189,6 +189,12 @@ export const BOSS_PRESENCE: Readonly<Record<string, BossPresence>> = {
       volley: [{ lean: 0.24, y: -0.08, ...arms(-0.1, -0.15) }, { lean: -0.14, y: 0.06, ...arms(-0.85, 0.2) }],
       radial: [{ lean: 0.2, side: 0.08, y: -0.1, ...arms(-0.3, 0.1) }, { lean: -0.17, y: 0.1, ...arms(-0.5, 0.95) }],
       rootSlam: [{ lean: -0.19, y: 0.08, ...arms(-1.25, 0.2) }, { lean: 0.25, y: -0.08, ...arms(0.1, 0.1) }],
+      // Both arms spread along a line, then drawn down it.
+      ruled: [{ lean: 0.2, side: -0.08, y: -0.08, ...arms(-0.45, 0.8) }, { lean: -0.12, y: 0.08, ...arms(-1.15, -0.2) }],
+      // One arm lifts the quill far back; the other keeps the page still.
+      correction: [{ lean: -0.06, twist: -0.4, L: [0.05, 0, 0], R: [-1.35, 0, 0.5] }, { lean: 0.2, twist: 0.35, L: [0.05, 0, 0], R: [-0.2, 0, -0.4] }],
+      // The whole body goes with the leaf: gathered to one side, then opened as it turns.
+      pageTurn: [{ lean: 0.12, side: 0.2, twist: 0.5, y: -0.12, ...arms(0.3, -0.25) }, { lean: -0.18, side: -0.12, twist: -0.3, y: 0.16, ...arms(-0.7, 1.05) }],
       swipe: [{ lean: -0.08, twist: 0.4, ...arms(0.35, 0.85) }, { lean: 0.22, twist: -0.3, ...arms(-0.75, -0.3) }],
       beamSweep: [{ lean: -0.13, twist: -0.3, L: [0.3, 0, -0.4], R: [-0.6, 0, 0.1] }, { lean: 0.15, twist: 0.15, L: [-0.95, 0, 0.1], R: [-0.95, 0, -0.1] }],
       summon: [{ lean: 0.12, side: -0.1, ...arms(0.3, 0.2) }, { lean: -0.15, y: 0.06, ...arms(-0.8, 0.7) }],

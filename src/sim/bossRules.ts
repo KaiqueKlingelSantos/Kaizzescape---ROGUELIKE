@@ -15,6 +15,7 @@ import {
 import { cancelTelegraphs, releaseToken } from './enemyAI';
 import { ruleState } from './enemyRules';
 import { DMG_DOT, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket, type EchoEntry, type EchoState, type Shelf } from './types';
+import { closeBook, openBook, tearPage, updatePage } from './library';
 import { isTwin } from './twins';
 import type { World } from './world';
 
@@ -30,7 +31,8 @@ import type { World } from './world';
  *   back to back at the center. A twin put out relights unless the other is put out within the snuff window.
  * - hemora: phase 2 forms Blood Hounds from her cape; phase 3 raises a shrinking maze of blood walls; Ice hits
  *   coagulate her cape and, at enough charges, break her guard (stagger + exposed core).
- * - archivist: grimoire reads rotate and can be interrupted with damage (stagger + exposed core); phase 2 copies
+ * - archivist: grimoire reads rotate and can be interrupted with damage (stagger + exposed core), which tears the page out
+ *   (sim/library.ts: footnotes, ruled lines, the correction and the turned page live there too); phase 2 copies
  *   the player's most-used delivery; phase 3 raises walking shelves that block movement and line of sight.
  * - unraveler: cuts leave a chasm for a while; phase 2 opens a cross of chasm that splits the arena into islands
  *   (the dash crosses it); phase 3 severs the Loom slot the player marks for a while.
@@ -77,6 +79,8 @@ export function onBossPhase(world: World, boss: Actor): void {
       }
       break;
     case 'archivist':
+      closeBook(world, boss);
+      openBook(world, boss);
       if (boss.phase === 2) copyDelivery(world, boss);
       else if (boss.phase === 3) raiseShelves(world, room, boss);
       break;
@@ -422,7 +426,7 @@ export function onArchivistRead(world: World, boss: Actor, atk: AttackDef): void
     if (x.grimoire) school++;
   }
   st.school = school;
-  st.readIndex++;
+  st.readIndex = school + 1;
   st.readDamage = 0;
   st.readId = boss.ai!.telegraphId;
   world.events.emit('grimoire', { actorId: boss.id, x: boss.x, y: boss.y, state: 'read', school, fill: 0 });
@@ -431,7 +435,7 @@ export function onArchivistRead(world: World, boss: Actor, atk: AttackDef): void
 /**
  * Damage dealt to the Archivist during a read's windup fills the grimoire (DoT at `dotWeight`). Once it holds
  * `interruptFraction` of its max HP, the next direct hit interrupts the read: the attack is cancelled, it staggers
- * and its core is exposed. DoT alone never interrupts.
+ * and its core is exposed; the page is torn out of the chapter (sim/library.ts). DoT alone never interrupts.
  */
 export function onArchivistHit(world: World, boss: Actor, amount: number, p: DamagePacket): void {
   const ai = boss.ai;
@@ -447,12 +451,13 @@ export function onArchivistHit(world: World, boss: Actor, amount: number, p: Dam
   cancelTelegraphs(world, ai);
   releaseToken(world, boss);
   ai.state = 'stagger';
-  ai.timer = cfg.interruptStagger;
   ai.attack = null;
   ai.chainLeft = 0;
   st.readId = 0;
-  boss.coreExposed = Math.max(boss.coreExposed, cfg.interruptCore);
   world.events.emit('grimoire', { actorId: boss.id, x: boss.x, y: boss.y, state: 'interrupted', school: st.school, fill: 1 });
+  const blank = tearPage(world, boss, st.school);
+  ai.timer = blank ? cfg.blank.rest : cfg.interruptStagger;
+  boss.coreExposed = Math.max(boss.coreExposed, blank ? cfg.blank.core : cfg.interruptCore);
   world.events.emit('bossCore', { exposed: true });
 }
 
@@ -535,6 +540,7 @@ function raiseShelves(world: World, room: Room, boss: Actor): void {
 
 /** The Archivist fell: its shelves fall and any warning still showing is withdrawn. */
 export function onArchivistKilled(world: World, boss: Actor): void {
+  closeBook(world, boss);
   const st = boss.rule;
   if (!st || st.shelves.length === 0) return;
   for (const sh of st.shelves) if (sh.telegraphId) world.events.emit('telegraphCancel', { id: sh.telegraphId });
@@ -783,6 +789,7 @@ export function updateBossRules(world: World, dt: number): void {
     if (!a.alive || a.team !== TEAM_ENEMY || !a.ai) continue;
     if (a.def?.boss?.rules === 'warden') updateWarden(world, a);
     else if (isTwin(a)) updateTwin(world, a, dt);
+    else if (a.rule?.page) updatePage(world, a, dt);
     else if (a.ai.state === 'dormant' && isMantle(a)) updateOpenMantle(world, a, dt);
     else if (isEcho(a)) updateEcho(world, a, dt);
   }

@@ -2,6 +2,18 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-26 — Boss identity: the Archivist
+
+Spec, result and scores: `docs/enemy-boss-overhaul/ARQUIVISTA.md`. Awaits the owner's validation.
+
+- **Rule.** A torn page is not read again in its chapter, and it becomes a passage in the page that crosses the room in phase 3 (`src/sim/library.ts`). Three torn pages leave the book blank: a longer rest with the core open.
+- **Attacks.** Storm is two crossing sets of ruled lines (it was the three circles six bosses shared). New: the correction, struck across the way the player runs, and the page turn. Phase 2 adds a footnote of the next school after each read.
+- **Presentation.** `src/render/bosses/archivistStage.ts`: three floating pages, the quill hand, drying ink, the great page drawn from the numbers it strikes with (tested), and one blank page handed over at the end. Own voices in `bossVoices.ts`; nobody has listened to them yet.
+- **Shared fixes.** `staggerActor` never shortens a longer rest. A very wide warning strip keeps a rim in meters.
+- **Found by the soak test and fixed.** Three shader materials of the new stage were compiled again on every visit to the Ruins, because no other floor kept them alive. They now live at module level. `e2e/soak.mjs` takes `--dist <folder>`.
+- **Gates.** Typecheck; 1661 unit tests; bench 12/12; render check in the Ruins (145 of 195 on Medium); soak after the fix; autopilot 8/8 and keyboard 22/22 (both on the build just before the material fix, which changes drawing only).
+- **Measured with the project's robot, not a person:** 41 s a fight (42 before), about 12 damage taken (31 before), health unchanged. The robot dodges every new blow, so difficulty needs real players.
+
 ## 2026-12-26 — Boss identity: the Wax Twins
 
 The owner approved the first three fights as the standard; the expansion starts with the pair (`docs/enemy-boss-overhaul/GEMEAS_DE_CERA.md`). They ask who you stand between.

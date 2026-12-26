@@ -1,11 +1,12 @@
-import { makePacket } from '../combat/damage';
+import { applyDamage, makePacket } from '../combat/damage';
 import { BOSS_RULES, ROOMS } from '../data/balance';
 import type { QualityPreset } from '../data/quality';
 import { getSigil, SIGILS } from '../data/sigils';
 import { echoState, isMantle, startReel } from '../sim/bossRules';
 import { hitPropsCircle } from '../sim/props';
 import { EMPTY_INPUT, type SimInput, type World } from '../sim/world';
-import { TEAM_ENEMY } from '../sim/types';
+import { ruleState } from '../sim/enemyRules';
+import { TEAM_ENEMY, TEAM_PLAYER } from '../sim/types';
 import type { Actor } from '../sim/types';
 import type { DoorDef, Room, RoomType } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
@@ -547,6 +548,18 @@ export class Stage {
     if (action === 'cage') { this.seconds(0.45); return boss.id; }
     this.seconds(action === 'wallWarn' ? 0.7 : 1.2 + 0.1 + 0.5);
     return boss.id;
+  }
+
+  /** Opens the Archivist's book at a page (0 Fire, 1 Ice, 2 Storm). */
+  readFrom(page: number): void {
+    const boss = this.findBoss(this.world());
+    if (boss) ruleState(boss).readIndex = page;
+  }
+
+  /** Strikes the reading Archivist hard enough to tear the page. */
+  tear(): void {
+    const w = this.world(), boss = this.findBoss(w);
+    if (boss) applyDamage(w, boss, makePacket({ amount: (boss.maxHp * BOSS_RULES.archivist.interruptFraction * 1.1) / (1 - boss.def!.armor), sourceTeam: TEAM_PLAYER, sourceX: w.player.x, sourceY: w.player.y }));
   }
 
   /**

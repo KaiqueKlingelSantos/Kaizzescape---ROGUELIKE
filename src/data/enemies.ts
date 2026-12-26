@@ -18,19 +18,21 @@ export type Archetype = 'melee' | 'ranged' | 'assassin' | 'tank' | 'summoner' | 
  * `bellThrow` flings the bell down a strip and drags it back, `resonance` strikes the room in alternating bands and `hush`
  * warns the whole floor but for one opening (Morvane, sim/bellAttacks.ts); `guard` waits and answers
  * whoever strikes it, `crescents` are shots that arc in from both sides, `bloodRain` falls outside a circle around her and
- * `watches` is a score of nine blows (Lady Hemora, sim/duel.ts).
+ * `watches` is a score of nine blows (Lady Hemora, sim/duel.ts); `ruled` strikes along ruled lines, `correction` crosses out the
+ * way the player was running and `pageTurn` sweeps the room with a page that has holes (the Archivist, sim/library.ts).
  */
 export type AttackKind =
   | 'swipe' | 'lunge' | 'volley' | 'slam' | 'summon' | 'dive' | 'explode' | 'radial' | 'spiral' | 'rootSlam' | 'vineSweep'
   | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay' | 'charge' | 'prism' | 'glyph' | 'implode' | 'bubble' | 'cut' | 'sever'
   | 'reel' | 'mend' | 'rootwall' | 'bough' | 'rootHunt' | 'lanterns' | 'bellThrow' | 'resonance' | 'hush'
   | 'guard' | 'crescents' | 'bloodRain' | 'watches'
-  | 'channel' | 'surge' | 'vigil';
+  | 'channel' | 'surge' | 'vigil'
+  | 'ruled' | 'correction' | 'pageTurn';
 /** Attacks of a body at arm's length: a wall in between stops them, and none is begun through one (docs/specs/FAIR_COMBAT.md §2). */
 export const SHELTERED_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>(['swipe', 'slam', 'implode', 'explode']);
 /** Attacks that cross the room from their owner: begun outside the screen, they get a mark at its edge (FAIR_COMBAT.md §3). */
 export const TRAVELLING_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>([
-  'volley', 'lunge', 'dive', 'charge', 'beamSweep', 'vineSweep', 'prism', 'cut', 'radial', 'spiral', 'ringWave', 'bough', 'rootHunt', 'lanterns', 'bellThrow', 'resonance', 'hush', 'crescents', 'bloodRain', 'vigil',
+  'volley', 'lunge', 'dive', 'charge', 'beamSweep', 'vineSweep', 'prism', 'cut', 'radial', 'spiral', 'ringWave', 'bough', 'rootHunt', 'lanterns', 'bellThrow', 'resonance', 'hush', 'crescents', 'bloodRain', 'vigil', 'pageTurn',
 ]);
 export type TokenType = 'melee' | 'ranged' | 'none';
 export type EnemyShape =
@@ -480,8 +482,12 @@ export const ENEMIES: EnemyDef[] = [
         projectile: { speed: 9, radius: 0.32, count: 7, spreadDeg: 11, life: 2.6, color: 0xff8a3a, element: 'fire' } },
       { id: 'atk.school_ice', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 1.3, active: 0.1, recovery: 1.0, cooldown: 2.5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], grimoire: true,
         projectile: { speed: 5.5, radius: 0.38, count: 14, spreadDeg: 360, life: 4, color: 0x8fdcff, element: 'ice' } },
-      { id: 'atk.school_storm', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 1.3, active: 0.12, recovery: 0.9, cooldown: 2.5, damage: 16, radius: 2.0, arcDeg: 0, token: 'none', weight: 3, repeats: 3, phases: [1, 2, 3], grimoire: true, strikeElement: 'lightning' },
-      { id: 'atk.paper_hands', kind: 'swipe', minRange: 0, maxRange: 3.6, telegraph: 0.7, active: 0.15, recovery: 0.9, cooldown: 2.8, damage: 18, radius: 3.8, arcDeg: 140, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true },
+      { id: 'atk.school_storm', kind: 'ruled', minRange: 0, maxRange: 22, telegraph: 1.3, active: 0.12, recovery: 1.3, cooldown: 2.5, damage: 16, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], grimoire: true, strikeElement: 'lightning' },
+      { id: 'atk.paper_hands', kind: 'swipe', minRange: 0, maxRange: 3.6, telegraph: 0.7, active: 0.15, recovery: 0.9, cooldown: 2.8, damage: 18, radius: 3.8, arcDeg: 140, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true, knockback: 13 },
+      // A quill stroke along the way the player is running: turning aside is the answer.
+      { id: 'atk.correction', kind: 'correction', minRange: 3, maxRange: 18, telegraph: 0.9, active: 0.2, recovery: 0.8, cooldown: 7, damage: 16, radius: 12, width: 1.8, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3] },
+      // The page as wide as the room, over it and back; the active time lasts as long as it does (sim/library.ts).
+      { id: 'atk.page_turn', kind: 'pageTurn', minRange: 0, maxRange: 22, telegraph: 1.6, active: 0.5, recovery: 1.6, cooldown: 18, damage: 20, radius: 0, arcDeg: 0, token: 'none', weight: 6, phases: [3], exposesCore: true },
       // Phase 2+: one copy of the player's most-used delivery (fixed damage and rate: the shape is copied, not the numbers).
       { id: 'atk.mimic_bolts', kind: 'volley', minRange: 2, maxRange: 18, telegraph: 0.75, active: 0.1, recovery: 0.7, cooldown: 3.5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'projectile',
         projectile: { speed: 11, radius: 0.3, count: 5, spreadDeg: 9, life: 2.2, color: 0x9fd8ff, element: 'arcane' } },

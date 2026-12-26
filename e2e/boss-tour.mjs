@@ -54,6 +54,9 @@ for (const shot of arg('shots', '1:root_slam').split(',')) {
   if (arg('zoom')) await stage('zoom', Number(arg('zoom')));
   await stage('boss', change ? Math.max(1, phase - 1) : Number(phase), SECRET ? 'secret' : 'boss');
   await stage('script', {});
+  // The Archivist reads page by page: open the book at the one to film.
+  const school = ['school_fire', 'school_ice', 'school_storm'].indexOf(attack);
+  if (school >= 0) await stage('readFrom', school);
   // Only the chosen attack is ever ready; the hero stands `away` meters off. All in the page: one call a still.
   await page.evaluate(() => {
     window.only = (want, who) => {
@@ -90,9 +93,10 @@ for (const shot of arg('shots', '1:root_slam').split(',')) {
     const w = window.__kzs.world(), b = w.actors.find((a) => a.alive && a.def?.archetype === 'boss');
     if (what === '!out') w.killActor(b); else if (what === '!kill') for (const a of [...w.actors]) { if (a.alive && a.def?.archetype === 'boss') w.killActor(a); } else { b.hp = b.maxHp * (b.phase === 1 ? 0.66 : 0.33); w.rooms.beginBossPhase(b); }
   }, attack);
-  let still = 0, draws = 0;
+  let still = 0, draws = 0, tear = Number(arg('tear', 0));
   if (SKIP) await page.evaluate(([n, who]) => { for (let i = 0; i < n; i++) { window.only('', who); window.__kzs.stage.step(1); } }, [SKIP, WHO]);
   for (let f = 0; f < FRAMES; f += EVERY) {
+    if (tear && f >= tear) { tear = 0; await stage('tear'); }
     await page.evaluate(() => { window.__kzs.stage.look?.(); return new Promise((r) => requestAnimationFrame(r)); });
     draws = Math.max(draws, await page.evaluate(() => window.__kzs.renderStats().calls));
     await page.screenshot({ path: path.join(OUT, `${name}-${String(still++).padStart(3, '0')}.png`), ...(CLIP.length === 4 ? { clip: { x: CLIP[0], y: CLIP[1], width: CLIP[2], height: CLIP[3] } } : {}) });

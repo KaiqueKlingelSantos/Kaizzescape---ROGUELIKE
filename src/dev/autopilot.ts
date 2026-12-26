@@ -177,6 +177,20 @@ export class Autopilot {
       inp.dashPressed = t < 0.2;
       return;
     }
+    // The Archivist's page: into the nearest hole, or through the paper if it is already here.
+    for (const a of w.actors) {
+      const page = a.alive ? a.rule?.page : null;
+      if (!page) continue;
+      const along = page.axis === 'x', ahead = ((along ? p.x : p.y) - page.pos) * page.dir;
+      if (ahead < -0.8) continue;
+      const side = along ? p.y : p.x, hole = page.gaps.reduce((b, g) => (Math.abs(g - side) < Math.abs(b - side) ? g : b)), off = hole - side;
+      if (Math.abs(off) < 0.9) { if (along) inp.moveY = 0; else inp.moveX = 0; return; }
+      const through = ahead < 1.6 && page.warn <= 0;
+      inp.moveX = along ? (through ? -page.dir : 0) : Math.sign(off);
+      inp.moveY = along ? Math.sign(off) : through ? -page.dir : 0;
+      inp.dashPressed = through;
+      return;
+    }
     // The candle's turn: through the jet as it comes, against its turn.
     for (const a of w.actors) {
       if (!a.alive || a.ai?.state !== 'active' || a.ai.attack?.kind !== 'vigil') continue;
@@ -194,6 +208,15 @@ export class Autopilot {
       if (kind === 'surge') {
         if (Math.hypot(a.ai.aimX - p.x, a.ai.aimY - p.y) > a.ai.attack.radius + p.radius + 0.3) continue;
         away(a.ai.aimX, a.ai.aimY, false, a.ai.timer < 0.1);
+        return;
+      }
+      if (kind === 'correction') {
+        const l = a.rule!.line;
+        if (!touchesStrip(p.x, p.y, p.radius + 0.25, l.x, l.y, l.angle, l.length, a.ai.attack.width!)) continue;
+        const nx = -Math.sin(l.angle), ny = Math.cos(l.angle), side = (p.x - l.x) * nx + (p.y - l.y) * ny >= 0 ? 1 : -1;
+        inp.moveX = nx * side;
+        inp.moveY = ny * side;
+        inp.dashPressed = a.ai.timer < 0.2;
         return;
       }
       if (kind === 'wall' || kind === 'channel' || kind === 'vigil') continue;

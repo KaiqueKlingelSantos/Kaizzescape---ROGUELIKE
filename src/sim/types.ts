@@ -111,6 +111,11 @@ export interface RuleState {
   /** The Archivist: the player delivery copied in phase 2+ (null before), and its walking shelves in phase 3. */
   mimic: DeliveryKind | null;
   shelves: Shelf[];
+  /** The Archivist: pages torn out of this chapter (bit per school), the footnote's warning (0: none), the stroke and the page being turned. */
+  torn: number;
+  noteId: number;
+  line: { x: number; y: number; angle: number; length: number };
+  page: PageTurn | null;
   /** Unthreaded Weaver: the weaver whose thread holds this ally (0 when unlinked) and the time left on the link. */
   linkOwner: number;
   linkTimer: number;
@@ -214,6 +219,27 @@ export interface HeartState {
    * inside it, so it can never hover over a thread wall where the walls would block every spell aimed at it.
    */
   inset: number;
+}
+
+/** The page as wide as the room that the Archivist turns over it, and back (sim/library.ts). */
+export interface PageTurn {
+  /** The axis it moves along, which way, and where it stands now. */
+  axis: 'x' | 'y';
+  dir: number;
+  pos: number;
+  /** The room along that axis (from `start`, `length` m) and across it (from `across`, `breadth` m). */
+  start: number;
+  length: number;
+  across: number;
+  breadth: number;
+  /** Middles of its holes across the room. */
+  gaps: number[];
+  /** 0 going, 1 coming back; seconds left before it moves, and of how many. */
+  pass: number;
+  warn: number;
+  warning: number;
+  hit: boolean;
+  telegraphs: number[];
 }
 
 /** One of the Archivist's walking shelves: a line of wall tiles that steps sideways between two offsets. */
@@ -713,7 +739,9 @@ export interface SimEvents {
    * The Archivist's grimoire: a read started (`read`, with its school index), filled (`fill`, 0–1), was
    * interrupted, or was cast.
    */
-  grimoire: { actorId: number; x: number; y: number; state: 'read' | 'fill' | 'interrupted' | 'cast'; school: number; fill: number };
+  grimoire: { actorId: number; x: number; y: number; state: 'read' | 'fill' | 'interrupted' | 'cast' | 'blank' | 'rewritten' | 'note' | 'noteCast'; school: number; fill: number };
+  /** The Archivist's great page rises (its warning lasts `seconds`), or is gone. */
+  pageTurn: { actorId: number; state: 'rise' | 'fall'; seconds: number };
   /** Phase 2: the Archivist copied the player's most-used delivery. */
   mimic: { actorId: number; delivery: DeliveryKind };
   /** Phase 3 shelves rose (`step` 0), stepped (`step` ≥ 1, warned) or fell (`step` -1). */

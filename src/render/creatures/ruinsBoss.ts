@@ -88,7 +88,7 @@ type GestureName = keyof typeof GESTURES;
  * A hand folded out of pages: wrist at the origin, fingers along +y, palm toward +z, about 0.52 long. It is not
  * attached to anything; the torn cuff below the wrist is all the arm it has.
  */
-function paperHand(name: GestureName, seed: number, left = false): THREE.BufferGeometry[] {
+export function paperHand(name: GestureName, seed: number, left = false): THREE.BufferGeometry[] {
   const { bend, spread } = GESTURES[name];
   const m = left ? -1 : 1;
   const out: THREE.BufferGeometry[] = [];

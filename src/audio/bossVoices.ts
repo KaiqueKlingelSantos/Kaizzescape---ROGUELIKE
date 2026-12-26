@@ -95,6 +95,25 @@ export function waxCatches(v: Voices, seconds: number): void {
   v.tone(147, seconds, { gain: 0.06, endFreq: 330, attack: seconds * 0.85 });
 }
 
+/** A leaf of paper: `n` short dry strokes, each a little different, never a tone. */
+const rustle = (v: Voices, s: number, n: number, gain: number): void => {
+  for (let i = 0; i < n; i++) v.hiss(0.05 + (i % 3) * 0.02, { gain: gain * (0.6 + 0.4 * ((i * 7) % 3) / 2), type: 'bandpass', freq: 1500 + ((i * 541) % 1700), endFreq: 2400 + ((i * 317) % 900), q: 1.1, delay: (s * 0.9 * (i + 0.4 * (i % 2))) / n });
+};
+/** A nib on dry paper: one long scratch that catches. */
+const scratch = (v: Voices, s: number, gain: number, delay = 0): void => {
+  v.hiss(s, { gain, type: 'bandpass', freq: 3100, endFreq: 4300, q: 4, delay, attack: s * 0.1 });
+  v.hiss(s * 0.7, { gain: gain * 0.6, type: 'bandpass', freq: 5200, endFreq: 3600, q: 6, delay: delay + s * 0.2 });
+};
+/** Many people reading under their breath: vowels without a voice, out of step. */
+const murmur = (v: Voices, s: number, gain: number, voices = 5): void => {
+  for (let i = 0; i < voices; i++) for (const [k, f] of [410, 860, 1720].entries()) v.hiss(s * (0.3 + 0.1 * (i % 3)), { gain: (gain * [1, 0.7, 0.3][k]) / 2, type: 'bandpass', freq: f * (0.84 + 0.09 * i), endFreq: f * (1.14 - 0.06 * i), q: 7, delay: (s * 0.6 * i) / voices, attack: s * 0.12 });
+};
+/** A leaf as wide as the room: air first, then the weight of it. */
+const greatLeaf = (v: Voices, s: number, gain: number): void => {
+  v.hiss(s, { gain, type: 'lowpass', freq: 300, endFreq: 1900, attack: s * 0.75 });
+  rustle(v, s, 12, gain * 0.5);
+};
+
 export const BOSS_VOICES: Readonly<Record<string, BossVoice>> = {
   'enemy.warden': {
     warn: {
@@ -170,6 +189,31 @@ export const BOSS_VOICES: Readonly<Record<string, BossVoice>> = {
     },
     phase(v, phase) { bubbles(v, 1.2, 8, 0.09); v.tone(phase === 2 ? 73.5 : 98, 1.6, { gain: 0.12, endFreq: phase === 2 ? 69 : 92, attack: 0.2 }); },
     fall: (v) => { goOut(v, 196, 0.02); goOut(v, 294, 0); bubbles(v, 1.2, 5, 0.06); },
+  },
+  // Paper, a nib and a room full of whispers; no metal, no water, and hardly a note.
+  'enemy.archivist': {
+    warn: {
+      volley: (v, s) => { murmur(v, s, 0.1); rustle(v, s, 5, 0.05); },
+      radial: (v, s) => { murmur(v, s, 0.1, 4); for (let i = 0; i < 4; i++) v.hiss(0.02, { gain: 0.06, type: 'highpass', freq: 5200, delay: s * (0.3 + i * 0.16) }); },
+      ruled: (v, s) => { murmur(v, s, 0.08, 3); for (let i = 0; i < 5; i++) scratch(v, 0.12, 0.07, s * (0.2 + i * 0.14)); },
+      swipe: (v, s) => { rustle(v, s, 8, 0.1); v.hiss(s, { gain: 0.08, type: 'lowpass', freq: 260, endFreq: 900, attack: s * 0.8 }); },
+      correction: (v, s) => { scratch(v, s * 0.3, 0.05); scratch(v, s * 0.35, 0.09, s * 0.5); },
+      pageTurn: (v, s) => { greatLeaf(v, s, 0.2); murmur(v, s, 0.12, 6); },
+      rootSlam: (v, s) => { scratch(v, s, 0.07); murmur(v, s, 0.06, 3); },
+      beamSweep: (v, s) => { murmur(v, s, 0.12, 6); scratch(v, s, 0.04); },
+      summon: (v, s) => rustle(v, s, 16, 0.09),
+      glyph: (v, s) => { for (let i = 0; i < 4; i++) scratch(v, 0.14, 0.08, (s * i) / 4); },
+      spiral: (v, s) => { rustle(v, s, 10, 0.08); murmur(v, s, 0.07, 3); },
+    },
+    phase(v, phase) { greatLeaf(v, 1.1, 0.22); murmur(v, 1.7, 0.13, phase === 2 ? 5 : 7); v.tone(phase === 2 ? 131 : 98, 1.6, { wave: 'triangle', gain: 0.05, attack: 0.4 }); },
+    fall(v) {
+      // The nibs stop one after another. The cover shuts. Somebody turns one more leaf.
+      for (let i = 0; i < 6; i++) scratch(v, 0.16, 0.08 - i * 0.01, i * (0.12 + i * 0.03));
+      v.tone(62, 0.8, { gain: 0.2, endFreq: 41, delay: 1.7, attack: 0.004 });
+      v.hiss(0.3, { gain: 0.16, type: 'lowpass', freq: 700, endFreq: 120, delay: 1.7 });
+      rustle(v, 0.4, 3, 0.07);
+      v.tone(392, 2.4, { wave: 'triangle', gain: 0.03, delay: 2.7, attack: 0.5 });
+    },
   },
   'enemy.hemora': {
     warn: {

@@ -9,6 +9,7 @@
 // expeditions), so the Hearth ↔ run change is soaked too: the Hearth visit is sampled and compared like a floor.
 // The floors are cleared by the debug stage (`stage.finish(true)`: the boss dies by the regular kill path and
 // the player steps through the exit portal), so every floor change takes the game's own path.
+// `--dist <folder>` plays another build than `dist` (while another test is using that one).
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -41,7 +42,8 @@ const PORT = Number(arg('port', '4184'));
 const QUERY = arg('query', '');
 const BASE = `http://localhost:${PORT}/`;
 
-const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: root, stdio: 'ignore' });
+const DIST = process.argv.includes('--dist') ? process.argv[process.argv.indexOf('--dist') + 1] : '';
+const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock', ...(DIST ? ['--outDir', DIST] : [])], { cwd: root, stdio: 'ignore' });
 process.on('exit', () => { try { server.kill(); } catch { /* gone */ } });
 let up = false;
 for (let i = 0; i < 240 && !up; i++) { try { up = (await fetch(BASE)).ok; } catch { /* retry */ } if (!up) await new Promise((r) => setTimeout(r, 250)); }
