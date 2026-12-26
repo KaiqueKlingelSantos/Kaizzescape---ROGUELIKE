@@ -1,0 +1,77 @@
+/**
+ * Films a hidden wall as the player meets it (docs/world-interaction/): standing before it, striking it, and walking
+ * through.
+ *
+ *   node e2e/secret-tour.mjs --out <folder> --biome forgotten_forest --dirs w,n,e,s [--dist dist] [--port N]
+ *     [--every 6] [--frames 90] [--quality medium] [--zoom 1.5] [--back 3.5] [--seeds 1-40] [--closed] [--scale 1]
+ *
+ * `--dirs`: the side of the room the wall stands on; seeds are tried in turn until one has it. `--closed` never strikes.
+ * Prints the seed and the most draw calls of each shot.
+ */
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const arg = (name, d) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? d : process.argv[i + 1]; };
+const flag = (name) => process.argv.includes(`--${name}`);
+const OUT = path.resolve(arg('out', 'secret-tour')), PORT = Number(arg('port', 4396)), EVERY = Number(arg('every', 6)), FRAMES = Number(arg('frames', 90));
+const BIOME = arg('biome', 'forgotten_forest'), [FIRST, LAST] = arg('seeds', '1-40').split('-').map(Number);
+mkdirSync(OUT, { recursive: true });
+
+const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock', '--outDir', path.resolve(arg('dist', path.join(root, 'dist')))], { cwd: root, stdio: 'ignore' });
+process.on('exit', () => server.kill());
+for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${PORT}/`)).ok) break; } catch { /* not up yet */ } await new Promise((r) => setTimeout(r, 200)); }
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 960, height: 600 }, deviceScaleFactor: Number(arg('scale', 1)) });
+const errors = [];
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+page.on('pageerror', (e) => errors.push(e.message));
+const stage = (fn, ...a) => page.evaluate(([f, args]) => window.__kzs.stage[f](...args), [fn, a]);
+
+const want = new Set(arg('dirs', 'w,n,e,s').split(','));
+for (let seed = FIRST; seed <= LAST && want.size; seed++) {
+  await page.goto(`http://localhost:${PORT}/?debug=1&seed=${seed}&biome=biome.${BIOME}`, { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
+  await stage('start', 'char.kaizz');
+  const dir = await page.evaluate(() => {
+    const w = window.__kzs.world();
+    for (const r of w.floor.rooms) for (const d of r.doors) if (d.secret && w.floor.rooms[d.toRoom].type === 'secret') { window.wall = { room: r, door: d }; return d.dir; }
+    return '';
+  });
+  if (!want.has(dir)) continue;
+  want.delete(dir);
+  await stage('freeze', true);
+  await stage('quality', arg('quality', 'medium'));
+  await stage('setGod', true);
+  await stage('zoom', Number(arg('zoom', 1.5)));
+  if (!flag('hud')) await page.addStyleTag({ content: '#ui, .hud, .toasts, .toast, .banner { display: none !important; }' });
+  await page.evaluate((back) => {
+    const { stage } = window.__kzs, w = window.__kzs.world(), { room, door } = window.wall, t = door.tiles[1];
+    const [ox, oy] = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[door.dir];
+    stage.script({});
+    w.rooms.state[room.index].phase = 'cleared';
+    stage.teleport(room.index, { quiet: true, dx: t.x + 0.5 - ox * back - room.cx, dy: t.y + 0.5 - oy * back - room.cy });
+    stage.seconds(1.2);
+    window.go = () => stage.script({ aimDx: ox * back, aimDy: oy * back, castHeld: true });
+    window.stop = () => stage.script({ aimDx: ox * back, aimDy: oy * back });
+    window.stop();
+  }, Number(arg('back', 3.5)));
+  let still = 0, draws = 0;
+  for (let f = 0; f <= FRAMES; f += EVERY) {
+    await page.evaluate(() => { window.__kzs.stage.look?.(); return new Promise((r) => requestAnimationFrame(r)); });
+    draws = Math.max(draws, await page.evaluate(() => window.__kzs.renderStats().calls));
+    await page.screenshot({ path: path.join(OUT, `${dir}-${String(still++).padStart(3, '0')}.png`) });
+    if (flag('closed') && f > 0) break;
+    await page.evaluate(([n, k, closed]) => { if (!closed && k === 0) window.go(); if (k === 1) window.stop(); window.__kzs.stage.step(n); }, [EVERY, still - 1, flag('closed')]);
+  }
+  console.log(`${BIOME} ${dir}: seed ${seed}, ${still} stills, at most ${draws} draw calls`);
+}
+if (want.size) console.log(`not found: ${[...want]}`);
+if (errors.length) { console.log('ERRORS', errors.slice(0, 5)); process.exitCode = 1; }
+await browser.close();
+server.kill();
