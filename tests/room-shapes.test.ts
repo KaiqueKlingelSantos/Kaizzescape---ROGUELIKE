@@ -153,6 +153,8 @@ describe('Room shapes (World Evolution W3b)', () => {
       for (let s = 1; s <= 500; s++) {
         const floor = generateFloor(seedOf(s), { ...BIOME_BY_ID.get(id)!, squads: undefined }, undefined, { rift, shapes: !(id in ROOM_SHAPES) });
         expect(floor.rooms.every((r) => r.shape === undefined)).toBe(true);
+        // What stands in a staged secret room came later (tests/secrets.test.ts): with it taken out, nothing else moved.
+        for (const r of floor.rooms) for (const c of r.scene?.cells ?? []) floor.map.tiles[c.tile] = Tile.Floor;
         h = Math.imul(h ^ floorDigest(floor), 16777619);
       }
       got.push([id, rift, h >>> 0]);

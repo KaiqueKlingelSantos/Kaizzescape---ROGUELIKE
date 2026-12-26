@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { biomeLook, ENVIRONMENT, pulse, ROLE_COLORS, type BiomeLook } from '../data/artDirection';
 import type { BiomeDef } from '../data/biomes';
-import type { Floor } from '../world/dungeon';
+import { sceneSpot, type Floor } from '../world/dungeon';
 import { cellsAxis } from '../world/roomShapes';
 import { hiddenGround, type HiddenGround } from '../world/hidden';
 import { Tile, type TileMap } from '../world/tilemap';
-import { SECRET_RULES } from '../data/secrets';
+import { getScene, SCENE_LIGHTS, SECRET_RULES, type ScenePiece } from '../data/secrets';
+import { buildScenePiece } from './secretScenes';
 import { SealView } from './secretSeal';
 import { BOUNDARY, boundaryKit, type BiomeBoundary } from '../data/boundary';
 import type { QualityPreset } from '../data/quality';
@@ -314,6 +315,11 @@ export class LevelView {
     if (this.floor.kind === 'hub') {
       for (const p of HEARTH_PROPS) if (p.kind in HEARTH_GROUND_LIGHT) lights.push({ x: p.x + p.w / 2, y: p.y + p.h / 2, ...HEARTH_GROUND_LIGHT[p.kind as keyof typeof HEARTH_GROUND_LIGHT] });
     }
+    const staged = this.floor.rooms.find((r) => r.scene);
+    if (staged) for (const c of staged.scene!.cells) {
+      const light = SCENE_LIGHTS[getScene(staged.scene!.id).pieces[c.piece].kind];
+      if (light) lights.push({ x: (c.tile % this.map.width) + 0.5, y: ((c.tile / this.map.width) | 0) + 0.5, ...light });
+    }
     const boss = this.floor.rooms[this.floor.bossRoom];
     // Where the simulation puts a boss room's middle (sim/arena.ts): the center of its center tile.
     const middle = boss && { x: boss.cx + 0.5, y: boss.cy + 0.5 };
@@ -353,6 +359,25 @@ export class LevelView {
       this.conceal(shafts, some[0].room);
       this.group.add(shafts);
     }
+  }
+
+  /** What stands in a staged secret room (data/secrets.ts), one draw per kind of piece. */
+  private placeScene(solid: THREE.Material): void {
+    const room = this.floor.rooms.find((r) => r.scene?.cells.length);
+    if (!room) return;
+    const scene = getScene(room.scene!.id), { width } = this.map, ahead = sceneSpot(room, [0, 1]);
+    const kinds = new Map<ScenePiece, Array<[number, number]>>();
+    for (const c of room.scene!.cells) {
+      const { kind } = scene.pieces[c.piece];
+      if (!kinds.has(kind)) kinds.set(kind, []);
+      kinds.get(kind)!.push([c.tile % width, (c.tile / width) | 0]);
+    }
+    for (const [kind, cells] of kinds) this.placeKit(`level.secret.${kind}`, buildScenePiece(kind), solid, cells, true, (x, y) => {
+      // Toward the middle, straight across the aisle, or to the camera (+x, +y).
+      let dx = room.cx - x, dy = room.cy - y;
+      if (scene.face === 'aisle') { if (ahead.x === room.cx) dy = 0; else dx = 0; }
+      this.dummy.rotation.y = scene.face === 'camera' ? Math.PI / 4 : Math.atan2(dx, dy);
+    });
   }
 
   /** One instanced draw of a kit piece. `write` sets `dummy` for each cell; `tone` may tint it. */
@@ -917,8 +942,9 @@ export class LevelView {
         shaped.set(i, { pillar: columns.has(i), horizontal: own });
       }
     }
+    const staged = new Set(this.floor.rooms.flatMap((r) => r.scene?.cells.map((c) => c.tile) ?? []));
     for (let i = 0; i < map.tiles.length; i++) {
-      if (map.tiles[i] !== Tile.Obstacle) continue;
+      if (map.tiles[i] !== Tile.Obstacle || (this.sculpted && staged.has(i))) continue;
       const own = shaped.get(i);
       if (own) {
         const x = i % map.width;
@@ -935,6 +961,7 @@ export class LevelView {
       const { kit, solid, fine } = this.sculpted;
       const quarter = (x: number, y: number, salt: number) => Math.floor(hash2(x, y, salt) * 4) * (Math.PI / 2);
       const free = (x: number, y: number) => { this.dummy.rotation.y = hash2(x, y, 14) * Math.PI * 2; this.dummy.scale.setScalar(0.88 + hash2(x, y, 15) * 0.24); };
+      this.placeScene(solid);
       this.placeKit('level.obstacles.a', kit.obstacle(0, fine), solid, rocks, true, free);
       this.placeKit('level.obstacles.b', kit.obstacle(1, fine), solid, stumps, true, kit.square ? (x, y) => { this.dummy.rotation.y = quarter(x, y, 14); } : free);
       if (pillars.length) this.placeKit(kit.square ? 'level.cryptColumns' : 'level.shapePillars', kit.pillar(fine), solid, pillars, true, (x, y) => { this.dummy.rotation.y = kit.square ? quarter(x, y, 31) : hash2(x, y, 31) * Math.PI * 2; this.dummy.scale.set(1, 0.9 + hash2(x, y, 33) * 0.2, 1); });

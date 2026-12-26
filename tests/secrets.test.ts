@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BIOMES } from '../src/data/biomes';
-import { SECRETS } from '../src/data/secrets';
+import { getScene, SECRET_SCENES, SECRETS } from '../src/data/secrets';
 import { ChunkCuller } from '../src/render/chunkCuller';
 import { LevelView } from '../src/render/level';
 import { SEAL_LOW, SealView } from '../src/render/secretSeal';
-import { generateFloor, type Floor } from '../src/world/dungeon';
+import { generateFloor, sceneSpot, validateFloor, type Floor } from '../src/world/dungeon';
 import { hiddenGround } from '../src/world/hidden';
 import { Tile } from '../src/world/tilemap';
+import { RunState } from '../src/sim/run';
+import { World } from '../src/sim/world';
 import { makeWorld, record } from './helpers';
 
 const REALMS = BIOMES.filter((b) => b.implemented && !/hearth|prison_heart/.test(b.id));
@@ -165,4 +167,61 @@ describe('the level', () => {
     expect(view.shown(room.cx, room.cy)).toBe(true);
     view.dispose();
   });
+});
+
+describe('secret rooms', () => {
+  it('are staged one way or another, the same way for the same seed, and never where a boss waits', () => {
+    for (const biome of REALMS) {
+      const seen = new Set<string>(), staged = SECRET_SCENES.filter((s) => s.biome === biome.id).map((s) => s.id);
+      for (let s = 1; s <= 120; s++) {
+        const f = generateFloor(s, biome), room = f.rooms.find((r) => r.type === 'secret');
+        if (!room) continue;
+        expect(validateFloor(f), `${biome.id} ${s}`).toEqual([]);
+        expect(generateFloor(s, biome).rooms[room.index].scene).toEqual(room.scene);
+        if (!staged.length || room.waves.length) { expect(room.scene).toBeUndefined(); continue; }
+        seen.add(room.scene!.id);
+        const scene = getScene(room.scene!.id), t = f.map.tiles;
+        expect(room.scene!.cells.length, `${room.scene!.id} ${s}`).toBeGreaterThanOrEqual(scene.pieces.length / 2);
+        for (const c of room.scene!.cells) expect(t[c.tile]).toBe(Tile.Obstacle);
+        // From the door to the middle and to the chest, three tiles wide where the hero comes in.
+        expect(f.map.get(room.cx, room.cy)).toBe(Tile.Floor);
+        const chest = sceneSpot(room, scene.chest);
+        expect(f.map.get(chest.x, chest.y), `${scene.id} ${s} chest`).toBe(Tile.Floor);
+      }
+      expect([...seen].sort()).toEqual([...staged].sort());
+    }
+  }, 60_000);
+
+  /** The world on one floor, with its secret room staged or cleared of what stands in it before anything is placed. */
+  const worldOn = (biome: typeof forest, seed: number, staged: boolean): World => {
+    const f = generateFloor(seed, biome), room = f.rooms.find((r) => r.type === 'secret')!;
+    if (!staged) { for (const c of room.scene!.cells) f.map.tiles[c.tile] = Tile.Floor; delete room.scene; }
+    return new World(f, new RunState(seed, 'char.kaizz', [], []));
+  };
+  const stagedSeeds = (biome: typeof forest, count: number): number[] => {
+    const seeds: number[] = [];
+    for (let s = 1; seeds.length < count; s++) if (generateFloor(s, biome).rooms.some((r) => r.scene)) seeds.push(s);
+    return seeds;
+  };
+  const inSecret = (w: World) => w.interactables.filter((i) => w.floor.rooms[i.room].type === 'secret');
+
+  it.each(REALMS.filter((b) => SECRET_SCENES.some((s) => s.biome === b.id)).map((b) => [b.id, b] as const))('do not change what the chest and the cursed relics roll, and leave both within reach (%s)', (_, biome) => {
+    for (const seed of stagedSeeds(biome, 25)) {
+      const w = worldOn(biome, seed, true), plain = worldOn(biome, seed, false);
+      const offers = (x: World) => inSecret(x).map((i) => [i.kind, i.choices]);
+      expect(offers(w), `${biome.id} ${seed}`).toEqual(offers(plain));
+      expect(offers(w).map((o) => o[0])).toEqual(['chest', 'relicChoice']);
+      const { map, rooms } = w.floor, room = rooms.find((r) => r.type === 'secret')!, seen = new Set<number>(), todo = [room.cy * map.width + room.cx];
+      while (todo.length) {
+        const i = todo.pop()!;
+        if (seen.has(i) || (map.tiles[i] !== Tile.Floor && map.tiles[i] !== Tile.DoorOpen)) continue;
+        seen.add(i);
+        todo.push(i - 1, i + 1, i - map.width, i + map.width);
+      }
+      for (const i of inSecret(w)) expect(seen.has(Math.floor(i.y) * map.width + Math.floor(i.x)), `${biome.id} ${seed} ${i.kind}`).toBe(true);
+      const [chest, relics] = inSecret(w);
+      expect(Math.hypot(chest.x - relics.x, chest.y - relics.y)).toBeGreaterThan(1.2);
+      for (const d of room.doors) expect(d.tiles.some((t) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, y]) => seen.has((t.y + y) * map.width + t.x + x) || seen.has(t.y * map.width + t.x))), 'way in').toBe(true);
+    }
+  }, 60_000);
 });

@@ -9,7 +9,7 @@
 | Element | Per floor (300-seed average) | Function |
 |---|---|---|
 | Treasure room (chest) | 1.42 | Item reward, off the critical path |
-| Secret room behind a cracked wall | 0.81 | Chest; secret boss in the Catacombs; the rift in the Void |
+| Secret room behind an odd wall | 0.81 | Chest and cursed relics in one of seven staged rooms; secret boss in the Catacombs; the rift in the Void |
 | Event room | 1.00, always the shrine | Trade max HP for a sigil choice |
 | Shop | 1.00 | Spend gold |
 | Elite room | 1.00 | Relic |
@@ -37,7 +37,7 @@ Since W3b (2026-12-16), Forest combat and elite rooms also take a shape (glade, 
 |---|---|---|---|---|
 | ★ **Thread cache** | Burns or cuts a bramble knot with any spell or strike | None; it takes a moment out of the way | 6–10 gold, or a heal orb (40 % / 60 %) | 0–2 per floor; decor band of non-boss rooms; never in the start room |
 | ★ **Lantern Circle** (optional challenge) | Lights three lanterns in a clearing with spells within 6 s; a small wave of Thornlings answers | A fight with no door lock (the player can leave) | A sigil choice of one rarity above the floor's base | ≤ 1 per floor; replaces one optional combat branch room |
-| ★ **Secret-wall hint** | Lingers near the cracked wall | None | Information only | Every secret wall |
+| ★ **Secret-wall hint** | Lingers near the odd wall | None | Information only | Every secret wall |
 | ★ **Guiding Thread** | Follows a faint accent strand on the floor toward the next unexplored exit of the critical path | None | Information only | Seams of explored rooms; fades once the boss door is found |
 | Fallen warden (lore) | Reads a short line | None | Lore entry, which the codex could later collect | 0–1 per floor; decor band |
 | Bell niche (Catacombs, Phase 8) | Rings a bell with a spell; a niche opens | A crawler swarm may answer | Cache-sized reward | Phase 8 |

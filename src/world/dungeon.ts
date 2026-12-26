@@ -1,3 +1,4 @@
+import { SECRET_SCENES, type SceneSpot } from '../data/secrets';
 import { Rng, streamFor } from '../core/rng';
 import { ENCOUNTERS } from '../data/balance';
 import type { BiomeDef } from '../data/biomes';
@@ -65,6 +66,8 @@ export interface Room {
   shapePillars?: number[];
   /** Event rooms of a biome with exploration: what waits here (data/events.ts). Without one, the old shrine stands. */
   eventId?: string;
+  /** Secret rooms: how it is staged (data/secrets.ts) and the tile each of its pieces stands on. */
+  scene?: { id: string; cells: { tile: number; piece: number }[] };
 }
 
 export interface Floor {
@@ -590,11 +593,38 @@ export function generateFloor(seed: number, biome: BiomeDef, kind: FloorKind = f
     if (validateFloor(floor).length === 0) {
       if (table && wanted) dressEvents(rooms, table, streamFor(attemptSeed, 'explore.rooms'), wanted.seenEvents);
       if (opts.shapes !== false) shapeRooms(floor, biome, attemptSeed);
+      stageSecret(floor, streamFor(attemptSeed, 'secret.scene'));
       floor.props = planProps(floor);
       return floor;
     }
   }
   throw new Error(`Floor generation failed for seed ${seed} after ${GEN.maxAttempts} attempts`);
+}
+
+/** The tile of a scene's spot: [side, deep] from the middle of `room`, deep away from its way in. */
+export function sceneSpot(room: Room, [side, deep]: SceneSpot): { x: number; y: number } {
+  const [ix, iy] = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] }[room.doors[0].dir];
+  return { x: room.cx + ix * deep - iy * side, y: room.cy + iy * deep + ix * side };
+}
+
+/**
+ * Stages the secret room (docs/world-interaction/SECRET_DISCOVERY_DESIGN.md §6). Runs last, from a stream of its own, so
+ * nothing else on the floor depends on it. A piece without room is left out; if the floor would no longer pass, all are.
+ */
+function stageSecret(floor: Floor, rng: Rng): void {
+  const room = floor.rooms.find((r) => r.type === 'secret'), { map } = floor;
+  const scenes = SECRET_SCENES.filter((s) => s.biome === floor.biomeId);
+  if (!room || room.waves.length || !scenes.length) return;
+  const scene = rng.pick(scenes);
+  const cells: { tile: number; piece: number }[] = [];
+  scene.pieces.forEach(({ at }, piece) => {
+    const { x, y } = sceneSpot(room, at);
+    if (map.get(x, y) !== Tile.Floor || map.roomOf[y * map.width + x] !== room.index) return;
+    map.set(x, y, Tile.Obstacle);
+    cells.push({ tile: y * map.width + x, piece });
+  });
+  if (validateFloor(floor).length) for (const c of cells.splice(0)) map.tiles[c.tile] = Tile.Floor;
+  room.scene = { id: scene.id, cells };
 }
 
 // ---------------------------------------------------------------- stage 5: room shapes

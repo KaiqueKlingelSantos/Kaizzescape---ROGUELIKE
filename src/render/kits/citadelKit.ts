@@ -33,7 +33,7 @@ export const stone = (g: Geo, seed: number, o: { tone?: number; ash?: number; fo
 }), o.crease);
 export const iron = (g: Geo, seed = 1, tone = 1, crease = 32): Geo => paint(g, surface({ base: mul(IRON, tone), mottle: IRON_DARK, mottleSize: 3, moss: 0x6b4038, mossCover: 0.18, edge: 0.95, seed }), crease);
 const steel = (g: Geo, seed = 1): Geo => paint(g, surface({ base: STEEL, mottle: 0x5d5a66, mottleSize: 4, edge: 0.5, seed }));
-const oak = (g: Geo, seed: number, tone = 1): Geo => paint(g, surface({ base: mul(OAK, tone), mottle: mul(OAK_DARK, tone), mottleSize: 5, edge: 0.45, seed }));
+export const oak = (g: Geo, seed: number, tone = 1): Geo => paint(g, surface({ base: mul(OAK, tone), mottle: mul(OAK_DARK, tone), mottleSize: 5, edge: 0.45, seed }));
 const gold = (g: Geo, seed = 1): Geo => paint(g, surface({ base: GOLD, mottle: 0x6d4a28, mottleSize: 5, edge: 0.5, seed }));
 const clot = (g: Geo, seed: number): Geo => paint(g, surface({ base: CLOT, mottle: 0x1d070c, mottleSize: 4, edge: 0.35, seed }), 60);
 const dark = (g: Geo): Geo => paint(g, 0x0c080c);
@@ -120,7 +120,7 @@ const flame = (x: number, y: number, z: number, r: number, color = EMBER): Geo[]
 ];
 
 /** An iron basket of fire. `tall`: height of the bowl. */
-function brazier(x: number, y: number, z: number, tall: number, r: number, color = EMBER, fine = true): Geo[] {
+export function brazier(x: number, y: number, z: number, tall: number, r: number, color = EMBER, fine = true): Geo[] {
   const out: Geo[] = [
     iron(turned([[r * 0.35, tall - r * 0.5], [r * 0.8, tall - r * 0.25], [r, tall + r * 0.25], [r * 0.82, tall + r * 0.25], [r * 0.6, tall - r * 0.05], [0, tall - r * 0.05]], fine ? 7 : 5), 5).translate(x, y, z),
     ...flame(x, y + tall, z, r * 0.72, color).slice(0, fine ? 2 : 1),
@@ -138,7 +138,7 @@ const torch = (x: number, y: number, z: number, s = 1): Geo[] => [
 ];
 
 /** A tall wooden shaft with a leaf of steel. */
-function pike(at: Vec3, h: number, rot: Vec3, seed = 1): Geo[] {
+export function pike(at: Vec3, h: number, rot: Vec3, seed = 1): Geo[] {
   return [
     oak(limb([[0, 0, 0], [0, h * 0.8, 0]], [0.032, 0.028], { sides: 4, rings: 1 }), seed),
     steel(plate(h * 0.2, [0.045, 0.1, 0.06, 0.005], 0.035, { cols: 2 }), seed).translate(0, h * 0.79, 0),
@@ -160,7 +160,7 @@ function greatsword(at: Vec3, h: number, rot: Vec3 = [0, 0, 0], lined = false): 
 }
 
 /** A shield, its point at the origin, facing +z. */
-const shield = (at: Vec3, h: number, rot: Vec3, seed: number, tone = 1): Geo[] => [
+export const shield = (at: Vec3, h: number, rot: Vec3, seed: number, tone = 1): Geo[] => [
   iron(plate(h, [0.03, 0.27, 0.38, 0.42, 0.4].map((v) => v * h), h * 0.09, { bow: h * 0.1 }), seed),
   paint(plate(h * 0.84, [0.03, 0.24, 0.35, 0.38, 0.36].map((v) => v * h * 0.86), h * 0.07, { bow: h * 0.09 }), surface({ base: mul(CLOTH, 0.8 * tone), mottle: CLOTH_DARK, mottleSize: 6, edge: 0.4, seed })).translate(0, h * 0.09, h * 0.05),
   gold(box(h * 0.055, h * 0.72, h * 0.03), seed).translate(0, h * 0.14, h * 0.16),

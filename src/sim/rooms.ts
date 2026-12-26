@@ -1,4 +1,4 @@
-import { SECRET_RULES } from '../data/secrets';
+import { getScene, SECRET_RULES, type SceneSpot } from '../data/secrets';
 import { stopRain } from './duel';
 import { getPath } from '../data/sigilPaths';
 import { ExploreDirector } from './explore';
@@ -6,7 +6,7 @@ import { rearmFusion } from './traits';
 import { CHEST_REWARDS, ECONOMY, FEEL, HEART, PICKUPS, ROOMS } from '../data/balance';
 import { bossTitleOf, getEnemy, type EnemyDef } from '../data/enemies';
 import { onBossPhase, pairPartner } from './bossRules';
-import type { Room } from '../world/dungeon';
+import { sceneSpot, type Room } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
 import { cancelTelegraphs, releaseToken, setCooldown } from './enemyAI';
 import { clearGlyphs } from './arena';
@@ -245,11 +245,17 @@ export class RoomDirector {
     const w = this.world;
     const cx = room.cx + 0.5;
     const cy = room.cy + 0.5;
-    const s = this.freeSpotNear(cx, cy);
+    const scene = room.scene && getScene(room.scene.id);
+    const at = (spot: SceneSpot | undefined, x: number, y: number) => {
+      if (!spot) return this.freeSpotNear(x, y);
+      const t = sceneSpot(room, spot);
+      return this.freeSpotNear(t.x + 0.5, t.y + 0.5);
+    };
+    const s = at(scene?.chest, cx, cy);
     this.addInteractable('chest', room, s.x, s.y);
     const cursed = w.run.rollRelicChoices(2, 'cursed');
     if (cursed.length) {
-      const c = this.freeSpotNear(cx + 1.6, cy);
+      const c = at(scene?.relics, cx + 1.6, cy);
       this.addInteractable('relicChoice', room, c.x, c.y, { choices: cursed });
     }
   }

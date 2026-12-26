@@ -2,6 +2,17 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-26 — World interaction: seven secret rooms (Phase 2, part 2)
+
+Spec: `docs/world-interaction/SECRET_DISCOVERY_DESIGN.md` §6. Awaits the owner's validation.
+
+- **Rule.** A secret room without a boss is staged one of a few ways (`SECRET_SCENES` in `src/data/secrets.ts`): the lamp still lit and the nest (Forest), the armory and the vigil (Citadel), the reading and the workshop (Ruins), what fell here (Void). Drawn from its own random stream, `secret.scene`.
+- **Generation.** `stageSecret` in `src/world/dungeon.ts` runs last. Pieces are obstacles; one that does not fit is left out, and if the floor would no longer pass its validator all are. The chest and the cursed relics take the scene's spots.
+- **Unchanged.** The rest of every floor, tile by tile (the 500-seed digests still match once the pieces are taken out), and what the chest and the relics roll (compared with and without the scene on 25 floors in each of four worlds, both within reach).
+- **Presentation.** `src/render/secretScenes.ts`: eleven pieces built from each world's own kit, one draw per kind, with their light baked into the floor.
+- **Seen in the game.** All seven, at the game's camera (`docs/world-interaction/imagens/salas-secretas.jpg`), 62 to 70 draw calls.
+- **Gates.** Type check, 855 + 879 unit tests, 12 benchmarks, the production build, keyboard 22/22, autopilot 8/8 over a full two-floor run, the render budget and the soak test. Not run: gamepad, chronicles and desktop suites. Nobody has played it.
+
 ## 2026-12-26 — World interaction: walls that hide something (Phase 2, part 1)
 
 Audit and spec: `docs/world-interaction/`. Awaits the owner's validation.

@@ -1,8 +1,8 @@
 # Descoberta de segredos: projeto
 
-**Status:** parte 1, as paredes: IMPLEMENTADA, AGUARDANDO VALIDAÇÃO (WI-01 a WI-05 e WI-13 da auditoria). Parte 2, as salas (WI-06, §6): NÃO INICIADA.
+**Status:** parte 1, as paredes: IMPLEMENTADA, AGUARDANDO VALIDAÇÃO (WI-01 a WI-05 e WI-13 da auditoria). Parte 2, as salas (WI-06, §6): IMPLEMENTADA, AGUARDANDO VALIDAÇÃO.
 
-Imagens do jogo: `imagens/segredos-paredes-altas.jpg` e `imagens/segredos-paredes-baixas.jpg` (fechada, abrindo, aberta).
+Imagens do jogo: `imagens/segredos-paredes-altas.jpg` e `imagens/segredos-paredes-baixas.jpg` (fechada, abrindo, aberta), e `imagens/salas-secretas.jpg` (as sete salas).
 
 ## 1. A regra que o jogador aprende
 
@@ -56,7 +56,21 @@ O herói pode andar desde o primeiro instante. As pedras não ferem nem bloqueia
 
 ## 6. Segunda parte: a sala
 
-Temas de sala secreta com composição própria, sobre o marco que cada mundo já tem, sem mudar o que o baú sorteia nem as relíquias amaldiçoadas. Projeto próprio antes do código.
+Sete salas, sorteadas por uma sequência aleatória própria: o andar e o que o baú e as relíquias sorteiam não mudam. Os andares iguais continuam iguais, exceto por peças novas dentro da própria sala secreta.
+
+| Mundo | Sala | O que se vê | Composição |
+|---|---|---|---|
+| Floresta | **A lâmpada que não apagou** | Quatro postes de Osmery, três apagados e um aceso | Baú no centro, postes nos cantos |
+| Floresta | **O ninho** | Raízes fecharam um berço em volta do baú, com cogumelos acesos | Baú no fundo; relíquias no meio do caminho |
+| Cidadela | **O arsenal esquecido** | Suportes com lanças e escudos que ninguém devolveu | Dois a dois, como uma guarda de honra; baú no fundo |
+| Cidadela | **O posto sem rendição** | Quatro suportes de ferro com o fogo azul da vigília ainda aceso | Baú no centro |
+| Ruínas | **A leitura proibida** | Quatro atris, livros abertos virados para o centro, letras soltas no ar | Baú no centro |
+| Ruínas | **A oficina** | Cristais presos em garras de latão, dois a dois | Baú no fundo |
+| Vazio | **O que caiu aqui** | Uma peça de cada um dos quatro mundos, sobre pedras soltas | Baú no centro |
+
+- **Catacumbas e a fenda** não entram: já guardam as Gêmeas de Cera e Seu Eco, e a arena precisa ficar livre.
+- **As peças ocupam o chão** como os outros obstáculos (`Tile.Obstacle`), em no máximo 6 blocos. O caminho da entrada até o baú e o centro ficam livres. Peça que não cabe é deixada de fora; a sala continua válida.
+- **Sala de mecanismo, encontro narrativo e desafio** são das fases 4 e 7, sobre esta mesma tabela.
 
 ## 7. Critérios de aceite
 
@@ -68,5 +82,8 @@ Temas de sala secreta com composição própria, sobre o marco que cada mundo j�
 6. Os andares gerados continuam idênticos.
 7. No máximo 1 desenho a mais com a parede à vista; limites Low 180 e Medium 195 mantidos; sem vazamento entre andares.
 8. Filmada fechada e abrindo nos cinco mundos, na câmera do jogo.
+
+9. Em 200 sementes por mundo, toda sala secreta temática passa pelo validador do andar, com baú e relíquias alcançáveis; mesma semente, mesma sala.
+10. O sorteio do baú e das relíquias é o mesmo com ou sem tema.
 
 **Fora do alcance daqui:** saber se as pessoas percebem as pistas, e se os sons são bons. Precisa de gente jogando e ouvindo.

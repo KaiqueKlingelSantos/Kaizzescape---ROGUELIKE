@@ -34,7 +34,32 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(e.message));
 const stage = (fn, ...a) => page.evaluate(([f, args]) => window.__kzs.stage[f](...args), [fn, a]);
 
-const want = new Set(arg('dirs', 'w,n,e,s').split(','));
+// `--scenes a,b`: instead, one still of each staged secret room, opened and seen from its way in.
+const scenes = new Set(arg('scenes', '').split(',').filter(Boolean));
+for (let seed = FIRST; seed <= LAST && scenes.size; seed++) {
+  await page.goto(`http://localhost:${PORT}/?debug=1&seed=${seed}&biome=biome.${BIOME}`, { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
+  await stage('start', 'char.kaizz');
+  const id = await page.evaluate(() => window.__kzs.world().floor.rooms.find((r) => r.scene)?.scene.id);
+  if (!scenes.delete(id)) continue;
+  await stage('freeze', true);
+  await stage('quality', arg('quality', 'medium'));
+  await stage('zoom', Number(arg('zoom', 1.15)));
+  if (!flag('hud')) await page.addStyleTag({ content: '#ui, .hud, .toasts, .toast, .banner { display: none !important; }' });
+  await page.evaluate(() => {
+    const { stage } = window.__kzs, w = window.__kzs.world(), room = w.floor.rooms.find((r) => r.scene), outer = w.floor.rooms.find((r) => r !== room && r.doors.some((d) => d.toRoom === room.index));
+    const t = outer.doors.find((d) => d.toRoom === room.index).tiles[1], [ix, iy] = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] }[room.doors[0].dir];
+    w.rooms.state[outer.index].phase = 'cleared';
+    w.rooms.tryRevealSecret(t.x + 0.5, t.y + 0.5, 0.6);
+    stage.script({});
+    stage.teleport(room.index, { quiet: true, dx: 0.5 - ix * 2.4, dy: 0.5 - iy * 2.4 });
+    stage.seconds(1.5);
+  });
+  await page.evaluate(() => { window.__kzs.stage.look?.(); return new Promise((r) => requestAnimationFrame(r)); });
+  await page.screenshot({ path: path.join(OUT, `${id}.png`) });
+  console.log(`${id}: seed ${seed}, ${await page.evaluate(() => window.__kzs.renderStats().calls)} draw calls`);
+}
+const want = new Set(arg('scenes', '') ? [] : arg('dirs', 'w,n,e,s').split(','));
 for (let seed = FIRST; seed <= LAST && want.size; seed++) {
   await page.goto(`http://localhost:${PORT}/?debug=1&seed=${seed}&biome=biome.${BIOME}${flag('rift') ? '&rift=1' : ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });

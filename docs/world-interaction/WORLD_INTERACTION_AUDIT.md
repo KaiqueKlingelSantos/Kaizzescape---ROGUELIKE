@@ -123,6 +123,8 @@ Ver `docs/loot-overhaul/EXPANSAO.md`. Seis baús, um por mundo mais o da sala se
 
 ## 3. Defeitos
 
+Resolvidos na Fase 2, aguardando validação: WI-01 a WI-06 e WI-13. A tabela descreve o jogo como estava na auditoria.
+
 | Id | O quê | Evidência | Gravidade |
 |---|---|---|---|
 | WI-01 | Parede secreta lisa e clara, reconhecível de longe | Imagens dos cinco mundos | Alta |
