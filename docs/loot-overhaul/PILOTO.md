@@ -1,6 +1,6 @@
 # Piloto de recompensas: baú da Floresta, espólios, coleta e destruição
 
-**Status:** IMPLEMENTADO, AGUARDANDO A APROVAÇÃO DO DONO · Fases 2 a 5 do pedido. Base: `LOOT_VISUAL_AUDIT.md`.
+**Status:** APROVADO PELO DONO em 2026-12-26; a expansão está em `EXPANSAO.md` · Fases 2 a 5 do pedido. Base: `LOOT_VISUAL_AUDIT.md`.
 
 ## 1. A ideia
 

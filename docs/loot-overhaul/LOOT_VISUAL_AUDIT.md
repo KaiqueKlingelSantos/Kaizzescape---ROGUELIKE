@@ -51,7 +51,7 @@ ouro, cura, mana e bênção. Sigilos e relíquias ficam em pedestais ou saem do
 | LT-14 | O ouro ganho não aparece como quantidade, só muda o número no canto | P2 | não se percebe quanto valeu |
 | LT-15 | Nenhum som de queda, trava ou tampa | P2 | abrir e derrubar são mudos |
 | LT-16 | Cura e mana que não podem ser usadas têm a mesma aparência das que podem | P3 | parece que a coleta falhou |
-| LT-17 | Relíquias e sigilos em pedestal ainda mostram um cilindro de luz com anéis | P2 | mesmo defeito do LT-06, fora do piloto |
+| LT-17 | Relíquias e sigilos em pedestal ainda mostram um cilindro de luz com anéis | P2 | mesmo defeito do LT-06; **resolvido na expansão** (`EXPANSAO.md`) |
 | LT-18 | O baú secreto pede um sigilo raro, mas num perfil novo não há sigilo raro liberado e a regra cai para **qualquer** um, até comum | P2 | segredo paga pouco; é regra de sorteio, só muda com autorização |
 
 ## 4. Limites técnicos

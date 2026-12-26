@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { PICKUPS, ROOMS } from '../src/data/balance';
+import { chestLook } from '../src/data/chests';
 import { RARITIES } from '../src/data/sigils';
 import { chestPose, forestChest, OPENING } from '../src/render/chest';
 import { disposeRig } from '../src/render/dispose';
@@ -123,7 +124,7 @@ describe('the rewards on screen', () => {
       let flashes = 0;
       const view = new LootView(new ParticleSystem(256), () => flashes++);
       view.reduceFlashing = reduce;
-      view.open(w.player.x, w.player.y, 'epic');
+      view.open(w.player.x, w.player.y, 'epic', chestLook('biome.forgotten_forest'), true);
       for (let i = 0; i < 200; i++) view.update(1 / 60, w);
       expect(flashes).toBe(reduce ? 0 : 1);
       expect(drawn(view)).toBe(0);

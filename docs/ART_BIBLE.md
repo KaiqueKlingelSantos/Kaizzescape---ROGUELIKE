@@ -346,7 +346,7 @@ Written before the code, with its acceptance criteria. Feedback scales with impo
 - **Camera kick** is a directional offset on a critically damped spring: out in about 0.06 s, back in about 0.3 s. It is scaled by the shake setting, so 0% means no kick and no shake. Kicks add up to at most 0.35 m.
 - **The player's hit flash** (KZS-034) is capped: 0.06 s, at an intensity low enough to stay under the bloom threshold. It is a short body tint, never a white blob, so an attacker at melee range stays visible. The red edge vignette and the red sparks carry the hurt. Under Reduce flashing, the body flash is off.
 - **Death pop.** A killed enemy lurches 0.25 m along the killing blow (from the player toward it) and swells 12% for 0.08 s, then dissolves as before. Its burst is split into sparks thrown along the blow, and two soul motes (pale, slow) rise from it: the Echo it releases. Budgets: kill ≤ 22 particles at density 1 (§8), elite kill ≤ 36, boss kill ≤ 3 × 60.
-- **Rewards scale by rarity, in shape as well as color.** Each reward prop (sigil choice, relic choice, shop sigil or relic, chest) gets a light pillar, at the rarity of its best choice (a chest, whose content is unknown, is uncommon). Height and rings rise with the tier: common 0.9 m, no ring; uncommon 1.6 m; rare 2.6 m and 1 ring; epic 3.6 m and 2 rings; legendary 5 m and 3 rings. A legendary reward also has its own spawn sequence: motes converge for 0.5 s, then a burst and a small shake. The pillar is a vertical, steady additive cylinder (HDR capped, no pulse above `pickupGlow`), so it never reads as a ground telegraph. Relics use their own rarity, except cursed relics (epic, in their own color) and boss relics (legendary).
+- **Rewards scale by rarity, in shape as well as color.** Each offer on a pedestal (sigil choice, relic choice, shop sigil or relic) has rays behind it and splinters around it, at the rarity of its best choice: the rays reach 0.34 / 0.48 / 0.62 / 0.78 / 0.98 m and there are 0 / 2 / 4 / 6 / 9 splinters (`FEEDBACK.offer`). A cursed relic's splinters point down and turn the other way. A chest shows none: what it holds is unknown until it opens (docs/loot-overhaul/). A legendary reward also has its own spawn sequence: motes converge for 0.5 s, then a burst and a small shake. The pillar is a vertical, steady additive cylinder (HDR capped, no pulse above `pickupGlow`), so it never reads as a ground telegraph. Relics use their own rarity, except cursed relics (epic, in their own color) and boss relics (legendary).
 - **Room cleared** is a relief beat. The existing gold mood, toast and cue stay. Pale gold motes drift up over the room, and a dust puff rises at each door as it opens. There is no ring on the floor: floor rings are the telegraph language.
 - **Boss intro and transitions: cinematic, short, skippable.**
   - **Intro:** letterbox bars slide in (7% of the height each), and a title card shows the boss name and its epithet (the part after the comma). The camera eases 35% of the way toward the boss room's center, at most 4 m. All of it ends when the boss appears plus 0.6 s, at most 2.2 s.
@@ -359,14 +359,14 @@ Written before the code, with its acceptance criteria. Feedback scales with impo
   - the tier table is monotonic (trauma and kick never decrease from kill to elite kill to boss kill);
   - a kick returns to rest and adds up to at most 0.35 m; shake 0% gives no offset from trauma or kicks;
   - the player's flash peak is under the bloom threshold, and zero under Reduce flashing;
-  - pillar heights and ring counts strictly increase with rarity; tier mapping holds for every prop kind;
+  - the rays and splinters of an offer increase with rarity; tier mapping holds for every prop kind;
   - death, elite and boss bursts fit their budgets at density 1;
   - a boss kill requests the boss hit stop;
   - the boss card shows, holds, ends on its own within 2.2 s, and ends at once on skip.
 - Captures (`docs/visual/phase6/`, color, grayscale and color-vision deficiency):
   - the thornling strike against the player (`26-pose-strike`): the attacker is visible through the hurt;
   - a kill and an elite kill mid-pop;
-  - the five reward pillars side by side, readable apart in grayscale;
+  - the five tiers of an offer side by side, readable apart in grayscale;
   - the room-cleared beat;
   - the boss intro card and a phase card.
 - No new flash above the §11 limits; `npm test`, `npm run bench`, `npm run build && npm run e2e` green.

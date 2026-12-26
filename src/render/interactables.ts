@@ -61,7 +61,7 @@ function lit(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
 }
 
 export const paintedMat = () => lit(std(0xffffff, { roughness: 0.85, emissive: new THREE.Color(0xffffff) }));
-const metalMat = (metalness = 0.4) => lit(std(0xffffff, { roughness: 0.42, metalness, emissive: new THREE.Color(0xffffff) }));
+export const metalMat = (metalness = 0.4) => lit(std(0xffffff, { roughness: 0.42, metalness, emissive: new THREE.Color(0xffffff) }));
 /** Magic: gives off `color` where its paint is light, and still takes a little light, so facets read. */
 export function magicMat(color: number, intensity: number): THREE.MeshStandardMaterial {
   const m = lit(glowMat(color, intensity));

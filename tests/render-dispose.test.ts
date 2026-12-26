@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { forestChest } from '../src/render/chest';
+import { buildChest } from '../src/render/chestForms';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getEnemy } from '../src/data/enemies';
 import { EntityView } from '../src/render/entities';
 import { FxView } from '../src/render/fx';
 import { buildProp } from '../src/render/interactables';
 import { buildEnemy, ENEMY_OUTLINE } from '../src/render/models';
+import { shardRing } from '../src/render/softLight';
 import { ParticleSystem } from '../src/render/particles';
 import { TelegraphView } from '../src/render/telegraphs';
 import type { Interactable } from '../src/sim/types';
@@ -25,7 +26,8 @@ const materialDispose = THREE.Material.prototype.dispose;
 // Sculpted models keep one CPU-side template each for the session (`sculpted` in render/sculpt.ts); views draw clones of
 // it, and those are what must go with the floor. Build the templates before tracking starts.
 beforeAll(() => {
-  forestChest();
+  buildChest('log', true);
+  for (const n of [2, 4, 6, 9]) shardRing(n);
   for (const kind of ['chest', 'relicChoice', 'shrine', 'fusionLoom'] as const) buildProp(kind, 0xffffff);
   const { shape, color, accent } = getEnemy('enemy.thornling');
   buildEnemy(shape, color, accent);

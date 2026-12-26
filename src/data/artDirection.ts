@@ -909,7 +909,7 @@ export const ENVIRONMENT = {
 } as const;
 
 // ------------------------------------------------------------------ feedback tiers (Phase 6)
-/** Reward pillar tiers: the sigil rarities (relics map onto them, see `rewardTier` in render/entities). */
+/** Tiers of an offer: the sigil rarities (relics map onto them, see `rewardTier` in render/entities). */
 export type RewardTier = Rarity;
 
 /**
@@ -947,13 +947,15 @@ export const FEEDBACK = {
     bossDissolve: 1.1,
     moteColor: 0xe8f4ff,
   },
-  /** Reward pillars: height and rings rise with the tier (shape, not color only); legendary has its own entrance. */
-  pillar: {
-    height: { common: 0.9, uncommon: 1.6, rare: 2.6, epic: 3.6, legendary: 5 } as Record<RewardTier, number>,
-    rings: { common: 0, uncommon: 0, rare: 1, epic: 2, legendary: 3 } as Record<RewardTier, number>,
-    radius: 0.16,
-    opacity: 0.32,
-    hdr: 1.6,
+  /**
+   * What is offered on a pedestal: rays behind it and splinters around it, more with the tier (shape, not color only),
+   * the language of a prize out of a chest (docs/loot-overhaul/). A legendary offer has its own entrance.
+   */
+  offer: {
+    /** Reach of the rays (meters). */
+    rays: { common: 0.34, uncommon: 0.48, rare: 0.62, epic: 0.78, legendary: 0.98 } as Record<RewardTier, number>,
+    shards: { common: 0, uncommon: 2, rare: 4, epic: 6, legendary: 9 } as Record<RewardTier, number>,
+    opacity: 0.55,
     /** Spawn burst per tier (particles at density 1). */
     burst: { common: 14, uncommon: 20, rare: 28, epic: 36, legendary: 48 } as Record<RewardTier, number>,
     legendaryGather: 0.5,

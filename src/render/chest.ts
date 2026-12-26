@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ROOMS } from '../data/balance';
+import { CHESTS } from '../data/chests';
 import { magicMat, paintedMat, piece, ROOT, smooth, tone, warp } from './interactables';
 import { mesh, rig, track, type ModelRig } from './models';
 import { blob, Hand, join, limb, noise3, put, sculpted, surface, turned, type Paint, type Pieces, type SurfacePaint, type Vec3 } from './sculpt';
@@ -11,10 +12,12 @@ import { blob, Hand, join, limb, noise3, put, sculpted, surface, turned, type Pa
 
 /** When each part of the opening starts, in seconds from the touch; the contents come out at `ROOMS.chestOpening`. */
 export const OPENING = { lock: 0.14, press: 0.16, swing: 0.24, up: 0.5, rest: 0.86, ember: 2.2 } as const;
-/** How far the lid turns when it rests open. */
-const OPEN = 1.9;
+/** How far a hinged lid turns when it rests open; the other forms read `lid / OPEN` as how far open they are. */
+export const OPEN = 1.9;
 
 export interface ChestPose {
+  /** Seconds since the touch; 0 while shut. */
+  t: number;
   /** Lean of the whole chest (rad) and how far it is pressed down (0–1). */
   jolt: number;
   /** 1 while the lock holds, 0 when it is gone; `free`: how far the clasps have let go. */
@@ -26,8 +29,9 @@ export interface ChestPose {
   light: number;
 }
 
-export const chestPose = (t: number, out: ChestPose = { jolt: 0, lock: 1, free: 0, lid: 0, light: 0 }): ChestPose => {
+export const chestPose = (t: number, out: ChestPose = { t: 0, jolt: 0, lock: 1, free: 0, lid: 0, light: 0 }): ChestPose => {
   const O = OPENING;
+  out.t = Math.max(0, t);
   out.jolt = t <= 0 || t >= O.swing ? 0 : Math.sin((t / O.swing) * Math.PI * 4) * 0.055 * (1 - t / O.swing);
   out.lock = t < O.lock ? 1 : 0;
   out.free = smooth((t - O.lock) / 0.2);
@@ -41,9 +45,8 @@ export const chestPose = (t: number, out: ChestPose = { jolt: 0, lock: 1, free: 
 
 // ---------------------------------------------------------------- the Forest: a hollow log the roots have shut
 
+const LOOK = CHESTS['biome.forgotten_forest'];
 const [LEN, R, INNER, MID] = [1.26, 0.41, 0.32, 0.38];
-/** How far the Forest's chest is turned from square to the camera. */
-export const YAW = -0.42;
 const HINGE: Vec3 = [0, MID, -R + 0.04];
 const FOOT: Vec3 = [0, 0.05, 0.56];
 const BARK: SurfacePaint = { base: 0x9c7850, mottle: 0x5a4230, mottleSize: 6, moss: 0x7f9c44, mossCover: 0.3, seed: 4 };
@@ -150,12 +153,9 @@ function forestPieces(): Pieces {
   return { base: join(base), lid: join(lid), clasps: join(clasps), lock };
 }
 
-/** The resin that shuts the Forest's chest. */
-export const RESIN = 0xffa23a;
-
 /** The Forest's chest. Parts: `lid` (hinged at the back), `clasps` (they fall forward), `lock`. */
 export function forestChest(): ModelRig {
-  const r = rig(1.1), wood = paintedMat(), glow = magicMat(RESIN, 1.5);
+  const r = rig(1.1), wood = paintedMat(), glow = magicMat(LOOK.lock, 1.5);
   track(r, wood, glow);
   r.glow.push(glow);
   const g = sculpted('chest.forest', forestPieces);
@@ -164,7 +164,7 @@ export function forestChest(): ModelRig {
   r.body.add(mesh(g.base, wood), lid, clasps, lock);
   Object.assign(r.parts, { lid, clasps, lock });
   // Turned a little, so its cut end and its rings are seen: a log, not a box.
-  r.body.rotation.y = YAW;
+  r.body.rotation.y = LOOK.yaw;
   r.body.scale.setScalar(1.12);
   return r;
 }

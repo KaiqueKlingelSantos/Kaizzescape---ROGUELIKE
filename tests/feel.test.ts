@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BIOME_LOOK, FEEDBACK, VFX } from '../src/data/artDirection';
 import { FEEL } from '../src/data/balance';
 import { RELICS } from '../src/data/relics';
-import { RARITIES, SIGILS } from '../src/data/sigils';
+import { SIGILS } from '../src/data/sigils';
 import { deathLurch, deathSwell, playerFlashLevel, rewardTier } from '../src/render/entities';
 import { IsoCamera } from '../src/render/isoCamera';
 import type { Interactable, InteractableKind } from '../src/sim/types';
@@ -121,19 +121,9 @@ describe("the player's hit flash (KZS-034)", () => {
   });
 });
 
-describe('reward pillars', () => {
-  it('rise in height, rings and spawn burst with rarity (shape, not color only)', () => {
-    const P = FEEDBACK.pillar;
-    for (let i = 1; i < RARITIES.length; i++) {
-      const a = RARITIES[i - 1];
-      const b = RARITIES[i];
-      expect(P.height[b], `${a} → ${b}`).toBeGreaterThan(P.height[a]);
-      expect(P.rings[b]).toBeGreaterThanOrEqual(P.rings[a]);
-      expect(P.burst[b]).toBeGreaterThan(P.burst[a]);
-    }
-    expect(P.rings.legendary).toBeGreaterThan(P.rings.rare);
-    expect(P.rings.rare).toBeGreaterThan(P.rings.uncommon);
-    expect(P.burst.legendary).toBeLessThanOrEqual(VFX.budget.reaction.count);
+describe('offers on a pedestal', () => {
+  it('never burst past the budget of a reaction', () => {
+    expect(FEEDBACK.offer.burst.legendary).toBeLessThanOrEqual(VFX.budget.reaction.count);
   });
 
   it('take the tier of the best choice; boss relics are legendary, cursed relics epic; non-rewards get none', () => {
@@ -147,7 +137,7 @@ describe('reward pillars', () => {
     expect(rewardTier(prop('relicChoice', [cursed.id]))).toBe('epic');
     expect(rewardTier(prop('relicChoice', [plain.id]))).toBe(plain.rarity);
     expect(rewardTier(prop('shopRelic', [], plain.id))).toBe(plain.rarity);
-    // A chest shows no pillar: what it holds is unknown until it opens (docs/loot-overhaul, LT-06).
+    // A chest shows no rays: what it holds is unknown until it opens (docs/loot-overhaul, LT-06).
     for (const k of ['chest', 'shopHeal', 'shrine', 'exitPortal', 'fusionLoom', 'pathKnot'] as const) expect(rewardTier(prop(k))).toBeNull();
   });
 });

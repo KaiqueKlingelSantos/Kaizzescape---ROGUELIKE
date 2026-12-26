@@ -11,7 +11,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ELEMENTS, STATUS_IDS, STATUS_INDEX } from '../data/elements';
 import { ENEMIES } from '../data/enemies';
 import { getEvent } from '../data/events';
-import { chestPose, forestChest, type ChestPose } from './chest';
+import { chestLook, type ChestForm } from '../data/chests';
+import { chestPose, type ChestPose } from './chest';
+import { buildChest, moveChest } from './chestForms';
+import { magicMat } from './interactables';
+import { rays, shardRing, soft } from './softLight';
 import { getRelic } from '../data/relics';
 import { getSigil, RARITIES, type Rarity } from '../data/sigils';
 import { type WaveVoice, TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
@@ -144,12 +148,15 @@ interface ActorView {
   motion: CreatureMotion | null;
 }
 
+/** `turn`: which way it goes round. */
+interface Offer { root: THREE.Group; fan: THREE.Mesh; shards: THREE.Group; light: THREE.MeshBasicMaterial; stone: THREE.Material | null; turn: 1 | -1 }
+
 interface PropView {
   it: Interactable;
   rig: ModelRig;
   opened: number;
-  /** Reward pillar (art bible §8.2): height and rings by tier; null for props that are not rewards. */
-  pillar: THREE.Group | null;
+  /** What tells how rare an offer is (art bible §8.2): rays and splinters by tier; null for props that are not rewards. */
+  offer: Offer | null;
   tier: Rarity | null;
   /** Seconds since the prop appeared (legendary entrance). */
   age: number;
@@ -210,9 +217,9 @@ export class EntityView {
   private readonly actors = new Map<number, ActorView>();
   private readonly props = new Map<number, PropView>();
   private readonly shadowGeo = new THREE.CircleGeometry(1, 20);
-  /** Reward pillar parts (shared): an open unit cylinder and a thin ring. */
-  private readonly pillarGeo = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
-  private readonly pillarRingGeo = new THREE.TorusGeometry(1, 0.06, 4, 20);
+  /** Shared by every offer: a fan of rays, and one ring of splinters for each number of them. */
+  private readonly raysGeo = rays();
+  private readonly shardGeo = new Map<number, THREE.BufferGeometry>();
   /** Called when a legendary reward's entrance lands (the world view adds a small shake). */
   onLegendary: ((x: number, y: number) => void) | null = null;
   private rallyGeo: THREE.BufferGeometry | null = null;
@@ -231,6 +238,8 @@ export class EntityView {
   private readonly hero = { x: 0, y: 0 };
   private readonly chestNow: ChestPose = chestPose(0);
   private biome = '';
+  private rooms: ReadonlyArray<{ type: string }> = [];
+  private chestForm: ChestForm = 'coffer';
 
   /**
    * `heroTemplate`: the player hero's authored file, when it has loaded (render/heroAssetLoader.ts); the player is
@@ -376,7 +385,8 @@ export class EntityView {
       const u = createActorUniforms(rim.enemyColor, rim.enemyStrength);
       for (const m of r.materials) applyActorShader(m, u);
     }
-    for (const kind of ['chest', 'shrine', 'exitPortal', 'sigilChoice', 'fusionLoom']) rigs.push(buildProp(kind, 0xffffff));
+    rigs.push(buildChest('coffer', true));
+    for (const kind of ['shrine', 'exitPortal', 'sigilChoice', 'fusionLoom']) rigs.push(buildProp(kind, 0xffffff));
     // Enemy health bars: created hidden, so the visible-only compile would miss their program. The sample
     // owns its geometry and borrows the shared bar materials. Samples are disposed only when the floor ends,
     // together with the view (`WorldView.dispose`), which releases those bar materials anyway.
@@ -495,6 +505,8 @@ export class EntityView {
     this.hero.x = world.player.x;
     this.hero.y = world.player.y;
     this.biome = world.biome.id;
+    this.rooms = world.floor.rooms;
+    this.chestForm = chestLook(this.biome).form;
     for (const a of world.actors) {
       if (!this.actors.has(a.id) && a.alive) this.create(a, world);
     }
@@ -537,7 +549,7 @@ export class EntityView {
       }
     }
     this.pips.end();
-    // Hearth stations are dressed by render/hearthView.ts (forge, stall, veils...): no pedestal or pillar for them.
+    // Hearth stations are dressed by render/hearthView.ts (forge, stall, veils...): no pedestal or rays for them.
     for (const it of world.interactables) if (standsAlone(it) && !this.props.has(it.id)) this.createProp(it);
     for (const p of this.props.values()) this.animateProp(p, dt);
     // Player readability: ground ring, aim reticle, warm light.
@@ -895,18 +907,15 @@ export class EntityView {
 
   private createProp(it: Interactable): void {
     const color = this.propColor(it);
-    const rig = it.kind === 'feature' ? buildEventPlace(getEvent(it.itemId!).presentation as EventPlace, color) : it.kind === 'chest' && this.biome === 'biome.forgotten_forest' ? forestChest() : buildProp(it.kind, color);
+    const rig = it.kind === 'feature' ? buildEventPlace(getEvent(it.itemId!).presentation as EventPlace, color) : it.kind === 'chest' ? buildChest(chestLook(this.biome).form, this.hidden(it)) : buildProp(it.kind, color);
     rig.root.position.set(it.x, 0, it.y);
     rig.root.rotation.y = Math.PI / 4;
     this.group.add(rig.root);
     const tier = rewardTier(it);
-    const pillar = tier ? this.buildPillar(tier, color) : null;
-    if (pillar) {
-      pillar.position.set(it.x, 0, it.y);
-      this.group.add(pillar);
-    }
-    this.props.set(it.id, { it, rig, opened: 0, pillar, tier, age: 0, settled: false });
-    const P = FEEDBACK.pillar;
+    const offer = tier ? this.buildOffer(it, tier) : null;
+    if (offer) this.group.add(offer.root);
+    this.props.set(it.id, { it, rig, opened: 0, offer, tier, age: 0, settled: false });
+    const P = FEEDBACK.offer;
     if (tier === 'legendary') {
       // Legendary entrance: motes converge first (the burst follows after `legendaryGather`, in animateProp).
       this.particles.burst(it.x, it.y, 1, color, { count: P.burst.legendary, speed: 0, life: P.legendaryGather, size: 0.26, inward: 2.4 }, hdrFor(color, 2));
@@ -915,26 +924,28 @@ export class EntityView {
     }
   }
 
-  /** Steady vertical pillar plus `rings` small rising rings; shared geometry, one additive material per prop. */
-  private buildPillar(tier: Rarity, color: number): THREE.Group {
-    const P = FEEDBACK.pillar;
-    const g = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: P.opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    mat.color.multiplyScalar(hdrFor(color, P.hdr));
-    const h = P.height[tier];
-    const beam = new THREE.Mesh(this.pillarGeo, mat);
-    beam.scale.set(P.radius, h, P.radius);
-    beam.position.y = h / 2;
-    beam.renderOrder = 2;
-    g.add(beam);
-    for (let i = 0; i < P.rings[tier]; i++) {
-      const ring = new THREE.Mesh(this.pillarRingGeo, mat);
-      ring.rotation.x = -Math.PI / 2;
-      ring.userData.phase = i / P.rings[tier];
-      g.add(ring);
+  /** A chest behind a secret wall: wound shut in thread. */
+  private readonly hidden = (it: Interactable): boolean => this.rooms[it.room]?.type === 'secret';
+
+  /** Rays behind what is offered and splinters around it, by rarity. A cursed relic's hang point down and turn the other way. */
+  private buildOffer(it: Interactable, tier: Rarity): Offer {
+    const O = FEEDBACK.offer, n = O.shards[tier], tint = RARITY_HEX[tier], root = new THREE.Group();
+    root.position.set(it.x, 1, it.y);
+    const light = soft(tint, true);
+    light.color.multiplyScalar(hdrFor(tint, 1.1));
+    light.opacity = O.opacity;
+    const fan = new THREE.Mesh(this.raysGeo, light);
+    fan.renderOrder = 2;
+    root.add(fan);
+    const stone = n ? magicMat(tint, 1.5) : null, shards = new THREE.Group();
+    if (stone) {
+      if (!this.shardGeo.has(n)) this.shardGeo.set(n, shardRing(n));
+      shards.add(new THREE.Mesh(this.shardGeo.get(n)!, stone));
     }
-    g.userData.height = h;
-    return g;
+    root.add(shards);
+    const cursed = it.kind === 'relicChoice' && !!it.choices.length && getRelic(it.choices[0]).category === 'cursed';
+    shards.children[0]?.rotation.set(cursed ? Math.PI : 0, 0, 0);
+    return { root, fan, shards, light, stone, turn: cursed ? -1 : 1 };
   }
 
   private animateProp(p: PropView, dt: number): void {
@@ -959,7 +970,7 @@ export class EntityView {
       this.particles.emit(p.it.x + (Math.random() - 0.5) * 0.6, p.it.y + (Math.random() - 0.5) * 0.6, 0.6, 0, 0, 1.2, c, 0.9, 0.16, 0, -0.5, 1, 1.8);
     }
     for (const m of rig.glow) m.emissiveIntensity = used && p.it.kind !== 'exitPortal' ? 0.2 : 2.2 * (1 + pulse(this.time, 'pickupGlow', this.reduceFlashing, p.it.id));
-    const P = FEEDBACK.pillar;
+    const P = FEEDBACK.offer;
     const before = p.age;
     p.age += dt;
     if (p.tier === 'legendary' && before < P.legendaryGather && p.age >= P.legendaryGather) {
@@ -968,36 +979,30 @@ export class EntityView {
       this.particles.burst(p.it.x, p.it.y, 1, c, { count: P.burst.legendary, speed: 5, life: 0.9, size: 0.32, up: 2.5, gravity: 2, drag: 2 }, hdrFor(c, 2.4));
       this.onLegendary?.(p.it.x, p.it.y);
     }
-    if (p.pillar) {
-      p.pillar.visible = !used;
+    if (p.offer) {
+      const o = p.offer;
+      o.root.visible = !used;
       if (!used) {
-        // Grows in over 0.35 s (after the gather for a legendary); rings rise slowly along it and loop (steady, no pulse).
-        const start = p.tier === 'legendary' ? P.legendaryGather : 0;
-        const grow = Math.min(1, Math.max(0, (p.age - start) / 0.35));
-        const h = p.pillar.userData.height as number;
-        p.pillar.scale.set(1, Math.max(0.001, grow * (2 - grow)), 1);
-        const kids = p.pillar.children;
-        for (let i = 1; i < kids.length; i++) {
-          const f = ((kids[i].userData.phase as number) + this.time * 0.12) % 1;
-          kids[i].position.y = 0.6 + f * (h - 0.6);
-          const fade = Math.min(1, f * 5, (1 - f) * 5);
-          kids[i].scale.setScalar(0.32 * (0.6 + 0.4 * fade));
-        }
+        // Opens in 0.35 s (after the gather for a legendary), then only turns: steady, no pulse.
+        const start = p.tier === 'legendary' ? P.legendaryGather : 0, k = Math.min(1, Math.max(0, (p.age - start) / 0.35)), grow = k * (2 - k);
+        o.fan.quaternion.copy(this.camera.quaternion);
+        o.fan.rotateZ(this.time * 0.25 * o.turn);
+        o.fan.scale.setScalar(Math.max(1e-3, P.rays[p.tier!] * grow));
+        o.shards.rotation.y = this.time * 0.9 * o.turn;
+        o.shards.scale.setScalar(Math.max(1e-3, grow));
+        o.shards.position.y = Math.sin(this.time * 2 + p.it.id) * 0.08 - (o.turn < 0 ? 0.06 : 0);
       }
     }
   }
 
   /** A chest stirs when the hero is near, then opens as `chestPose` says. */
   private poseChest(p: PropView): void {
-    const { parts, body } = p.rig, c = chestPose(p.opened, this.chestNow);
+    const { body } = p.rig, c = chestPose(p.opened, this.chestNow);
     const near = p.it.used ? 0 : Math.max(0, Math.min(1, (3.4 - Math.hypot(this.hero.x - p.it.x, this.hero.y - p.it.y)) / 1.8));
     const breath = near * (0.5 + 0.5 * Math.sin(this.time * 4));
     body.rotation.z = c.jolt + near * Math.sin(this.time * 23) * 0.004 * breath;
     body.position.x = c.jolt * 0.35;
-    parts.lid.rotation.x = -(c.lid + breath * 0.045);
-    if (parts.lock) parts.lock.scale.setScalar(c.lock * (1 + breath * 0.07) || 1e-3);
-    if (parts.lock) parts.lock.visible = c.lock > 0;
-    if (parts.clasps) parts.clasps.rotation.x = c.free * 1.25 - Math.sin(c.free * Math.PI) * 0.12;
+    moveChest(this.chestForm, p.rig, c, breath, this.time);
   }
 
   clear(): void {
@@ -1005,10 +1010,11 @@ export class EntityView {
     for (const p of this.props.values()) {
       this.group.remove(p.rig.root);
       disposeRig(p.rig);
-      if (p.pillar) {
-        // The pillar's geometry is shared (pillarGeo, pillarRingGeo); its one material is the prop's own.
-        this.group.remove(p.pillar);
-        ((p.pillar.children[0] as THREE.Mesh).material as THREE.Material).dispose();
+      if (p.offer) {
+        // Its forms are shared; its two materials are its own.
+        this.group.remove(p.offer.root);
+        p.offer.light.dispose();
+        p.offer.stone?.dispose();
       }
     }
     this.props.clear();
@@ -1016,12 +1022,12 @@ export class EntityView {
 
   /**
    * End of the floor (KZS-032): clears actors and props, then releases what the view itself built — the player
-   * ring and aim reticle, and the parts shared by its actors (contact shadow, health bar, reward pillar, rally ring).
+   * ring and aim reticle, and the parts shared by its actors (contact shadow, health bar, an offer's rays and splinters, rally ring).
    */
   dispose(): void {
     this.clear();
     disposeTree(this.group);
-    for (const g of [this.shadowGeo, this.pillarGeo, this.pillarRingGeo, this.barGeo, this.rallyGeo]) g?.dispose();
+    for (const g of [this.shadowGeo, this.raysGeo, ...this.shardGeo.values(), this.barGeo, this.rallyGeo]) g?.dispose();
     for (const m of [this.shadowMat, this.barBg, this.barFg]) m.dispose();
     this.pips.dispose();
   }
@@ -1039,7 +1045,7 @@ export function playerFlashLevel(flashTime: number, reduceFlashing: boolean): nu
   return k > 0 ? peak * Math.min(1, k) : 0;
 }
 
-/** Reward pillar tier of a prop (art bible §8.2), or null when it is not a reward. */
+/** Tier of an offer (art bible §8.2), or null when it is not a reward. */
 export function rewardTier(it: Interactable): Rarity | null {
   switch (it.kind) {
     case 'sigilChoice':

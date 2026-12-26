@@ -1,15 +1,18 @@
 import * as THREE from 'three';
 import { PICKUPS } from '../data/balance';
-import { hdrFor, ROLE_COLORS } from '../data/artDirection';
+import { FEEDBACK, hdrFor, ROLE_COLORS } from '../data/artDirection';
 import { getRelic } from '../data/relics';
 import { getSigil, RARITIES, type Rarity } from '../data/sigils';
 import { wantsPickup } from '../sim/pickups';
 import type { Pickup, PickupKind } from '../sim/types';
 import type { World } from '../sim/world';
-import { chestPose, OPENING, RESIN } from './chest';
+import type { ChestLook } from '../data/chests';
+import { TIE } from '../data/chests';
+import { chestPose, OPENING } from './chest';
 import { disposeTree } from './dispose';
 import { healItem, magicMat, paintedMat, pedestalSet, piece, smooth } from './interactables';
 import type { ParticleSystem } from './particles';
+import { disc, rays, shaft, soft } from './softLight';
 import { blob, join, limb, put, sculpted, turned, type Pieces, type Vec3 } from './sculpt';
 
 /**
@@ -54,7 +57,7 @@ export function dropHeight(kind: PickupKind, age: number): number {
 /** How long a prize stays in the air above its chest, by rarity: the hero is never held. */
 const HOLD: Record<Rarity, number> = { common: 0.25, uncommon: 0.35, rare: 0.5, epic: 0.7, legendary: 0.95 };
 const [RISE, FLY] = [0.32, 0.3];
-const SHARDS: Record<Rarity, number> = { common: 0, uncommon: 2, rare: 4, epic: 6, legendary: 9 };
+const SHARDS = FEEDBACK.offer.shards;
 export const revealTime = (rarity: Rarity, chest: boolean): number => (chest ? RISE + HOLD[rarity] : 0) + FLY;
 
 export type Prize = 'sigil' | 'relic' | 'catalyst' | 'echoes';
@@ -110,45 +113,10 @@ function lootPieces(): Pieces {
   };
 }
 
-/** A disc on the floor, a fan of rays or a shaft of light: one basic program, faded by its own vertices. */
-function faded(points: Array<[Vec3, number]>, idx: number[]): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(points.flatMap(([p]) => p), 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(points.flatMap(([, a]) => [1, 1, 1, a]), 4));
-  g.setIndex(idx);
-  return g;
-}
-function disc(): THREE.BufferGeometry {
-  const n = 18, pts: Array<[Vec3, number]> = [[[0, 0, 0], 1]], idx: number[] = [];
-  for (const [r, a] of [[0.4, 0.55], [0.7, 0.16], [1, 0]]) for (let i = 0; i < n; i++) pts.push([[Math.cos((i / n) * Math.PI * 2) * r, 0, Math.sin((i / n) * Math.PI * 2) * r], a]);
-  for (let i = 0; i < n; i++) { const [a, b] = [1 + i, 1 + ((i + 1) % n)]; idx.push(0, b, a); for (const k of [0, n]) idx.push(a + k, b + k, a + n + k, b + k, b + n + k, a + n + k); }
-  return faded(pts, idx);
-}
-function rays(): THREE.BufferGeometry {
-  const n = 9, pts: Array<[Vec3, number]> = [], idx: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2, l = i % 3 === 0 ? 1 : i % 3 === 1 ? 0.62 : 0.8, w = 0.1;
-    pts.push([[0, 0, 0], 0.75], [[Math.cos(a - w) * l, Math.sin(a - w) * l, 0], 0], [[Math.cos(a + w) * l, Math.sin(a + w) * l, 0], 0]);
-    idx.push(i * 3, i * 3 + 1, i * 3 + 2);
-  }
-  return faded(pts, idx);
-}
-function shaft(): THREE.BufferGeometry {
-  const n = 14, pts: Array<[Vec3, number]> = [], idx: number[] = [];
-  for (const [h, w, a] of [[0, 0.5, 0.6], [0.45, 0.62, 0.3], [1, 0.8, 0]]) for (let i = 0; i <= n; i++) {
-    const t = (i / n) * Math.PI * 2;
-    // Uneven: light through a broken lid, not a tube.
-    pts.push([[Math.cos(t) * w, h * (0.8 + 0.2 * Math.sin(t * 3)), Math.sin(t) * w * 0.42], a * (0.55 + 0.45 * Math.sin(t * 5 + 1))]);
-  }
-  for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); }
-  return faded(pts, idx);
-}
-const soft = (color: number, add: boolean): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending });
-
 // ---------------------------------------------------------------- view
 
 interface Reveal { t: number; end: number; x: number; y: number; chest: boolean; rarity: Rarity; color: number; tint: number; item: THREE.Mesh; rays: THREE.Mesh; mat: THREE.MeshStandardMaterial }
-interface Opening { t: number; x: number; y: number; color: number; tier: Rarity; shaft: THREE.Mesh }
+interface Opening { t: number; x: number; y: number; color: number; tier: Rarity; lock: number; mouth: number; tied: boolean; shaft: THREE.Mesh }
 
 const TIER_COLOR: Record<Rarity, number> = { common: 0xc9d1d9, uncommon: 0x5cff8a, rare: 0x4aa8ff, epic: 0xc77dff, legendary: 0xffb347 };
 const PRIZE_COLOR = { catalyst: 0xd59cff, echoes: 0x9ab8ff } as const;
@@ -203,7 +171,7 @@ export class LootView {
       const mat = magicMat(0xffffff, 2.2);
       return { t: -1, end: 0, x: 0, y: 0, chest: false, rarity: 'common', color: 0, tint: 0, mat, item: single(this.prizes[k], mat), rays: single(star, soft(0xffffff, true)) };
     });
-    this.openings = [0, 1].map(() => ({ t: -1, x: 0, y: 0, color: 0, tier: 'common', shaft: single(beam, soft(0xffffff, true)) }));
+    this.openings = [0, 1].map(() => ({ t: -1, x: 0, y: 0, color: 0, tier: 'common', lock: 0, mouth: 0, tied: false, shaft: single(beam, soft(0xffffff, true)) }));
   }
 
   /** Shows one of each prize while the floor's programs compile: what is hidden is skipped. */
@@ -213,12 +181,12 @@ export class LootView {
   }
 
   /** A chest was touched; `tier` is how rare its contents are. */
-  open(x: number, y: number, tier: Rarity, yaw = 0): void {
+  open(x: number, y: number, tier: Rarity, look: ChestLook, tied = false): void {
     const o = this.openings.reduce((a, b) => (a.t < 0 || (b.t >= 0 && a.t > b.t) ? a : b));
-    Object.assign(o, { t: 0, x, y, tier, color: TIER_COLOR[tier] });
-    o.shaft.rotation.y = Math.PI / 4 + yaw;
+    Object.assign(o, { t: 0, x, y, tier, color: TIER_COLOR[tier], lock: look.lock, mouth: look.mouth, tied });
+    o.shaft.rotation.y = Math.PI / 4 + look.yaw;
     (o.shaft.material as THREE.MeshBasicMaterial).color.setHex(o.color).multiplyScalar(hdrFor(o.color, 1.5));
-    this.particles.burst(x, y, 0.5, RESIN, { count: 6, speed: 1.4, life: 0.35, size: 0.12, up: 0.6, drag: 3 }, 1.4);
+    this.particles.burst(x, y, 0.5, look.lock, { count: 6, speed: 1.4, life: 0.35, size: 0.12, up: 0.6, drag: 3 }, 1.4);
   }
 
   /** Something went into the bag at (x, y): it is shown, then flies to the hero. */
@@ -307,14 +275,16 @@ export class LootView {
     if (o.t < 0) return;
     const before = o.t, { x, y, color } = o, rank = RARITIES.indexOf(o.tier);
     o.t += dt;
-    if (before < OPENING.lock && o.t >= OPENING.lock) this.particles.burst(x, y, 0.45, RESIN, { count: 16, speed: 3, life: 0.45, size: 0.13, up: 1.8, gravity: 9, drag: 1.5 }, 1.8);
+    // A hidden chest: the thread that ties it goes first, and flies.
+    if (o.tied && before < OPENING.lock * 0.5 && o.t >= OPENING.lock * 0.5) this.particles.ring(x, y, 0.75, 0.3, TIE, 16, { out: 2.4, up: 1.4, life: 0.5, size: 0.12, gravity: 5, drag: 1.6, tangent: 1.8 }, 2);
+    if (before < OPENING.lock && o.t >= OPENING.lock) this.particles.burst(x, y, 0.45, o.lock, { count: 16, speed: 3, life: 0.45, size: 0.13, up: 1.8, gravity: 9, drag: 1.5 }, 1.8);
     if (before < OPENING.swing + 0.08 && o.t >= OPENING.swing + 0.08) {
       if (!this.reduceFlashing) this.flash(x, y, color, 0.1 + rank * 0.14);
       this.particles.ring(x, y, 0.7, 0.35, color, 10 + rank * 5, { out: 1.1, up: 2.2 + rank * 0.35, life: 0.8, size: 0.16, gravity: 1.2, drag: 1.4, tangent: 0.8 }, 1.8);
     }
     const light = chestPose(o.t, POSE).light;
     o.shaft.visible = light > 0.2 && o.t < OPENING.ember;
-    o.shaft.position.set(x, 0.42, y);
+    o.shaft.position.set(x, o.mouth, y);
     o.shaft.scale.set(1, (0.75 + rank * 0.3) * smooth(light * 1.2), 1);
     (o.shaft.material as THREE.MeshBasicMaterial).opacity = smooth((light - 0.2) / 0.6) * 0.75;
     if (o.t >= OPENING.ember) o.t = -1;

@@ -1,4 +1,4 @@
-import { YAW } from './chest';
+import { chestLook } from '../data/chests';
 import { LootView } from './lootView';
 import { BossFraming } from './bossFraming';
 import { SYNERGY_VFX } from '../data/spellVfx';
@@ -312,7 +312,7 @@ export class WorldView {
     }));
     s.push(ev.on('pickup', (p) => this.loot.absorb(p.kind, p.x, p.y)));
     s.push(ev.on('pickupLand', (p) => this.loot.land(p.kind, p.x, p.y)));
-    s.push(ev.on('chestOpen', (e) => this.loot.open(e.x, e.y, e.tier, w.biome.id === 'biome.forgotten_forest' ? YAW : 0)));
+    s.push(ev.on('chestOpen', (e) => this.loot.open(e.x, e.y, e.tier, chestLook(w.biome.id), e.secret)));
     s.push(ev.on('loot', (e) => { if (e.kind !== 'gold' && e.kind !== 'heal') this.loot.reveal(e.kind, e.id, e.x, e.y, e.from === 'chest'); }));
     s.push(ev.on('propHit', (e) => this.props.onHit(e.index)));
     s.push(ev.on('propFuse', (e) => this.props.onFuse(e.index)));
@@ -616,8 +616,8 @@ export class WorldView {
     }));
     s.push(ev.on('bossPhase', () => this.feedback('bossPhase', 0, 0)));
     this.entities.onLegendary = (x, y) => {
-      this.r.iso.addTrauma(FEEDBACK.pillar.legendaryTrauma);
-      this.fx.shockwave(x, y, FEEDBACK.pillar.legendaryRing, 0xffb347, false, false, false);
+      this.r.iso.addTrauma(FEEDBACK.offer.legendaryTrauma);
+      this.fx.shockwave(x, y, FEEDBACK.offer.legendaryRing, 0xffb347, false, false, false);
     };
   }
 

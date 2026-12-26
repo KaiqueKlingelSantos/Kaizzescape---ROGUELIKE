@@ -1,3 +1,4 @@
+import type { ChestVoice } from '../data/chests';
 import { BOSS_VOICES, hemoraParry, hemoraRain, morvaneToll, waxCatches } from './bossVoices';
 import { THREAT_BEAMS, THREAT_SOUNDS } from './threatSounds';
 import type { Matter } from '../data/threatVfx';
@@ -954,19 +955,49 @@ export class AudioEngine {
   }
 
   /**
-   * A chest opening, in time with what is seen (render/chest.ts): the knock, the lock giving, the lid creaking up and
-   * the light let out, brighter the rarer it is. `wood`: the Forest's log; elsewhere there is iron in it.
+   * A chest opening, in time with what is seen (render/chest.ts): the knock, the lock giving at 0.14 s, the thing itself
+   * moving from 0.24 to 0.5, and the light let out, brighter the rarer it is. `tied`: thread is cut first.
    */
-  chest(rarityIndex: number, wood: boolean): void {
+  chest(rarityIndex: number, voice: ChestVoice, tied = false): void {
     if (!this.allow('chest', 1, 0.2, 1)) return;
     const bus = this.sfxBus;
+    if (tied) for (const [i, f] of [1980, 1480, 990].entries()) this.tone(bus, f, 0.12, { wave: 'triangle', gain: 0.045, endFreq: f * 0.6, delay: 0.05 + i * 0.025 });
     this.tone(bus, 120, 0.12, { wave: 'triangle', gain: 0.16, endFreq: 70 });
     this.hiss(bus, 0.06, { gain: 0.09, type: 'bandpass', freq: 520, q: 1.2 });
-    // The lock: resin cracks high and dry, iron clacks.
-    this.hiss(bus, 0.07, { gain: 0.13, type: 'highpass', freq: wood ? 2600 : 1700, delay: 0.14 });
-    this.tone(bus, wood ? 1500 : 640, 0.09, { wave: wood ? 'triangle' : 'square', gain: 0.05, endFreq: wood ? 620 : 380, delay: 0.14 });
-    this.tone(bus, wood ? 96 : 150, 0.3, { wave: 'sawtooth', gain: 0.05, filter: 620, endFreq: wood ? 178 : 260, attack: 0.05, delay: 0.24 });
-    this.tone(bus, 84, 0.16, { wave: 'sine', gain: 0.13, endFreq: 58, delay: 0.5 });
+    switch (voice) {
+      case 'wood': // Resin cracks, high and dry; the lid creaks up.
+        this.hiss(bus, 0.07, { gain: 0.13, type: 'highpass', freq: 2600, delay: 0.14 });
+        this.tone(bus, 1500, 0.09, { wave: 'triangle', gain: 0.05, endFreq: 620, delay: 0.14 });
+        this.tone(bus, 96, 0.3, { wave: 'sawtooth', gain: 0.05, filter: 620, endFreq: 178, attack: 0.05, delay: 0.24 });
+        break;
+      case 'stone': // Wax breaks, the slab grinds, then knocks on the floor.
+        this.hiss(bus, 0.05, { gain: 0.09, type: 'bandpass', freq: 1500, q: 1.5, delay: 0.14 });
+        this.hiss(bus, 0.26, { gain: 0.17, type: 'lowpass', freq: 420, endFreq: 260, attack: 0.03, delay: 0.24 });
+        this.hiss(bus, 0.24, { gain: 0.05, type: 'bandpass', freq: 1150, endFreq: 760, q: 3, delay: 0.25 });
+        this.tone(bus, 66, 0.26, { wave: 'sine', gain: 0.2, endFreq: 40, delay: 0.52 });
+        this.hiss(bus, 0.08, { gain: 0.1, type: 'lowpass', freq: 900, delay: 0.52 });
+        break;
+      case 'steel': // Four bolts, one after the other, and the leaves ring out.
+        for (const i of [0, 1, 2, 3]) { this.tone(bus, 760 + i * 95, 0.05, { wave: 'square', gain: 0.035, endFreq: 420, delay: 0.05 + i * 0.045 }); this.hiss(bus, 0.03, { gain: 0.07, type: 'highpass', freq: 2400, delay: 0.05 + i * 0.045 }); }
+        this.hiss(bus, 0.2, { gain: 0.06, type: 'bandpass', freq: 1700, endFreq: 2900, q: 5, attack: 0.04, delay: 0.25 });
+        for (const f of [523, 784, 1109]) this.tone(bus, f, 0.5, { wave: 'sine', gain: 0.02, delay: 0.5 });
+        break;
+      case 'rune': // The rings turn up to pitch and stop dead; stone comes apart without weight.
+        this.tone(bus, 196, 0.32, { wave: 'triangle', gain: 0.07, endFreq: 588, attack: 0.04, delay: 0.02 });
+        this.tone(bus, 1176, 0.1, { wave: 'triangle', gain: 0.05, delay: 0.34 });
+        for (const [i, n] of [0, 5, 9, 14].entries()) this.tone(bus, 440 * Math.pow(2, n / 12), 0.4, { wave: 'sine', gain: 0.028, delay: 0.3 + i * 0.035 });
+        break;
+      case 'glass': // It folds the wrong way: every sound comes in backwards, one side after the other.
+        for (const i of [0, 1, 2, 3]) this.tone(bus, 620 + i * 210, 0.15, { wave: 'sine', gain: 0.05, endFreq: 1150 + i * 330, attack: 0.12, delay: 0.17 + i * 0.045 });
+        this.tone(bus, 220, 0.5, { wave: 'sine', gain: 0.08, endFreq: 55, attack: 0.2, delay: 0.2 });
+        this.hiss(bus, 0.3, { gain: 0.05, type: 'bandpass', freq: 5200, endFreq: 1800, q: 6, attack: 0.2, delay: 0.2 });
+        break;
+      case 'iron':
+        this.hiss(bus, 0.07, { gain: 0.13, type: 'highpass', freq: 1700, delay: 0.14 });
+        this.tone(bus, 640, 0.09, { wave: 'square', gain: 0.05, endFreq: 380, delay: 0.14 });
+        this.tone(bus, 150, 0.3, { wave: 'sawtooth', gain: 0.05, filter: 620, endFreq: 260, attack: 0.05, delay: 0.24 });
+    }
+    if (voice === 'wood' || voice === 'iron' || voice === 'steel') this.tone(bus, 84, 0.16, { wave: 'sine', gain: 0.13, endFreq: 58, delay: 0.5 });
     this.tone(bus, 392 * Math.pow(2, (rarityIndex * 2) / 12), 0.6, { wave: 'sine', gain: 0.045, endFreq: 784 * Math.pow(2, (rarityIndex * 2) / 12), attack: 0.16, delay: 0.26 });
   }
 

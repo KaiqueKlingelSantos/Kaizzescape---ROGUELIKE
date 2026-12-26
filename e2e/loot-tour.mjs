@@ -2,7 +2,7 @@
  * Films rewards as the player sees them (docs/loot-overhaul/): a chest opening, things dropped on the floor, things
  * collected and an object broken for what it holds.
  *
- *   node e2e/loot-tour.mjs --out <folder> --shots chest:relic,secret:sigil,drops,collect,many,object:gold,fight
+ *   node e2e/loot-tour.mjs --out <folder> --shots chest:relic,secret:sigil,drops,collect,many,object:gold,fight,offers
  *     [--biome forgotten_forest] [--dist dist] [--port N] [--every 6] [--frames 120] [--quality medium] [--zoom 1.8]
  *     [--clip x,y,w,h] [--scale 1] [--hud] [--seed 8919] [--relic <id>]
  *
@@ -63,6 +63,8 @@ for (const shot of arg('shots', 'chest:relic').split(',')) {
       window.go = () => w.rooms.interact(it);
       return '';
     }
+    // `offers`: one pedestal of each rarity, as the stage lays them out.
+    if (scene === 'offers') { const n = w.floor.rooms.find((r) => r.type === 'treasure'); stage.teleport(n.index, { quiet: true }); stage.seconds(0.4); window.go = () => stage.feel('rewards'); return ''; }
     if (scene === 'object') {
       const all = w.props.filter((o) => !o.broken), o = all.find((x) => x.reward.type === (what || 'gold')) ?? all[0];
       stage.teleport(o.room, { quiet: true });

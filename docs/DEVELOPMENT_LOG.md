@@ -2,6 +2,16 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-26 — Rewards: a chest for every world, hidden chests and offers
+
+The owner approved the Forest pilot. Spec, result and scores: `docs/loot-overhaul/EXPANSAO.md`.
+
+- **Data.** `src/data/chests.ts`: form, voice, lock color, height of the light and turn, by biome.
+- **Presentation.** `src/render/chestForms.ts`: the Catacombs' ossuary (the slab slides and tips), the Citadel's strongbox (four bolts, two leaves), the Ruins' cube (rings level, four corners part) and the Void's folded box (the sides unfold, the box inside grows). A hidden chest is wound in thread, cut before it opens. All on the pilot's clock.
+- **Offers.** The light pillar and its rings are gone from pedestals: rays and splinters by rarity (`FEEDBACK.offer`), as with a prize out of a chest.
+- **Changed expectations.** `feel.test.ts` no longer checks pillar heights and rings; `tests/chests.test.ts` checks rays and splinters.
+- **Gates.** Type check, 829 + 879 unit tests, 12 benchmarks, render check on Low and Medium, soak, keyboard flow 22/22, autopilot 8/8. Not run: gamepad, a real graphics card, a person listening.
+
 ## 2026-12-26 — Rewards: chests, drops and pickup (Forest pilot)
 
 Audit, spec, result and scores: `docs/loot-overhaul/`. Phases 1 to 5 of the request; phase 6 (the other biomes' chests) waits for the owner's approval.
