@@ -28,6 +28,8 @@ export interface LegsSpec {
   /** Standing: how far a foot may be from its place before it steps back, and how fast (cycles per second). */
   slack: number;
   settle: number;
+  /** The legs are in this part of the model too (it must sit still in the body). */
+  part?: string;
 }
 
 export interface CreatureGait {
@@ -58,7 +60,9 @@ export interface CreatureGait {
   /** A part that hangs or sits loose: it lags behind the body and swings back. */
   loose?: { part: string; stiff: number; damping: number; give: number; max: number };
   /** Cloth below this height comes after the body (m per m/s), swings from side to side, and settles when it stands. */
-  hem?: { top: number; give: number; sway: number };
+  hem?: { top: number; give: number; sway: number; /** It lies on the floor: the body bends and twists over it. */ level?: boolean };
+  /** A wheel at its back (rad/s), smooth or going by ticks this wide; faster while it winds up. */
+  wheel?: { rate: number; tick?: number };
   /** Bones along the body, front to back: a wave runs down them, to the side or up, this much later at each (cycles). */
   spine?: { z: readonly number[]; side: number; up: number; lag: number };
   /** A jaw that claps on every beat. */

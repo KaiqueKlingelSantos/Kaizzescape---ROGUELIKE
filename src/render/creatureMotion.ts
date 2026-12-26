@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { type BossPresence } from '../data/bossPresence';
 import type { CreatureGait } from '../data/creatureGait';
+import { BossPoser, type ActInput } from './bossPoser';
 import { legSkin } from './legSkin';
 import type { ModelRig } from './models';
 import { Walker } from './walker';
@@ -14,6 +16,8 @@ export interface MotionInput {
   frozen: boolean;
   /** In the air of a lunge or a dive. */
   leap: boolean;
+  /** What a boss is doing (others need none). */
+  act?: ActInput;
 }
 
 const TAU = Math.PI * 2;
@@ -23,6 +27,9 @@ const STILL = 0.25;
 const SPRING_STEP = 1 / 120;
 const inv = new THREE.Matrix4();
 const v = new THREE.Vector3();
+const q = new THREE.Quaternion();
+/** How much of the body's turn the cloth on the floor takes. */
+const HEM_TURN = 0.35;
 
 /** A random number (0–1) for a whole step count, always the same for the same creature and step. */
 function dice(n: number, seed: number): number {
@@ -73,6 +80,11 @@ export class CreatureMotion {
   readonly bones: THREE.Bone[];
   readonly spine: THREE.Bone[];
   readonly hem: THREE.Bone | null;
+  /** A boss's whole body in its blows. */
+  readonly poser: BossPoser | null;
+  /** The angle of the wheel at its back. */
+  wheel = 0;
+  private spun = 0;
   /** How far a clapping jaw is open. */
   jaw = 0;
   private time: number;
@@ -94,6 +106,7 @@ export class CreatureMotion {
     this.time = dice(2, seed) * 60;
     this.beat = dice(3, seed);
     this.walker = gait.legs ? new Walker(gait.legs) : null;
+    this.poser = 'acts' in gait ? new BossPoser(gait as BossPresence) : null;
     const b = gait.legs || gait.spine || gait.hem ? legSkin(rig, gait) : null;
     this.bones = b?.feet ?? [];
     this.spine = b?.spine ?? [];
@@ -118,6 +131,10 @@ export class CreatureMotion {
     }
     this.going += ((still || i.leap ? 0 : Math.min(1.15, speed / this.full)) - this.going) * (1 - Math.exp(-dt * 9));
     this.body(dt, i);
+    if (this.poser && i.act) this.act(dt, i.act);
+    // On its edge: the base goes down on one side, so the middle goes up by as much.
+    if (g.edge) this.y = g.edge * Math.hypot(Math.sin(this.roll), Math.sin(this.pitch));
+    if (g.wheel) this.turnWheel(dt, i.act);
     if (g.loose) this.swingLoose(dt, i);
     if (g.float) this.floatOn(dt, i);
     if (g.hem) this.dragHem(dt, i);
@@ -154,8 +171,34 @@ export class CreatureMotion {
     this.pitch += (drift(t * 1.3, this.seed + 7) - 0.5) * g.rest.shift * stand;
     this.yaw += (drift(t, this.seed + 11) - 0.5) * 2 * g.rest.look * stand;
     if (g.wings) this.fly(dt, i, k);
-    // On its edge: the base goes down on one side, so the middle goes up by as much.
-    if (g.edge) this.y = g.edge * Math.hypot(Math.sin(this.roll), Math.sin(this.pitch));
+  }
+
+  private act(dt: number, a: ActInput): void {
+    const p = this.poser!;
+    p.step(dt, a);
+    this.pitch += p.at[0];
+    this.roll += p.at[1] + p.shake * 0.5;
+    this.yaw += p.at[2] + p.shake;
+    this.y += p.at[3];
+  }
+
+  /** The body gives way (a death): nothing walks any more. */
+  fall(dt: number, a: ActInput): void {
+    if (!this.poser) return;
+    const { at } = this.poser, lean = at[0], side = at[1], twist = at[2], y = at[3];
+    this.poser.step(dt, a);
+    this.pitch += at[0] - lean;
+    this.roll += at[1] - side;
+    this.yaw += at[2] - twist;
+    this.y += at[3] - y;
+  }
+
+  private turnWheel(dt: number, a: ActInput | undefined): void {
+    const w = this.gait.wheel!;
+    this.spun += w.rate * (1 + (a?.state === 'windup' ? 3 * a.wind : 0)) * dt;
+    const n = w.tick ? this.spun / w.tick : 0;
+    // By ticks: it jumps to the next mark, and waits there.
+    this.wheel = w.tick ? (Math.floor(n) + smooth((n - Math.floor(n)) * 3.5)) * w.tick : this.spun;
   }
 
   private fly(dt: number, i: MotionInput, k: number): void {
@@ -212,11 +255,19 @@ export class CreatureMotion {
       part.rotation.x += this.loose.x;
       part.rotation.z += this.loose.z;
     }
+    if (gait.hem?.level) {
+      // What the body does above it is undone for the cloth on the floor, but for a share of the twist.
+      const turn = rig.body.rotation.y * HEM_TURN;
+      this.hem!.quaternion.copy(rig.body.quaternion).invert();
+      this.hem!.position.applyQuaternion(this.hem!.quaternion);
+      this.hem!.quaternion.multiply(q.set(0, Math.sin(turn / 2), 0, Math.cos(turn / 2)));
+    }
     if (!walker) return;
     rig.body.updateWorldMatrix(true, false);
     inv.copy(rig.body.matrixWorld).invert();
     for (let n = 0; n < this.bones.length; n++) {
       const f = walker.feet[n], path = gait.legs!.paths[n].path;
+      if (gait.hem?.level) this.bones[n].quaternion.copy(this.hem!.quaternion);
       this.bones[n].position.copy(v.set(f.x, f.y + path[path.length - 1][1] * this.scale, f.z).applyMatrix4(inv));
     }
   }

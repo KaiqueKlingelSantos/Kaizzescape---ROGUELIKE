@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { HERO_ASSETS, type HeroAssetEntry } from '../data/heroAssets';
 import { glowMat, std, track, type ModelRig } from './models';
+import { outlineShell } from './sculpt';
 
 /**
  * Authored hero models (docs/characters/CHARACTER_ASSET_PIPELINE.md §7.3 and §10). A file is parsed once into a
@@ -38,6 +39,8 @@ export function disposeHeroTemplate(t: HeroTemplate): void {
     (m.material as THREE.Material).dispose();
   });
   t.palette?.dispose();
+  edges.get(t)?.dispose();
+  edges.delete(t);
 }
 
 /** One instance with LOD `lod` kept and the materials rebuilt for the hero's accent color. */
@@ -106,6 +109,51 @@ function shareSkeleton(meshes: readonly THREE.SkinnedMesh[]): void {
     const same = s.bones.every((b, i) => b === first.bones[i] && s.boneInverses[i].equals(first.boneInverses[i]));
     if (same) m.bind(first, m.bindMatrix);
   }
+}
+
+/** The Echo's edge: thickness (m) and light; and the dusk that the hero's own colors sink into. */
+const EDGE = 0.018, EDGE_LIGHT = 0.5, DUSK = 0x68648c;
+/** One edge per hero file, freed with it. */
+const edges = new WeakMap<HeroTemplate, THREE.BufferGeometry>();
+function edgeOf(t: HeroTemplate, body: THREE.BufferGeometry): THREE.BufferGeometry {
+  let g = edges.get(t);
+  if (!g) {
+    g = outlineShell(body, EDGE);
+    for (const k of ['skinIndex', 'skinWeight']) g.setAttribute(k, body.getAttribute(k).clone());
+    g.setIndex(body.index?.clone() ?? null);
+    edges.set(t, g);
+  }
+  return g;
+}
+
+/**
+ * Your Echo: the hero being played, in shadow. Same bones and clips; the colors sunk in dusk (`color` without a palette), the glow in
+ * `accent`, a bright edge around the body and the core over the head.
+ */
+export function instantiateEcho(t: HeroTemplate, color: number, accent: number): HeroRig {
+  const r = instantiateHero(t, 1, accent);
+  const [body] = r.materials as THREE.MeshStandardMaterial[];
+  body.color.setHex(t.palette ? DUSK : color);
+  body.emissive.setHex(accent);
+  body.emissiveIntensity = 0.12;
+  const core = glowMat(accent, 2.5);
+  // `track` notes what a material glows at rest: the body's changed.
+  r.materials.length = 0;
+  track(r, body, r.glow[0] as THREE.MeshStandardMaterial, r.eyes!, core);
+  const of = r.skinned.find((m) => m.material === body) ?? r.skinned[0];
+  const edge = new THREE.SkinnedMesh(edgeOf(t, of.geometry), new THREE.MeshBasicMaterial({ color: new THREE.Color(accent).multiplyScalar(EDGE_LIGHT), side: THREE.BackSide }));
+  edge.frustumCulled = false;
+  of.parent!.add(edge);
+  edge.position.copy(of.position);
+  edge.quaternion.copy(of.quaternion);
+  edge.scale.copy(of.scale);
+  edge.bind(of.skeleton, of.bindMatrix);
+  r.outlines.push(edge);
+  const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), core);
+  heart.position.y = r.top + 0.3;
+  r.body.add(heart);
+  r.parts.core = heart;
+  return r;
 }
 
 /** Sets a face shape weight (0–1) on the instance; unknown names are ignored (LOD1 has none). */

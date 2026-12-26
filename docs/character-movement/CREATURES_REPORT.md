@@ -43,7 +43,7 @@ Nada em `src/sim` mudou: velocidade, ataques, avisos, acertos e colisões são o
 
 ## O que falta
 
-- Os chefes ainda usam o balanço antigo: ficam para a etapa seguinte.
+- Os chefes vieram na etapa seguinte: `BOSSES_REPORT.md`.
 - Dano, morte e salas cheias não foram filmados. O jogador automático passou por salas cheias sem erro.
 - Placa de vídeo real, não medida.
 

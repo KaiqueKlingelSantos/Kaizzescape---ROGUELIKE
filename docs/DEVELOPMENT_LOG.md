@@ -2,6 +2,18 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-26 — Movement overhaul: the bosses
+
+**Status: Implemented, awaiting the owner's play.** The owner approved the enemies. Spec: `docs/character-movement/BOSS_PRESENCE.md`; report: `BOSSES_REPORT.md`.
+
+**Built:** a drawn-back and a struck pose of the whole body for each blow of each boss, a posture per phase, a reaction to a new phase, a fall (`data/bossPresence.ts`, `render/bossPoser.ts`). A hem that lies on the floor stays there while the body bends over it. Thornveil's eight roots step. Your Echo wears the hero's authored model and clips, in shadow (`instantiateEcho`); the old modeled shadow stays as the fallback. No simulation file changed.
+
+**Fixed on the way:** weighing Thornveil's roots took 74 ms the first time; now 16, with the same weights.
+
+**Verified:** type check clean; 1,567 unit tests (9 opt-in skipped; one time limit missed by 0.8 ms with a game running beside it, passed alone); benchmark 12/12; draw budget on Low and Medium, the rift included; soak over 18 floor visits with no growth; the keyboard flow (22 checks); a full autopilot run (8/8). Every boss filmed before and after in its own hall. The other browser flows were not repeated.
+
+**Not verified:** not all 40 blows on film; the Wax Twins' fall and the open Mantle; a real GPU; any real player.
+
 ## 2026-12-26 — Movement overhaul: the creatures of the other worlds
 
 **Status: Implemented, awaiting the owner's play.** The owner approved the Forest creatures. Report: `docs/character-movement/CREATURES_REPORT.md`, second part.

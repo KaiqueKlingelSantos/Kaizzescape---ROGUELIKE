@@ -72,8 +72,21 @@ const SCENES = {
   brokenHourglass: { foe: 'enemy.broken_hourglass', run: [[60, {}]], every: 5 },
   // The charge: much faster than its walk.
   charge: { foe: 'enemy.executioner', skip: 150, run: [[60, {}]], every: 5 },
-  thornveil: { boss: true, run: [[96, {}]], every: 8, zoom: 1.6 },
+  // Bosses, each in its own hall: they walk up, strike and gather themselves.
+  thornveil: { boss: 1, run: [[240, {}]], every: 10, zoom: 1.6 },
+  uprooted: { boss: 3, run: [[240, {}]], every: 10, zoom: 1.6 },
+  morvane: { boss: 1, biome: 'abyssal_catacombs', run: [[240, {}]], every: 10, zoom: 1.6 },
+  hemora: { boss: 1, biome: 'crimson_citadel', run: [[240, {}]], every: 10, zoom: 2 },
+  archivist: { boss: 1, biome: 'arcane_ruins', run: [[240, {}]], every: 10, zoom: 1.7 },
+  unraveler: { boss: 1, biome: 'void_dimension', run: [[240, {}]], every: 10, zoom: 1.6 },
+  sovereign: { boss: 1, who: 'enemy.sovereign', biome: 'prison_heart', run: [[240, {}]], every: 10, zoom: 1.6 },
+  mantle: { boss: 1, biome: 'prison_heart', who: 'enemy.sovereign_mantle', run: [[240, {}]], every: 10, zoom: 1.6 },
+  ember: { who: 'enemy.wax_ember', pair: ['enemy.wax_ember', 'enemy.wax_tallow'], boss: 1, biome: 'abyssal_catacombs', run: [[240, {}]], every: 10, zoom: 1.8 },
+  tallow: { pair: ['enemy.wax_ember', 'enemy.wax_tallow'], who: 'enemy.wax_tallow', boss: 1, biome: 'abyssal_catacombs', run: [[240, {}]], every: 10, zoom: 1.8 },
+  echo: { echo: 1, boss: 1, biome: 'void_dimension', run: [[240, {}]], every: 10 },
 };
+// The same bosses broken into their second phase (frame 10), then killed (frame 140).
+for (const id of ['thornveil', 'morvane', 'hemora', 'archivist', 'unraveler', 'sovereign', 'echo']) SCENES[`${id}Falls`] = { ...SCENES[id], run: [[210, {}]], at: { 10: 'phase', 140: 'kill' } };
 const ONLY = arg('only', Object.keys(SCENES).join(',')).split(',');
 mkdirSync(OUT, { recursive: true });
 
@@ -86,12 +99,20 @@ const page = await browser.newPage({ viewport: { width: 640, height: 400 }, devi
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(e.message));
 const stage = (fn, ...a) => page.evaluate(([f, args]) => window.__kzs.stage[f](...args), [fn, a]);
-await page.goto(`http://localhost:${PORT}/?debug=1&seed=8919&biome=biome.forgotten_forest`, { waitUntil: 'load' });
-await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
-await page.addStyleTag({ content: '#ui, .hud, .toasts, .toast, .banner { display: none !important; }' });
+let world = null;
+/** Opens the game on a biome (with the Void's rift open when a scene needs it). */
+async function visit(biome, rift) {
+  const at = `biome=biome.${biome}${rift ? '&rift=1' : ''}`;
+  if (at === world) return;
+  world = at;
+  await page.goto(`http://localhost:${PORT}/?debug=1&seed=${arg('seed', 8919)}&${at}`, { waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
+  await page.addStyleTag({ content: '#ui, .hud, .toasts, .toast, .banner { display: none !important; }' });
+}
 const report = {};
 for (const id of ONLY) {
   const s = SCENES[id];
+  await visit(s.biome ?? 'forgotten_forest', s.echo);
   await stage('start', `char.${HERO}`);
   await stage('freeze', true);
   await stage('quality', 'low');
@@ -99,7 +120,9 @@ for (const id of ONLY) {
   await stage('zoom', s.zoom ?? ZOOM);
   const foe = s.foe || s.boss;
   const from = s.from ?? [s.skip ? -3.4 : -1.6, 0];
-  if (s.boss) await stage('boss', 1);
+  if (s.echo) await stage('echo', 'enter', s.echo);
+  else if (s.pair) { await stage('shift', 3, 0); await stage('spawn', s.pair[0], -4.5, -1.8); await stage('spawn', s.pair[1], -4.5, 1.8); await stage('step', 70); }
+  else if (s.boss) await stage('boss', s.boss);
   if (s.foe) { await stage('shift', 3, 0); await stage('spawn', s.foe, -6.5, 0); await stage('step', s.skip ?? 70); }
   if (!foe) {
   await stage('script', { aimDx: s.run[0][1].aimDx, aimDy: s.run[0][1].aimDy });
@@ -108,20 +131,29 @@ for (const id of ONLY) {
   await stage('step', s.skip ?? 0);
   }
   let still = 0;
-  const every = has('film') ? 1 : has('half') ? 2 : s.every ?? EVERY;
+  const every = has('film') ? 1 : has('half') ? 2 : +arg('step', s.every ?? EVERY);
   let left = 0;
   const feet = [];
   for (const [frames, input] of s.run) {
     await stage('script', input);
-    for (let f = 0; f < frames; f++) {
+    for (let f = 0; f < Math.min(frames, +arg('frames', frames)); f++) {
       if (left === 0) {
-        // The camera follows the foe instead of the hero.
-        if (foe) await stage('look');
+        // The camera follows the foe instead of the hero, and stays where a boss fell.
+        if (s.boss) await page.evaluate((who) => {
+          const { actors } = window.__kzs.world(), a = actors.find((x) => x.alive && (who ? x.def?.id === who : x.def?.archetype === 'boss'));
+          if (a) window.at = [a.x, a.y];
+          window.__kzs.stage.host.lookAt(...window.at);
+        }, s.who);
+        else if (foe) await stage('look');
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
         await page.screenshot({ path: path.join(OUT, `${id}-${String(still++).padStart(3, '0')}.png`), clip: { x: 200, y: 60, width: 240, height: 240 } });
         left = every;
       }
       left--;
+      if (s.at?.[f]) await page.evaluate((what) => {
+        const w = window.__kzs.world(), boss = w.actors.find((a) => a.alive && a.def?.archetype === 'boss');
+        if (what === 'phase') { boss.hp = boss.maxHp * 0.66; w.rooms.beginBossPhase(boss); } else w.killActor(boss);
+      }, s.at[f]);
       await stage('step', 1);
       if (!foe) feet.push(await page.evaluate(() => { const p = window.__kzs.world().player; return { x: p.x, y: p.y, facing: p.facing, bones: window.__kzs.stage.body() }; }));
     }

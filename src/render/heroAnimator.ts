@@ -205,6 +205,8 @@ interface OverlayState {
   /** Seconds into the overlay, or -1 when it is not playing. */
   t: number;
   pending: boolean;
+  /** Stopped with the hand out (see `raise`). */
+  held: boolean;
 }
 
 export interface HeroAnimatorOptions {
@@ -220,6 +222,7 @@ export class HeroAnimator {
   private readonly mixer: THREE.AnimationMixer;
   private readonly bases = new Map<string, THREE.AnimationAction>();
   private readonly overlays = new Map<string, OverlayState>();
+  private readonly cast: OverlayState | undefined;
   private current: HeroBaseClip = 'idle';
   private baseTime = 0;
   private oneShot: HeroOneShot | null = null;
@@ -227,6 +230,8 @@ export class HeroAnimator {
   private running = false;
   private eyeLevel = 0;
   private sinceCast = 99;
+  /** How far the casting hand is raised by a warning (0–1), before the cast itself. */
+  private raised = 0;
   private readonly faceWeights = new Float32Array(EXPRESSIONS.length);
   private readonly face: FaceTarget = { index: -1, weight: 0 };
   private readonly veil: VeilState = { value: 1, from: 1, to: 1, t: -1 };
@@ -257,8 +262,9 @@ export class HeroAnimator {
       const action = this.mixer.clipAction(additiveClip(clip));
       action.setLoop(THREE.LoopOnce, 1);
       action.clampWhenFinished = true;
-      this.overlays.set(spec.name, { action, length: spec.length, t: -1, pending: false });
+      this.overlays.set(spec.name, { action, length: spec.length, t: -1, pending: false, held: false });
     }
+    this.cast = this.overlays.get('cast');
     this.blink = new IntervalClock(A.blink.min, A.blink.max, seed * 2 + 1);
     this.flourish = options.flourish ? new IntervalClock(A.flourish.min, A.flourish.max, seed * 2 + 2) : null;
     // The legs learn the skeleton's rest pose before any clip moves it.
@@ -284,6 +290,11 @@ export class HeroAnimator {
     if (o) o.pending = true;
     if (this.legs && o) this.legs.kick(overlay);
     if (overlay === 'cast') this.sinceCast = 0;
+  }
+
+  /** Holds the start of the cast (0 none, 1 the hand fully out) until the cast comes; at 0 without one the hand goes back. */
+  raise(k: number): void {
+    this.raised = k;
   }
 
   /** Effective weight of a clip's action (0 when it is not playing). */
@@ -324,9 +335,20 @@ export class HeroAnimator {
     for (const o of this.overlays.values()) {
       if (o.pending) {
         o.pending = false;
-        o.t = 0;
-        o.action.reset().play();
+        // A raised hand throws from where it is.
+        if (!o.held) {
+          o.t = 0;
+          o.action.reset().play();
+        }
+      } else if (o === this.cast && this.raised > 0) {
+        if (o.t < 0) o.action.reset().play();
+        o.t = o.action.time = this.raised * A.castOut;
+        o.action.paused = o.held = true;
+        o.action.setEffectiveWeight(1);
+        this.sinceCast = 0;
+        continue;
       }
+      if (o.held) o.action.paused = o.held = false;
       if (o.t < 0) continue;
       o.t += step;
       const w = overlayWeight(o.t, o.length);

@@ -7,10 +7,19 @@ import type { ModelRig } from './models';
  * leg's path follows that leg's foot, the more the farther down the leg it is; the rest follows the body. The meshes
  * stay one draw each, outline included, and look the same while the feet rest.
  */
+/** Under this height a hem that lies on the floor bends with nothing (m). */
+const FLOOR = 0.2;
 interface Weights { index: Uint8Array; weight: Uint8Array }
 const WEIGHTS = new WeakMap<CreatureGait, Map<number, Weights>>();
 /** The creature's bones: the trunk is bone 0, then one per foot, then the spine's or the hem's. */
 export interface CreatureBones { feet: THREE.Bone[]; spine: THREE.Bone[]; hem: THREE.Bone | null }
+
+/** The box beyond which a leg has no hold on a point: most points are far from most legs. */
+function holdOf(p: LegPath): THREE.Box3 {
+  const b = new THREE.Box3();
+  for (const at of p.path) b.expandByPoint(new THREE.Vector3(...at));
+  return b.expandByScalar(Math.max(...p.reach) * 1.5);
+}
 
 /** Along the path (0 hip, 1 foot) and how far off it (1 at the leg's reach) a point is. */
 function along(p: LegPath, x: number, y: number, z: number, out: { t: number; off: number }): void {
@@ -28,11 +37,12 @@ function along(p: LegPath, x: number, y: number, z: number, out: { t: number; of
 
 function weigh(g: THREE.BufferGeometry, m: THREE.Matrix4, gait: CreatureGait): Weights {
   const legs = gait.legs?.paths ?? [], extra = legs.length + 1, z = gait.spine?.z;
-  const at = g.attributes.position, n = at.count, index = new Uint8Array(n * 4), weight = new Uint8Array(n * 4), v = new THREE.Vector3(), o = { t: 0, off: 0 };
+  const at = g.attributes.position, n = at.count, index = new Uint8Array(n * 4), weight = new Uint8Array(n * 4), v = new THREE.Vector3(), o = { t: 0, off: 0 }, holds = legs.map(holdOf);
   for (let i = 0; i < n; i++) {
     v.fromBufferAttribute(at, i).applyMatrix4(m);
     let leg = 0, w = 0;
     for (let k = 0; k < legs.length; k++) {
+      if (!holds[k].containsPoint(v)) continue;
       along(legs[k], v.x, v.y, v.z, o);
       // Full inside the leg's reach, gone at one and a half times that.
       const here = o.t * Math.min(1, Math.max(0, 3 - 2 * o.off));
@@ -47,7 +57,8 @@ function weigh(g: THREE.BufferGeometry, m: THREE.Matrix4, gait: CreatureGait): W
       home = extra + j;
       other = home + 1;
     } else if (gait.hem) {
-      const low = Math.min(1, Math.max(0, 1 - v.y / gait.hem.top));
+      // Cloth that lies on the floor is all hem down there; cloth that hangs is, only at its tip.
+      const floor = gait.hem.level ? FLOOR : 0, low = Math.min(1, Math.max(0, (gait.hem.top - v.y) / (gait.hem.top - floor)));
       share = low * Math.sqrt(low);
       other = extra;
     }
@@ -71,8 +82,10 @@ export function legSkin(r: ModelRig, gait: CreatureGait): CreatureBones {
   const hem = gait.hem ? new THREE.Bone() : null;
   const all = [trunk, ...feet, ...spine, ...(hem ? [hem] : [])];
   r.body.add(...all);
- const inverses = all.map((b) => new THREE.Matrix4().makeTranslation(-b.position.x, -b.position.y, -b.position.z));
+  const inverses = all.map((b) => new THREE.Matrix4().makeTranslation(-b.position.x, -b.position.y, -b.position.z));
   const parts = new Set(Object.values(r.parts)), meshes = r.body.children.filter((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh && !parts.has(c) && c.children.length === 0);
+  // Legs modeled as a part of their own: its meshes, and the shells they carry.
+  if (gait.legs?.part) r.parts[gait.legs.part].traverse((c) => { if ((c as THREE.Mesh).isMesh) meshes.push(c as THREE.Mesh); });
   const skeleton = new THREE.Skeleton(all, inverses);
   meshes.forEach((m, i) => {
     m.updateMatrix();
@@ -96,8 +109,9 @@ export function legSkin(r: ModelRig, gait: CreatureGait): CreatureBones {
     s.geometry.computeBoundingSphere();
     s.boundingSphere = s.geometry.boundingSphere!.clone();
     s.boundingSphere.radius += 0.6;
-    r.body.remove(m);
-    r.body.add(s);
+    for (const c of [...m.children]) s.add(c);
+    m.parent!.add(s);
+    m.removeFromParent();
     const o = r.outlines.indexOf(m);
     if (o >= 0) r.outlines[o] = s;
   });

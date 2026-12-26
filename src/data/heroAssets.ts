@@ -217,6 +217,8 @@ export const HERO_ANIMATION = {
   fade: { base: 0.15, dash: 0.06, death: 0.1 } as Readonly<{ base: number; dash: number; death: number }>,
   /** Overlays play at full weight and fade out over their last seconds. */
   overlayFadeOut: 0.08,
+  /** The casting hand is fully out this far into the `cast` clip (s). */
+  castOut: 0.05,
   /** Seconds to blend the face from one expression to the next. */
   expressionBlend: 0.12,
   /** Blink (LOD0): interval range and length, seconds. */
