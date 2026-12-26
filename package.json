@@ -18,6 +18,7 @@
     "probe:alloc": "KZS_ALLOC_PROBE=1 vitest run tests/alloc.probe.test.ts",
     "probe:economy": "KZS_ECONOMY_PROBE=1 vitest run tests/economy.probe.test.ts --disable-console-intercept",
     "probe:encounters": "KZS_ENCOUNTER_PROBE=all vitest run tests/encounter.probe.test.ts --disable-console-intercept",
+    "probe:bosses": "KZS_BOSS_PROBE=all vitest run tests/boss.probe.test.ts --disable-console-intercept",
     "probe:loom": "sh scripts/loom-probe.sh",
     "e2e": "node e2e/smoke.mjs",
     "capture": "node e2e/capture.mjs",

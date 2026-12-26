@@ -1,0 +1,77 @@
+Thornveil, the Rootbound Warden · 6/6 won in 240 s · 47 s a fight (14 / 17 / 16 by phase)
+  20.9 attacks a minute, 6 % repeat the one before · core open 49 % · resting 42 % · walking 12 % · longest quiet 1.7 s
+    root_slam          26 % of attacks  hits 0.16 each    13 damage a fight
+    thorn_ring         21 % of attacks  hits 0.14 each     5 damage a fight
+    warden_swipe       11 % of attacks  hits 0.00 each     0 damage a fight
+    rootwall           16 % of attacks  hits 0.06 each     2 damage a fight
+    call_brood          9 % of attacks  hits 0.00 each     0 damage a fight
+    vine_sweep          3 % of attacks  hits 1.00 each     8 damage a fight
+    thorn_spiral       13 % of attacks  hits 0.15 each     3 damage a fight
+    (others, ground)  141 hits, 118 damage a fight
+Morvane, the Drowned Bellringer · 6/6 won in 240 s · 60 s a fight (18 / 21 / 20 by phase)
+  19.3 attacks a minute, 13 % repeat the one before · core open 31 % · resting 43 % · walking 7 % · longest quiet 1.4 s
+    bell_toll          37 % of attacks  hits 1.43 each   140 damage a fight
+    bell_drop          30 % of attacks  hits 0.06 each     6 damage a fight
+    drowned_chorus     11 % of attacks  hits 0.00 each     0 damage a fight
+    tide_ring          14 % of attacks  hits 0.06 each     2 damage a fight
+    echo_knell          8 % of attacks  hits 0.56 each    13 damage a fight
+    clapper_swing     never used
+    (others, ground)  206 hits, 103 damage a fight
+The Wax Twins · 6/6 won in 240 s · 30 s a fight (6 / 7 / 17 by phase)
+  26.4 attacks a minute, 64 % repeat the one before · core open 47 % · resting 14 % · walking 23 % · longest quiet 4.9 s
+    fire_jet           19 % of attacks  hits 0.07 each     2 damage a fight
+    ember_spit         41 % of attacks  hits 0.06 each     3 damage a fight
+    wax_wall           40 % of attacks  hits 0.00 each     0 damage a fight
+    tallow_slam       never used
+    (others, ground)  112 hits, 55 damage a fight
+Lady Hemora, the Crimson Castellan · 6/6 won in 240 s · 56 s a fight (15 / 22 / 18 by phase)
+  18.5 attacks a minute, 28 % repeat the one before · core open 33 % · resting 47 % · walking 7 % · longest quiet 1.4 s
+    crimson_lunge      44 % of attacks  hits 0.02 each     3 damage a fight
+    blood_fan          28 % of attacks  hits 0.07 each     3 damage a fight
+    call_hounds        14 % of attacks  hits 0.00 each     0 damage a fight
+    sanguine_rain      13 % of attacks  hits 0.00 each     0 damage a fight
+    rapier_riposte    never used
+    (others, ground)  113 hits, 75 damage a fight
+The Archivist of a Thousand Hands · 6/6 won in 240 s · 42 s a fight (12 / 15 / 14 by phase)
+  18.9 attacks a minute, 1 % repeat the one before · core open 40 % · resting 52 % · walking 7 % · longest quiet 1.3 s
+    school_fire        27 % of attacks  hits 0.24 each     9 damage a fight
+    school_ice         24 % of attacks  hits 0.21 each     7 damage a fight
+    school_storm       24 % of attacks  hits 0.05 each     3 damage a fight
+    paper_hands         3 % of attacks  hits 0.00 each     0 damage a fight
+    mimic_bolts        23 % of attacks  hits 0.00 each     0 damage a fight
+    mimic_beam        never used
+    mimic_burst       never used
+    mimic_field       never used
+    mimic_swarm       never used
+    mimic_glyphs      never used
+    mimic_orbit       never used
+    mimic_chain       never used
+    (others, ground)  24 hits, 12 damage a fight
+The Unraveler · 6/6 won in 240 s · 49 s a fight (12 / 17 / 19 by phase)
+  20.9 attacks a minute, 11 % repeat the one before · core open 35 % · resting 52 % · walking 7 % · longest quiet 1.4 s
+    unravel_cut        39 % of attacks  hits 0.00 each     0 damage a fight
+    needle_ring        31 % of attacks  hits 0.00 each     0 damage a fight
+    twin_cut           20 % of attacks  hits 0.00 each     0 damage a fight
+    sever              10 % of attacks  hits 0.00 each     0 damage a fight
+    shear             never used
+    (others, ground)  0 hits, 0 damage a fight
+The Hollow Sovereign · 6/6 won in 240 s · 60 s a fight (15 / 22 / 23 by phase)
+  25.8 attacks a minute, 25 % repeat the one before · core open 70 % · resting 10 % · walking 13 % · longest quiet 1.2 s
+    decree             35 % of attacks  hits 0.04 each     4 damage a fight
+    halo               21 % of attacks  hits 0.00 each     0 damage a fight
+    reel               21 % of attacks  hits 0.00 each     0 damage a fight
+    grasp               8 % of attacks  hits 0.00 each     0 damage a fight
+    mantle_sweep       15 % of attacks  hits 0.00 each     0 damage a fight
+    threadfall        never used
+    (others, ground)  0 hits, 0 damage a fight
+Your Echo · 6/6 won in 240 s · 34 s a fight (9 / 13 / 13 by phase)
+  14.0 attacks a minute, 25 % repeat the one before · core open 53 % · resting 48 % · walking 7 % · longest quiet 1.4 s
+    echo_bolts         63 % of attacks  hits 0.00 each     0 damage a fight
+    echo_glyphs        23 % of attacks  hits 0.00 each     0 damage a fight
+    echo_chain         15 % of attacks  hits 0.00 each     0 damage a fight
+    echo_beam         never used
+    echo_burst        never used
+    echo_field        never used
+    echo_wisps        never used
+    echo_orbit        never used
+    (others, ground)  0 hits, 0 damage a fight
