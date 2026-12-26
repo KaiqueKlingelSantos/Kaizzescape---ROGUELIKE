@@ -3,10 +3,10 @@
  * through.
  *
  *   node e2e/secret-tour.mjs --out <folder> --biome forgotten_forest --dirs w,n,e,s [--dist dist] [--port N]
- *     [--every 6] [--frames 90] [--quality medium] [--zoom 1.5] [--back 3.5] [--seeds 1-40] [--closed] [--scale 1] [--rift] [--fight]
+ *     [--every 6] [--frames 90] [--quality medium] [--zoom 1.5] [--back 3.5] [--seeds 1-40] [--closed] [--scale 1] [--rift] [--fight] [--light]
  *
  * `--dirs`: the side of the room the wall stands on; seeds are tried in turn until one has it. `--closed` never strikes; `--fight` strikes while
- * the room is still fought over, when the wall must hold.
+ * the room is still fought over, when the wall must hold; `--light` casts light along the wall, which must shine and hold.
  * Prints the seed and the most draw calls of each shot.
  */
 import { spawn } from 'node:child_process';
@@ -76,7 +76,7 @@ for (let seed = FIRST; seed <= LAST && want.size; seed++) {
   await stage('setGod', true);
   await stage('zoom', Number(arg('zoom', 1.5)));
   if (!flag('hud')) await page.addStyleTag({ content: '#ui, .hud, .toasts, .toast, .banner { display: none !important; }' });
-  await page.evaluate(([back, fight]) => {
+  await page.evaluate(([back, fight, light]) => {
     const { stage } = window.__kzs, w = window.__kzs.world(), { room, door } = window.wall, t = door.tiles[1];
     const [ox, oy] = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[door.dir];
     stage.script({});
@@ -85,9 +85,15 @@ for (let seed = FIRST; seed <= LAST && want.size; seed++) {
     stage.seconds(1.2);
     window.go = () => stage.script({ aimDx: ox * back, aimDy: oy * back, castHeld: true });
     window.stop = () => stage.script({ aimDx: ox * back, aimDy: oy * back });
+    if (light) {
+      // Along the wall, never at it.
+      stage.loom(['sigil.element.light', 'sigil.spark_bolt']);
+      window.go = () => stage.script({ aimDx: oy * 6, aimDy: ox * 6, castHeld: true });
+      window.stop = () => stage.script({ aimDx: oy * 6, aimDy: ox * 6 });
+    }
     window.stop();
     if (fight) { w.rooms.state[room.index].phase = 'active'; w.spawnEnemy('enemy.thornling', room.cx, room.cy, { room: room.index }); w.events.on('secretStruck', () => { window.struck = (window.struck ?? 0) + 1; }); }
-  }, [Number(arg('back', 3.5)), flag('fight')]);
+  }, [Number(arg('back', 3.5)), flag('fight'), flag('light')]);
   let still = 0, draws = 0;
   for (let f = 0; f <= FRAMES; f += EVERY) {
     await page.evaluate(() => { window.__kzs.stage.look?.(); return new Promise((r) => requestAnimationFrame(r)); });

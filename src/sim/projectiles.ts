@@ -6,6 +6,7 @@ import { TEAM_ENEMY, TEAM_PLAYER, type Actor, type Projectile } from './types';
 import { inBubble, reelProjectile } from './arena';
 import { trySwallow } from './enemyRules';
 import { hitPropsProjectile } from './props';
+import { touchGround } from './ground';
 import { lightWax } from './twins';
 import type { World } from './world';
 import { length } from '../core/math';
@@ -125,6 +126,7 @@ function stepProjectile(world: World, p: Projectile, dt: number): void {
     p.x = nx;
     p.y = ny;
     hitPropsProjectile(world, nx, ny, p.radius, p.packet.amount, p.packet.elements, p.hitIds);
+    if (p.team !== TEAM_ENEMY) touchGround(world, nx, ny, 0, p.packet.elements);
     const target = findTarget(world, p);
     if (target) {
       p.hitIds.push(target.id);

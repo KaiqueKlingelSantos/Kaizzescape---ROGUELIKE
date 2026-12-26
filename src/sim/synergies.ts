@@ -4,6 +4,7 @@ import { applyDamage, makePacket } from '../combat/damage';
 import { length } from '../core/math';
 import { canReach, distToSegment } from './motion';
 import { hitPropsSegment } from './props';
+import { touchGroundLine } from './ground';
 import { DMG_NO_CRIT, TEAM_ENEMY, TEAM_PLAYER, type Actor, type BeamSegment, type DamagePacket, type EmberLine } from './types';
 import type { World } from './world';
 
@@ -128,6 +129,7 @@ function burnLines(world: World): void {
       if (!held || held.packet.amount < l.packet.amount) burned.set(t, l);
     }
     hitPropsSegment(world, l.x0, l.y0, l.x1, l.y1, SYNERGY.lineWidth, l.packet.amount, l.packet.elements);
+    touchGroundLine(world, l.x0, l.y0, l.x1, l.y1, l.packet.elements);
   }
   for (const [t, l] of burned) applyDamage(world, t, { ...l.packet, sourceX: t.x, sourceY: t.y });
   burned.clear();

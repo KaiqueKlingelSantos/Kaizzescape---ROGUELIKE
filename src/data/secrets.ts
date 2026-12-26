@@ -35,6 +35,9 @@ export const SECRET_RULES = {
   waveDelay: 0.2,
   waveStep: 0.032,
   /** Seconds from the blow to the discovery chord. */
+  /** Light passing this near (tiles) makes the wall's seams shine, at most this often (s). */
+  glimpseReach: 3.5,
+  glimpseGap: 3,
   chordDelay: 0.45,
 } as const;
 

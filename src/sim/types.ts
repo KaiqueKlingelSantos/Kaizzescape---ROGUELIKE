@@ -667,7 +667,14 @@ export interface SimEvents {
   /** `boon` names the boon taken (null for the other kinds). */
   pickup: { kind: PickupKind; amount: number; x: number; y: number; boon: string | null };
   /** A destructible object took a hit and held, lit its fuse, or broke (`index` into `world.props`). */
-  propHit: { index: number; x: number; y: number; srcX: number; srcY: number };
+  /** `felt`: the share of the blow it took, by element (1 when it neither resists nor fears it). */
+  propHit: { index: number; x: number; y: number; srcX: number; srcY: number; felt: number };
+  /** A hazard tile stopped hurting, is about to hurt again, or does (sim/ground.ts). */
+  groundCalmed: { tile: number; x: number; y: number };
+  groundWarns: { tile: number; x: number; y: number };
+  groundReturns: { tile: number; x: number; y: number };
+  /** Light passed near a wall that hides something. */
+  secretGlimpsed: { x: number; y: number };
   propFuse: { index: number; x: number; y: number; duration: number };
   /** A bell-like object rang: its ring shoved everyone within `radius`. */
   propToll: { index: number; x: number; y: number; radius: number };

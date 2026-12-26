@@ -8,6 +8,9 @@ import { hiddenGround, type HiddenGround } from '../world/hidden';
 import { Tile, type TileMap } from '../world/tilemap';
 import { getScene, SCENE_LIGHTS, SECRET_RULES, type ScenePiece } from '../data/secrets';
 import { buildScenePiece } from './secretScenes';
+import { CalmGround } from './calmGround';
+import { GROUND_ANSWERS } from '../data/ground';
+import type { Ground } from '../sim/ground';
 import { SealView } from './secretSeal';
 import { BOUNDARY, boundaryKit, type BiomeBoundary } from '../data/boundary';
 import type { QualityPreset } from '../data/quality';
@@ -212,6 +215,10 @@ export class LevelView {
   private gateCells: Array<{ idx: number; turn: number }> = [];
   private gateFall: { from: number; burnt: boolean } | null = null;
   private spikeMesh: THREE.InstancedMesh | null = null;
+  /** Which instance of the bramble stands on a tile. */
+  private readonly spikeAt = new Map<number, number>();
+  /** What covers the hazard tiles that magic has calmed. */
+  private readonly calmed: CalmGround | null = null;
   /** A biome that draws its holes whole (`LevelKit.rift`): opening and rim of each kind. */
   private readonly holes: Record<'hazard' | 'chasm', THREE.Mesh[]> = { hazard: [], chasm: [] };
   private readonly holeCells = { hazard: '', chasm: '' };
@@ -301,6 +308,11 @@ export class LevelView {
     }
     this.buildGates();
     this.refreshDynamic();
+    const answer = GROUND_ANSWERS[biome.id];
+    if (answer && this.sculpted) {
+      this.calmed = new CalmGround(this.map, answer.look, this.sculpted.solid, this.bendSpikes);
+      this.group.add(this.calmed.mesh);
+    }
   }
 
   /** The painted pieces' material, lit by the floor's ground map (null in a biome without the sculpted look). */
@@ -1316,9 +1328,11 @@ export class LevelView {
     const perTile = spikes && !bramble ? 3 : 1;
     this.spikeMesh = new THREE.InstancedMesh(this.spikeGeo, this.spikeMat, Math.max(1, hazards.length * perTile));
     let n = 0;
+    this.spikeAt.clear();
     for (const idx of hazards) {
       const x = idx % map.width;
       const y = (idx / map.width) | 0;
+      if (bramble) this.spikeAt.set(idx, n);
       for (let k = 0; k < perTile; k++) {
         if (bramble) {
           // Quarter turns keep the canes meeting at the tile borders.
@@ -1572,6 +1586,22 @@ export class LevelView {
     this.group.add(this.hazardEdgeMesh);
   }
 
+  /** Once per frame: the hazard tiles the hero's magic keeps calm (sim/ground.ts). */
+  updateCalm(ground: Ground, time: number, dt: number): void { this.calmed?.update(ground.calm, ground.until, time, dt); }
+
+  /** The bramble of a calm tile, `k` of its height. */
+  private readonly bendSpikes = (tile: number, k: number): void => {
+    const at = this.spikeAt.get(tile);
+    if (at === undefined || !this.spikeMesh) return;
+    const x = tile % this.map.width, y = (tile / this.map.width) | 0, h = Math.max(0.001, k);
+    this.dummy.position.set(x + 0.5, 0, y + 0.5);
+    this.dummy.rotation.set(0, Math.floor(hash2(x, y, 130) * 4) * (Math.PI / 2), 0);
+    this.dummy.scale.set(Math.max(0.001, Math.min(1, k * 1.6)), h * (0.85 + hash2(x, y, 120) * 0.45), Math.max(0.001, Math.min(1, k * 1.6)));
+    this.dummy.updateMatrix();
+    this.spikeMesh.setMatrixAt(at, this.dummy.matrix);
+    this.spikeMesh.instanceMatrix.needsUpdate = true;
+  };
+
   private replace(old: THREE.InstancedMesh | null, cells: number[], geo: THREE.BufferGeometry, mat: THREE.Material, y: number, turn?: (idx: number) => number): THREE.InstancedMesh {
     if (old) { this.group.remove(old); old.geometry.dispose(); old.dispose(); }
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, cells.length));
@@ -1659,6 +1689,7 @@ export class LevelView {
       (m as THREE.MeshStandardMaterial).map?.dispose();
       m.dispose();
     }
+    this.calmed?.dispose();
     if (this.sculpted) { this.sculpted.shared.kzsGround.value.dispose(); this.sculpted.solid.dispose(); }
     this.spikeGeo.dispose();
     this.spikeMat.dispose();

@@ -5,6 +5,7 @@ import type { CastNode } from '../magic/compiler';
 import { canReach, moveActor, rayFreeDistance, distToSegment, touchesStrip } from './motion';
 import { commandedFoe, leaveLines, returnCurrent, swallowShots } from './synergies';
 import { hitPropsCircle, hitPropsSegment } from './props';
+import { touchGround, touchGroundLine } from './ground';
 import { DMG_SUMMON, TEAM_ENEMY, TEAM_PLAYER, type AreaZone, type BeamSegment, type DamagePacket, type Orbital, type Projectile } from './types';
 import type { World } from './world';
 import { length } from '../core/math';
@@ -48,6 +49,7 @@ export function explode(world: World, x: number, y: number, radius: number, pack
   // After the blows, so a critical among them keeps its own (longer) stop.
   if (struck && !enemyCaused && radius >= FEEL.hitStopBlastFrom) world.requestHitStop(Math.min(FEEL.hitStopBlastMax, radius * FEEL.hitStopBlastPerMeter));
   hitPropsCircle(world, x, y, radius, packet.amount, packet.elements, x, y);
+  if (!enemyCaused) touchGround(world, x, y, radius, packet.elements);
   world.rooms.tryRevealSecret(x, y, radius);
   const splits = opts.splits ?? 0;
   if (splits > 0) {
@@ -98,6 +100,7 @@ export function castBeam(
       applyDamage(world, t, { ...packet, sourceX: s.x0, sourceY: s.y0 });
     }
     hitPropsSegment(world, s.x0, s.y0, s.x1, s.y1, width, packet.amount, packet.elements);
+    touchGroundLine(world, s.x0, s.y0, s.x1, s.y1, packet.elements);
     remaining -= d;
     x = s.x1;
     y = s.y1;
@@ -133,6 +136,7 @@ export function castChain(
     world.events.emit('chainArc', { points: [{ x: ox, y: oy }, { x: ox + dx * 2.5, y: oy + dy * 2.5 }], color });
     const free = rayFreeDistance(world.map, ox, oy, dx, dy, 2.5);
     hitPropsSegment(world, ox, oy, ox + dx * free, oy + dy * free, 0.3, packet.amount, packet.elements);
+    touchGroundLine(world, ox, oy, ox + dx * free, oy + dy * free, packet.elements);
     return;
   }
   const globalHit = new Set<number>();
@@ -155,7 +159,10 @@ export function castChain(
       applyDamage(world, next, { ...packet, amount, sourceX: current.x, sourceY: current.y });
       current = next;
     }
-    for (let k = 1; k < points.length; k++) hitPropsSegment(world, points[k - 1].x, points[k - 1].y, points[k].x, points[k].y, 0, packet.amount, packet.elements);
+    for (let k = 1; k < points.length; k++) {
+      hitPropsSegment(world, points[k - 1].x, points[k - 1].y, points[k].x, points[k].y, 0, packet.amount, packet.elements);
+      touchGroundLine(world, points[k - 1].x, points[k - 1].y, points[k].x, points[k].y, packet.elements);
+    }
     extraFoes += hit.size - 1;
     last = current;
     world.events.emit('chainArc', { points, color });
@@ -239,6 +246,7 @@ function updateAreas(world: World, dt: number): void {
       a.tickTimer = a.tick;
       for (const t of world.queryEnemiesOfTeam(a.team, a.x, a.y, a.radius)) applyDamage(world, t, { ...a.packet, sourceX: a.x, sourceY: a.y, knockback: 0 });
       hitPropsCircle(world, a.x, a.y, a.radius, a.packet.amount, a.packet.elements, a.x, a.y);
+      if (a.team === TEAM_PLAYER) touchGround(world, a.x, a.y, a.radius, a.packet.elements);
     }
     if (a.life <= 0) {
       if (a.detonate) explode(world, a.x, a.y, a.radius * 1.1, { ...a.packet, amount: a.packet.amount * 4 }, a.color);
@@ -304,6 +312,7 @@ function updateOrbitals(world: World, dt: number): void {
       applyDamage(world, e, { ...o.packet, sourceX: owner.x, sourceY: owner.y, knockback: 3 });
     }
     hitPropsOrbital(world, o);
+    touchGround(world, o.x, o.y, 0, o.packet.elements);
     // Orbitals shield the weaver from enemy projectiles.
     for (let k = 0; k < shots; k++) {
       const p = hostileShots[k];

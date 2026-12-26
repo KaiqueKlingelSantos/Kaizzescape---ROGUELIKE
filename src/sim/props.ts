@@ -97,7 +97,7 @@ function damageProp(world: World, p: Prop, amount: number, elements: readonly El
   }
   p.hp -= amount * mul;
   if (p.hp > 0) {
-    world.events.emit('propHit', { index: p.index, x: p.x, y: p.y, srcX, srcY });
+    world.events.emit('propHit', { index: p.index, x: p.x, y: p.y, srcX, srcY, felt: mul });
     return;
   }
   p.hp = 0;

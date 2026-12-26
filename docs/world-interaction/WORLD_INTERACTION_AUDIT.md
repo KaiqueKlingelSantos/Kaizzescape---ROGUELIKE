@@ -95,7 +95,7 @@ Ver `docs/loot-overhaul/EXPANSAO.md`. Seis baús, um por mundo mais o da sala se
 
 ### 14. Armadilhas do ambiente — OK, sem reação à magia
 - **Onde:** `Tile.Hazard`, `src/sim/arena.ts`, visual por mundo.
-- **Bom:** espinhos, Água Negra, sangue, glifo e fenda são diferentes entre si e ferem os dois lados conforme a regra de cada um.
+- **Bom:** espinhos, Água Negra, sangue, glifo e fenda são diferentes entre si. Só o herói se fere neles; os inimigos passam por cima.
 - **Ruim:** fogo sobre espinhos e gelo sobre água não fazem nada (WI-11).
 - **Risco:** alto. Remover perigo muda a dificuldade; usar como trunfo pode virar obrigação. Precisa de medição antes.
 
@@ -123,7 +123,7 @@ Ver `docs/loot-overhaul/EXPANSAO.md`. Seis baús, um por mundo mais o da sala se
 
 ## 3. Defeitos
 
-Resolvidos na Fase 2, aguardando validação: WI-01 a WI-06 e WI-13. A tabela descreve o jogo como estava na auditoria.
+Resolvidos na Fase 2, aguardando validação: WI-01 a WI-06 e WI-13. Resolvidos na Fase 3, aguardando validação: WI-09 e WI-11 (`MAGICAL_INTERACTIONS.md`). A tabela descreve o jogo como estava na auditoria.
 
 | Id | O quê | Evidência | Gravidade |
 |---|---|---|---|

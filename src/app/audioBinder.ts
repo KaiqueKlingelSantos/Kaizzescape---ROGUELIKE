@@ -10,6 +10,7 @@ import type { World } from '../sim/world';
 import { Tile } from '../world/tilemap';
 import { secretDoor } from '../world/hidden';
 import { SECRETS, SECRET_RULES } from '../data/secrets';
+import { GROUND_ANSWERS } from '../data/ground';
 
 /** What an attack sounds like as it lands. The rest have their own cue (tolls, glyphs, cuts, summons) or speak when they hit the floor. */
 const STRIKE_SOUND: Partial<Record<AttackKind, 'swing' | 'loose' | 'beam'>> = {
@@ -32,6 +33,7 @@ export class AudioBinder {
     const ev = world.events;
     const a = audio;
     let mapHeard = false;
+    const ground = GROUND_ANSWERS[world.biome.id];
     this.subs.push(
       ev.on('cast', (e) => a.cast(e.kinds, e.elements)),
       ev.on('hit', (e) => { if (!e.dot) a.hit(e.crit, e.element, e.toPlayer); }),
@@ -66,7 +68,9 @@ export class AudioBinder {
       ev.on('pickup', (e) => a.pickup(e.kind)),
       ev.on('pickupLand', (e) => a.land(e.kind)),
       ev.on('chestOpen', (e) => a.chest(RARITIES.indexOf(e.tier), chestLook(world.biome.id).voice, e.secret)),
-      ev.on('propHit', (e) => a.prop(world.props[e.index].def.material, 'hit')),
+      ev.on('propHit', (e) => a.prop(world.props[e.index].def.material, 'hit', e.felt)),
+      ev.on('groundCalmed', () => { if (ground) a.ground(ground.look, 'calm'); }),
+      ev.on('groundWarns', () => { if (ground) a.ground(ground.look, 'warn'); }),
       ev.on('propFuse', (e) => a.prop(world.props[e.index].def.material, 'fuse')),
       ev.on('propToll', () => a.propToll()),
       ev.on('propBreak', (e) => {
@@ -94,6 +98,7 @@ export class AudioBinder {
         a.secret(SECRET_RULES.chordDelay);
       }),
       ev.on('secretStruck', () => a.hollow()),
+      ev.on('secretGlimpsed', () => a.glimpse()),
       ev.on('purchaseFailed', () => a.ui('error')),
       ev.on('trait', (e) => a.trait(e.kind, e.value)),
       ev.on('ringWave', (e) => a.bellToll(e.heavy, e.voice)),

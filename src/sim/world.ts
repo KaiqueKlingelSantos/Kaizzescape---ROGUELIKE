@@ -15,6 +15,7 @@ import { FlowField } from './flowField';
 import { createPlayerState, updatePlayer, type PlayerState } from './player';
 import { updateProjectiles } from './projectiles';
 import { createProps, updateProps, type Prop } from './props';
+import { createGround, updateGround, type Ground } from './ground';
 import { RoomDirector } from './rooms';
 import { createWeaveState, updateWeave, type WeaveState } from './synergies';
 import { createTraitState, updateTraits, type TraitState } from './traits';
@@ -119,6 +120,8 @@ export class World {
   /** Aim point on the gameplay plane (placed deliveries target it). */
   /** Cast was held on the last step: the view draws the next spell being prepared (looks only). */
   castHeld = false;
+  /** Hazard tiles the hero's magic has calmed. */
+  readonly ground: Ground;
   aimPointX = 0;
   aimPointY = 0;
   hitStop = 0;
@@ -156,6 +159,7 @@ export class World {
     this.rngProps = streamFor(floor.seed, 'props.scatter');
     this.props = createProps(floor);
     this.propsLeft = this.props.length;
+    this.ground = createGround(floor);
     // A boon never outlives its floor.
     run.clearBoons();
     for (let i = 0; i < PROJECTILE_POOL; i++) this.projectiles.push(emptyProjectile());
@@ -469,6 +473,7 @@ export class World {
     updateProjectiles(this, dt);
     updateDeliveries(this, dt);
     updateProps(this, dt);
+    updateGround(this, dt);
     for (const a of this.actors) if (a.alive) tickStatuses(this, a, dt);
     processReactions(this);
     if (this.pendingPhase) {

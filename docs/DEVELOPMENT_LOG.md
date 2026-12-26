@@ -2,6 +2,19 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-26 — World interaction: the ground answers magic (Phase 3)
+
+Spec, measurements and result: `docs/world-interaction/MAGICAL_INTERACTIONS.md`. Awaits the owner's validation.
+
+- **Rule.** One element per world calms the ground that hurts for 6 to 8 s (`src/data/ground.ts`, `src/sim/ground.ts`): fire, ice, blood, arcane, gravity. It warns 1.5 s before it returns. Boss rooms never answer. The tile stays a hazard on the map, so routes, generation and saves are untouched.
+- **Light** passing within 3.5 tiles of a hidden wall makes its seams shine. It does not open it.
+- **Objects** show and sound how much of a blow they felt. The damage is the same.
+- **Presentation.** `src/render/calmGround.ts`: ash and stumps, plates of ice, dried crust, fixed script, fitted stones. One instanced draw per floor.
+- **Measured** with the robot playing the hero who starts with each world's element, 20 runs: health lost per fight 3.5 → 2.1 % (Forest), 24.4 → 15.9 % (Catacombs), 5.8 → 2.5 % (Citadel), 17.6 → 14.0 % (Ruins), 9.5 → 3.6 % (Void). Nearly all of the drop is damage from the ground, which the robot does not avoid, so this is a ceiling. The probe now takes `KZS_ENCOUNTER_HERO` and tells the ground's share.
+- **Found by looking.** An invalid paint on the ice blacked out the whole picture, and the danger outline still showed around a calm crust. Both have a test now.
+- **Seen in the game.** All five grounds and the light on two walls (`docs/world-interaction/imagens/chao-responde.jpg`, filmed with `e2e/ground-tour.mjs`). Not filmed: the objects' sway.
+- **Gates.** Type check, 861 + 895 unit tests, 12 benchmarks, the production build, keyboard 22/22, autopilot 8/8 over a full two-floor run, the render budget and the soak test. Not run: gamepad, chronicles and desktop suites. Nobody has played it or heard it.
+
 ## 2026-12-26 — World interaction: seven secret rooms (Phase 2, part 2)
 
 Spec: `docs/world-interaction/SECRET_DISCOVERY_DESIGN.md` §6. Awaits the owner's validation.

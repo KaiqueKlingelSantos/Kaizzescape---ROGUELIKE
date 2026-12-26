@@ -7,6 +7,7 @@ import { CHEST_REWARDS, ECONOMY, FEEL, HEART, PICKUPS, ROOMS } from '../data/bal
 import { bossTitleOf, getEnemy, type EnemyDef } from '../data/enemies';
 import { onBossPhase, pairPartner } from './bossRules';
 import { sceneSpot, type Room } from '../world/dungeon';
+import { secretDoor } from '../world/hidden';
 import { Tile } from '../world/tilemap';
 import { cancelTelegraphs, releaseToken, setCooldown } from './enemyAI';
 import { clearGlyphs } from './arena';
@@ -56,6 +57,9 @@ export class RoomDirector {
   readonly state: RoomRuntime[];
   /** When a secret wall last answered a blow it could not open to. */
   private knockedAt = -Infinity;
+  /** The wall that hides something, while it stands, and when light last showed it. */
+  private readonly secret: { x: number; y: number } | null;
+  private glimpsedAt = -Infinity;
   /** Fights won on this floor. */
   private fightsCleared = 0;
   /** Last room the player stood in (corridors keep the previous value). */
@@ -67,6 +71,7 @@ export class RoomDirector {
   private readonly spills: Spill[] = [];
 
   constructor(private readonly world: World) {
+    this.secret = secretDoor(world.floor);
     const floor = world.floor;
     this.state = floor.rooms.map((r) => ({ phase: isCombatRoom(r) ? 'idle' : 'cleared', wave: 0, waveDelay: 0, visited: false }));
     if (floor.kind === 'hub') this.placeStations();
@@ -650,6 +655,15 @@ export class RoomDirector {
         if (this.revealAt(tx, ty)) return;
       }
     }
+  }
+
+  /** Light near a wall that hides something: it shines through the seams. It opens nothing. */
+  glimpseSecret(x: number, y: number): void {
+    const w = this.world, d = this.secret;
+    if (!d || w.time - this.glimpsedAt < SECRET_RULES.glimpseGap || w.map.get(d.x, d.y) !== Tile.SecretWall) return;
+    if (length(d.x + 0.5 - x, d.y + 0.5 - y) > SECRET_RULES.glimpseReach) return;
+    this.glimpsedAt = w.time;
+    w.events.emit('secretGlimpsed', { x: d.x + 0.5, y: d.y + 0.5 });
   }
 
   private revealAt(tx: number, ty: number): boolean {

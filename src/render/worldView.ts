@@ -15,6 +15,8 @@ import type { World } from '../sim/world';
 import { Tile } from '../world/tilemap';
 import { secretDoor } from '../world/hidden';
 import { SECRETS, SECRET_RULES } from '../data/secrets';
+import { SEAL_LOW } from './secretSeal';
+import { GROUND_ANSWERS } from '../data/ground';
 import type { DamageNumbers } from '../ui/damageNumbers';
 import { contentName } from '../ui/i18n';
 import { EntityView, hexToCss, SCHOOL_GLOW, type DeathTier } from './entities';
@@ -323,7 +325,10 @@ export class WorldView {
     s.push(ev.on('pickupLand', (p) => this.loot.land(p.kind, p.x, p.y)));
     s.push(ev.on('chestOpen', (e) => this.loot.open(e.x, e.y, e.tier, chestLook(w.biome.id), e.secret)));
     s.push(ev.on('loot', (e) => { if (e.kind !== 'gold' && e.kind !== 'heal') this.loot.reveal(e.kind, e.id, e.x, e.y, e.from === 'chest'); }));
-    s.push(ev.on('propHit', (e) => this.props.onHit(e.index)));
+    s.push(ev.on('propHit', (e) => this.props.onHit(e.index, e.felt)));
+    s.push(ev.on('groundCalmed', (e) => this.calmBurst(e.x, e.y)));
+    s.push(ev.on('groundReturns', (e) => this.particles.burst(e.x, e.y, 0.1, this.look.materials.hazardEdge, { count: 3, speed: 0.8, life: 0.4, size: 0.12, up: 0.8, spread: 0.5 }, 1)));
+    s.push(ev.on('secretGlimpsed', () => this.glimpse()));
     s.push(ev.on('propFuse', (e) => this.props.onFuse(e.index)));
     s.push(ev.on('propBreak', (e) => this.props.onBreak(e.index)));
     s.push(ev.on('propToll', (e) => this.fx.shockwave(e.x, e.y, e.radius, w.props[e.index].def.accent, false, true, false)));
@@ -721,6 +726,7 @@ export class WorldView {
     this.level.standAt(p.x, p.y);
     this.level.update(dt);
     this.breatheSecret(dt);
+    this.level.updateCalm(w.ground, w.time, dt);
     this.entities.update(dt, w);
     this.fx.update(dt, w);
     this.loot.update(dt, w, this.r.iso.camera);
@@ -770,6 +776,33 @@ export class WorldView {
     const ppm = this.r.height / (ISO.viewHeight / this.r.iso.zoom) * this.r.renderer.getPixelRatio();
     this.particles.setScale(ppm);
     this.particles.update(dt);
+  }
+
+  /** The hero's magic taking hold of one tile of the ground, in its world's way. Small: a whole patch can go at once. */
+  private calmBurst(x: number, y: number): void {
+    const p = this.particles;
+    switch (GROUND_ANSWERS[this.world.biome.id]?.look) {
+      case 'ash':
+        p.burst(x, y, 0.15, 0xff7a2a, { count: 7, speed: 0.7, life: 0.55, size: 0.3, endSize: 0.05, up: 2, gravity: -1.5, drag: 1.6, spread: 0.7 }, 1.8);
+        p.burst(x, y, 0.3, 0x6a5a50, { count: 2, speed: 0.4, life: 1.1, size: 0.4, endSize: 0.8, up: 0.9, drag: 1, spread: 0.5 }, 0.12);
+        break;
+      case 'ice': p.burst(x, y, 0.08, 0xbfeaff, { count: 6, speed: 1.4, life: 0.5, size: 0.12, endSize: 0.02, up: 0.7, gravity: 3, drag: 2, spread: 0.7 }, 1.5); break;
+      case 'clot': p.burst(x, y, 0.1, 0xc02a30, { count: 5, speed: 0.6, life: 0.45, size: 0.17, endSize: 0.04, up: 1.2, gravity: 6, drag: 1, spread: 0.7 }, 0.9); break;
+      case 'script': p.ring(x, y, 0.08, 0.42, 0xffcf8a, 7, { out: -0.5, up: 0.5, life: 0.5, size: 0.1, endSize: 0.02, drag: 1 }, 1.6); break;
+      case 'stones': p.ring(x, y, 0.05, 0.75, 0xb28cff, 7, { out: -1.6, up: 0.1, life: 0.35, size: 0.12, endSize: 0.03, drag: 0 }, 1.4); break;
+    }
+  }
+
+  /** Light caught in the joints of a wall that hides something: four thin lines standing in it for a breath, then gone. */
+  private glimpse(): void {
+    const door = this.secret, look = SECRETS[this.world.biome.id];
+    if (!door || !look) return;
+    const [ox, oy] = OUT_OF[door.dir], high = door.dir === 'n' || door.dir === 'w';
+    for (let seam = 0; seam < 4; seam++) for (let k = 0; k < 30; k++) {
+      // Up the face of a high wall; of a low one the camera sees the top, so across it.
+      const along = seam - 1.5 + (Math.random() - 0.5) * 0.03, t = k / 29, out = high ? 0.56 : 0.5 - t;
+      this.particles.emit(door.x + 0.5 + ox * out + Math.abs(oy) * along, door.y + 0.5 + oy * out + Math.abs(ox) * along, high ? 0.06 + 1.3 * t : SEAL_LOW + 0.05, 0, 0, 0, 0xffe9b0, 1.2 + Math.random() * 0.8, 0.09, 0.02, 0, 0, 0.9);
+    }
   }
 
   /** Cold dust from the joints of a standing secret wall when it is quiet, and dust on the edge of the wave behind a broken one. */

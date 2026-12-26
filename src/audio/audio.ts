@@ -1,4 +1,5 @@
 import type { SealVoice } from '../data/secrets';
+import type { CalmLook } from '../data/ground';
 import type { ChestVoice } from '../data/chests';
 import { BOSS_VOICES, hemoraParry, hemoraRain, morvaneToll, waxCatches } from './bossVoices';
 import { THREAT_BEAMS, THREAT_SOUNDS } from './threatSounds';
@@ -426,10 +427,14 @@ export class AudioEngine {
   }
 
   /** A destructible object: shaken (`hit`), lit (`fuse`) or broken, voiced by what it is made of. */
-  prop(material: PropMaterial, cue: 'hit' | 'fuse' | 'break'): void {
+  /** `felt`: the share of the blow it took (hits only). */
+  prop(material: PropMaterial, cue: 'hit' | 'fuse' | 'break', felt = 1): void {
     const bus = this.sfxBus;
     if (cue === 'hit') {
-      if (this.allow('prop-hit', 2, 0.06, 0.12)) this.hiss(bus, 0.07, { gain: 0.05, type: 'bandpass', freq: material === 'sap' ? 700 : 1500, q: 1.5 });
+      if (!this.allow('prop-hit', 2, 0.06, 0.12)) return;
+      if (felt < 0.9) this.tone(bus, 118, 0.08, { wave: 'triangle', gain: 0.06, endFreq: 84 });
+      else this.hiss(bus, 0.07, { gain: 0.05, type: 'bandpass', freq: material === 'sap' ? 700 : 1500, q: 1.5 });
+      if (felt > 1.1) this.hiss(bus, 0.12, { gain: 0.05, type: 'highpass', freq: 3000, endFreq: 1700, delay: 0.02 });
       return;
     }
     if (cue === 'fuse') {
@@ -953,6 +958,42 @@ export class AudioEngine {
     this.tone(this.sfxBus, 150, 0.1, { wave: 'triangle', gain: 0.14, endFreq: 92 });
     this.tone(this.sfxBus, 212, 0.42, { wave: 'sine', gain: 0.06, endFreq: 196, delay: 0.02 });
     this.hiss(this.sfxBus, 0.22, { gain: 0.035, type: 'highpass', freq: 2600, delay: 0.05 });
+  }
+
+  /** Light finding the joints of a wall. */
+  glimpse(): void {
+    if (!this.allow('glimpse', 1, 2, 1.4)) return;
+    for (const [i, f] of [988, 1319, 1480].entries()) this.tone(this.sfxBus, f, 1.1, { wave: 'sine', gain: 0.022, attack: 0.18, delay: i * 0.09 });
+  }
+
+  /** The ground that hurts taken hold of by magic, tile by tile (one voice for a whole patch), and giving way again. */
+  ground(look: CalmLook, cue: 'calm' | 'warn'): void {
+    const bus = this.sfxBus;
+    if (cue === 'warn') {
+      if (!this.allow('ground-warn', 1, 0.7, 0.9)) return;
+      if (look === 'ice') for (const [f, t] of [[2600, 0], [3300, 0.16], [2100, 0.4]] as const) this.hiss(bus, 0.05, { gain: 0.05, freq: f, q: 7, delay: t });
+      else if (look === 'script') this.tone(bus, 392, 0.7, { wave: 'triangle', gain: 0.03, endFreq: 370, attack: 0.1 });
+      else if (look === 'stones') for (const t of [0, 0.13, 0.31]) this.tone(bus, 170, 0.07, { wave: 'triangle', gain: 0.06, endFreq: 120, delay: t });
+      else for (const t of [0, 0.12, 0.2, 0.42]) this.hiss(bus, 0.05, { gain: 0.045, freq: look === 'ash' ? 1500 : 700, q: 3, delay: t });
+      return;
+    }
+    if (!this.allow('ground-calm', 2, 0.12, 0.6)) return;
+    if (look === 'ash') {
+      this.hiss(bus, 0.55, { gain: 0.08, freq: 620, endFreq: 1500, q: 0.8, attack: 0.08 });
+      for (const t of [0.05, 0.14, 0.19, 0.31, 0.44]) this.hiss(bus, 0.03, { gain: 0.07, type: 'highpass', freq: 2600, delay: t });
+    } else if (look === 'ice') {
+      this.hiss(bus, 0.3, { gain: 0.05, freq: 5200, endFreq: 2600, q: 3, attack: 0.03 });
+      for (const [i, f] of [1760, 2349, 2093].entries()) this.tone(bus, f, 0.22, { wave: 'sine', gain: 0.025, delay: 0.05 + i * 0.05 });
+    } else if (look === 'clot') {
+      this.hiss(bus, 0.35, { gain: 0.09, type: 'lowpass', freq: 900, endFreq: 260 });
+      this.tone(bus, 104, 0.3, { wave: 'sine', gain: 0.09, endFreq: 66 });
+    } else if (look === 'script') {
+      this.hiss(bus, 0.16, { gain: 0.045, freq: 3400, q: 2 });
+      for (const [i, f] of [587, 880].entries()) this.tone(bus, f, 0.4, { wave: 'triangle', gain: 0.035, delay: 0.06 + i * 0.07 });
+    } else {
+      this.tone(bus, 70, 0.3, { wave: 'sine', gain: 0.1, endFreq: 120 });
+      for (const t of [0.14, 0.2, 0.27]) this.hiss(bus, 0.05, { gain: 0.08, freq: 1100, q: 2, delay: t });
+    }
   }
 
   /** Cold air through a joint. */

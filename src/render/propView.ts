@@ -723,6 +723,8 @@ export class PropView {
   private readonly kinds: KindMesh[] = [];
   /** Per object index: seconds left of the hit wobble, and seconds since it broke (−1 while standing). */
   private readonly wobble: number[];
+  /** How hard the last blow shook each object. */
+  private readonly sway: number[];
   private readonly collapse: number[];
   /** One pool per way of coming apart found on this floor. */
   private readonly debris: Array<{ kind: Debris; mesh: THREE.InstancedMesh; next: number; chips: Chip[] }> = [];
@@ -733,6 +735,7 @@ export class PropView {
   constructor(private readonly world: World, private readonly particles: ParticleSystem) {
     const props = world.props;
     this.wobble = props.map(() => 0);
+    this.sway = props.map(() => 1);
     this.collapse = props.map(() => -1);
     if (props.length === 0) return;
     const material = propMaterial();
@@ -761,11 +764,13 @@ export class PropView {
     }
   }
 
-  onHit(index: number): void {
+  /** `felt`: the share of the blow its kind lets through. What it shrugs off barely moves it; what it fears shakes it. */
+  onHit(index: number, felt = 1): void {
     this.wobble[index] = WOBBLE;
+    this.sway[index] = felt < 0.9 ? 0.3 : felt > 1.1 ? 1.7 : 1;
     this.moving = true;
     const p = this.world.props[index];
-    this.particles.burst(p.x, p.y, 0.6, p.def.accent, { count: 5, speed: 2, life: 0.3, size: 0.13, drag: 3 }, 1.2);
+    this.particles.burst(p.x, p.y, 0.6, p.def.accent, { count: felt < 0.9 ? 2 : felt > 1.1 ? 11 : 5, speed: felt > 1.1 ? 3 : felt < 0.9 ? 1 : 2, life: 0.3, size: 0.13, drag: 3 }, felt < 0.9 ? 0.4 : 1.2);
   }
 
   onFuse(index: number): void {
@@ -819,7 +824,7 @@ export class PropView {
   private write(k: KindMesh, i: number): void {
     const p = k.props[i];
     const d = this.dummy;
-    const w = this.wobble[p.index] / WOBBLE;
+    const w = (this.wobble[p.index] / WOBBLE) * this.sway[p.index];
     const sway = w > 0 ? Math.sin(w * 16) * 0.2 * w : 0;
     let height = 1;
     let width = 1;
