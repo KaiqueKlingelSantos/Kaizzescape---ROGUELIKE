@@ -21,6 +21,7 @@ import { BlastView, blowColor } from './blastView';
 import { BoltView } from './boltView';
 import { FieldView } from './fieldView';
 import { ThreatView } from './threatView';
+import { bossStageFor, type BossStage } from './bosses/bossStage';
 import { matterOf, THREAT_BURST_FROM } from '../data/threatVfx';
 import { ISO } from './isoCamera';
 import { FxView } from './fx';
@@ -76,6 +77,8 @@ export class WorldView {
   readonly bolts: BoltView;
   readonly fields: FieldView;
   readonly threats: ThreatView;
+  /** What the floor's boss brings to its arena. */
+  private readonly stage: BossStage | null;
   private readonly subs: Unsubscribe[] = [];
   private ambientTimer = 0;
   private readonly look: BiomeLook;
@@ -105,6 +108,7 @@ export class WorldView {
     this.blasts = new BlastView(this.particles);
     this.threats = new ThreatView(this.particles);
     this.bolts = new BoltView(this.particles);
+    this.stage = bossStageFor({ world, particles: this.particles, threats: this.threats, trauma: (n) => r.iso.addTrauma(n) });
     this.fields = new FieldView(this.particles);
     this.vfx = new SpellVfx(this.particles, this.fx);
     this.traits = new TraitView(world, this.particles, this.fx);
@@ -114,7 +118,7 @@ export class WorldView {
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate);
     r.setBiomeLook(this.look);
-    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.threats.group, this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) r.scene.add(this.hearth.group);
     this.applyFeel(feel);
     r.iso.snap(world.player.x, world.player.y);
@@ -126,6 +130,7 @@ export class WorldView {
     this.bolts.beginPrewarm();
     this.blasts.beginPrewarm();
     this.threats.beginPrewarm();
+    this.stage?.prewarm(true);
     const wave = this.waves.shaderSample();
     wave.visible = true;
     r.precompile([...this.shaderSamples.map((s) => s.root), ...this.fxSamples, wave]);
@@ -134,6 +139,7 @@ export class WorldView {
     this.bolts.endPrewarm();
     this.blasts.endPrewarm();
     this.threats.endPrewarm();
+    this.stage?.prewarm(false);
   }
 
   /** World time each synergy's name was last shown. */
@@ -583,6 +589,7 @@ export class WorldView {
       // Mended ally: green motes rise around it (bosses are never mended).
       this.particles.burst(e.x, e.y, 0.6, 0x9dff7a, { count: 8, speed: 0.6, life: 0.8, size: 0.14, gravity: -2.2, drag: 1.5, spread: 0.7 }, 1.5);
     }));
+    s.push(ev.on('lantern', (e) => this.entities.lanterns(e.actorId, e.left)));
     s.push(ev.on('rootwall', (e) => {
       if (e.raised) this.r.iso.addTrauma(0.2);
     }));
@@ -687,6 +694,7 @@ export class WorldView {
     this.fx.update(dt, w);
     this.blasts.update(dt);
     this.threats.update(dt);
+    this.stage?.update(dt, w);
     this.bolts.update(dt, w);
     this.fields.update(dt, w);
     this.blasts.prepare(this.nextBlast(), dt);
@@ -753,7 +761,7 @@ export class WorldView {
   detach(): void {
     for (const u of this.subs) u();
     this.subs.length = 0;
-    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.threats.group, this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) this.r.scene.remove(this.hearth.group);
   }
 
@@ -775,6 +783,7 @@ export class WorldView {
     this.fx.dispose();
     this.blasts.dispose();
     this.threats.dispose();
+    this.stage?.dispose();
     this.bolts.dispose();
     this.fields.dispose();
     this.telegraphs.dispose();

@@ -2,6 +2,18 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-26 — Boss identity: Thornveil
+
+**Status: Implemented, awaiting the owner's play.** First of the three quality standards of the enemy and boss overhaul. Audit: `docs/enemy-boss-overhaul/FULL_COMBAT_AUDIT.md`; spec, results and scores: `THORNVEIL.md`.
+
+**Built:** three attacks (the hunting furrow, the falling bough, the last lantern), each with its own rule, warning, pose, matter and voice; roots that stand up out of the floor where a strike lands; a sweep's warning that fills from the side it starts at; thorns that grow and three lamps that count the special's waves; an ending of its own. Bosses remember their last attack and weigh the next by distance (`COMBAT.bossRepeat`). His weak point opens less often (49 % of the fight to 40 %, measured by the project's robot); his health did not change. New: line strikes (`GroundStrike.width`), `render/bosses/`, `audio/bossVoices.ts`, `npm run probe:bosses`, `e2e/boss-tour.mjs`.
+
+**Changed on purpose:** expectations in `forest.test.ts` about which attacks open the cage, because the design changed.
+
+**Verified:** type check clean; 1,596 unit tests (10 opt-in skipped); benchmark 12/12; draw budget on Low (53 of 180) and Medium (71 of 195) in his third phase; soak over 18 floor visits with no growth; the keyboard flow (22 checks); a full autopilot run (8/8); his fight measured before and after (`npm run probe:bosses`) and filmed.
+
+**Not verified:** no sound has been heard by a person; no real player has fought him; a real GPU.
+
 ## 2026-12-26 — Movement overhaul: polish
 
 **Status: Implemented, awaiting the owner's play.** The owner approved the bosses. Spec: `docs/character-movement/POLISH.md`.

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { glowMat, mesh, rig, track, type ModelRig } from '../models';
 import { bump, fade, finish, hide, hinge, leaf, loft, near, stand, strand, tone } from './anatomy';
-import { blob, Hand, join, noise3, plate, put, rock, sculpted, surface, type Paint, type Pieces, type Vec3 } from '../sculpt';
+import { blob, Hand, join, noise3, plate, put, rock, sculpted, surface, turned, type Paint, type Pieces, type Vec3 } from '../sculpt';
 
 /**
  * The Forest's sculpted creatures (docs/visual-overhaul/ART_DIRECTION_2.md §6): Thornling, Sporecaster, Barkhide and
@@ -382,6 +382,11 @@ export function barkhide(color: number, accent: number): ModelRig {
 
 // ---------------------------------------------------------------- Thornveil
 
+/** Where the three lamps hang from his crown. */
+export const LAMPS: readonly Vec3[] = [[-1.95, 4.12, 0.28], [-1.02, 4.55, 0.3], [1.14, 3.95, 0.58]];
+/** What grows on him grows out from here. */
+const GROWTH: Vec3 = [0, 3.35, -0.1];
+
 /** Thornveil's pivots, relative to its body: the heart, the hinge of a cage door and a shoulder (x is mirrored). */
 const HEART: Vec3 = [0, 1.95, 0.45];
 const CAGE: Vec3 = [0.62, 1.95, 0.45];
@@ -500,6 +505,12 @@ function wardenPieces(color: number, accent: number): Pieces {
   branch([[0.66, 4.5, 0], [0.86, 4.44, 0.36], [1.16, 4.62, 0.56]], [0.07, 0.05, 0.008]);
   for (const [from, len, w] of [[[-1.1, 4.6, -0.08], 0.75, 0.09], [[-1.48, 4.72, -0.06], 0.5, 0.075], [[0.8, 4.5, -0.1], 0.55, 0.08], [[-0.62, 4.5, 0.02], 0.4, 0.06]] as Array<[Vec3, number, number]>) tongue(from, [0.03, 0, -0.04], len, w, Math.round(len * 100));
 
+  // Three travelers' lamps hang from the crown: rope, cap and base here, the glass is its own light.
+  for (const [x, y, z] of LAMPS) {
+    branch([[x, y + 0.62, z], [x + 0.02, y + 0.4, z], [x, y + 0.2, z]], [0.022, 0.018, 0.018], 3, 3);
+    parts.push(put(finish(turned([[0.17, 0.14], [0.2, 0.17], [0.07, 0.26], [0, 0.32]], 6), 0x6a5a38, 40), [x, y, z]), put(finish(turned([[0, -0.26], [0.19, -0.23], [0.17, -0.17]], 6), 0x5a4c30, 40), [x, y, z]));
+  }
+
   // Eyes, deep in the mask.
   const lit = join([-1, 1].map((s) => put(finish(leaf([0.07 * s, 0.045, 0.24], [0.27 * s, 0.13, 0.14], 0.12, [0.2 * s, 0, 1], 0, 0.3), 0xffffff), HEAD, [tilt, 0, 0])));
 
@@ -557,6 +568,17 @@ function wardenPieces(color: number, accent: number): Pieces {
     crawl.push(finish(strand([path[2], at(1.0 + len * 0.72, bend * 1.6, 0.2), at(1.0 + len * 0.86, bend * 2.1, 0.0)], [0.07, 0.05, 0.006], { sides: 4, rings: 3 }), fade(wood, deep, () => 0.3), 40));
   }
   out.tendrils = join(crawl);
+  out.lamp = finish(turned([[0, -0.18], [0.13, -0.16], [0.155, -0.02], [0.13, 0.12], [0, 0.16]], 6), 0xffffff);
+
+  // What grows on him from phase 2 on: a second crown of thorns, and spines through the mantle.
+  const grown: THREE.BufferGeometry[] = [];
+  const spine = (from: Vec3, by: Vec3, w: number, seed: number) => grown.push(finish(strand([from, [from[0] + by[0] * 0.45, from[1] + by[1] * 0.6, from[2] + by[2] * 0.45], [from[0] + by[0], from[1] + by[1], from[2] + by[2]]], [w, w * 0.8, 0.006],
+    { sides: 5, rings: 4, flute: 0.2, twist: 0.3, seed }), fade(wood, tipped, near(from, Math.hypot(...by))), 40));
+  for (const s of [-1, 1]) {
+    for (const [x, y, z, l] of [[0.75, 0.05, 0.15, 0.95], [1.05, -0.05, -0.1, 1.15], [0.85, 0.02, -0.5, 1.1], [0.45, 0.1, -0.6, 1.2]]) spine([x * s, y, z], [l * 0.62 * s * (z < -0.4 ? 0.5 : 1), l * 0.75, z < -0.2 ? -l * 0.55 : l * 0.1], 0.11, 60 + Math.round(x * 9) + s);
+  }
+  for (let i = 0; i < 7; i++) { const a = Math.PI * (0.08 + i * 0.14); spine([Math.cos(a) * 0.4, 0.9 + Math.sin(a) * 0.1, -0.08], [Math.cos(a) * 0.62, 0.28 + Math.sin(a) * 0.34, -0.3], 0.075, 70 + i); }
+  out.growth = join(grown);
   return out;
 }
 
@@ -582,5 +604,15 @@ export function warden(color: number, accent: number): ModelRig {
     hinge(r, `arm${side}`, [SHOULDER[0] * s, SHOULDER[1], SHOULDER[2]], g[`arm${side}`], flesh);
   }
   hinge(r, 'tendrils', [0, 0, 0], g.tendrils, flesh);
+  hinge(r, 'growth', GROWTH, g.growth, flesh);
+  // The three glasses are one draw: a lamp that goes out shrinks to nothing (bosses/thornveilPose.ts).
+  const light = glowMat(0xffc56a, 2.6), lamps = new THREE.InstancedMesh(g.lamp, light, LAMPS.length);
+  track(r, light);
+  LAMPS.forEach((at, i) => lamps.setMatrixAt(i, new THREE.Matrix4().makeTranslation(...at)));
+  lamps.frustumCulled = false;
+  r.parts.lamps = lamps;
+  r.body.add(lamps);
+  // Neither the heart in its cage nor the inner thorns draw his silhouette: no dark shell for them.
+  heart.userData.noOutline = lamps.userData.noOutline = r.parts.growth.children[0].userData.noOutline = true;
   return r;
 }

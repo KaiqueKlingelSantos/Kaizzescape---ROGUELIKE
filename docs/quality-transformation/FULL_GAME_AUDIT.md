@@ -247,6 +247,8 @@ O que preservar: velocidade plena em 0,07 s; lançar nunca trava o movimento; im
 
 ### CMB-5 · MÉDIO · Movimento desenhado a 60 passos em telas mais rápidas
 
+**Implementado em `10eeb7d`** (`docs/character-movement/POLISH.md`); falta ver numa tela rápida de verdade.
+
 - **Descrição:** Não há interpolação entre passos da simulação.
 - **Evidência:** `src/app/main.ts:1015-1052`: a sobra de tempo não chega à tela. Lido no código; não vi em tela de 144 Hz.
 - **Arquivos:** `src/app/main.ts`, `src/render/entities.ts`

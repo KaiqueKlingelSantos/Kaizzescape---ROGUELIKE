@@ -31,6 +31,12 @@ export class AudioBinder {
         if (!e.by) a.explosion(e.radius, e.element);
         else if (e.radius >= THREAT_BURST_FROM) a.threat('burst', matterOf(e.by), e.radius);
       }),
+      ev.on('enemyAttack', (e) => {
+        const boss = world.actorById(e.actorId);
+        if (boss?.ai && boss.def?.archetype === 'boss') a.bossWarns(boss.def.id, e.kind as AttackKind, boss.ai.timer);
+      }),
+      ev.on('lineStrike', (e) => a.threat('burst', matterOf(e.by), e.width * 1.5)),
+      ev.on('lantern', (e) => a.bossCounts('enemy.warden', e.left)),
       ev.on('enemyStrike', (e) => {
         const how = STRIKE_SOUND[e.kind];
         if (how === 'beam') a.threatBeam(matterOf(e.by), e.duration);
@@ -43,7 +49,7 @@ export class AudioBinder {
       }),
       ev.on('reaction', (e) => a.reaction(e.id)),
       ev.on('synergy', (e) => a.synergy(e.id)),
-      ev.on('kill', (e) => a.kill(e.elite, e.boss)),
+      ev.on('kill', (e) => a.kill(e.elite, e.boss, e.enemyId)),
       ev.on('playerDash', () => a.dash()),
       ev.on('playerStrike', (e) => a.strike(e.hits)),
       ev.on('pickup', (e) => a.pickup(e.kind)),
@@ -63,7 +69,7 @@ export class AudioBinder {
       ev.on('roomLocked', () => a.doors(true)),
       ev.on('roomCleared', () => { a.doors(false); a.roomCleared(); }),
       ev.on('bossIntro', () => a.bossIntro()),
-      ev.on('bossPhase', (e) => { if (e.phase > 1) a.bossPhase(); }),
+      ev.on('bossPhase', (e) => { if (e.phase > 1) a.bossPhase(world.actors.find((x) => x.alive && x.def?.archetype === 'boss')?.def!.id, e.phase); }),
       ev.on('noMana', () => a.noMana()),
       // The Void rift's wall has its own tear; every other secret wall plays the secret chord.
       ev.on('secretRevealed', () => (world.floor.rift ? a.echoCue('rift') : a.secret())),

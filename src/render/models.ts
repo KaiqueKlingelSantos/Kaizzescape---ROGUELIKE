@@ -65,6 +65,7 @@ export const ENEMY_OUTLINE = new THREE.MeshBasicMaterial({ color: 0x07060c, side
  * against any floor color. Returns the shell scale for a piece, or 0 when it gets none.
  */
 export function outlineScale(m: THREE.Mesh, thickness = 0.07): number {
+  if (m.userData.noOutline) return 0;
   const geo = m.geometry;
   // Flat or double-sided meshes (wings, capes) have no "inside": a back-face shell would show as a solid black copy.
   const mat0 = Array.isArray(m.material) ? m.material[0] : m.material;

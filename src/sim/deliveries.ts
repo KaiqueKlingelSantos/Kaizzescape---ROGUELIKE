@@ -2,7 +2,7 @@ import { FEEL, COMBAT, LOOM } from '../data/balance';
 import type { ElementId } from '../data/elements';
 import { applyDamage } from '../combat/damage';
 import type { CastNode } from '../magic/compiler';
-import { canReach, moveActor, rayFreeDistance, distToSegment } from './motion';
+import { canReach, moveActor, rayFreeDistance, distToSegment, touchesStrip } from './motion';
 import { commandedFoe, leaveLines, returnCurrent, swallowShots } from './synergies';
 import { hitPropsCircle, hitPropsSegment } from './props';
 import { TEAM_ENEMY, TEAM_PLAYER, type AreaZone, type BeamSegment, type DamagePacket, type Orbital, type Projectile } from './types';
@@ -384,10 +384,23 @@ function updateStrikes(world: World, dt: number): void {
     s.timer -= dt;
     if (s.timer > 0) continue;
     world.strikes.splice(i, 1);
-    world.events.emit('explosion', { x: s.x, y: s.y, radius: s.radius, color: 0xb6ff4a, element: s.element, enemy: true, by: s.by });
-    world.events.emit('shake', { trauma: 0.2 });
-    hitPropsCircle(world, s.x, s.y, s.radius, s.damage, s.element ? [s.element] : [], s.x, s.y);
-    for (const t of world.queryEnemiesOfTeam(s.team, s.x, s.y, s.radius)) {
+    const strip = s.angle !== undefined;
+    const x1 = strip ? s.x + Math.cos(s.angle!) * s.radius : s.x;
+    const y1 = strip ? s.y + Math.sin(s.angle!) * s.radius : s.y;
+    if (strip) {
+      world.events.emit('lineStrike', { x: s.x, y: s.y, angle: s.angle!, length: s.radius, width: s.width!, by: s.by ?? '' });
+      hitPropsSegment(world, s.x, s.y, x1, y1, s.width! / 2, s.damage, s.element ? [s.element] : []);
+    } else {
+      world.events.emit('explosion', { x: s.x, y: s.y, radius: s.radius, color: 0xb6ff4a, element: s.element, enemy: true, by: s.by });
+      hitPropsCircle(world, s.x, s.y, s.radius, s.damage, s.element ? [s.element] : [], s.x, s.y);
+    }
+    world.events.emit('shake', { trauma: s.group ? 0.1 : 0.2 });
+    for (const t of world.queryEnemiesOfTeam(s.team, s.x, s.y, s.radius + (strip ? s.width! : 0))) {
+      if (strip && !touchesStrip(t.x, t.y, t.radius, s.x, s.y, s.angle!, s.radius, s.width!)) continue;
+      if (s.group && t === world.player) {
+        if (world.strikeGroup === s.group) continue;
+        world.strikeGroup = s.group;
+      }
       applyDamage(world, t, { amount: s.damage, elements: s.element ? [s.element] : [], potency: 1, critChance: 0, critMul: 1, sourceTeam: s.team, sourceX: s.x, sourceY: s.y, knockback: 6, lifesteal: 0, chillBonus: 0, root: false, flags: s.flags ?? 0, weave: null });
     }
   }

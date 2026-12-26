@@ -7,10 +7,11 @@ import { addBubble, drawGlyphs, raiseWax, segmentDistance, startRingWaves, tiles
 import { landCut, landSever, onArchivistRead, onEchoCast, planRootwall, raiseRootwall, recordMark, severAvailable, startEchoReplay, startReel, startSever } from './bossRules';
 import { explode } from './deliveries';
 import { damageMulOf, imposedElement, isFleeing, playerHeld, ruleState, spendCharges, startLatch, stealEchoes } from './enemyRules';
-import { canReach, hasLineOfSight, moveActor, slideAlongWalls } from './motion';
+import { canReach, hasLineOfSight, moveActor, slideAlongWalls, touchesStrip } from './motion';
 import { hitPropsArc, hitPropsCircle, hitPropsSegment, shatterPropsAround } from './props';
 import { DMG_NO_STATUS, TEAM_ENEMY, type Actor, type AIState } from './types';
 import type { World } from './world';
+import { startLanterns, startRootHunt } from './rootAttacks';
 import { length } from '../core/math';
 
 /**
@@ -223,10 +224,12 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
     if (!reached && SHELTERED_KINDS.has(atk.kind)) continue;
     if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive' || atk.kind === 'beamSweep' || atk.kind === 'charge' || atk.kind === 'prism' || atk.kind === 'bubble') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
     OPTIONS[n] = atk;
-    WEIGHTS[n] = atk.weight;
+    WEIGHTS[n] = atk.weight * (d > COMBAT.bossFar ? atk.far ?? 1 : d < COMBAT.bossNear ? atk.near ?? 1 : 1);
     n++;
   }
   if (n === 0) return;
+  // A boss with another blow ready seldom repeats its last one (the Wax Twins' fire and the Echo's copies included).
+  if (n > 1 && isBoss(a)) for (let i = 0; i < n; i++) if (OPTIONS[i].id === ai.last) WEIGHTS[i] *= COMBAT.bossRepeat;
   const atk = OPTIONS[world.rngAi.weightedIndex(WEIGHTS, n)];
   if (!tryAcquireToken(world, atk)) return;
   ai.tokenHeld = atk.token !== 'none';
@@ -237,6 +240,7 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
   const p = world.player;
   if (!continuing) ai.chainLeft = (atk.chain ?? 1) - 1;
   ai.attack = atk;
+  ai.last = atk.id;
   // Your Echo sets the copied element before any strike or packet of this cast is made.
   if (atk.mimic && a.def?.boss?.rules === 'echo') onEchoCast(world, a);
   ai.state = 'windup';
@@ -273,7 +277,19 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
     case 'slam':
     case 'explode': world.events.emit('telegraph', { ...base, kind: 'circle', radius: atk.radius }); break;
     case 'vineSweep':
-    case 'beamSweep': world.events.emit('telegraph', { ...base, kind: 'cone', radius: atk.radius, arcDeg: atk.arcDeg, actorId: 0 }); break;
+    case 'beamSweep':
+      ai.sweep = atk.kind === 'vineSweep' && world.rngAi.next() < 0.5 ? -1 : 1;
+      world.events.emit('telegraph', { ...base, kind: 'cone', radius: atk.radius, arcDeg: atk.arcDeg, actorId: 0, sweep: ai.sweep });
+      break;
+    case 'bough':
+      // It falls from him through where the player stood, up to its length or the first wall.
+      ai.reach = rayReach(world, a.x, a.y, ang, atk.radius);
+      world.events.emit('telegraph', { ...base, actorId: 0, kind: 'line', radius: ai.reach, width: atk.width! });
+      break;
+    case 'lanterns':
+      world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 0.8 });
+      startLanterns(world, a, atk, ai.timer);
+      break;
     case 'rootSlam':
       // A grimoire read calls its strikes when the read ends (an interrupted read calls none).
       if (!atk.grimoire) scheduleRootSlams(world, a, atk, ai.timer);
@@ -490,6 +506,17 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       landCut(world, a, atk, x1, y1);
       break;
     }
+    case 'bough': {
+      const x1 = a.x + ai.dirX * ai.reach;
+      const y1 = a.y + ai.dirY * ai.reach;
+      const p = world.player;
+      if (p.alive && touchesStrip(p.x, p.y, p.radius, a.x, a.y, baseAngle, ai.reach, atk.width!)) applyDamage(world, p, enemyPacket(a, atk));
+      hitPropsSegment(world, a.x, a.y, x1, y1, atk.width! / 2, atk.damage, []);
+      world.events.emit('lineStrike', { x: a.x, y: a.y, angle: baseAngle, length: ai.reach, width: atk.width!, by: a.def!.id });
+      world.events.emit('shake', { trauma: 0.35 });
+      break;
+    }
+    case 'rootHunt': startRootHunt(world, a, atk); break;
     case 'sever': landSever(world, a); break;
     case 'mend': mend(world, a, atk); break;
     case 'rootwall': raiseRootwall(world, a, atk); break;
@@ -528,7 +555,7 @@ function implodePull(world: World, a: Actor, dt: number): void {
 }
 
 /** Distance along a ray from the actor before a solid tile (beams stop at walls). */
-function rayReach(world: World, x: number, y: number, ang: number, max: number): number {
+export function rayReach(world: World, x: number, y: number, ang: number, max: number): number {
   const cx = Math.cos(ang);
   const cy = Math.sin(ang);
   for (let d = 0.3; d < max; d += 0.3) if (world.map.solidAt(x + cx * d, y + cy * d)) return d;
@@ -683,8 +710,7 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
     case 'vineSweep':
     case 'beamSweep': {
       const progress = 1 - Math.max(0, ai.timer) / atk.active;
-      const start = Math.atan2(ai.dirY, ai.dirX) - (atk.arcDeg * Math.PI) / 360;
-      ai.emitAngle = start + progress * ((atk.arcDeg * Math.PI) / 180);
+      ai.emitAngle = Math.atan2(ai.dirY, ai.dirX) + ai.sweep * (progress - 0.5) * ((atk.arcDeg * Math.PI) / 180);
       // Beams stop at walls and obstacles; vines sweep over them (unchanged Thornveil rule).
       const reach = atk.kind === 'beamSweep' ? rayReach(world, a.x, a.y, ai.emitAngle, atk.radius) : atk.radius;
       if ((world.tick & 1) === 0) {

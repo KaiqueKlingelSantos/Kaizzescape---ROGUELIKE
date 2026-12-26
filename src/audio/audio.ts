@@ -1,3 +1,4 @@
+import { BOSS_VOICES } from './bossVoices';
 import { THREAT_BEAMS, THREAT_SOUNDS } from './threatSounds';
 import type { Matter } from '../data/threatVfx';
 import { BLAST_SOUNDS, GATHER, type Voices } from './blastSounds';
@@ -6,6 +7,7 @@ import type { PropMaterial } from '../data/props';
 import type { ElementId } from '../data/elements';
 import { BLAST } from '../data/blastVfx';
 import type { DeliveryKind } from '../data/sigils';
+import type { AttackKind } from '../data/enemies';
 
 /**
  * Procedural audio (WebAudio, no third-party samples): synthesized SFX with per-sound voice limits
@@ -296,6 +298,17 @@ export class AudioEngine {
     else s[what](this.voicesOfSpells);
   }
 
+  /** A boss gathers itself for `seconds` before a blow: its own voice, over the danger beep every enemy shares. */
+  bossWarns(id: string, kind: AttackKind, seconds: number): void {
+    const warn = BOSS_VOICES[id]?.warn[kind];
+    if (warn && this.allow(`bossvoice:${kind}`, 2, 0.2, seconds)) warn(this.voicesOfSpells, seconds);
+  }
+
+  /** A step of a boss's special attack: how many are left. */
+  bossCounts(id: string, left: number): void {
+    if (this.allow('bosscount', 2, 0.1, 0.6)) BOSS_VOICES[id]?.count?.(this.voicesOfSpells, left);
+  }
+
   /** A beam that turns for `seconds`. */
   threatBeam(matter: Matter, seconds: number): void {
     if (this.allow('threat:beam', 2, 0.2, seconds)) THREAT_BEAMS[matter]?.(this.voicesOfSpells, seconds);
@@ -352,10 +365,11 @@ export class AudioEngine {
     }
   }
 
-  kill(elite: boolean, boss: boolean): void {
+  kill(elite: boolean, boss: boolean, id = ''): void {
     if (boss) {
       // A boss pair falls on the same tick: one death knell, not two stacked.
       if (!this.allow('bossKill', 1, 0.5, 2.2)) return;
+      BOSS_VOICES[id]?.fall(this.voicesOfSpells);
       this.hiss(this.sfxBus, 2.2, { gain: 0.25, type: 'lowpass', freq: 2000, endFreq: 80 });
       for (let i = 0; i < 4; i++) this.tone(this.sfxBus, 55 * (i + 1), 2, { wave: 'sawtooth', gain: 0.06, filter: 600, delay: i * 0.05 });
       return;
@@ -503,7 +517,8 @@ export class AudioEngine {
     this.hiss(this.sfxBus, 2, { gain: 0.08, type: 'lowpass', freq: 300, attack: 0.8 });
   }
 
-  bossPhase(): void {
+  bossPhase(id = '', phase = 2): void {
+    BOSS_VOICES[id]?.phase(this.voicesOfSpells, phase);
     this.hiss(this.sfxBus, 1.2, { gain: 0.22, type: 'bandpass', freq: 300, endFreq: 1200, q: 0.8, attack: 0.05 });
     this.tone(this.sfxBus, 73, 1.2, { wave: 'sawtooth', gain: 0.14, filter: 700, endFreq: 49 });
   }

@@ -51,6 +51,11 @@ export const COMBAT = {
   freezeImmunity: 3,
   /** Shortest warning of a boss attack that phase 3 has sped up (an attack that is already shorter keeps its own). */
   bossMinTelegraph: 0.6,
+  /** A boss that has another blow ready rarely repeats its last one: that one's weight is cut to this share. */
+  bossRepeat: 0.2,
+  /** Distances (m) beyond and within which an attack's `far` and `near` factors count. */
+  bossFar: 6.5,
+  bossNear: 4.5,
   shockArcTargets: 2,
   shockArcRange: 4.2,
   shockArcDamage: 0.45,
@@ -258,6 +263,16 @@ export const BOSS_RULES = {
      * withers first), never within `doorClearance` tiles of a door. A patch hurts and slows the player as the biome hazard.
      */
     trail: { spacing: 0.9, radius: 0.7, life: 4, max: 24, doorClearance: 3 },
+    /**
+     * Hunting root: `count` eruptions `step` m apart, one every `every` s, each warned `warn` s. The furrow turns toward the
+     * player by at most `turnDeg` a step. From phase `twinPhase` on two of them leave `spreadDeg` to either side.
+     */
+    hunt: { count: 11, step: 1.3, every: 0.17, warn: 0.6, turnDeg: 13, twinPhase: 2, spreadDeg: 38 },
+    /**
+     * The last lantern: `waves` waves of `spokes` strips, the first warned `first` s, the next ones `every` s, each turned half
+     * a gap from the one before. The first comes `after` s after he tears free.
+     */
+    lanterns: { waves: 3, spokes: 8, first: 1.3, every: 1.0, after: 4 },
   },
   morvane: {
     /** Impacts remembered for the phase-3 echo (oldest dropped first). */

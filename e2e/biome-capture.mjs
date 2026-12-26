@@ -195,7 +195,7 @@ async function forestScenes(browser) {
   };
   await boss(1, 'wallWarn', '24-rootwall-warn', 'Rootwall telegraph: one line, a 3-tile gap');
   await boss(1, 'wall', '25-rootwall', 'Rootwall standing (gnarled roots, 7 s)');
-  await boss(2, 'cage', '26-cage-open', 'Cage open on the heart while it casts (Thorn Ring windup)');
+  await boss(2, 'cage', '26-cage-open', 'Cage open on the heart while it casts (the brood is called)');
   await boss(3, 'trail', '27-thorn-trail', 'Phase 3: uprooted, a trail of thorn patches');
 }
 

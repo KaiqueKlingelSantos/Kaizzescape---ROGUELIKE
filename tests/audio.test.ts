@@ -3,6 +3,9 @@ import { MATTERS } from '../src/data/threatVfx';
 import { ELEMENT_IDS } from '../src/data/elements';
 import { SYNERGIES } from '../src/data/synergies';
 import { AudioEngine } from '../src/audio/audio';
+import type { Voices } from '../src/audio/blastSounds';
+import { BOSS_VOICES } from '../src/audio/bossVoices';
+import { getEnemy } from '../src/data/enemies';
 
 // Regression (KZS-022): event-driven sounds that skip voice limiting called tone()/hiss() on a null
 // AudioContext. A player who never clicked or pressed a key (gamepad only) crashed on the first
@@ -25,6 +28,7 @@ describe('AudioEngine before unlock', () => {
       for (const s of SYNERGIES) a.synergy(s.id);
       for (const e of [null, ...ELEMENT_IDS]) a.explosion(2.2, e);
       for (const m of MATTERS) { for (const what of ['swing', 'loose', 'burst'] as const) a.threat(what, m); a.threatBeam(m, 1); }
+      for (const id in BOSS_VOICES) { a.bossWarns(id, 'swipe', 1); a.bossPhase(id, 2); a.kill(false, true, id); a.bossCounts(id, 1); }
       a.gather(1, 'fire');
       a.noMana();
       a.ui('confirm');
@@ -35,5 +39,31 @@ describe('AudioEngine before unlock', () => {
       for (const k of ['rift', 'dash', 'hesitate'] as const) a.echoCue(k);
       for (const k of ['mendStart', 'mendHeal', 'mendSnuff', 'rootRise', 'rootWither', 'cageOpen', 'uproot'] as const) a.forestCue(k);
     }).not.toThrow();
+  });
+});
+
+describe('boss voices (docs/enemy-boss-overhaul)', () => {
+  /** What a voice plays, without an audio device: [starts, ends, gain] of every sound. */
+  const heard = (play: (v: Voices) => void): Array<[number, number, number]> => {
+    const out: Array<[number, number, number]> = [];
+    const put = (dur: number, o: { gain?: number; delay?: number } = {}): void => { out.push([o.delay ?? 0, (o.delay ?? 0) + dur, o.gain ?? 0.1]); };
+    play({ tone: (_f, dur, o) => put(dur, o), hiss: (dur, o) => put(dur, o) });
+    return out;
+  };
+
+  it.each(Object.keys(BOSS_VOICES))('%s warns of each of its blows in its own way, over by the time it lands', (id) => {
+    const kinds = [...new Set(getEnemy(id).attacks.map((a) => a.kind))], said = new Set<string>();
+    for (const kind of kinds) {
+      const warn = BOSS_VOICES[id].warn[kind];
+      expect(warn, kind).toBeDefined();
+      const sounds = heard((v) => warn!(v, 1));
+      expect(sounds.length, kind).toBeGreaterThan(0);
+      // A warning may ring on, but nothing new begins once the blow has landed; and it never buries the danger beep.
+      for (const [from, , gain] of sounds) { expect(from, kind).toBeLessThan(1); expect(gain, kind).toBeLessThanOrEqual(0.36); }
+      said.add(JSON.stringify(sounds));
+    }
+    expect(said.size).toBe(kinds.length);
+    expect(heard((v) => BOSS_VOICES[id].fall(v)).length).toBeGreaterThan(3);
+    expect(heard((v) => BOSS_VOICES[id].phase(v, 2)).length).toBeGreaterThan(1);
   });
 });

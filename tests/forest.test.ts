@@ -314,16 +314,18 @@ describe('Thornveil, the Rootbound Warden (C8 redesign)', () => {
     return false;
   }
 
-  it('has the C8 attack pool: Bloom Spiral gone, casts open the cage, melee keeps it shut', () => {
+  // Since docs/enemy-boss-overhaul/THORNVEIL.md: three new attacks, and the heart shows in fewer of them.
+  it('has its attack pool: Bloom Spiral gone, three casts open the cage, the fallen bough bares the heart', () => {
     const phases = Object.fromEntries(wardenDef.attacks.map((a) => [a.id, a.phases]));
     expect(phases).toEqual({
       'atk.root_slam': [1, 2, 3], 'atk.thorn_ring': [1, 2, 3], 'atk.warden_swipe': [1, 2, 3], 'atk.rootwall': [1, 2],
-      'atk.call_brood': [2, 3], 'atk.vine_sweep': [2], 'atk.thorn_spiral': [2, 3],
+      'atk.call_brood': [2, 3], 'atk.vine_sweep': [2, 3], 'atk.thorn_spiral': [2, 3],
+      'atk.root_hunt': [1, 2, 3], 'atk.bough_fall': [1, 2, 3], 'atk.last_lantern': [3],
     });
     expect(wardenDef.attacks.some((a) => a.id === 'atk.bloom_spiral' || a.projectile?.element === 'fire')).toBe(false);
     const casts = wardenDef.attacks.filter((a) => a.cageOpen).map((a) => a.id).sort();
-    expect(casts).toEqual(['atk.call_brood', 'atk.rootwall', 'atk.thorn_ring', 'atk.thorn_spiral']);
-    expect(wardenDef.attacks.some((a) => a.exposesCore)).toBe(false);
+    expect(casts).toEqual(['atk.call_brood', 'atk.last_lantern', 'atk.thorn_spiral']);
+    expect(wardenDef.attacks.filter((a) => a.exposesCore).map((a) => a.id)).toEqual(['atk.bough_fall', 'atk.last_lantern']);
     for (const atk of wardenDef.attacks) if (atk.damage > 0) expect(atk.telegraph, atk.id).toBeGreaterThanOrEqual(0.6);
     expect(wardenDef.attacks.find((a) => a.id === 'atk.rootwall')!.telegraph).toBe(1.2);
   });
@@ -354,12 +356,12 @@ describe('Thornveil, the Rootbound Warden (C8 redesign)', () => {
       }
       return { exposedAll, exposedAny, shutAtRecover };
     };
-    for (const [phase, id] of [[1, 'atk.thorn_ring'], [1, 'atk.rootwall'], [2, 'atk.call_brood'], [2, 'atk.thorn_spiral']] as const) {
+    for (const [phase, id] of [[2, 'atk.call_brood'], [2, 'atk.thorn_spiral']] as const) {
       const r = watch(phase, id, false);
       expect(r.exposedAll, id).toBe(true);
       expect(r.shutAtRecover, id).toBe(true);
     }
-    for (const [phase, id] of [[1, 'atk.warden_swipe'], [1, 'atk.root_slam'], [2, 'atk.vine_sweep']] as const) {
+    for (const [phase, id] of [[1, 'atk.warden_swipe'], [1, 'atk.root_slam'], [1, 'atk.thorn_ring'], [1, 'atk.rootwall'], [2, 'atk.vine_sweep']] as const) {
       expect(watch(phase, id, true).exposedAny, id).toBe(false);
     }
   });

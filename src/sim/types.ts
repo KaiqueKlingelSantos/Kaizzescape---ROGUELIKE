@@ -41,6 +41,9 @@ export interface AIState {
   strafeSign: number;
   strafeTimer: number;
   hitDone: boolean;
+  /** Id of the last attack begun (bosses avoid repeating it), and the way the current sweep turns (1 or -1). */
+  last: string;
+  sweep: 1 | -1;
   tokenHeld: boolean;
   telegraphId: number;
   repeatsLeft: number;
@@ -466,6 +469,11 @@ export interface GroundStrike {
   telegraphId: number;
   /** Definition id of the enemy that called it (its look and sound). */
   by?: string;
+  /** A straight strip instead of a circle: it runs `radius` m from (x, y) along `angle`, `width` m across. */
+  angle?: number;
+  width?: number;
+  /** Strikes of one blow: together they hit the player at most once. */
+  group?: number;
   /** Damage flags of the hit (DMG_NO_STATUS: Your Echo's copied element deals its damage type only). */
   flags?: number;
 }
@@ -530,6 +538,8 @@ export interface TelegraphShape {
   actorId: number;
   /** A support telegraph (the Lantern Stag's Mend ring): drawn in the caster's accent, never in the threat colors. */
   support?: boolean;
+  /** A cone swept by a beam or a vine: it starts at the edge −sweep × arc/2 and turns this way (1 or -1). */
+  sweep?: 1 | -1;
   /** Walls stop this attack: the shape is drawn only where it can reach. */
   sheltered?: boolean;
 }
@@ -704,6 +714,10 @@ export interface SimEvents {
   /** Thornveil's Rootwall rose (`raised`, with the tiles that rose now) or withered. */
   rootwall: { actorId: number; tiles: number[]; raised: boolean };
   /** Thornveil tore its roots free (phase 3). */
+  /** A straight blow landed: `length` m from (x, y) along `angle`, `width` m across. */
+  lineStrike: { x: number; y: number; angle: number; length: number; width: number; by: string };
+  /** Thornveil's last lantern: lights still burning (all of them as he plants himself). */
+  lantern: { actorId: number; left: number };
   uproot: { actorId: number; x: number; y: number };
   /** A root patch of Thornveil's trail burst up (`raised`) or withered. */
   rootPatch: { id: number; x: number; y: number; radius: number; raised: boolean };

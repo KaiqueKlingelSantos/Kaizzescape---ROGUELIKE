@@ -33,6 +33,8 @@ export interface BossPoses {
 export interface BossPresence extends CreatureGait, BossPoses {
   /** While it winds up it turns this many times faster. */
   aim: number;
+  /** Its own ending: how long it takes (s) and the share of it the body stays whole. Without one, FEEDBACK.death.bossDissolve. */
+  end?: { time: number; hold: number };
   /** `L` and `R` move a pair of loose hands (m) instead of turning arms. */
   hands?: boolean;
 }
@@ -63,9 +65,17 @@ export const BOSS_PRESENCE: Readonly<Record<string, BossPresence>> = {
     stance: [{ lean: 0.04 }, { lean: 0.09, y: 0.04, ...arms(-0.08, 0.1) }, { lean: 0.13, y: 0.42, ...arms(-0.16, 0.18) }],
     rise: { lean: -0.2, y: 0.16, ...arms(-0.9, 0.75) },
     down: { lean: 0.3, side: 0.08, y: -0.18, ...arms(0.35, 0.1) },
+    // Goes to its knees with all three lamps lit, and only then lets go.
+    end: { time: 1.6, hold: 0.5 },
     acts: {
       // Both hands go up, and the ground answers when they come down.
       rootSlam: [{ lean: -0.17, y: 0.12, ...arms(-1.35, 0.25) }, { lean: 0.27, y: -0.12, ...arms(-0.25, 0.05) }],
+      // On his knees, one arm in the ground to the shoulder: what he sends comes up somewhere else.
+      rootHunt: [{ lean: 0.1, side: -0.14, twist: 0.3, y: -0.1, R: [-1.1, 0, 0.5], L: [0.3, 0, -0.25] }, { lean: 0.32, side: 0.14, twist: -0.32, y: -0.28, R: [0.12, 0, 0.12], L: [0.55, 0, -0.55] }],
+      // The right arm hauls a bough up behind him and throws it down.
+      bough: [{ lean: -0.2, y: 0.14, twist: 0.3, R: [-2.3, 0, 0.35], L: [0.25, 0, -0.4] }, { lean: 0.3, y: -0.16, twist: -0.25, R: [-0.55, 0, 0.1], L: [0.4, 0, -0.5] }],
+      // Stands like the tree he was, arms wide over everything he keeps.
+      lanterns: [{ lean: -0.13, y: 0.24, ...arms(-0.55, 1.25) }, { lean: -0.05, y: 0.12, ...arms(-0.25, 1.4) }],
       // Folds over its heart, and bursts.
       radial: [{ lean: 0.2, y: -0.14, ...arms(-0.35, -0.35) }, { lean: -0.16, y: 0.12, ...arms(-0.35, 0.95) }],
       swipe: [{ lean: -0.05, side: -0.08, twist: 0.5, R: [0.35, 0, 1.0], L: [-0.3, 0, 0] }, { lean: 0.17, side: 0.08, twist: -0.5, R: [-0.95, 0, -0.25], L: [0.35, 0, -0.35] }],

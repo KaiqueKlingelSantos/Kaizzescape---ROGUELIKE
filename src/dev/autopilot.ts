@@ -1,5 +1,5 @@
 import { pathsOf } from '../data/sigilPaths';
-import { hasLineOfSight } from '../sim/motion';
+import { hasLineOfSight, touchesStrip } from '../sim/motion';
 import { crownGuarded } from '../sim/bossRules';
 import { FlowField } from '../sim/flowField';
 import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
@@ -143,6 +143,16 @@ export class Autopilot {
       if (dash) inp.dashPressed = true;
     };
     for (const s of w.strikes) {
+      if (s.angle !== undefined) {
+        // A strip: out by its nearer side.
+        if (!touchesStrip(p.x, p.y, p.radius + 0.25, s.x, s.y, s.angle, s.radius, s.width!)) continue;
+        const nx = -Math.sin(s.angle), ny = Math.cos(s.angle);
+        const side = (p.x - s.x) * nx + (p.y - s.y) * ny >= 0 ? 1 : -1;
+        inp.moveX = nx * side;
+        inp.moveY = ny * side;
+        inp.dashPressed = s.timer < 0.25;
+        return;
+      }
       if (Math.hypot(s.x - p.x, s.y - p.y) > s.radius + p.radius + 0.3) continue;
       away(s.x, s.y, false, s.timer < 0.3);
       return;
@@ -164,9 +174,9 @@ export class Autopilot {
     }
     for (const a of w.actors) {
       if (!a.alive || a.team !== TEAM_ENEMY || a.ai?.state !== 'windup' || !a.ai.attack) continue;
-      const reach = a.ai.attack.kind === 'radial' || a.ai.attack.kind === 'volley' ? 0 : a.ai.attack.radius + a.radius + 0.6;
+      const reach = a.ai.attack.kind === 'radial' || a.ai.attack.kind === 'volley' || a.ai.attack.kind === 'lanterns' || a.ai.attack.kind === 'rootHunt' ? 0 : a.ai.attack.radius + a.radius + 0.6;
       if (Math.hypot(a.x - p.x, a.y - p.y) > reach) continue;
-      away(a.x, a.y, a.ai.attack.kind === 'lunge' || a.ai.attack.kind === 'dive', a.ai.timer < 0.25);
+      away(a.x, a.y, a.ai.attack.kind === 'lunge' || a.ai.attack.kind === 'dive' || a.ai.attack.kind === 'bough', a.ai.timer < 0.25);
       return;
     }
   }

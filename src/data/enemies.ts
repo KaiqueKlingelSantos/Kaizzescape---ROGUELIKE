@@ -13,17 +13,18 @@ export type Archetype = 'melee' | 'ranged' | 'assassin' | 'tank' | 'summoner' | 
  * `bubble` forms a time bubble at the player's position; `cut` slashes a straight line through the player that can
  * leave a chasm; `sever` cuts one Loom slot the player picks (the Unraveler); `mend` heals wounded allies around the
  * caster when its windup ends and can be interrupted (Lantern Stag, sim/enemyAI.ts); `rootwall` raises a line of roots
- * across the arena through its center with one gap (Thornveil, sim/bossRules.ts).
+ * across the arena through its center with one gap (Thornveil, sim/bossRules.ts); `bough` fells a limb along a straight
+ * strip; `rootHunt` sends a furrow of eruptions after the player and `lanterns` waves of root spokes (Thornveil, sim/rootAttacks.ts).
  */
 export type AttackKind =
   | 'swipe' | 'lunge' | 'volley' | 'slam' | 'summon' | 'dive' | 'explode' | 'radial' | 'spiral' | 'rootSlam' | 'vineSweep'
   | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay' | 'charge' | 'prism' | 'glyph' | 'implode' | 'bubble' | 'cut' | 'sever'
-  | 'reel' | 'mend' | 'rootwall';
+  | 'reel' | 'mend' | 'rootwall' | 'bough' | 'rootHunt' | 'lanterns';
 /** Attacks of a body at arm's length: a wall in between stops them, and none is begun through one (docs/specs/FAIR_COMBAT.md §2). */
 export const SHELTERED_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>(['swipe', 'slam', 'implode', 'explode']);
 /** Attacks that cross the room from their owner: begun outside the screen, they get a mark at its edge (FAIR_COMBAT.md §3). */
 export const TRAVELLING_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>([
-  'volley', 'lunge', 'dive', 'charge', 'beamSweep', 'vineSweep', 'prism', 'cut', 'radial', 'spiral', 'ringWave',
+  'volley', 'lunge', 'dive', 'charge', 'beamSweep', 'vineSweep', 'prism', 'cut', 'radial', 'spiral', 'ringWave', 'bough', 'rootHunt', 'lanterns',
 ]);
 export type TokenType = 'melee' | 'ranged' | 'none';
 export type EnemyShape =
@@ -100,11 +101,16 @@ export interface AttackDef {
   recovery: number;
   cooldown: number;
   damage: number;
-  /** Swipe reach, slam/explosion radius, lunge distance. */
+  /** Swipe reach, slam/explosion radius, lunge distance, a bough's length. */
   radius: number;
+  /** Full width of a `bough`'s strip (m). */
+  width?: number;
   arcDeg: number;
   token: TokenType;
   weight: number;
+  /** Bosses: the weight's factor when the player is farther than `COMBAT.bossFar` m, and nearer than `COMBAT.bossNear` m. */
+  far?: number;
+  near?: number;
   projectile?: ProjectileSpec;
   summonId?: string;
   summonCount?: number;
@@ -249,14 +255,18 @@ export const ENEMIES: EnemyDef[] = [
     cost: 0, gold: 120, color: 0x3b2a1c, accent: 0x9dff5c, flying: false, preferredRange: [3, 8], knockbackResist: 1,
     boss: { rules: 'warden', uproot: { phase: 3, speed: 3.2, preferredRange: [0, 3], stride: 1.6 } },
     attacks: [
-      // Melee attacks keep its cage shut; casts (cageOpen) open it from windup to the end of their active time (spec C8).
-      { id: 'atk.root_slam', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 4.5, damage: 20, radius: 2.2, arcDeg: 0, token: 'none', weight: 3, repeats: 3, phases: [1, 2, 3] },
-      { id: 'atk.thorn_ring', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 0.8, active: 0.1, recovery: 1.0, cooldown: 5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3], cageOpen: true,
+      // The brood, the spiral and the lanterns open its cage from windup to the end of their active time; the fallen bough, while it lies.
+      { id: 'atk.root_slam', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 4.5, damage: 20, radius: 2.2, arcDeg: 0, token: 'none', weight: 2, repeats: 3, phases: [1, 2, 3] },
+      { id: 'atk.root_hunt', kind: 'rootHunt', minRange: 3, maxRange: 22, telegraph: 0.8, active: 0.15, recovery: 0.7, cooldown: 6.5, damage: 14, radius: 1.25, arcDeg: 0, token: 'none', weight: 2, far: 2, near: 0.5, phases: [1, 2, 3] },
+      { id: 'atk.bough_fall', kind: 'bough', minRange: 2.5, maxRange: 10, telegraph: 1.0, active: 0.12, recovery: 1.3, cooldown: 6, damage: 21, radius: 9, width: 1.8, arcDeg: 0, token: 'none', weight: 3, near: 0.5, phases: [1, 2, 3], exposesCore: true },
+      { id: 'atk.thorn_ring', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 0.8, active: 0.1, recovery: 1.0, cooldown: 5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3],
         projectile: { speed: 6.5, radius: 0.38, count: 18, spreadDeg: 360, life: 4, color: 0xb6ff4a, element: 'nature' } },
-      { id: 'atk.warden_swipe', kind: 'swipe', minRange: 0, maxRange: 4.2, telegraph: 0.7, active: 0.15, recovery: 0.8, cooldown: 2.5, damage: 22, radius: 4.4, arcDeg: 140, token: 'none', weight: 3, phases: [1, 2, 3] },
-      { id: 'atk.rootwall', kind: 'rootwall', minRange: 0, maxRange: 30, telegraph: 1.2, active: 0.1, recovery: 0.9, cooldown: 9, damage: 12, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2], cageOpen: true, strikeElement: 'nature' },
+      { id: 'atk.warden_swipe', kind: 'swipe', minRange: 0, maxRange: 4.2, telegraph: 0.7, active: 0.15, recovery: 0.8, cooldown: 2.5, damage: 22, radius: 4.4, arcDeg: 140, token: 'none', weight: 3, near: 1.5, phases: [1, 2, 3] },
+      { id: 'atk.rootwall', kind: 'rootwall', minRange: 0, maxRange: 30, telegraph: 1.2, active: 0.1, recovery: 0.9, cooldown: 9, damage: 12, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2], strikeElement: 'nature' },
       { id: 'atk.call_brood', kind: 'summon', minRange: 0, maxRange: 22, telegraph: 1.1, active: 0.1, recovery: 1.0, cooldown: 11, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2, summonId: 'enemy.bramblebomb', summonCount: 3, phases: [2, 3], cageOpen: true },
-      { id: 'atk.vine_sweep', kind: 'vineSweep', minRange: 0, maxRange: 22, telegraph: 1.0, active: 1.6, recovery: 1.0, cooldown: 8, damage: 16, radius: 13, arcDeg: 180, token: 'none', weight: 2, phases: [2] },
+      { id: 'atk.vine_sweep', kind: 'vineSweep', minRange: 0, maxRange: 22, telegraph: 1.0, active: 1.6, recovery: 1.0, cooldown: 8, damage: 16, radius: 13, arcDeg: 180, token: 'none', weight: 2, phases: [2, 3] },
+      // The climax of phase 3 (docs/enemy-boss-overhaul/THORNVEIL.md): 2.4 s of warning at the phase's speed, the heart bare to the end of its rest.
+      { id: 'atk.last_lantern', kind: 'lanterns', minRange: 0, maxRange: 30, telegraph: 2.8, active: 2.1, recovery: 2.2, cooldown: 18, damage: 18, radius: 13, width: 1.2, arcDeg: 0, token: 'none', weight: 12, phases: [3], cageOpen: true, exposesCore: true },
       { id: 'atk.thorn_spiral', kind: 'spiral', minRange: 0, maxRange: 22, telegraph: 0.9, active: 3, recovery: 1.0, cooldown: 9, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], cageOpen: true,
         projectile: { speed: 6, radius: 0.34, count: 4, spreadDeg: 360, life: 4.5, color: 0xc6ff5a, element: 'nature', spin: 0.12 } },
     ],

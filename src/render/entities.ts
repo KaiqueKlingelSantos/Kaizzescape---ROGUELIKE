@@ -27,8 +27,9 @@ import type { ParticleSystem } from './particles';
 import { FLINCH } from '../data/blastVfx';
 import { attackSquash, breath, castPose, flashLeft, flinchCurve, flinchStrength, impactSquash, leanAngle, leanAxes, volumeScale, type LeanAxes, type SquashScale } from './procAnim';
 import { ECHO_POSES, gaitOf, type BossPresence } from '../data/bossPresence';
-import { BossPoser, type ActInput } from './bossPoser';
+import { BossPoser, deathFade, type ActInput } from './bossPoser';
 import { CreatureMotion, type MotionInput } from './creatureMotion';
+import { poseThornveil } from './bosses/thornveilPose';
 import { disposeRig, disposeTree } from './dispose';
 
 /** Thornveil's cage halves swing this far open (rad); the stag's lantern stays dim this long after an interrupt (s). */
@@ -74,6 +75,10 @@ interface ActorView {
   rallyRing: THREE.Mesh | null;
   /** Shield lowering (0 raised, 1 lowered) and the gear's turn (eased so they never snap). */
   guardDown: number;
+  /** Thornveil: how far his thorns are out, his lamps still burning and each lamp's light. */
+  grown: number;
+  lamps: number;
+  lampLight: Float32Array;
   gearSpeed: number;
   /**
    * C8: Thornveil's cage opening (0–1, eased), the Lantern Stag's lantern sputter (s left
@@ -87,6 +92,8 @@ interface ActorView {
   deathColor: number;
   /** Death pop (art bible §8.2): dissolve length, the killing blow's direction (unit, or 0) and the scale at death. */
   deathTime: number;
+  /** Share of it the body stays whole (a boss's own ending). */
+  deathHold: number;
   lurchX: number;
   lurchY: number;
   deathScale: number;
@@ -243,6 +250,12 @@ export class EntityView {
   /** Status icons over the health bars. */
   private readonly pips = new StatusPips();
 
+  /** Thornveil's lamps: `left` of the three still burn (the last lantern's countdown). */
+  lanterns(actorId: number, left: number): void {
+    const v = this.actors.get(actorId);
+    if (v) v.lamps = left;
+  }
+
   private create(a: Actor, world: World): ActorView {
     const isPlayer = a.id === world.player.id;
     const echo = a.def?.shape === 'echo', authored = isPlayer || echo ? this.heroBody(a) : null;
@@ -285,7 +298,7 @@ export class EntityView {
       rallyRing = new THREE.Mesh(this.rallyGeo, new THREE.MeshBasicMaterial({ color: a.def.accent, transparent: true, opacity: 0.28, depthWrite: false }));
       this.group.add(rallyRing);
     }
-    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, gearSpeed: 0.6, cage: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
+    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, grown: 0.3, lamps: 3, lampLight: new Float32Array(3), gearSpeed: 0.6, cage: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, deathHold: 0, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
       accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, blowX: 0, blowY: 0, blow: 0, blowT: 99, blowColor: 0xffffff, dazed: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
       animator: authored ? new HeroAnimator(authored, a.id, { gait: GAITS[this.heroTemplate!.entry.hero], hover: HOVERS[this.heroTemplate!.entry.hero] }) : null,
       poser: authored && echo ? new BossPoser(ECHO_POSES) : null, lastAct: '',
@@ -397,7 +410,9 @@ export class EntityView {
   onKill(actorId: number, color: number, dirX = 0, dirY = 0, tier: DeathTier = 'kill'): void {
     const v = this.actors.get(actorId);
     if (!v) return;
-    v.deathTime = tier === 'bossKill' ? FEEDBACK.death.bossDissolve : ACTOR_LOOK.dissolve.deathTime;
+    const end = tier === 'bossKill' ? (v.motion?.gait as Partial<BossPresence> | undefined)?.end : undefined;
+    v.deathTime = end?.time ?? (tier === 'bossKill' ? FEEDBACK.death.bossDissolve : ACTOR_LOOK.dissolve.deathTime);
+    v.deathHold = end?.hold ?? 0;
     v.dying = v.deathTime;
     v.deathColor = color;
     v.lurchX = dirX;
@@ -495,7 +510,7 @@ export class EntityView {
         v.rig.root.position.x += v.lurchX * lurch;
         v.rig.root.position.z += v.lurchY * lurch;
         v.rig.root.scale.setScalar(v.deathScale * (1 + FEEDBACK.death.swell * deathSwell(since)));
-        v.uniforms.uKzsDissolve.value = own ? Math.pow(1 - k, OWN_FADE) : 1 - k;
+        v.uniforms.uKzsDissolve.value = own ? Math.pow(1 - k, OWN_FADE) : deathFade(1 - k, v.deathHold);
         v.uniforms.uKzsDissolveColor.value.setHex(v.deathColor);
         if (v.dying <= 0) this.remove(v);
       }
@@ -746,6 +761,7 @@ export class EntityView {
       rig.parts.cageL.rotation.y = -v.cage * CAGE_OPEN;
       rig.parts.cageR.rotation.y = v.cage * CAGE_OPEN;
     }
+    if (rig.parts.growth) poseThornveil(rig, v, a.alive, a.phase, ai, dt, flash > 0);
     // Lantern Stag (C8): the lantern sways as it walks, brightens through a Mend's windup and sputters when a Mend is
     // interrupted (dims for a moment; the sparks come from worldView).
     if (rig.parts.lantern && rig.parts.lanternLight) {

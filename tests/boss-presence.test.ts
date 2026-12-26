@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { BOSS_PRESENCE, gaitOf, type BossPose } from '../src/data/bossPresence';
 import { ENEMIES, type AttackDef, type EnemyDef } from '../src/data/enemies';
 import { CreatureMotion, type MotionInput } from '../src/render/creatureMotion';
+import { FEEDBACK } from '../src/data/artDirection';
+import { ROOMS } from '../src/data/balance';
+import { deathFade } from '../src/render/bossPoser';
 import { disposeRig } from '../src/render/dispose';
 import { buildEnemy, type ModelRig } from '../src/render/models';
 
@@ -39,6 +42,25 @@ const flat = (p: BossPose): number[] => [p.lean ?? 0, p.side ?? 0, p.twist ?? 0,
 const far = (a: ArrayLike<number>, b: ArrayLike<number>): number => { let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2; return Math.sqrt(s); };
 
 describe('a boss', () => {
+  it('falls for as long as its own ending says, and is gone before the way out opens', () => {
+    for (const def of BOSSES) {
+      const end = BOSS_PRESENCE[def.id].end;
+      if (!end) continue;
+      expect(end.time, def.id).toBeGreaterThan(FEEDBACK.death.bossDissolve);
+      expect(end.time, def.id).toBeLessThanOrEqual(ROOMS.bossPortalDelay);
+      expect(deathFade(0, end.hold), def.id).toBe(0);
+      expect(deathFade(end.hold, end.hold), def.id).toBe(0);
+      expect(deathFade(1, end.hold), def.id).toBe(1);
+      // It kneels while it is still whole.
+      const b = make(def), p = BOSS_PRESENCE[def.id];
+      go(b, 1);
+      b.in.act!.state = 'dead';
+      go(b, end.time * end.hold);
+      expect(far(b.motion.poser!.at, flat(p.down).map((v, i) => v + flat(p.stance[0])[i])), def.id).toBeLessThan(0.25);
+    }
+    expect(BOSS_PRESENCE['enemy.warden'].end).toBeDefined();
+  });
+
   it('has a pose of its own for each blow', () => {
     for (const def of BOSSES) {
       const p = BOSS_PRESENCE[def.id];

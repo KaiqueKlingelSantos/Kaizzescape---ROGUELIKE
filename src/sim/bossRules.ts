@@ -107,6 +107,8 @@ function thornRing(world: World, room: Room, width: number): void {
 /** Thornveil tears its roots free: from now on locomotion uses BossConfig.uproot and it trails root patches. */
 function uproot(world: World, boss: Actor): void {
   ruleState(boss).trailSet = false;
+  // His climax waits until the player has met him loose.
+  boss.ai?.cooldowns.set('atk.last_lantern', world.time + ROOMS.bossTransition + BOSS_RULES.warden.lanterns.after);
   world.events.emit('uproot', { actorId: boss.id, x: boss.x, y: boss.y });
 }
 

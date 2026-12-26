@@ -4,6 +4,7 @@
  *
  *   node e2e/boss-tour.mjs --out <folder> --biome forgotten_forest [--boss enemy.warden] --shots 1:root_slam,3:thorn_ring
  *     [--dist dist] [--port N] [--every 8] [--frames 180] [--quality high] [--scale 1] [--away 6] [--walk]
+ *     [--skip 60] [--clip x,y,w,h] [--zoom 1.6]
  *
  * A shot is `phase:attack`; `phase:!phase` films the change into that phase, `3:!kill` the fall.
  */
@@ -22,6 +23,9 @@ const PORT = Number(arg('port', 4395));
 const EVERY = Number(arg('every', 8));
 const FRAMES = Number(arg('frames', 180));
 const WHO = arg('boss', '');
+/** Frames after the warning starts before the first still, and a `x,y,w,h` crop. */
+const SKIP = Number(arg('skip', 0));
+const CLIP = arg('clip', '').split(',').map(Number);
 mkdirSync(OUT, { recursive: true });
 
 const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock', '--outDir', path.resolve(arg('dist', path.join(root, 'dist')))], { cwd: root, stdio: 'ignore' });
@@ -45,6 +49,7 @@ for (const shot of arg('shots', '1:root_slam').split(',')) {
   await stage('freeze', true);
   await stage('quality', arg('quality', 'high'));
   await stage('setGod', true);
+  if (arg('zoom')) await stage('zoom', Number(arg('zoom')));
   await stage('boss', change ? Math.max(1, phase - 1) : Number(phase));
   await stage('script', {});
   // Only the chosen attack is ever ready; the hero stands `away` meters off. All in the page: one call a still.
@@ -83,9 +88,10 @@ for (const shot of arg('shots', '1:root_slam').split(',')) {
     if (what === '!kill') w.killActor(b); else { b.hp = b.maxHp * (b.phase === 1 ? 0.66 : 0.33); w.rooms.beginBossPhase(b); }
   }, attack);
   let still = 0;
+  if (SKIP) await page.evaluate(([n, who]) => { for (let i = 0; i < n; i++) { window.only('', who); window.__kzs.stage.step(1); } }, [SKIP, WHO]);
   for (let f = 0; f < FRAMES; f += EVERY) {
     await page.evaluate(() => { window.__kzs.stage.look?.(); return new Promise((r) => requestAnimationFrame(r)); });
-    await page.screenshot({ path: path.join(OUT, `${name}-${String(still++).padStart(3, '0')}.png`) });
+    await page.screenshot({ path: path.join(OUT, `${name}-${String(still++).padStart(3, '0')}.png`), ...(CLIP.length === 4 ? { clip: { x: CLIP[0], y: CLIP[1], width: CLIP[2], height: CLIP[3] } } : {}) });
     await page.evaluate(([n, f, who, walk]) => {
       for (let i = 0; i < n; i++) {
         window.only('', who);

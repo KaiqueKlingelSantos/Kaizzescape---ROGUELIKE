@@ -150,6 +150,13 @@ export function shelteredReach(map: TileMap, x: number, y: number, radius: numbe
 }
 
 /** Distance from a point to a beam segment. */
+/** Whether a body of radius `r` touches the strip that runs `length` m from (x, y) along `angle`, `width` m across: the rectangle its warning draws. */
+export function touchesStrip(px: number, py: number, r: number, x: number, y: number, angle: number, length: number, width: number): boolean {
+  const c = Math.cos(angle), s = Math.sin(angle), dx = px - x, dy = py - y;
+  const along = dx * c + dy * s;
+  return along >= -r && along <= length + r && Math.abs(dy * c - dx * s) <= width / 2 + r;
+}
+
 export function distToSegment(px: number, py: number, s: BeamSegment): number {
   const vx = s.x1 - s.x0;
   const vy = s.y1 - s.y0;

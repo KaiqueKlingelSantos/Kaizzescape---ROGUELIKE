@@ -541,7 +541,7 @@ export class Stage {
       this.seconds(2.5);
       return boss.id;
     }
-    const id = action === 'cage' ? 'atk.thorn_ring' : 'atk.rootwall';
+    const id = action === 'cage' ? 'atk.call_brood' : 'atk.rootwall';
     only(boss, id);
     until(() => winding(boss, id), 900, `Thornveil did not start ${id}`);
     if (action === 'cage') { this.seconds(0.45); return boss.id; }

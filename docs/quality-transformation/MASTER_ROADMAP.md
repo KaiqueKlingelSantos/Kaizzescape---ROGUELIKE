@@ -49,7 +49,7 @@ Um mundo por vez, na ordem das Costuras: encontros (ENM-1, ENM-4), formas de sal
 > **ENM-1 não espera a Fase 4 inteira.** É o maior ganho isolado de diversão. Recomendo adiantar a tabela de encontros das Catacumbas para o fim da Fase 2 como piloto. Ela muda o balanceamento, por isso depende do seu sim e de medições antes e depois.
 
 ## Fase 5 — Polimento
-CMB-3, CMB-5, CMB-6, ART-5, AUD-5, UX-7, UX-8, UX-9, STB-4, STB-5, PRF-4, PRF-5, ENG-2.
+CMB-3, CMB-5 (implementado, falta ver em tela rápida), CMB-6, ART-5, AUD-5, UX-7, UX-8, UX-9, STB-4, STB-5, PRF-4, PRF-5, ENG-2.
 **Aprovação:** lista zerada ou recusada por você, item a item.
 
 ## Fase 6 — Playtest

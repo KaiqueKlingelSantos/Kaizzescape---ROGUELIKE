@@ -717,7 +717,7 @@ export class RoomDirector {
   }
 
   /** Removes hostile projectiles, ring waves and pending ground strikes (phase changes and boss death). */
-  private clearEnemyThreats(): void {
+  clearEnemyThreats(): void {
     const w = this.world;
     for (const pr of w.projectiles) if (pr.active && pr.team === TEAM_ENEMY) w.killProjectile(pr);
     for (const s of w.strikes) w.events.emit('telegraphCancel', { id: s.telegraphId });

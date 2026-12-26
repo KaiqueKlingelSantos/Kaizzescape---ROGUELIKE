@@ -1,0 +1,13 @@
+Thornveil, the Rootbound Warden · 8/8 won in 240 s · 50 s a fight (16 / 18 / 17 by phase)
+  20.3 attacks a minute, 1 % repeat the one before · core open 40 % · resting 43 % · walking 11 % · longest quiet 1.7 s
+    root_slam          16 % of attacks  hits 0.14 each     8 damage a fight
+    root_hunt          14 % of attacks  hits 0.00 each     0 damage a fight
+    bough_fall         17 % of attacks  hits 0.04 each     3 damage a fight
+    thorn_ring         12 % of attacks  hits 0.19 each     4 damage a fight
+    warden_swipe        4 % of attacks  hits 0.00 each     0 damage a fight
+    rootwall           10 % of attacks  hits 0.14 each     3 damage a fight
+    call_brood          4 % of attacks  hits 0.00 each     0 damage a fight
+    vine_sweep          4 % of attacks  hits 0.83 each    10 damage a fight
+    last_lantern        7 % of attacks  hits 0.00 each     0 damage a fight
+    thorn_spiral       11 % of attacks  hits 0.13 each     2 damage a fight
+    (others, ground)  166 hits, 104 damage a fight

@@ -10,7 +10,7 @@ const CREATURES: Array<{ id: string; parts: string[]; top: number; maxTriangles:
   { id: 'enemy.thornling', parts: [], top: 1.15, maxTriangles: 2500, maxMeshes: 5 },
   { id: 'enemy.sporecaster', parts: ['cap'], top: 1.5, maxTriangles: 3000, maxMeshes: 6 },
   { id: 'enemy.barkhide', parts: ['armL', 'armR'], top: 2.05, maxTriangles: 4500, maxMeshes: 11 },
-  { id: 'enemy.warden', parts: ['core', 'coreMat', 'cageL', 'cageR', 'armL', 'armR', 'tendrils'], top: 4.9, maxTriangles: 14000, maxMeshes: 16 },
+  { id: 'enemy.warden', parts: ['core', 'coreMat', 'cageL', 'cageR', 'armL', 'armR', 'tendrils', 'growth', 'lamps'], top: 4.9, maxTriangles: 16000, maxMeshes: 16 },
 ];
 
 const build = (id: string): ModelRig => { const d = getEnemy(id); return buildEnemy(d.shape, d.color, d.accent); };
@@ -23,7 +23,12 @@ function bounds(r: ModelRig, under: THREE.Object3D = r.root): THREE.Box3 {
   for (const m of meshes(under)) {
     if (r.outlines.includes(m)) continue;
     const p = m.geometry.getAttribute('position');
-    for (let i = 0; i < p.count; i++) box.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld));
+    // A repeated piece counts at each of its places.
+    const many = m instanceof THREE.InstancedMesh ? m : null, at = new THREE.Matrix4();
+    for (let k = 0; k < (many?.count ?? 1); k++) {
+      many?.getMatrixAt(k, at);
+      for (let i = 0; i < p.count; i++) box.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(at).applyMatrix4(m.matrixWorld));
+    }
   }
   return box;
 }

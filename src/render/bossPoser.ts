@@ -21,6 +21,9 @@ const DRAW = [420, 34], STRIKE = [2200, 74], SETTLE = [70, 13], RISE = [110, 17]
 
 const smooth = (k: number): number => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
 
+/** How far gone a dying boss is at `k` (0–1) of its ending: whole while it goes down (`hold`), then it dissolves. */
+export const deathFade = (k: number, hold: number): number => Math.min(1, Math.max(0, (k - hold) / (1 - hold)));
+
 function add(p: BossPose, k: number, out: Float64Array): void {
   out[0] += (p.lean ?? 0) * k;
   out[1] += (p.side ?? 0) * k;
