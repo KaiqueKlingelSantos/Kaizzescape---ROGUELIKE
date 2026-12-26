@@ -15,6 +15,7 @@ import {
 import { cancelTelegraphs, releaseToken } from './enemyAI';
 import { ruleState } from './enemyRules';
 import { DMG_DOT, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket, type EchoEntry, type EchoState, type Shelf } from './types';
+import { isTwin } from './twins';
 import type { World } from './world';
 
 /**
@@ -710,10 +711,6 @@ export function startEchoReplay(world: World, a: Actor, atk: AttackDef): void {
 }
 
 // ------------------------------------------------------------------ Wax Twins
-function isTwin(a: Actor): boolean {
-  return a.def?.boss?.rules === 'waxTwins';
-}
-
 /**
  * A Wax Twin at 0 HP is put out instead of dying: it goes dormant (inert, immune) and relights after the
  * snuff window, unless its partner is already out, in which case both are extinguished for good.
@@ -778,7 +775,7 @@ function updateTwin(world: World, a: Actor, dt: number): void {
       tiles.push(y * map.width + x);
     }
   }
-  warnThenHazard(world, room, tiles, BOSS_RULES.waxTwins.puddleWarn);
+  warnThenHazard(world, room, tiles, BOSS_RULES.waxTwins.puddleWarn, () => a.alive);
 }
 
 export function updateBossRules(world: World, dt: number): void {

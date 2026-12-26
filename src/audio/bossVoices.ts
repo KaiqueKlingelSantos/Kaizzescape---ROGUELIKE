@@ -77,6 +77,24 @@ export function hemoraRain(v: Voices, seconds: number): void {
   v.hiss(seconds * 1.4, { gain: 0.05, type: 'bandpass', freq: 620, endFreq: 540, q: 0.8, attack: seconds * 0.4 });
 }
 
+/** Air drawn over a flame. */
+const breath = (v: Voices, s: number, gain: number, from: number, to: number): void => v.hiss(s, { gain, type: 'bandpass', freq: from, endFreq: to, q: 0.8, attack: s * 0.75 });
+/** A wick spitting: `n` small dry snaps over `s` seconds, never evenly. */
+const crackle = (v: Voices, s: number, n: number, gain: number): void => {
+  for (let i = 0; i < n; i++) v.hiss(0.03, { gain: gain * (i % 2 ? 0.7 : 1), type: 'highpass', freq: 2600 + (i % 3) * 700, delay: (s * 0.85 * (i + 0.35 * (i % 2))) / n });
+};
+/** Thick bubbles rising through wax: each a short note that slides up. */
+const bubbles = (v: Voices, s: number, n: number, gain: number): void => {
+  for (let i = 0; i < n; i++) { const f = 92 + ((i * 37) % 61); v.tone(f, 0.12, { gain, endFreq: f * 1.9, delay: (s * 0.85 * (i + 0.3 * (i % 2))) / n, attack: 0.03 }); }
+};
+const goOut = (v: Voices, f: number, delay: number): void => { v.tone(f, 1.9, { wave: 'triangle', gain: 0.07, endFreq: f * 1.5, delay, attack: 0.1 }); v.tone(f * 2, 1.7, { gain: 0.03, endFreq: f * 3, delay, attack: 0.4 }); };
+/** Fire runs along a wall of wax: it catches, and climbs until it bursts. */
+export function waxCatches(v: Voices, seconds: number): void {
+  crackle(v, seconds, 9, 0.09);
+  breath(v, seconds, 0.12, 700, 2400);
+  v.tone(147, seconds, { gain: 0.06, endFreq: 330, attack: seconds * 0.85 });
+}
+
 export const BOSS_VOICES: Readonly<Record<string, BossVoice>> = {
   'enemy.warden': {
     warn: {
@@ -131,6 +149,27 @@ export const BOSS_VOICES: Readonly<Record<string, BossVoice>> = {
       v.tone(294, 4, { gain: 0.05, delay: 0.75, attack: 0.004 });
       v.hiss(2.8, { gain: 0.16, type: 'lowpass', freq: 900, endFreq: 80, delay: 0.3, attack: 0.4 });
     },
+  },
+  // Two voices a fifth apart: breath and crackle, and slow wet weight.
+  'enemy.wax_ember': {
+    warn: {
+      beamSweep: (v, s) => { breath(v, s, 0.13, 500, 2600); v.tone(294, s, { gain: 0.035, endFreq: 440, attack: s * 0.8 }); },
+      volley: (v, s) => { breath(v, s * 0.6, 0.07, 900, 1900); crackle(v, s, 4, 0.06); },
+      // She draws in all the air there is.
+      vigil: (v, s) => { breath(v, s, 0.17, 260, 3200); for (const [i, r] of [1, 1.5, 2].entries()) v.tone(196 * r, s, { wave: 'triangle', gain: 0.035, endFreq: 220 * r, delay: i * s * 0.2, attack: s * 0.6 }); },
+    },
+    phase(v, phase) { breath(v, 1.2, 0.18, 400, 2200); for (const f of phase === 2 ? [147, 220] : [196, 294]) v.tone(f, 1.5, { wave: 'triangle', gain: 0.06, endFreq: f * 1.06, attack: 0.3 }); },
+    fall: (v) => { goOut(v, 294, 0); goOut(v, 196, 0.02); breath(v, 1.5, 0.12, 1800, 200); },
+  },
+  'enemy.wax_tallow': {
+    warn: {
+      slam: (v, s) => { bubbles(v, s, 4, 0.09); v.tone(98, s, { gain: 0.09, endFreq: 131, attack: s * 0.7 }); },
+      wall: (v, s) => { bubbles(v, s * 0.7, 3, 0.06); v.hiss(s, { gain: 0.09, type: 'lowpass', freq: 240, endFreq: 620, attack: s * 0.6 }); },
+      surge: (v, s) => { bubbles(v, s, 7, 0.08); v.tone(131, s, { gain: 0.1, endFreq: 49, attack: s * 0.2 }); },
+      channel: (v, s) => { for (const [i, f] of [98, 147].entries()) v.tone(f, s * 0.75, { wave: 'triangle', gain: 0.08, endFreq: f * 1.3, delay: i * s * 0.2, attack: s * 0.4 }); v.hiss(s, { gain: 0.08, type: 'lowpass', freq: 200, endFreq: 760, attack: s * 0.7 }); },
+    },
+    phase(v, phase) { bubbles(v, 1.2, 8, 0.09); v.tone(phase === 2 ? 73.5 : 98, 1.6, { gain: 0.12, endFreq: phase === 2 ? 69 : 92, attack: 0.2 }); },
+    fall: (v) => { goOut(v, 196, 0.02); goOut(v, 294, 0); bubbles(v, 1.2, 5, 0.06); },
   },
   'enemy.hemora': {
     warn: {

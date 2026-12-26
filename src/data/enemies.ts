@@ -24,12 +24,13 @@ export type AttackKind =
   | 'swipe' | 'lunge' | 'volley' | 'slam' | 'summon' | 'dive' | 'explode' | 'radial' | 'spiral' | 'rootSlam' | 'vineSweep'
   | 'beamSweep' | 'ringWave' | 'wall' | 'echoReplay' | 'charge' | 'prism' | 'glyph' | 'implode' | 'bubble' | 'cut' | 'sever'
   | 'reel' | 'mend' | 'rootwall' | 'bough' | 'rootHunt' | 'lanterns' | 'bellThrow' | 'resonance' | 'hush'
-  | 'guard' | 'crescents' | 'bloodRain' | 'watches';
+  | 'guard' | 'crescents' | 'bloodRain' | 'watches'
+  | 'channel' | 'surge' | 'vigil';
 /** Attacks of a body at arm's length: a wall in between stops them, and none is begun through one (docs/specs/FAIR_COMBAT.md §2). */
 export const SHELTERED_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>(['swipe', 'slam', 'implode', 'explode']);
 /** Attacks that cross the room from their owner: begun outside the screen, they get a mark at its edge (FAIR_COMBAT.md §3). */
 export const TRAVELLING_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>([
-  'volley', 'lunge', 'dive', 'charge', 'beamSweep', 'vineSweep', 'prism', 'cut', 'radial', 'spiral', 'ringWave', 'bough', 'rootHunt', 'lanterns', 'bellThrow', 'resonance', 'hush', 'crescents', 'bloodRain',
+  'volley', 'lunge', 'dive', 'charge', 'beamSweep', 'vineSweep', 'prism', 'cut', 'radial', 'spiral', 'ringWave', 'bough', 'rootHunt', 'lanterns', 'bellThrow', 'resonance', 'hush', 'crescents', 'bloodRain', 'vigil',
 ]);
 export type TokenType = 'melee' | 'ranged' | 'none';
 export type EnemyShape =
@@ -345,22 +346,28 @@ export const ENEMIES: EnemyDef[] = [
   {
     id: 'enemy.wax_ember', name: 'Ember, the Red Wick', archetype: 'boss', shape: 'waxTwin',
     hp: 900, speed: 2.2, radius: 0.9, height: 2.7, poise: 200, armor: 0, resist: { fire: 0.7, ice: -0.4 },
-    cost: 0, gold: 60, color: 0x8a3b22, accent: 0xff8a3a, flying: false, preferredRange: [3, 6.5], knockbackResist: 0.9,
+    cost: 0, gold: 60, color: 0x8a3b22, accent: 0xff8a3a, flying: false, preferredRange: [4, 7.5], knockbackResist: 0.9,
     boss: { rules: 'waxTwins', title: 'The Wax Twins', titleId: 'boss.wax_twins', pair: 'enemy.wax_tallow' },
     attacks: [
       { id: 'atk.fire_jet', kind: 'beamSweep', minRange: 0, maxRange: 6.5, telegraph: 0.75, active: 1.0, recovery: 0.9, cooldown: 3.6, damage: 12, radius: 6.5, arcDeg: 80, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true, strikeElement: 'fire' },
       { id: 'atk.ember_spit', kind: 'volley', minRange: 2, maxRange: 12, telegraph: 0.6, active: 0.1, recovery: 0.6, cooldown: 2.8, damage: 8, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3],
         projectile: { speed: 8, radius: 0.3, count: 3, spreadDeg: 14, life: 2.2, color: 0xff8a3a, element: 'fire' } },
+      // The jet comes right round once, from the far side of her; only Tallow's wax hides the player (src/sim/twins.ts).
+      { id: 'atk.candle_turn', kind: 'vigil', minRange: 0, maxRange: 14, telegraph: 1.6, active: 5, recovery: 1.6, cooldown: 13, damage: 14, radius: 12, arcDeg: 360, token: 'none', weight: 5, phases: [3], exposesCore: true, strikeElement: 'fire' },
     ],
   },
   {
     id: 'enemy.wax_tallow', name: 'Tallow, the Pale Wick', archetype: 'boss', shape: 'waxTwin',
     hp: 900, speed: 2.0, radius: 0.9, height: 2.7, poise: 200, armor: 0.05, resist: { fire: 0.4, ice: -0.4 },
-    cost: 0, gold: 60, color: 0x9a8a68, accent: 0xfff0c0, flying: false, preferredRange: [3, 7], knockbackResist: 0.9,
+    cost: 0, gold: 60, color: 0x9a8a68, accent: 0xfff0c0, flying: false, preferredRange: [1.5, 4], knockbackResist: 0.9,
     boss: { rules: 'waxTwins', title: 'The Wax Twins', titleId: 'boss.wax_twins', pair: 'enemy.wax_ember' },
     attacks: [
       { id: 'atk.wax_wall', kind: 'wall', minRange: 1.5, maxRange: 10, telegraph: 0.9, active: 0.1, recovery: 1.0, cooldown: 6, damage: 0, radius: 7, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3] },
-      { id: 'atk.tallow_slam', kind: 'slam', minRange: 0, maxRange: 2.6, telegraph: 0.85, active: 0.1, recovery: 1.0, cooldown: 3, damage: 16, radius: 2.6, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3], exposesCore: true },
+      { id: 'atk.tallow_slam', kind: 'slam', minRange: 0, maxRange: 2.6, telegraph: 0.85, active: 0.1, recovery: 1.0, cooldown: 3, damage: 16, radius: 2.6, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3] },
+      // She sinks, slides to where the player stood and rises there, heavy.
+      { id: 'atk.tallow_surge', kind: 'surge', minRange: 3, maxRange: 10, telegraph: 1.0, active: 0.5, recovery: 1.2, cooldown: 5, damage: 18, radius: 2.3, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true },
+      // A wall on either side of the player, for his sister to breathe down.
+      { id: 'atk.wax_channel', kind: 'channel', minRange: 1.5, maxRange: 12, telegraph: 1.1, active: 0.1, recovery: 0.9, cooldown: 10, damage: 0, radius: 6, arcDeg: 0, token: 'none', weight: 5, phases: [2] },
     ],
   },
   // ---------------------------------------------------------------- Crimson Citadel (content step C5)

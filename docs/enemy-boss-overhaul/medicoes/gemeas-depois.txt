@@ -1,0 +1,10 @@
+The Wax Twins · 8/8 won in 240 s · 26 s a fight (4 / 9 / 14 by phase)
+  22.5 attacks a minute, 11 % repeat the one before · core open 50 % · resting 10 % · walking 20 % · longest quiet 2.0 s
+    fire_jet           18 % of attacks  hits 0.07 each     2 damage a fight
+    ember_spit         28 % of attacks  hits 0.05 each     1 damage a fight
+    candle_turn        10 % of attacks  hits 0.00 each     0 damage a fight
+    wax_wall           19 % of attacks  hits 0.00 each     0 damage a fight
+    tallow_surge       16 % of attacks  hits 0.00 each     0 damage a fight
+    wax_channel         9 % of attacks  hits 0.00 each     0 damage a fight
+    tallow_slam       never used
+    (others, ground)  111 hits, 41 damage a fight

@@ -2,6 +2,19 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-26 — Boss identity: the Wax Twins
+
+The owner approved the first three fights as the standard; the expansion starts with the pair (`docs/enemy-boss-overhaul/GEMEAS_DE_CERA.md`). They ask who you stand between.
+
+- **One rule joins them:** Ember's fire lights any wall of Tallow's wax; it stands 0.9 s more, then bursts along its whole length (`src/sim/twins.ts`). The same wall is prison, shield and bomb.
+- **They take turns:** never two warnings or blows at once. **The corridor** (phase 2): two walls beside the player, then her jet down the middle. **The candle's turn** (phase 3): the jet comes right round once from the far side of her, and only Tallow's wax hides the player.
+- **Tallow** comes close now, and pours herself across the floor to where the player stood. A sister put out is counted back by five flames.
+- A wall now seals the black water it crosses (a pool used to leave a hole in it), and no puddle forms after both have fallen. Health is unchanged.
+
+**Verified:** type check clean; 1,646 unit tests (10 opt-in skipped); benchmark 12/12; at most 60 of 180 draw calls on Low and 76 of 195 on Medium with both on screen; autopilot run 8/8 (before the two small wall fixes); soak over 18 floor visits with no growth; film looked at. Robot, before and after: 30 s to 26 s a fight, a blow repeated 64 % to 11 %, damage 60 to 44.
+
+**Not verified:** no sound heard by a person, no real player, no real GPU. The slam is still never seen by the robot, which fights from afar.
+
 ## 2026-12-26 — Boss identity: Lady Hemora
 
 She asks what you do, not where or when (`docs/enemy-boss-overhaul/HEMORA.md`). With her the three quality standards are ready to be compared (`COMPARACAO_DOS_TRES.md`).

@@ -85,6 +85,7 @@ export class AudioBinder {
       ev.on('echoStolen', () => a.echoes('stolen')),
       ev.on('echoReturned', () => a.echoes('returned')),
       ev.on('thiefEscaped', () => a.echoes('escaped')),
+      ev.on('waxLit', (e) => a.waxLit(e.seconds)),
       ev.on('twinFlame', (e) => a.twinFlame(e.relit)),
       ev.on('waxChanged', (e) => {
         if (world.biome.id === 'biome.forgotten_forest') a.forestCue(e.raised ? 'rootRise' : 'rootWither');

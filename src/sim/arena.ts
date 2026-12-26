@@ -175,13 +175,14 @@ function updateWax(world: World, dt: number): void {
 // ------------------------------------------------------------------ hazard conversion
 /**
  * Warns the given tiles, then turns the ones still plain floor into the biome hazard after `delay` s.
- * Used for every arena change so the player always sees a change coming.
+ * Nothing changes if `still` no longer holds by then (its maker has fallen). Used for every arena change so the player always sees a change coming.
  */
-export function warnThenHazard(world: World, room: Room, tiles: number[], delay: number): void {
+export function warnThenHazard(world: World, room: Room, tiles: number[], delay: number, still: () => boolean = () => true): void {
   if (tiles.length === 0) return;
   const map = world.map;
   world.events.emit('arenaWarning', { room: room.index, tiles, duration: delay });
   world.addTimer(delay, () => {
+    if (!still()) return;
     for (const idx of tiles) if (map.tiles[idx] === Tile.Floor) map.tiles[idx] = Tile.Hazard;
     world.flow.invalidate();
     world.events.emit('arenaChanged', { room: room.index });

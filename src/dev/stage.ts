@@ -396,9 +396,9 @@ export class Stage {
    * (2 or 3) the same way the damage pipeline does: HP set to the phase threshold, then the
    * regular phase transition (arena reshape, cancelled threats) plays out.
    */
-  boss(phase: 1 | 2 | 3 = 1): { id: number; phase: number; hp: number; maxHp: number } {
+  boss(phase: 1 | 2 | 3 = 1, where: 'boss' | 'secret' = 'boss'): { id: number; phase: number; hp: number; maxHp: number } {
     const w = this.world();
-    this.teleport('boss', { dy: 4 });
+    this.teleport(where, { dy: 4 });
     let boss = this.findBoss(w);
     for (let i = 0; i < 1200 && (!boss || boss.ai?.state === 'spawning'); i++) {
       this.step(1);

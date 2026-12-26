@@ -1,4 +1,4 @@
-import { BOSS_VOICES, hemoraParry, hemoraRain, morvaneToll } from './bossVoices';
+import { BOSS_VOICES, hemoraParry, hemoraRain, morvaneToll, waxCatches } from './bossVoices';
 import { THREAT_BEAMS, THREAT_SOUNDS } from './threatSounds';
 import type { Matter } from '../data/threatVfx';
 import { BLAST_SOUNDS, GATHER, type Voices } from './blastSounds';
@@ -573,6 +573,11 @@ export class AudioEngine {
     } else {
       this.hiss(this.sfxBus, 0.35, { gain: 0.12, type: 'bandpass', freq: 1200, endFreq: 300, q: 0.8 });
     }
+  }
+
+  /** Ember's fire on Tallow's wax: it bursts `seconds` from now. */
+  waxLit(seconds: number): void {
+    if (this.allow('waxlit', 2, 0.15, seconds)) waxCatches(this.voicesOfSpells, seconds);
   }
 
   /** Wax walls rising from the floor: a dull, short grind. */

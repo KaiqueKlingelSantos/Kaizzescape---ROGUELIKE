@@ -312,6 +312,12 @@ export const BOSS_RULES = {
     puddleMaxFraction: 0.3,
     /** Phase 3: the twins stand back to back this far from the room center. */
     fuseOffset: 0.95,
+    /** Wax her fire touches stands `time` s more, then bursts along its whole length, `width` m across. */
+    burn: { time: 0.9, width: 2, damage: 10 },
+    /** The corridor: each wall stands `aside` m from the player and is `length` m long; her jet must begin within `cue` s. */
+    channel: { aside: 2.2, length: 6, life: 5, cue: 2.5 },
+    /** The candle's turn: `count` screens `length` m long rise `radius` m from her, the first before the player. */
+    screens: { count: 3, radius: 4.2, length: 3.4, life: 8 },
   },
   hemora: {
     /** Ice hits that break her guard, the window between two of them, and the minimum time between breaks. */

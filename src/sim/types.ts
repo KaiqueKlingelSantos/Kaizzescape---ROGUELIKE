@@ -66,6 +66,9 @@ export interface AIState {
 }
 
 /** Boss and special-enemy rule state (sim/bossRules.ts), created on demand. */
+/** A wall of Tallow's wax: a line from (x, y) along `angle`, the tiles it covers, and when it melts by itself (world time). */
+export interface WaxWall { x: number; y: number; angle: number; length: number; tiles: number[]; until: number; lit: boolean }
+
 export interface RuleState {
   /** Morvane: recent impacts (ring wave origins and ground strikes) for the echo replay. */
   marks: Array<{ kind: 'strike' | 'ring'; x: number; y: number; radius: number }>;
@@ -83,6 +86,9 @@ export interface RuleState {
   snuffedAt: number;
   puddleTimer: number;
   extinguished: boolean;
+  /** Tallow: her walls still standing. Ember: until when (world time) she answers the corridor with her jet. */
+  walls: WaxWall[];
+  cueUntil: number;
   /** Bloodletter Gargoyle: time left on the latch, the drain tick timer, and the HP it may lose before letting go. */
   latchTimer: number;
   drainTimer: number;
@@ -667,6 +673,8 @@ export interface SimEvents {
   bloodRain: { x: number; y: number; radius: number; seconds: number; beat: number };
   /** One of the nine watches begins: how many are left after it. */
   watch: { actorId: number; left: number };
+  /** Ember's fire has reached a wall of wax: it bursts in `seconds`. */
+  waxLit: { tiles: readonly number[]; seconds: number };
   bellThrow: { actorId: number; x: number; y: number; angle: number; length: number; back: number };
   /** Morvane holds the bell still for `seconds`, then lets the last toll go; `gap` (rad) is where its wave opens. */
   hush: { actorId: number; x: number; y: number; gap: number; state: 'still' | 'toll'; seconds: number };

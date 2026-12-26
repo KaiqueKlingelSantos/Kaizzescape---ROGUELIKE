@@ -6,6 +6,7 @@ import { TEAM_ENEMY, TEAM_PLAYER, type Actor, type Projectile } from './types';
 import { inBubble, reelProjectile } from './arena';
 import { trySwallow } from './enemyRules';
 import { hitPropsProjectile } from './props';
+import { lightWax } from './twins';
 import type { World } from './world';
 import { length } from '../core/math';
 
@@ -154,6 +155,7 @@ function handleWall(world: World, p: Projectile, nx: number, ny: number): boolea
     world.events.emit('explosion', { x: p.x, y: p.y, radius: 0.35, color: p.color, element: null, enemy: false });
     return false;
   }
+  if (p.by === 'enemy.wax_ember') lightWax(world, nx, ny);
   if (p.bounces > 0) {
     p.bounces--;
     const blockX = world.map.solidAt(nx, p.y);

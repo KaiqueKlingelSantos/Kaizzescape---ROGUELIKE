@@ -177,8 +177,26 @@ export class Autopilot {
       inp.dashPressed = t < 0.2;
       return;
     }
+    // The candle's turn: through the jet as it comes, against its turn.
+    for (const a of w.actors) {
+      if (!a.alive || a.ai?.state !== 'active' || a.ai.attack?.kind !== 'vigil') continue;
+      const rel = Math.atan2(p.y - a.y, p.x - a.x) - a.ai.emitAngle, ahead = Math.atan2(Math.sin(rel), Math.cos(rel)) * a.ai.sweep;
+      if (ahead < -0.1 || ahead > 0.45) continue;
+      const d = Math.hypot(p.x - a.x, p.y - a.y) || 1;
+      inp.moveX = ((p.y - a.y) / d) * a.ai.sweep;
+      inp.moveY = (-(p.x - a.x) / d) * a.ai.sweep;
+      inp.dashPressed = ahead < 0.3;
+      return;
+    }
     for (const a of w.actors) {
       if (!a.alive || a.team !== TEAM_ENEMY || a.ai?.state !== 'windup' || !a.ai.attack) continue;
+      const { kind } = a.ai.attack;
+      if (kind === 'surge') {
+        if (Math.hypot(a.ai.aimX - p.x, a.ai.aimY - p.y) > a.ai.attack.radius + p.radius + 0.3) continue;
+        away(a.ai.aimX, a.ai.aimY, false, a.ai.timer < 0.1);
+        return;
+      }
+      if (kind === 'wall' || kind === 'channel' || kind === 'vigil') continue;
       const reach = a.ai.attack.kind === 'radial' || a.ai.attack.kind === 'volley' || a.ai.attack.kind === 'lanterns' || a.ai.attack.kind === 'rootHunt' || a.ai.attack.kind === 'hush' || !a.ai.attack.radius ? 0 : a.ai.attack.radius + a.radius + 0.6;
       if (Math.hypot(a.x - p.x, a.y - p.y) > reach) continue;
       away(a.x, a.y, a.ai.attack.kind === 'lunge' || a.ai.attack.kind === 'dive' || a.ai.attack.kind === 'bough' || a.ai.attack.kind === 'bellThrow', a.ai.timer < 0.25);

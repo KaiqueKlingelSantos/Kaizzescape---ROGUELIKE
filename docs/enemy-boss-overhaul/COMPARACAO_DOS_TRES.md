@@ -1,6 +1,6 @@
 # Os três primeiros chefes: comparação para aprovação
 
-Etapa 5 do pedido. Estes três encontros são o padrão de qualidade proposto para os outros cinco chefes e para os inimigos comuns.
+Etapa 5 do pedido. **Aprovada pelo dono em 26/12/2026.** Estes três encontros são o padrão de qualidade proposto para os outros cinco chefes e para os inimigos comuns.
 Os números são do robô do projeto. **Nenhuma pessoa jogou estas versões ainda, e ninguém ouviu os sons.**
 
 ![Uma linha por chefe](imagens/tres-padroes.jpg)

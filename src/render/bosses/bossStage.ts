@@ -1,10 +1,11 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type { World } from '../../sim/world';
 import type { ParticleSystem } from '../particles';
 import type { ThreatView } from '../threatView';
 import { HemoraStage } from './hemoraStage';
 import { MorvaneStage } from './morvaneStage';
 import { ThornveilStage } from './thornveilStage';
+import { TwinsStage } from './twinsStage';
 
 /** What a boss brings to its arena besides its own body (docs/enemy-boss-overhaul/): drawn from the simulation, never read by it. */
 export interface BossStage {
@@ -23,11 +24,20 @@ export interface StageTools {
   trauma(amount: number): void;
 }
 
+/** Two fights on one floor: its boss and the ones behind the secret wall. */
+class Both implements BossStage {
+  readonly group = new THREE.Group();
+  constructor(private readonly stages: readonly BossStage[]) { for (const s of stages) this.group.add(s.group); }
+  update(dt: number, world: World): void { for (const s of this.stages) s.update(dt, world); }
+  prewarm(on: boolean): void { for (const s of this.stages) s.prewarm(on); }
+  dispose(): void { for (const s of this.stages) s.dispose(); }
+}
+
 /** The stage of the floor's boss, if it has one of its own. */
 export function bossStageFor(t: StageTools): BossStage | null {
   switch (t.world.biome.bossId) {
     case 'enemy.warden': return new ThornveilStage(t);
-    case 'enemy.morvane': return new MorvaneStage(t);
+    case 'enemy.morvane': return new Both([new MorvaneStage(t), new TwinsStage(t)]);
     case 'enemy.hemora': return new HemoraStage(t);
     default: return null;
   }

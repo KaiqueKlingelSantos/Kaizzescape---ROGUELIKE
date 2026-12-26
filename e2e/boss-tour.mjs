@@ -26,6 +26,8 @@ const WHO = arg('boss', '');
 /** Frames after the warning starts before the first still, and a `x,y,w,h` crop. */
 const SKIP = Number(arg('skip', 0));
 const CLIP = arg('clip', '').split(',').map(Number);
+/** The pair behind the secret wall: both are left where the fight puts them. */
+const SECRET = process.argv.includes('--secret');
 mkdirSync(OUT, { recursive: true });
 
 const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock', '--outDir', path.resolve(arg('dist', path.join(root, 'dist')))], { cwd: root, stdio: 'ignore' });
@@ -50,7 +52,7 @@ for (const shot of arg('shots', '1:root_slam').split(',')) {
   await stage('quality', arg('quality', 'high'));
   await stage('setGod', true);
   if (arg('zoom')) await stage('zoom', Number(arg('zoom')));
-  await stage('boss', change ? Math.max(1, phase - 1) : Number(phase));
+  await stage('boss', change ? Math.max(1, phase - 1) : Number(phase), SECRET ? 'secret' : 'boss');
   await stage('script', {});
   // Only the chosen attack is ever ready; the hero stands `away` meters off. All in the page: one call a still.
   await page.evaluate(() => {
@@ -64,13 +66,14 @@ for (const shot of arg('shots', '1:root_slam').split(',')) {
       }
     };
   });
-  await page.evaluate((away) => {
+  await page.evaluate(([away, secret]) => {
     window.shot = 0;
     const w = window.__kzs.world(), b = w.actors.find((a) => a.alive && a.def?.archetype === 'boss'), room = w.floor.rooms[w.floor.bossRoom];
+    if (secret) { window.__kzs.stage.seconds?.(1.5); w.player.x = b.x + away * 0.7; w.player.y = b.y + away * 0.7; return; }
     b.x = room.cx + 0.5; b.y = room.cy - 1.5; b.vx = b.vy = 0;
     w.player.x = b.x + away * 0.45; w.player.y = b.y + away * 0.9;
-  }, Number(arg('away', 6)));
-  if (!change && attack !== '!kill') {
+  }, [Number(arg('away', 6)), SECRET]);
+  if (!change && attack !== '!kill' && attack !== '!out') {
     const began = await page.evaluate(([id, who]) => {
       const { stage, world } = window.__kzs;
       for (let i = 0; i < 900; i++) {
@@ -85,12 +88,13 @@ for (const shot of arg('shots', '1:root_slam').split(',')) {
     if (!began) console.log(`${shot}: never started`);
   } else await page.evaluate((what) => {
     const w = window.__kzs.world(), b = w.actors.find((a) => a.alive && a.def?.archetype === 'boss');
-    if (what === '!kill') w.killActor(b); else { b.hp = b.maxHp * (b.phase === 1 ? 0.66 : 0.33); w.rooms.beginBossPhase(b); }
+    if (what === '!out') w.killActor(b); else if (what === '!kill') for (const a of [...w.actors]) { if (a.alive && a.def?.archetype === 'boss') w.killActor(a); } else { b.hp = b.maxHp * (b.phase === 1 ? 0.66 : 0.33); w.rooms.beginBossPhase(b); }
   }, attack);
-  let still = 0;
+  let still = 0, draws = 0;
   if (SKIP) await page.evaluate(([n, who]) => { for (let i = 0; i < n; i++) { window.only('', who); window.__kzs.stage.step(1); } }, [SKIP, WHO]);
   for (let f = 0; f < FRAMES; f += EVERY) {
     await page.evaluate(() => { window.__kzs.stage.look?.(); return new Promise((r) => requestAnimationFrame(r)); });
+    draws = Math.max(draws, await page.evaluate(() => window.__kzs.renderStats().calls));
     await page.screenshot({ path: path.join(OUT, `${name}-${String(still++).padStart(3, '0')}.png`), ...(CLIP.length === 4 ? { clip: { x: CLIP[0], y: CLIP[1], width: CLIP[2], height: CLIP[3] } } : {}) });
     await page.evaluate(([n, f, who, walk]) => {
       for (let i = 0; i < n; i++) {
@@ -100,7 +104,7 @@ for (const shot of arg('shots', '1:root_slam').split(',')) {
       }
     }, [EVERY, f, WHO, process.argv.includes('--walk')]);
   }
-  console.log(`${shot}: ${still} stills`);
+  console.log(`${shot}: ${still} stills, at most ${draws} draw calls`);
 }
 if (errors.length) { console.log('ERRORS', errors.slice(0, 5)); process.exitCode = 1; }
 await browser.close();

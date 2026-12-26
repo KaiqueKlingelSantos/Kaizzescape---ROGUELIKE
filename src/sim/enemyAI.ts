@@ -3,10 +3,11 @@ import { BOSS_RULES, COMBAT, ENEMY_RULES } from '../data/balance';
 import { SHELTERED_KINDS, type AttackDef, type EnemyDef } from '../data/enemies';
 import { applyDamage, canAct, hasStatus, inFront, inflictStatus, makePacket, speedFactor } from '../combat/damage';
 import { ELEMENTS } from '../data/elements';
-import { addBubble, drawGlyphs, raiseWax, segmentDistance, startRingWaves, tilesAlong, tracePrism } from './arena';
+import { addBubble, drawGlyphs, segmentDistance, startRingWaves, tracePrism } from './arena';
 import { landCut, landSever, onArchivistRead, onEchoCast, planRootwall, raiseRootwall, recordMark, severAvailable, startEchoReplay, startReel, startSever } from './bossRules';
 import { explode } from './deliveries';
 import { damageMulOf, imposedElement, isFleeing, playerHeld, ruleState, spendCharges, startLatch, stealEchoes } from './enemyRules';
+import { cued, isTwin, landSurge, lightWax, mayAct, raiseChannel, raiseScreens, raiseWall, togetherReady, warnChannel, warnSurge, warnVigil } from './twins';
 import { canReach, hasLineOfSight, moveActor, slideAlongWalls, touchesStrip } from './motion';
 import { hitPropsArc, hitPropsCircle, hitPropsSegment, shatterPropsAround } from './props';
 import { DMG_NO_STATUS, TEAM_ENEMY, type Actor, type AIState } from './types';
@@ -213,6 +214,16 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
   else if (ai.hiddenSince < 0) ai.hiddenSince = world.time;
   const waited = !reached && def.archetype !== 'boss' && def.archetype !== 'support' && world.time - ai.hiddenSince > ENEMY_RULES.patience;
   ai.walled = waited || (!reached && d <= closeRange(def) + 1);
+  const twin = isTwin(a);
+  if (twin) {
+    if (!mayAct(world, a)) return;
+    const jet = cued(world, a, d, hasLineOfSight(world.map, a.x, a.y, p.x, p.y));
+    if (jet) {
+      a.rule!.cueUntil = -1;
+      startWindup(world, a, ai, jet);
+      return;
+    }
+  }
   // A shield-bearer turns slowly and only attacks what stands in front of its shield.
   if (def.guard && !inFront(a, p.x, p.y, def.guard.arcDeg)) return;
   // Fixed scratch arrays indexed by an explicit count (no `length = 0`, which drops V8's backing store).
@@ -225,6 +236,7 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
     if (atk.grimoire && !grimoireTurn(a, atk)) continue;
     if (atk.mimic && (a.rule?.mimic ?? null) !== atk.mimic) continue;
     if (atk.kind === 'sever' && !severAvailable(world)) continue;
+    if (twin && (atk.kind === 'channel' || atk.kind === 'vigil') && !togetherReady(world, a)) continue;
     if (atk.kind === 'mend' && !mendWanted(world, a, atk.radius)) continue;
     if (!reached && SHELTERED_KINDS.has(atk.kind)) continue;
     if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive' || atk.kind === 'beamSweep' || atk.kind === 'charge' || atk.kind === 'prism' || atk.kind === 'bubble') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
@@ -386,6 +398,12 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
       world.events.emit('telegraph', { ...base, actorId: 0, kind: 'line', x: p.x - Math.cos(perp) * len / 2, y: p.y - Math.sin(perp) * len / 2, angle: perp, radius: len, width: 1 });
       break;
     }
+    case 'channel': warnChannel(world, a, ai, base); break;
+    case 'surge': warnSurge(world, a, ai, atk, base); break;
+    case 'vigil':
+      ai.sweep = world.rngAi.next() < 0.5 ? -1 : 1;
+      warnVigil(world, a, ai, atk, base);
+      break;
     default: world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 0.7 }); break;
   }
   if (atk.grimoire) onArchivistRead(world, a, atk);
@@ -506,9 +524,11 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       const perp = Math.atan2(ai.dirY, ai.dirX) + Math.PI / 2;
       const hx = Math.cos(perp) * len / 2;
       const hy = Math.sin(perp) * len / 2;
-      raiseWax(world, tilesAlong(world, ai.aimX - hx, ai.aimY - hy, ai.aimX + hx, ai.aimY + hy), BOSS_RULES.waxTwins.wallLife);
+      raiseWall(world, a, ai.aimX - hx, ai.aimY - hy, perp, len, BOSS_RULES.waxTwins.wallLife);
       break;
     }
+    case 'channel': raiseChannel(world, a, ai); break;
+    case 'vigil': raiseScreens(world, a, ai); break;
     case 'echoReplay': startEchoReplay(world, a, atk); break;
     case 'rootSlam': if (atk.grimoire) scheduleRootSlams(world, a, atk, BOSS_RULES.archivist.strikeTelegraph); break;
     case 'prism': {
@@ -741,6 +761,11 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       }
       break;
     }
+    case 'surge':
+      a.vx = (ai.dirX * ai.reach) / atk.active;
+      a.vy = (ai.dirY * ai.reach) / atk.active;
+      if (ai.timer <= 0) landSurge(world, a, ai, atk);
+      break;
     case 'prism': {
       a.vx = 0;
       a.vy = 0;
@@ -762,11 +787,14 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       }
       break;
     case 'vineSweep':
+    case 'vigil':
     case 'beamSweep': {
       const progress = 1 - Math.max(0, ai.timer) / atk.active;
       ai.emitAngle = Math.atan2(ai.dirY, ai.dirX) + ai.sweep * (progress - 0.5) * ((atk.arcDeg * Math.PI) / 180);
       // Beams stop at walls and obstacles; vines sweep over them (unchanged Thornveil rule).
-      const reach = atk.kind === 'beamSweep' ? rayReach(world, a.x, a.y, ai.emitAngle, atk.radius) : atk.radius;
+      const reach = atk.kind !== 'vineSweep' ? rayReach(world, a.x, a.y, ai.emitAngle, atk.radius) : atk.radius;
+      if (atk.kind === 'vigil') a.facing = ai.emitAngle;
+      if (isTwin(a)) lightWax(world, a.x + Math.cos(ai.emitAngle) * reach, a.y + Math.sin(ai.emitAngle) * reach);
       if ((world.tick & 1) === 0) {
         const imposed = imposedElement(a);
         const color = imposed ? ELEMENTS[imposed].color : a.def!.accent;

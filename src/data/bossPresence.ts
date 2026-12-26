@@ -127,6 +127,8 @@ export const BOSS_PRESENCE: Readonly<Record<string, BossPresence>> = {
       // Draws the flame in and breathes it out.
       beamSweep: [{ lean: -0.26, y: 0.08, ...arms(0.5, 0.5) }, { lean: 0.24, y: -0.03, ...arms(-1.0, 0.15) }],
       volley: [{ lean: -0.16, twist: 0.3, R: [0.75, 0, 0.35], L: [-0.4, 0, 0] }, { lean: 0.2, twist: -0.25, R: [-1.35, 0, 0], L: [0.4, 0, -0.2] }],
+      // Turns her back, gathers herself up tall, and lets it out of her with both arms flung wide.
+      vigil: [{ lean: 0.2, y: -0.12, ...arms(-0.3, -0.1) }, { lean: -0.14, y: 0.16, ...arms(-0.7, 1.15) }],
     },
   },
   // Pale wax that melted wide: it goes in surges, flattens, and gathers itself.
@@ -141,6 +143,10 @@ export const BOSS_PRESENCE: Readonly<Record<string, BossPresence>> = {
       // Falls on it with everything it has.
       slam: [{ lean: -0.22, y: 0.16, ...arms(-1.3, 0.3) }, { lean: 0.32, y: -0.16, ...arms(-0.5, 0.2) }],
       wall: [{ lean: 0.18, y: -0.14, ...arms(0.35, 0.1) }, { lean: -0.12, y: 0.1, ...arms(-1.0, 0.55) }],
+      // Sinks into himself until only the pool is left, and comes up out of it.
+      surge: [{ lean: 0.12, y: -0.5, ...arms(0.3, 0.3) }, { lean: 0.1, y: -2.3, ...arms(-0.6, 0.7) }],
+      // Both hands pushed down, then drawn up and apart: a wall follows each of them.
+      channel: [{ lean: 0.24, y: -0.18, ...arms(-0.5, -0.05) }, { lean: -0.16, y: 0.14, ...arms(-0.9, 1.1) }],
     },
   },
   // A duelist: a measured step, a straight back, the cape a moment behind. The lunge is her whole body behind the point.
