@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { LegPath } from '../data/creatureGait';
+import type { CreatureGait, LegPath } from '../data/creatureGait';
 import type { ModelRig } from './models';
 
 /**
@@ -7,7 +7,10 @@ import type { ModelRig } from './models';
  * leg's path follows that leg's foot, the more the farther down the leg it is; the rest follows the body. The meshes
  * stay one draw each, outline included, and look the same while the feet rest.
  */
-const WEIGHTS = new Map<string, { index: Uint8Array; weight: Uint8Array }>();
+interface Weights { index: Uint8Array; weight: Uint8Array }
+const WEIGHTS = new WeakMap<CreatureGait, Map<number, Weights>>();
+/** The creature's bones: the trunk is bone 0, then one per foot, then the spine's or the hem's. */
+export interface CreatureBones { feet: THREE.Bone[]; spine: THREE.Bone[]; hem: THREE.Bone | null }
 
 /** Along the path (0 hip, 1 foot) and how far off it (1 at the leg's reach) a point is. */
 function along(p: LegPath, x: number, y: number, z: number, out: { t: number; off: number }): void {
@@ -23,7 +26,8 @@ function along(p: LegPath, x: number, y: number, z: number, out: { t: number; of
   }
 }
 
-function weigh(g: THREE.BufferGeometry, m: THREE.Matrix4, legs: readonly LegPath[]): { index: Uint8Array; weight: Uint8Array } {
+function weigh(g: THREE.BufferGeometry, m: THREE.Matrix4, gait: CreatureGait): Weights {
+  const legs = gait.legs?.paths ?? [], extra = legs.length + 1, z = gait.spine?.z;
   const at = g.attributes.position, n = at.count, index = new Uint8Array(n * 4), weight = new Uint8Array(n * 4), v = new THREE.Vector3(), o = { t: 0, off: 0 };
   for (let i = 0; i < n; i++) {
     v.fromBufferAttribute(at, i).applyMatrix4(m);
@@ -34,29 +38,50 @@ function weigh(g: THREE.BufferGeometry, m: THREE.Matrix4, legs: readonly LegPath
       const here = o.t * Math.min(1, Math.max(0, 3 - 2 * o.off));
       if (here > w) { w = here; leg = k; }
     }
-    const b = Math.round(w * 255);
+    // What no leg takes belongs to the trunk, or is shared by two joints of the spine, or hangs from the trunk as hem.
+    let home = 0, other = 0, share = 0;
+    if (z) {
+      let j = 0;
+      while (j < z.length - 2 && v.z < z[j + 1]) j++;
+      share = Math.min(1, Math.max(0, (z[j] - v.z) / (z[j] - z[j + 1])));
+      home = extra + j;
+      other = home + 1;
+    } else if (gait.hem) {
+      const low = Math.min(1, Math.max(0, 1 - v.y / gait.hem.top));
+      share = low * Math.sqrt(low);
+      other = extra;
+    }
+    const b = Math.round(w * 255), c = Math.round((255 - b) * share);
+    index[i * 4] = home;
     index[i * 4 + 1] = leg + 1;
-    weight[i * 4] = 255 - b;
+    index[i * 4 + 2] = other;
+    weight[i * 4] = 255 - b - c;
     weight[i * 4 + 1] = b;
+    weight[i * 4 + 2] = c;
   }
   return { index, weight };
 }
 
-/** Turns the body's own meshes into skinned ones; returns one bone per leg, at its foot (in the body's space). */
-export function legSkin(r: ModelRig, legs: readonly LegPath[], key: string): THREE.Bone[] {
+/** Turns the body's own meshes into skinned ones; returns one bone per leg, at its foot (in the body's space), and the rest. */
+export function legSkin(r: ModelRig, gait: CreatureGait): CreatureBones {
+  const legs = gait.legs?.paths ?? [];
   const trunk = new THREE.Bone();
   const feet = legs.map((l, i) => { const b = new THREE.Bone(); b.name = `leg_${i}`; b.position.fromArray(l.path[l.path.length - 1]); return b; });
-  r.body.add(trunk, ...feet);
-  const all = [trunk, ...feet], inverses = all.map((b) => new THREE.Matrix4().makeTranslation(-b.position.x, -b.position.y, -b.position.z));
+  const spine = (gait.spine?.z ?? []).map((z) => { const b = new THREE.Bone(); b.position.z = z; return b; });
+  const hem = gait.hem ? new THREE.Bone() : null;
+  const all = [trunk, ...feet, ...spine, ...(hem ? [hem] : [])];
+  r.body.add(...all);
+ const inverses = all.map((b) => new THREE.Matrix4().makeTranslation(-b.position.x, -b.position.y, -b.position.z));
   const parts = new Set(Object.values(r.parts)), meshes = r.body.children.filter((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh && !parts.has(c) && c.children.length === 0);
   const skeleton = new THREE.Skeleton(all, inverses);
   meshes.forEach((m, i) => {
     m.updateMatrix();
-    const id = `${key} ${i} ${m.geometry.attributes.position.count}`;
-    let kept = WEIGHTS.get(id);
-    if (!kept) WEIGHTS.set(id, (kept = weigh(m.geometry, m.matrix, legs)));
-    // A mesh no leg touches stays as it is.
-    if (!kept.weight.some((w, j) => j % 4 === 1 && w > 0)) return;
+    let byMesh = WEIGHTS.get(gait);
+    if (!byMesh) WEIGHTS.set(gait, (byMesh = new Map()));
+    let kept = byMesh.get(i);
+    if (!kept) byMesh.set(i, (kept = weigh(m.geometry, m.matrix, gait)));
+    // A mesh that only follows the trunk stays as it is.
+    if (!gait.spine && !kept.weight.some((w, j) => j % 4 > 0 && w > 0)) return;
     m.geometry.setAttribute('skinIndex', new THREE.BufferAttribute(kept.index, 4));
     m.geometry.setAttribute('skinWeight', new THREE.BufferAttribute(kept.weight, 4, true));
     const s = new THREE.SkinnedMesh(m.geometry, m.material);
@@ -76,5 +101,5 @@ export function legSkin(r: ModelRig, legs: readonly LegPath[], key: string): THR
     const o = r.outlines.indexOf(m);
     if (o >= 0) r.outlines[o] = s;
   });
-  return feet;
+  return { feet, spine, hem };
 }

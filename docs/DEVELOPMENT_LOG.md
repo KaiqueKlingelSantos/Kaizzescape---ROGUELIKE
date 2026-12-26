@@ -2,9 +2,21 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-26 — Movement overhaul: the creatures of the other worlds
+
+**Status: Implemented, awaiting the owner's play.** The owner approved the Forest creatures. Report: `docs/character-movement/CREATURES_REPORT.md`, second part.
+
+**Built:** a gait for each of the 19 remaining common enemies. New in the system, each because a body needed it: a spine that passes a wave, a hem that trails, stone that walks on its edge, hovering, a limp, a clapping jaw, wings that glide. Only the bosses keep the old bob. No simulation file changed.
+
+**Fixed on the way:** a staff stayed crooked for good after its bearer's first attack.
+
+**Verified:** type check clean; 1,551 unit tests (9 opt-in skipped); benchmark 12/12; draw budget on Low and Medium; soak over 18 floor visits with no growth; the keyboard flow (22 checks); a full autopilot run (8/8). All 19 filmed before and after, one at a time, in the Forest's room. The other browser flows were not repeated.
+
+**Not verified:** damage, death and crowds on film; a real GPU; any real player.
+
 ## 2026-12-26 — Movement overhaul: the Forest creatures
 
-**Status: Implemented, awaiting the owner's play.** Report: `docs/character-movement/CREATURES_REPORT.md`.
+**Status: Approved by the owner on 2026-12-26.** Report: `docs/character-movement/CREATURES_REPORT.md`.
 
 **Built:** a gait per creature for the eight Forest enemies (`data/creatureGait.ts`). Legs welded into a body became bones of the same mesh (`render/legSkin.ts`), so no draw call was added; the feet hold the floor (`render/walker.ts`); the body rocks by the way it has gone, and wings, staff, hat and lantern have motion of their own (`render/creatureMotion.ts`). Creatures without an entry, and all bosses, keep the old bob. No simulation file changed.
 

@@ -2,7 +2,7 @@
  * Films how a hero (or a foe) moves in the real game, one scene per move, always the same input: stills at a fixed
  * pace for a strip, and a video when asked. Used for the before and after of docs/character-movement/.
  *
- *   node e2e/move-tour.mjs --out <folder> [--dist <folder>] [--hero kaizz] [--only walk,turn,…] [--port N] [--every 3] [--zoom 3] [--scale 2] [--film]
+ *   node e2e/move-tour.mjs --out <folder> [--dist <folder>] [--hero kaizz] [--only walk,turn,…] [--port N] [--every 3] [--zoom 3] [--scale 2] [--film | --half]
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -51,6 +51,27 @@ const SCENES = {
   gloomwing: { foe: 'enemy.gloomwing', run: [[60, {}]], every: 4 },
   bramblebomb: { foe: 'enemy.bramblebomb', run: [[48, {}]], every: 4 },
   lanternStag: { foe: 'enemy.lantern_stag', run: [[72, {}]], every: 6 },
+  lamplighter: { foe: 'enemy.lamplighter', run: [[60, {}]], every: 5 },
+  carillon: { foe: 'enemy.carillon', run: [[60, {}]], every: 5 },
+  crawler: { foe: 'enemy.crawler', run: [[60, {}]], every: 5 },
+  crawlerHalf: { foe: 'enemy.crawler_half', run: [[60, {}]], every: 5 },
+  echoThief: { foe: 'enemy.echo_thief', run: [[60, {}]], every: 5 },
+  standardBearer: { foe: 'enemy.standard_bearer', run: [[60, {}]], every: 5 },
+  shieldbearer: { foe: 'enemy.shieldbearer', run: [[60, {}]], every: 5 },
+  executioner: { foe: 'enemy.executioner', run: [[60, {}]], every: 5 },
+  gargoyle: { foe: 'enemy.gargoyle', run: [[60, {}]], every: 5 },
+  bloodHound: { foe: 'enemy.blood_hound', run: [[60, {}]], every: 5 },
+  wanderingGlyph: { foe: 'enemy.wandering_glyph', run: [[60, {}]], every: 5 },
+  prismSentinel: { foe: 'enemy.prism_sentinel', run: [[60, {}]], every: 5 },
+  bibliophage: { foe: 'enemy.bibliophage', run: [[60, {}]], every: 5 },
+  paperBird: { foe: 'enemy.paper_bird', run: [[60, {}]], every: 5 },
+  scribe: { foe: 'enemy.scribe', run: [[60, {}]], every: 5 },
+  inverseShard: { foe: 'enemy.inverse_shard', run: [[60, {}]], every: 5 },
+  lightDevourer: { foe: 'enemy.light_devourer', run: [[60, {}]], every: 5 },
+  unthreadedWeaver: { foe: 'enemy.unthreaded_weaver', run: [[60, {}]], every: 5 },
+  brokenHourglass: { foe: 'enemy.broken_hourglass', run: [[60, {}]], every: 5 },
+  // The charge: much faster than its walk.
+  charge: { foe: 'enemy.executioner', skip: 150, run: [[60, {}]], every: 5 },
   thornveil: { boss: true, run: [[96, {}]], every: 8, zoom: 1.6 },
 };
 const ONLY = arg('only', Object.keys(SCENES).join(',')).split(',');
@@ -87,7 +108,7 @@ for (const id of ONLY) {
   await stage('step', s.skip ?? 0);
   }
   let still = 0;
-  const every = has('film') ? 1 : s.every ?? EVERY;
+  const every = has('film') ? 1 : has('half') ? 2 : s.every ?? EVERY;
   let left = 0;
   const feet = [];
   for (const [frames, input] of s.run) {

@@ -547,7 +547,8 @@ export class EntityView {
     v.prevFlash = a.flash;
     // An authored hero casts through its additive `cast` clip instead of the procedural recoil and hand lift.
     const cast = isPlayer && !anim ? castPose(v.castT) : 0;
-    const leanTarget = frozen ? 0 : leanAngle(v.speed, v.accel);
+    // Stone on its edge does not lean into its way: the edge would leave the floor.
+    const leanTarget = frozen || walk?.gait.edge ? 0 : leanAngle(v.speed, v.accel);
     v.lean += (leanTarget - v.lean) * Math.min(1, dt * ANIMATION.lean.response);
     leanAxes(v.lean, v.velX, v.velY, rig.root.rotation.y, tmpLean);
     rig.body.rotation.x = tmpLean.x - cast * ANIMATION.cast.recoil;
@@ -594,13 +595,14 @@ export class EntityView {
     // Fuse: ≤ 3 Hz pulse tokens (was an untokenized 6.4 Hz flicker; photosensitivity, art bible §11). The
     // windup still reads by growth (anticipation) when flashing is reduced.
     if (rig.parts.fuse) rig.parts.fuse.scale.setScalar(1 + anticipation * 0.35 + (anticipation > 0 ? pulse(this.time, 'fuseWindup', this.reduceFlashing) : pulse(this.time, 'fuseIdle', this.reduceFlashing, a.id * 0.13)));
-    if (rig.parts.staff && ai?.state === 'windup') rig.parts.staff.rotation.z = -0.4 * anticipation;
+    // Drawn back by the windup, let go with the attack.
+    if (rig.parts.staff) rig.parts.staff.rotation.z += (-0.4 * anticipation - rig.parts.staff.rotation.z) * approach(anticipation > 0 ? 40 : 14, dt);
     if (rig.parts.staff && walk?.gait.staff) {
       rig.parts.staff.position.y = walk.staff * walk.gait.staff.lift;
       rig.parts.staff.rotation.x = -walk.swing * walk.gait.staff.swing;
     }
     // Hanging bells sway; before a toll they are drawn back (motion read, no flashing).
-    if (rig.parts.swing) rig.parts.swing.rotation.z = Math.sin(t * 2.2 + a.id) * 0.1 - anticipation * 0.45;
+    if (rig.parts.swing) rig.parts.swing.rotation.set(0, 0, Math.sin(t * 2.2 + a.id) * 0.1 - anticipation * 0.45 - (walk?.jaw ?? 0));
     if (rig.parts.cape) rig.parts.cape.rotation.x = 0.18 + moving * 0.5 + Math.sin(this.time * 8) * 0.05 * moving;
     // Shieldbearer: the shield drops and swings aside while the guard is down (reload, stagger, stun).
     if (rig.parts.shield) {

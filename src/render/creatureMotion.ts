@@ -35,6 +35,26 @@ function drift(t: number, seed: number): number {
   return dice(i, seed) * (1 - k) + dice(i + 1, seed) * k;
 }
 
+const smooth = (k: number): number => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
+
+/** Two sprung numbers that chase a target. */
+class Spring {
+  x = 0;
+  z = 0;
+  private vx = 0;
+  private vz = 0;
+
+  step(dt: number, tx: number, tz: number, stiff: number, damping: number, max: number): void {
+    for (let left = dt; left > 1e-6; left -= SPRING_STEP) {
+      const h = Math.min(left, SPRING_STEP);
+      this.vx += ((tx - this.x) * stiff - this.vx * damping) * h;
+      this.vz += ((tz - this.z) * stiff - this.vz * damping) * h;
+      this.x = Math.max(-max, Math.min(max, this.x + this.vx * h));
+      this.z = Math.max(-max, Math.min(max, this.z + this.vz * h));
+    }
+  }
+}
+
 export class CreatureMotion {
   /** Offsets to the body: up, about x (forward), about z (to a side), about y; and how flat a landing makes it. */
   y = 0;
@@ -49,7 +69,12 @@ export class CreatureMotion {
   flap = 0;
   phase: number;
   readonly walker: Walker | null;
+  /** One per foot; then those of a spine and of a hem, when it has them. */
   readonly bones: THREE.Bone[];
+  readonly spine: THREE.Bone[];
+  readonly hem: THREE.Bone | null;
+  /** How far a clapping jaw is open. */
+  jaw = 0;
   private time: number;
   private going = 0;
   private beat = 0;
@@ -58,10 +83,9 @@ export class CreatureMotion {
   private bank = 0;
   private lastVx = 0;
   private lastVz = 0;
-  private looseX = 0;
-  private looseZ = 0;
-  private looseVx = 0;
-  private looseVz = 0;
+  private readonly loose = new Spring();
+  private readonly trail = new Spring();
+  private readonly tilt = new Spring();
   private folded = 0;
   private scale = 1;
 
@@ -70,7 +94,10 @@ export class CreatureMotion {
     this.time = dice(2, seed) * 60;
     this.beat = dice(3, seed);
     this.walker = gait.legs ? new Walker(gait.legs) : null;
-    this.bones = gait.legs ? legSkin(rig, gait.legs.paths, `${rig.top} ${gait.legs.paths.length}`) : [];
+    const b = gait.legs || gait.spine || gait.hem ? legSkin(rig, gait) : null;
+    this.bones = b?.feet ?? [];
+    this.spine = b?.spine ?? [];
+    this.hem = b?.hem ?? null;
   }
 
   update(dt: number, i: MotionInput): void {
@@ -78,7 +105,7 @@ export class CreatureMotion {
     if (i.frozen || dt <= 0) return;
     const g = this.gait, speed = Math.hypot(i.vx, i.vz), still = speed < STILL;
     this.time += dt;
-    this.walker?.place(i.x, i.z, i.yaw, i.scale);
+    this.walker?.place(i.x, i.z, i.yaw, i.scale, this.going);
     const turned = Number.isNaN(this.lastYaw) ? 0 : Math.atan2(Math.sin(i.yaw - this.lastYaw), Math.cos(i.yaw - this.lastYaw)) / dt;
     this.lastYaw = i.yaw;
     this.turning += (Math.max(-7, Math.min(7, turned)) - this.turning) * (1 - Math.exp(-dt * 14));
@@ -92,6 +119,9 @@ export class CreatureMotion {
     this.going += ((still || i.leap ? 0 : Math.min(1.15, speed / this.full)) - this.going) * (1 - Math.exp(-dt * 9));
     this.body(dt, i);
     if (g.loose) this.swingLoose(dt, i);
+    if (g.float) this.floatOn(dt, i);
+    if (g.hem) this.dragHem(dt, i);
+    if (g.spine) this.waveSpine();
     this.lastVx = i.vx;
     this.lastVz = i.vz;
   }
@@ -99,7 +129,7 @@ export class CreatureMotion {
   private body(dt: number, i: MotionInput): void {
     const g = this.gait, k = this.going, p = this.phase, stand = Math.max(0, 1 - k * 1.6);
     // No two steps alike: each beat is a little more or a little less.
-    const more = 0.72 + 0.56 * drift(p * g.beats, this.seed), wave = Math.sin(p * TAU), beat = p * g.beats - Math.floor(p * g.beats);
+    const wave = Math.sin(p * TAU), more = (0.72 + 0.56 * drift(p * g.beats, this.seed)) * (1 - (g.limp ?? 0) * (0.5 - 0.5 * Math.cos(p * TAU))), beat = p * g.beats - Math.floor(p * g.beats);
     if (g.hop) {
       // Down for a fifth of the beat, then up and over.
       const air = Math.max(0, (beat - 0.2) / 0.8);
@@ -115,6 +145,8 @@ export class CreatureMotion {
     this.roll = wave * g.roll * more * k;
     this.yaw = Math.sin(p * TAU + 0.9) * g.yaw * k;
     this.swing = wave * k;
+    if (g.round) this.pitch = Math.cos(p * TAU) * g.pitch * more * k;
+    this.jaw = g.clap ? g.clap * Math.max(0, Math.sin(beat * TAU)) * more * k : 0;
     this.staff = g.staff ? Math.max(0, Math.sin(p * TAU)) * k : 0;
     // Standing: the weight wanders from side to side, the body looks about; never the same way twice.
     const t = this.time * g.rest.hz;
@@ -122,6 +154,8 @@ export class CreatureMotion {
     this.pitch += (drift(t * 1.3, this.seed + 7) - 0.5) * g.rest.shift * stand;
     this.yaw += (drift(t, this.seed + 11) - 0.5) * 2 * g.rest.look * stand;
     if (g.wings) this.fly(dt, i, k);
+    // On its edge: the base goes down on one side, so the middle goes up by as much.
+    if (g.edge) this.y = g.edge * Math.hypot(Math.sin(this.roll), Math.sin(this.pitch));
   }
 
   private fly(dt: number, i: MotionInput, k: number): void {
@@ -130,8 +164,10 @@ export class CreatureMotion {
     this.folded += ((i.leap ? 1 : 0) - this.folded) * (1 - Math.exp(-dt * 14));
     // The way down is quicker than the way up, and it is what lifts the body.
     const a = this.beat * TAU, up = Math.sin(a + 0.45 * Math.sin(a));
-    this.flap = up * w.amp * (1 - this.folded) + 0.95 * this.folded;
-    this.y += -Math.sin(a - 0.7) * w.heave * (1 - this.folded) + (drift(this.time * 0.7, this.seed + 13) - 0.5) * 0.16;
+    // Now and then the wings are held out, a little raised, and it sinks.
+    const hold = w.glide ? smooth((w.glide + 0.12 - drift(this.time * 0.8, this.seed + 17)) / 0.24) : 0, beating = (1 - this.folded) * (1 - hold);
+    this.flap = up * w.amp * beating + 0.95 * this.folded - 0.18 * hold * (1 - this.folded);
+    this.y += -Math.sin(a - 0.7) * w.heave * beating - 0.06 * hold + (drift(this.time * 0.7, this.seed + 13) - 0.5) * 0.16;
     this.bank += (Math.max(-0.3, Math.min(0.3, -this.turning * w.bank)) - this.bank) * (1 - Math.exp(-dt * 7));
     this.roll += this.bank;
   }
@@ -140,12 +176,31 @@ export class CreatureMotion {
     const l = this.gait.loose!, c = Math.cos(i.yaw), s = Math.sin(i.yaw), dx = (i.vx - this.lastVx) / dt, dz = (i.vz - this.lastVz) / dt;
     // What the body's push looks like from inside it; the part is thrown the other way.
     const ahead = Math.max(-40, Math.min(40, dx * s + dz * c)), side = Math.max(-40, Math.min(40, dx * c - dz * s));
-    for (let left = dt; left > 1e-6; left -= SPRING_STEP) {
-      const h = Math.min(left, SPRING_STEP);
-      this.looseVx += (-ahead * l.give - (this.looseX - this.pitch * -0.8) * l.stiff - this.looseVx * l.damping) * h;
-      this.looseVz += (side * l.give - (this.looseZ - this.roll * -0.8) * l.stiff - this.looseVz * l.damping) * h;
-      this.looseX = Math.max(-l.max, Math.min(l.max, this.looseX + this.looseVx * h));
-      this.looseZ = Math.max(-l.max, Math.min(l.max, this.looseZ + this.looseVz * h));
+    this.loose.step(dt, this.pitch * -0.8 - (ahead * l.give) / l.stiff, this.roll * -0.8 + (side * l.give) / l.stiff, l.stiff, l.damping, l.max);
+  }
+
+  /** Rises and sinks by the clock (nothing holds it), and tips the way it goes. */
+  private floatOn(dt: number, i: MotionInput): void {
+    const f = this.gait.float!, c = Math.cos(i.yaw), s = Math.sin(i.yaw), t = this.time * f.hz;
+    this.tilt.step(dt, ((i.vx * s + i.vz * c) / this.full) * f.tilt, (-(i.vx * c - i.vz * s) / this.full) * f.tilt, 60, 9, 0.24);
+    this.y += (Math.sin(t * TAU) * 0.6 + (drift(t * 1.6, this.seed + 19) - 0.5) * 0.8) * f.heave;
+    this.pitch += this.tilt.x;
+    this.roll += this.tilt.z;
+  }
+
+  /** The hem in the body's own space: behind while it goes, past its place and back when it stops. */
+  private dragHem(dt: number, i: MotionInput): void {
+    const h = this.gait.hem!, c = Math.cos(i.yaw), s = Math.sin(i.yaw), sway = Math.sin(this.phase * TAU - 1.2) * h.sway * this.going;
+    this.trail.step(dt, -(i.vx * c - i.vz * s) * h.give + sway - this.turning * h.sway * 0.25, -(i.vx * s + i.vz * c) * h.give, 90, 11, 0.3);
+    this.hem!.position.set(this.trail.x, 0, this.trail.z);
+  }
+
+  private waveSpine(): void {
+    const w = this.gait.spine!;
+    for (let n = 0; n < this.spine.length; n++) {
+      const a = (this.phase - n * w.lag) * TAU, b = this.spine[n].position;
+      b.x = Math.sin(a) * w.side * this.going;
+      b.y = Math.sin(a + 0.8) * w.up * this.going;
     }
   }
 
@@ -154,8 +209,8 @@ export class CreatureMotion {
     const { gait, rig, walker } = this;
     if (gait.loose) {
       const part = rig.parts[gait.loose.part];
-      part.rotation.x += this.looseX;
-      part.rotation.z += this.looseZ;
+      part.rotation.x += this.loose.x;
+      part.rotation.z += this.loose.z;
     }
     if (!walker) return;
     rig.body.updateWorldMatrix(true, false);

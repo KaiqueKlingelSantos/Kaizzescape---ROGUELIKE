@@ -25,13 +25,13 @@ export class Walker {
     this.span = spec.paths.reduce((sum, p) => sum + Math.hypot(p.path[p.path.length - 1][0], p.path[p.path.length - 1][2]), 0) / n;
   }
 
-  /** Where each foot would stand under a body at (`x`, `z`) turned by `yaw`. */
-  place(x: number, z: number, yaw: number, scale: number): void {
+  /** Where each foot would stand under a body at (`x`, `z`) turned by `yaw`; `going` 0 standing, 1 at speed. */
+  place(x: number, z: number, yaw: number, scale: number, going = 0): void {
     const c = Math.cos(yaw) * scale, s = Math.sin(yaw) * scale;
     for (let i = 0; i < this.feet.length; i++) {
-      const foot = this.spec.paths[i].path[this.spec.paths[i].path.length - 1];
-      this.restX[i] = x + foot[0] * c + foot[2] * s;
-      this.restZ[i] = z - foot[0] * s + foot[2] * c;
+      const foot = this.spec.paths[i].path[this.spec.paths[i].path.length - 1], fz = foot[2] + (this.spec.paths[i].ahead ?? 0) * Math.min(1, going);
+      this.restX[i] = x + foot[0] * c + fz * s;
+      this.restZ[i] = z - foot[0] * s + fz * c;
       const f = this.feet[i];
       // Just born, or carried off (a teleport): all feet under the body.
       if (this.fresh || Math.hypot(f.x - this.restX[i], f.z - this.restZ[i]) > 3) { f.x = f.fromX = this.restX[i]; f.z = f.fromZ = this.restZ[i]; f.y = 0; f.air = false; }

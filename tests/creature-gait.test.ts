@@ -8,6 +8,13 @@ import { buildEnemy, type ModelRig } from '../src/render/models';
 
 /** The Forest's creatures move each in their own way (docs/character-movement/CREATURE_GAITS.md). */
 const SHAPES = Object.keys(CREATURE_GAITS) as EnemyShape[];
+const WORLDS: Record<string, EnemyShape[]> = {
+  forest: ['thornling', 'sporecaster', 'duskstalker', 'barkhide', 'shaman', 'gloomwing', 'bramblebomb', 'lanternStag'],
+  catacombs: ['lamplighter', 'carillon', 'crawler', 'crawlerHalf', 'echoThief'],
+  citadel: ['standardBearer', 'shieldbearer', 'executioner', 'gargoyle', 'bloodHound'],
+  ruins: ['wanderingGlyph', 'prismSentinel', 'bibliophage', 'paperBird', 'scribe'],
+  void: ['inverseShard', 'lightDevourer', 'unthreadedWeaver', 'brokenHourglass'],
+};
 const LEGGED = SHAPES.filter((s) => CREATURE_GAITS[s]!.legs);
 const defOf = (s: EnemyShape) => ENEMIES.find((e) => e.shape === s)!;
 
@@ -86,6 +93,22 @@ describe('creatures with legs', () => {
     }
   });
 
+  it('are where the data says', () => {
+    for (const s of LEGGED) {
+      const b = make(s), p = new THREE.Vector3(), paths = CREATURE_GAITS[s]!.legs!.paths, near = paths.map(() => [9, 9]);
+      b.rig.body.children.forEach((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.updateMatrix();
+        for (let i = 0; i < m.geometry.attributes.position.count; i++) {
+          p.fromBufferAttribute(m.geometry.attributes.position, i).applyMatrix4(m.matrix);
+          paths.forEach((l, k) => { [l.path[0], l.path[l.path.length - 1]].forEach((q, e) => { near[k][e] = Math.min(near[k][e], Math.hypot(p.x - q[0], p.y - q[1], p.z - q[2])); }); });
+        }
+      });
+      near.forEach((n, k) => { expect(n[0], `${s} hip ${k}`).toBeLessThan(0.17); expect(n[1], `${s} foot ${k}`).toBeLessThan(0.17); });
+    }
+  });
+
   it('free the bones when they die', () => {
     const b = make('thornling');
     let freed = 0;
@@ -98,13 +121,21 @@ describe('creatures with legs', () => {
 describe('every creature', () => {
   it('moves in its own way', () => {
     expect(new Set(SHAPES.map((s) => JSON.stringify(CREATURE_GAITS[s]))).size).toBe(SHAPES.length);
-    // Meters per second over meters per cycle: how often a body rocks.
+    // In each world the one with the most health is the heaviest: it rocks slowest, turns slowest and lands hardest.
     const pace = (s: EnemyShape): number => { const g = CREATURE_GAITS[s] as CreatureGait, v = defOf(s).speed; return v / (g.stride[0] + g.stride[1] * v); };
-    for (const s of SHAPES) if (s !== 'barkhide') {
-      expect(pace('barkhide'), s).toBeLessThan(pace(s));
-      expect(CREATURE_GAITS.barkhide!.thud, s).toBeGreaterThan(CREATURE_GAITS[s]!.thud);
-      expect(CREATURE_GAITS.barkhide!.turn, s).toBeLessThan(CREATURE_GAITS[s]!.turn);
+    for (const [world, kin] of Object.entries(WORLDS)) {
+      const [big, ...rest] = [...kin].sort((p, q) => defOf(q).hp - defOf(p).hp);
+      for (const s of rest) {
+        expect(pace(big), `${world}: ${big} and ${s}`).toBeLessThan(pace(s));
+        expect(CREATURE_GAITS[big]!.thud, `${world}: ${big} and ${s}`).toBeGreaterThan(CREATURE_GAITS[s]!.thud);
+        expect(CREATURE_GAITS[big]!.turn, `${world}: ${big} and ${s}`).toBeLessThan(CREATURE_GAITS[s]!.turn);
+      }
     }
+  });
+
+  it('has a gait unless it is a boss', () => {
+    for (const e of ENEMIES) expect(!!CREATURE_GAITS[e.shape], e.id).toBe(e.archetype !== 'boss');
+    expect(Object.values(WORLDS).flat().sort()).toEqual([...SHAPES].sort());
   });
 
   it('is at the same step after the same way at any frame rate', () => {
@@ -141,6 +172,41 @@ describe('every creature', () => {
         expect(b.motion.y, s).toBeLessThan(0.45);
         for (const r of [b.motion.roll, b.motion.pitch, b.motion.yaw]) expect(Math.abs(r), s).toBeLessThan(0.4);
       });
+    }
+  });
+
+  it('of stone, walking on its edge, keeps that edge on the floor', () => {
+    const p = new THREE.Vector3();
+    for (const s of SHAPES.filter((k) => CREATURE_GAITS[k]!.edge)) {
+      const b = make(s), base: THREE.Vector3[] = [];
+      let low = 9, high = -9;
+      for (const o of b.rig.body.children) { const m = o as THREE.Mesh; if (m.isMesh && !b.rig.outlines.includes(m)) for (let i = 0; i < m.geometry.attributes.position.count; i++) { p.fromBufferAttribute(m.geometry.attributes.position, i); if (p.y < 0.02) base.push(p.clone()); } }
+      expect(base.length, s).toBeGreaterThan(3);
+      go(b, 3, 0, defOf(s).speed, () => { let y = 9; for (const q of base) y = Math.min(y, p.copy(q).applyMatrix4(b.rig.body.matrixWorld).y); low = Math.min(low, y); high = Math.max(high, y); });
+      expect(low, s).toBeGreaterThan(-0.03);
+      expect(high, s).toBeLessThan(0.05);
+    }
+  });
+
+  it('drags its hem behind and gets it back when it stands', () => {
+    for (const s of SHAPES.filter((k) => CREATURE_GAITS[k]!.hem)) {
+      const b = make(s);
+      go(b, 1.2, 0, defOf(s).speed);
+      expect(b.motion.hem!.position.z, s).toBeLessThan(-0.05);
+      go(b, 1.5, 0, 0);
+      expect(Math.hypot(b.motion.hem!.position.x, b.motion.hem!.position.z), s).toBeLessThan(0.03);
+    }
+  });
+
+  it('passes a wave down its spine only while it goes', () => {
+    for (const s of SHAPES.filter((k) => CREATURE_GAITS[k]!.spine)) {
+      const b = make(s), off = (): number => Math.max(...b.motion.spine.map((n) => Math.hypot(n.position.x, n.position.y)));
+      let most = 0;
+      go(b, 1.5, 0, defOf(s).speed, () => { most = Math.max(most, off()); });
+      expect(most, s).toBeGreaterThan(0.03);
+      expect(most, s).toBeLessThan(0.16);
+      go(b, 1, 0, 0);
+      expect(off(), s).toBeLessThan(0.01);
     }
   });
 });

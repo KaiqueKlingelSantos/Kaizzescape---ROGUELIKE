@@ -1,6 +1,6 @@
-# As criaturas da Floresta: relatório
+# As criaturas: relatório
 
-**Data:** 2026-12-25 · **Estado:** implementado nos oito inimigos da Floresta, aguardando o dono ver em jogo. Especificação: `CREATURE_GAITS.md`.
+**Data:** 2026-12-25 · **Estado:** Floresta aprovada pelo dono em 2026-12-26. Os outros 19 inimigos estão implementados e aguardam o dono ver em jogo (fim do documento). Especificação: `CREATURE_GAITS.md`.
 **Imagem:** `depois/floresta-antes-e-depois.jpg`.
 
 ## O que mudou
@@ -43,7 +43,40 @@ Nada em `src/sim` mudou: velocidade, ataques, avisos, acertos e colisões são o
 
 ## O que falta
 
-- Os inimigos dos outros cinco biomas ainda usam o balanço antigo.
-- Os chefes também: ficam para a etapa seguinte.
+- Os chefes ainda usam o balanço antigo: ficam para a etapa seguinte.
 - Dano, morte e salas cheias não foram filmados. O jogador automático passou por salas cheias sem erro.
 - Placa de vídeo real, não medida.
+
+# Os outros biomas: relatório
+
+**Data:** 2026-12-26 · **Imagem:** `depois/outros-biomas-antes-e-depois.jpg`. O jeito de andar de cada um está na tabela de `CREATURE_GAITS.md`.
+
+## O que mudou
+
+- **19 inimigos** das Catacumbas, da Cidadela, das Ruínas e do Vazio têm movimento próprio. Com os oito da Floresta, são todos os inimigos comuns.
+- **Nove** ganharam patas que pisam: Bone Carillon, Vertebra Crawler, Crawler Half, Echo Thief, Bolt Shieldbearer, Gear Executioner, Blood Hound,
+  Bibliophage e Light Devourer.
+- **Quatro** arrastam a barra do manto: Lamplighter, Standard-Bearer, Scribe e Weaver.
+- **Dois** de pedra andam de quina: Prismatic Sentinel e Broken Hourglass.
+- **Coluna** que ondula no Crawler e arqueia no Blood Hound.
+
+Nada em `src/sim` mudou.
+
+## Encontrado no caminho, e corrigido
+
+- O cajado (Shaman, Lamplighter, Standard-Bearer) ficava torto para sempre depois do primeiro ataque. Agora volta ao lugar quando o golpe sai.
+
+## Medidas
+
+| O quê | Resultado |
+|---|---|
+| Pé apoiado, modelo real | abaixo de 0,3 m/s em todos (teste) |
+| Custo por inimigo por quadro | 0,3 a 1,8 microssegundo |
+| Criar os ossos | até 21 ms na primeira vez da espécie, durante o carregamento; até 0,5 ms depois |
+| Memória | 18 visitas de andar, pelos seis mundos, sem crescer |
+| Desenhos por quadro | cada malha virou uma malha com ossos, uma por uma, sem desenho a mais; limite cumprido no Low e no Medium (79 de 180 e 97 de 195 com 10 inimigos) |
+
+## O que não foi verificado
+
+- Dano, morte e salas cheias não foram filmados. Placa de vídeo real, não medida. Nenhuma pessoa jogou esta versão.
+- A filmagem foi feita na sala da Floresta, com cada inimigo sozinho.
