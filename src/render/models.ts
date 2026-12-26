@@ -176,7 +176,8 @@ function duskstalker(color: number, accent: number): ModelRig {
     const shin = mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.32, 5), skin, 0.14 * s, 0.18, -0.06);
     shin.rotation.x = 0.55;
     r.body.add(shin);
-    r.body.add(mesh(new THREE.BoxGeometry(0.07, 0.04, 0.2), blade, 0.14 * s, 0.02, 0.04));
+    // The foot reaches back under the heel, so it stays joined to the shin in a long stride.
+    r.body.add(mesh(new THREE.BoxGeometry(0.07, 0.04, 0.31), blade, 0.14 * s, 0.02, -0.015));
   }
   for (const s of [-1, 1]) {
     const b = mesh(new THREE.BoxGeometry(0.05, 0.08, 0.7), blade, 0.32 * s, 0.7, 0.3);

@@ -25,6 +25,8 @@ import { buildActorModel } from './actorModels';
 import type { ParticleSystem } from './particles';
 import { FLINCH } from '../data/blastVfx';
 import { attackSquash, breath, castPose, flashLeft, flinchCurve, flinchStrength, impactSquash, leanAngle, leanAxes, volumeScale, type LeanAxes, type SquashScale } from './procAnim';
+import { CREATURE_GAITS } from '../data/creatureGait';
+import { CreatureMotion, type MotionInput } from './creatureMotion';
 import { disposeRig, disposeTree } from './dispose';
 
 /** Thornveil's cage halves swing this far open (rad); the stag's lantern stays dim this long after an interrupt (s). */
@@ -122,6 +124,8 @@ interface ActorView {
    * recoil skip it (animation guidelines §5).
    */
   animator: HeroAnimator | null;
+  /** A creature with its own gait (data/creatureGait.ts); null keeps the plain bob. */
+  motion: CreatureMotion | null;
 }
 
 interface PropView {
@@ -164,6 +168,7 @@ export function deathSwell(since: number): number {
   return t > 0 && t < 1 ? Math.sin(Math.PI * t) : 0;
 }
 const tmp = new THREE.Color();
+const tmpMotion: MotionInput = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, scale: 1, frozen: false, leap: false };
 
 /** How fast a model turns to where its actor faces (1/s): the same lag at any frame rate. */
 const FACING_RATE = 18.6;
@@ -253,6 +258,7 @@ export class EntityView {
       aura = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.6, 0.4), transparent: true, opacity: 0.8, depthWrite: false }));
       this.group.add(aura);
     }
+    const gait = isPlayer ? undefined : CREATURE_GAITS[a.def!.shape];
     let rallyRing: THREE.Mesh | null = null;
     if (a.def?.rallies) {
       this.rallyGeo ??= dashedRing(ENEMY_RULES.rally.radius, 0.06, 18);
@@ -261,7 +267,8 @@ export class EntityView {
     }
     const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, gearSpeed: 0.6, cage: 0, uproot: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
       accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, blowX: 0, blowY: 0, blow: 0, blowT: 99, blowColor: 0xffffff, dazed: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
-      animator: authored ? new HeroAnimator(authored, a.id, { gait: GAITS[this.heroTemplate!.entry.hero], hover: HOVERS[this.heroTemplate!.entry.hero] }) : null };
+      animator: authored ? new HeroAnimator(authored, a.id, { gait: GAITS[this.heroTemplate!.entry.hero], hover: HOVERS[this.heroTemplate!.entry.hero] }) : null,
+      motion: gait ? new CreatureMotion(gait, rig, a.def!.speed, a.id) : null };
     this.actors.set(a.id, v);
     return v;
   }
@@ -300,7 +307,12 @@ export class EntityView {
     const rim = ACTOR_LOOK.rim;
     // The player's program: the skinned hero when its file has loaded (skinning is part of the program key).
     const rigs: ModelRig[] = [this.heroTemplate ? instantiateHero(this.heroTemplate, 1, this.playerAccent) : buildHero(this.heroId)];
-    for (const e of ENEMIES) rigs.push(buildActorModel(e, this.heroId));
+    // A creature with legs is skinned: a program of its own, so the sample gets its bones too.
+    for (const e of ENEMIES) {
+      const r = buildActorModel(e, this.heroId), g = CREATURE_GAITS[e.shape];
+      if (g) new CreatureMotion(g, r, e.speed, 1);
+      rigs.push(r);
+    }
     for (const r of rigs) {
       const u = createActorUniforms(rim.enemyColor, rim.enemyStrength);
       for (const m of r.materials) applyActorShader(m, u);
@@ -507,13 +519,20 @@ export class EntityView {
     const targetYaw = Math.PI / 2 - a.facing;
     let dy = targetYaw - rig.root.rotation.y;
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    rig.root.rotation.y += dy * approach(FACING_RATE, dt);
+    const walk = v.motion;
+    rig.root.rotation.y += dy * approach(walk ? walk.gait.turn : FACING_RATE, dt);
     const frozen = a.status.time[STATUS_INDEX.frozen] > 0;
+    if (walk && v.dying <= 0) {
+      const m = tmpMotion;
+      m.x = a.x; m.z = a.y; m.vx = v.velX; m.vz = v.velY; m.yaw = rig.root.rotation.y; m.scale = rig.root.scale.x; m.frozen = frozen;
+      m.leap = a.ai?.state === 'active' && (a.ai.attack?.kind === 'lunge' || a.ai.attack?.kind === 'dive');
+      walk.update(dt, m);
+    }
     const t = frozen ? 0 : this.time;
     const moving = Math.min(1, v.speed / 4);
     const anim = v.animator;
     // Body bob on top of the authored height (flyers hover at their model height; KZS-033). Clips carry their own.
-    rig.body.position.y = v.bodyY + (anim ? 0 : rig.parts.wingL ? Math.sin(t * 3) * 0.12 : Math.abs(Math.sin(t * 10)) * 0.08 * moving);
+    rig.body.position.y = v.bodyY + (anim ? 0 : walk ? walk.y : rig.parts.wingL ? Math.sin(t * 3) * 0.12 : Math.abs(Math.sin(t * 10)) * 0.08 * moving);
     const ai = a.ai;
     let anticipation = 0;
     if (ai && ai.state === 'windup' && ai.attack) anticipation = 1 - Math.max(0, ai.timer) / Math.max(0.01, ai.attack.telegraph);
@@ -533,10 +552,16 @@ export class EntityView {
     leanAxes(v.lean, v.velX, v.velY, rig.root.rotation.y, tmpLean);
     rig.body.rotation.x = tmpLean.x - cast * ANIMATION.cast.recoil;
     rig.body.rotation.z = tmpLean.z;
+    rig.body.rotation.y = 0;
+    if (walk) {
+      rig.body.rotation.x += walk.pitch;
+      rig.body.rotation.y = walk.yaw;
+      rig.body.rotation.z += walk.roll;
+    }
     if (!isPlayer) this.poseBlow(v, dt, frozen);
-    let squash = 0;
+    let squash = walk ? walk.squash : 0;
     if (!frozen && v.dying <= 0) {
-      squash = impactSquash(v.hitT, a.def?.archetype === 'boss' ? ANIMATION.squash.bossScale : 1) - (anim ? 0 : breath(this.time, v.breathPhase));
+      squash += impactSquash(v.hitT, a.def?.archetype === 'boss' ? ANIMATION.squash.bossScale : 1) - (anim ? 0 : breath(this.time, v.breathPhase));
       if (ai?.state === 'windup') squash += attackSquash('windup', anticipation);
       else if (ai?.state === 'active') squash += attackSquash('active', 0);
       else if (ai?.state === 'recover' && ai.attack) squash += attackSquash('recover', 1 - Math.max(0, ai.timer) / Math.max(0.01, ai.attack.recovery));
@@ -555,20 +580,25 @@ export class EntityView {
     for (const o of rig.outlines) o.visible = !dissolving;
     if (rig.parts.halo) rig.parts.halo.rotation.z = this.time * 1.6;
     if (rig.parts.drift) poseDrift(rig.parts.drift, this.time + a.id, anticipation, rig.top / 2);
+    if (walk?.gait.loose?.part === 'cap') rig.parts.cap.rotation.set(0, 0, 0);
     if (rig.parts.wingL) {
-      const flap = Math.sin(t * 16) * 0.7;
+      const flap = walk ? walk.flap : Math.sin(t * 16) * 0.7;
       rig.parts.wingL.rotation.z = flap;
       rig.parts.wingR.rotation.z = -flap;
     }
     if (rig.parts.armL && ai) {
-      const swing = ai.state === 'active' ? -1.2 : ai.state === 'windup' ? 0.6 * anticipation : Math.sin(t * 5) * 0.15 * moving;
+      const swing = ai.state === 'active' ? -1.2 : ai.state === 'windup' ? 0.6 * anticipation : walk ? walk.swing * (walk.gait.arms ?? 0) : Math.sin(t * 5) * 0.15 * moving;
       rig.parts.armL.rotation.x = swing;
-      rig.parts.armR.rotation.x = ai.state === 'windup' ? 0.6 * anticipation : -swing * 0.5;
+      rig.parts.armR.rotation.x = ai.state === 'windup' ? 0.6 * anticipation : walk ? -swing : -swing * 0.5;
     }
     // Fuse: ≤ 3 Hz pulse tokens (was an untokenized 6.4 Hz flicker; photosensitivity, art bible §11). The
     // windup still reads by growth (anticipation) when flashing is reduced.
     if (rig.parts.fuse) rig.parts.fuse.scale.setScalar(1 + anticipation * 0.35 + (anticipation > 0 ? pulse(this.time, 'fuseWindup', this.reduceFlashing) : pulse(this.time, 'fuseIdle', this.reduceFlashing, a.id * 0.13)));
     if (rig.parts.staff && ai?.state === 'windup') rig.parts.staff.rotation.z = -0.4 * anticipation;
+    if (rig.parts.staff && walk?.gait.staff) {
+      rig.parts.staff.position.y = walk.staff * walk.gait.staff.lift;
+      rig.parts.staff.rotation.x = -walk.swing * walk.gait.staff.swing;
+    }
     // Hanging bells sway; before a toll they are drawn back (motion read, no flashing).
     if (rig.parts.swing) rig.parts.swing.rotation.z = Math.sin(t * 2.2 + a.id) * 0.1 - anticipation * 0.45;
     if (rig.parts.cape) rig.parts.cape.rotation.x = 0.18 + moving * 0.5 + Math.sin(this.time * 8) * 0.05 * moving;
@@ -683,6 +713,7 @@ export class EntityView {
         light.emissiveIntensity = v.sputter > 0 ? base * 0.25 : base * (1 + (mendWindup ? 1.2 * anticipation : 0));
       }
     }
+    walk?.pose();
     // Boss phase/core.
     if (rig.parts.core) {
       rig.parts.core.visible = ai?.state !== 'dormant';

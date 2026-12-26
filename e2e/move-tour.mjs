@@ -45,6 +45,12 @@ const SCENES = {
   // Foes walking to the hero, from the side so their steps show.
   thornling: { foe: 'enemy.thornling', run: [[48, {}]], every: 4 },
   barkhide: { foe: 'enemy.barkhide', run: [[72, {}]], every: 6 },
+  sporecaster: { foe: 'enemy.sporecaster', run: [[72, {}]], every: 6 },
+  duskstalker: { foe: 'enemy.duskstalker', run: [[60, {}]], every: 4 },
+  shaman: { foe: 'enemy.shaman', run: [[72, {}]], every: 6 },
+  gloomwing: { foe: 'enemy.gloomwing', run: [[60, {}]], every: 4 },
+  bramblebomb: { foe: 'enemy.bramblebomb', run: [[48, {}]], every: 4 },
+  lanternStag: { foe: 'enemy.lantern_stag', run: [[72, {}]], every: 6 },
   thornveil: { boss: true, run: [[96, {}]], every: 8, zoom: 1.6 },
 };
 const ONLY = arg('only', Object.keys(SCENES).join(',')).split(',');

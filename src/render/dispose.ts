@@ -8,7 +8,7 @@ import { ENEMY_OUTLINE } from './models';
 
 /**
  * Disposes every geometry and material under `root` (each once, however many meshes share it) and the
- * instance buffers of instanced meshes. Only for trees the caller owns entirely: a geometry or material
+ * instance buffers of instanced meshes and the bone textures of skinned ones. Only for trees the caller owns entirely: a geometry or material
  * also used outside the tree would be re-uploaded or recompiled on its next draw. `keep` lists materials the
  * tree borrows from elsewhere (module-level shared ones), which are left alone. Textures are not touched:
  * the layers using this helper create none.
@@ -16,15 +16,18 @@ import { ENEMY_OUTLINE } from './models';
 export function disposeTree(root: THREE.Object3D, keep: ReadonlySet<THREE.Material> = NONE): void {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
+  const bones = new Set<THREE.Skeleton>();
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (m.geometry) geometries.add(m.geometry);
     const mat = m.material;
     if (Array.isArray(mat)) for (const x of mat) materials.add(x);
     else if (mat) materials.add(mat);
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) bones.add((o as THREE.SkinnedMesh).skeleton);
     if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
   });
   for (const g of geometries) g.dispose();
+  for (const b of bones) b.dispose();
   for (const m of materials) if (!keep.has(m)) m.dispose();
 }
 
