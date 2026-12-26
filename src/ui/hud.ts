@@ -94,7 +94,7 @@ export class Hud {
   private adoptHinted = false;
   private readHinted = false;
   private pageHinted = false;
-  /** Once-per-floor rule hints (bit flags): Void 1–8, Prison's Heart 16–64, Your Echo 128, Forest 256–2048. */
+  /** Once-per-floor rule hints (bit flags): Void 1–8, Prison's Heart 16–64, Your Echo 128, Forest 256–2048, the Unraveler 4096. */
   private voidHints = 0;
   /** Loom slot elements by slot index (the sever mark and the cut slot are classes on them). */
   private slotEls: HTMLElement[] = [];
@@ -357,6 +357,7 @@ export class Hud {
       ev.on('link', (e) => { if (e.linked) this.voidHint(2, 'toast.link'); }),
       ev.on('bubble', (e) => { if (e.formed) this.voidHint(4, 'toast.bubble'); }),
       ev.on('rift', (e) => { if (e.opened) this.voidHint(8, 'toast.rift'); }),
+      ev.on('patch', (e) => { if (e.state === 'cut') this.voidHint(4096, 'toast.patch', 'warn big'); }),
       ev.on('sever', (e) => {
         if (e.state === 'mark' && world.sever.mark >= 0 && this.lastSeverCode === -1) this.toast(t('toast.severMark', { key: this.input.glyph('interact') }), 'warn big');
         else if (e.state === 'cut') this.toast(t('toast.severCut', { n: e.slot + 1, s: BOSS_RULES.unraveler.sever.duration }), 'warn');

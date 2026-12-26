@@ -116,6 +116,11 @@ export interface RuleState {
   noteId: number;
   line: { x: number; y: number; angle: number; length: number };
   page: PageTurn | null;
+  /** The Unraveler: open cuts, the ones being pulled shut, the patch in hand, and where a passage comes out, with the windup time left when it does (negative once it has). */
+  seams: Seam[];
+  sewn: Seam[];
+  patch: Patch | null;
+  exit: { x: number; y: number; at: number };
   /** Unthreaded Weaver: the weaver whose thread holds this ally (0 when unlinked) and the time left on the link. */
   linkOwner: number;
   linkTimer: number;
@@ -191,6 +196,11 @@ export interface TimeBubble {
   radius: number;
   life: number;
 }
+
+/** A cut the Unraveler left open: its line, when it closes (world time) and its chasm tiles. */
+export interface Seam { x: number; y: number; angle: number; length: number; until: number; tiles: number[] }
+/** Ground being cut out: its middle tile, the side or corner left sewn on (-1, 0 or 1 each way), the warning of its fall (0: outline not cut yet) and the outline. */
+export interface Patch { x: number; y: number; gateX: number; gateY: number; id: number; outline: number[] }
 
 /** The Unraveler's sever: the slot marked during the telegraph (-1 none) and the slot cut with its time left. */
 export interface SeverState {
@@ -760,6 +770,10 @@ export interface SimEvents {
   rift: { tiles: number[]; opened: boolean };
   /** The Unraveler's cut landed along (x0, y0) → (x1, y1). */
   cut: { actorId: number; x0: number; y0: number; x1: number; y1: number };
+  /** The Unraveler goes into a seam (`dive`; (x, y) is where it will come out) and comes out of it (`rise`). */
+  seam: { actorId: number; state: 'dive' | 'rise'; x: number; y: number; fromX: number; fromY: number };
+  /** Ground cut round the player (`cut`: it hangs `seconds` more), gone (`fall`: back in `seconds`) or sewn back unharmed. (x, y) is its middle tile. */
+  patch: { actorId: number; state: 'cut' | 'fall' | 'cancel'; x: number; y: number; seconds: number };
   /**
    * The Unraveler's sever: the HUD mark moved (`mark`), the marked slot was cut (`cut`), the cut ended (`restore`) or
    * the telegraph was cancelled (`cancel`).

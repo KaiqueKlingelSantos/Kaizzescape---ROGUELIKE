@@ -376,20 +376,27 @@ function riftChanged(world: World, tiles: number[], opened: boolean): void {
   world.events.emit('arenaChanged', { room: world.map.roomOf[tiles[0]] });
 }
 
-/** Closes every chasm tile (and forgets pending ones) in room `room`, or everywhere when `room` is -1. */
-export function closeRifts(world: World, room = -1): void {
+/** A chasm open longer than this (s) belongs to the arena: only its owner's death closes it. */
+const LASTING = 600;
+
+/** Closes every chasm tile (and forgets pending ones) in room `room`, or everywhere when `room` is -1; `only`: just these tiles, unless they are the arena's own. */
+export function closeRifts(world: World, room = -1, only?: readonly number[]): void {
   const map = world.map;
   const closed: number[] = [];
   for (let i = world.riftTiles.length - 1; i >= 0; i--) {
     const r = world.riftTiles[i];
     if (room >= 0 && map.roomOf[r.idx] !== room) continue;
+    if (only && (r.timer > LASTING || !only.includes(r.idx))) continue;
     world.riftTiles.splice(i, 1);
     if (map.tiles[r.idx] === Tile.Rift) {
       map.tiles[r.idx] = r.was;
       closed.push(r.idx);
     }
   }
-  for (let i = world.riftPending.length - 1; i >= 0; i--) if (room < 0 || map.roomOf[world.riftPending[i].idx] === room) world.riftPending.splice(i, 1);
+  for (let i = world.riftPending.length - 1; i >= 0; i--) {
+    const { idx, life } = world.riftPending[i];
+    if ((room < 0 || map.roomOf[idx] === room) && (!only || (life <= LASTING && only.includes(idx)))) world.riftPending.splice(i, 1);
+  }
   if (closed.length) riftChanged(world, closed, false);
 }
 

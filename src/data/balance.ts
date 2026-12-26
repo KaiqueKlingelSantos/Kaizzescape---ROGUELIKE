@@ -382,6 +382,12 @@ export const BOSS_RULES = {
     cutDoorClearance: 2.5,
     /** Phase 2: a cross of chasm `width` tiles wide through the arena center, warned `warn` s, clear of the door by `doorClearance` tiles. */
     cross: { width: 2, warn: 1.5, doorClearance: 3 },
+    /** The passage comes out of a seam `near` m from the player, `ideal` if it can, which stirs `sign` s before. */
+    passage: { near: [2.2, 6], ideal: 3, sign: 0.5 },
+    /** The patch: (2 half + 1) tiles a side inside its outline, back `life` s after it falls. */
+    patch: { half: 2, life: 4 },
+    /** The drawn stitch: needs `least` open cuts, pulls at most `max`, and takes whoever is within `reach` m of one. */
+    stitch: { least: 2, max: 4, reach: 1.3 },
     /** A dash that would end over the chasm carries on for at most `dashCarry` m to reach ground. */
     dashCarry: 3,
     /** With the start of the dash gone too, ground is looked for around it: up to `radius` m, in `directions` directions. */

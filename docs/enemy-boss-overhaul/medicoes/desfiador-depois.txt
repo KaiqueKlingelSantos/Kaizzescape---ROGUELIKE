@@ -1,0 +1,11 @@
+The Unraveler · 6/6 won in 240 s · 52 s a fight (11 / 18 / 22 by phase)
+  19.7 attacks a minute, 3 % repeat the one before · core open 36 % · resting 49 % · walking 7 % · longest quiet 1.4 s
+    unravel_cut        27 % of attacks  hits 0.00 each     0 damage a fight
+    needle_ring        23 % of attacks  hits 0.04 each     2 damage a fight
+    twin_cut           15 % of attacks  hits 0.00 each     0 damage a fight
+    passage            10 % of attacks  hits 0.00 each     0 damage a fight
+    patch              14 % of attacks  hits 0.00 each     0 damage a fight
+    stitch              4 % of attacks  hits 0.00 each     0 damage a fight
+    sever               8 % of attacks  hits 0.00 each     0 damage a fight
+    shear             never used
+    (others, ground)  0 hits, 0 damage a fight

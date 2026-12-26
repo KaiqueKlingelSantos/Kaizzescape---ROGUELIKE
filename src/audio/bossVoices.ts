@@ -114,6 +114,22 @@ const greatLeaf = (v: Voices, s: number, gain: number): void => {
   rustle(v, s, 12, gain * 0.5);
 };
 
+/** One blade drawn along the other. */
+const whet = (v: Voices, s: number, gain: number, delay = 0): void => {
+  v.hiss(s, { gain, type: 'bandpass', freq: 2300, endFreq: 6200, q: 5, delay, attack: s * 0.25 });
+  v.tone(2093, s, { gain: gain * 0.16, endFreq: 2637, delay, attack: s * 0.3 });
+};
+/** Thread pulled until it sings: a thin note climbing by `up`. */
+const strain = (v: Voices, s: number, freq: number, up: number, gain: number, delay = 0): void => {
+  v.tone(freq, s, { wave: 'triangle', gain, endFreq: freq * up, delay, attack: s * 0.6 });
+  v.tone(freq * 2.01, s, { gain: gain * 0.35, endFreq: freq * 2.01 * up, delay, attack: s * 0.7 });
+};
+/** Cloth giving way, thread by thread. */
+const ripCloth = (v: Voices, s: number, gain: number): void => {
+  v.hiss(s, { gain, type: 'bandpass', freq: 900, endFreq: 2400, q: 0.8, attack: 0.01 });
+  for (let i = 0; i < 6; i++) v.hiss(0.03, { gain: gain * 0.9, type: 'highpass', freq: 2200 + ((i * 611) % 1500), delay: (s * (i + 0.3 * (i % 3))) / 7 });
+};
+
 export const BOSS_VOICES: Readonly<Record<string, BossVoice>> = {
   'enemy.warden': {
     warn: {
@@ -213,6 +229,31 @@ export const BOSS_VOICES: Readonly<Record<string, BossVoice>> = {
       v.hiss(0.3, { gain: 0.16, type: 'lowpass', freq: 700, endFreq: 120, delay: 1.7 });
       rustle(v, 0.4, 3, 0.07);
       v.tone(392, 2.4, { wave: 'triangle', gain: 0.03, delay: 2.7, attack: 0.5 });
+    },
+  },
+  // Two blades, cloth giving way and thread drawn until it sings.
+  'enemy.unraveler': {
+    warn: {
+      cut: (v, s) => { whet(v, s, 0.08); strain(v, s, 330, 1.35, 0.035); },
+      swipe: (v, s) => { whet(v, s * 0.5, 0.1); whet(v, s * 0.5, 0.12, s * 0.45); },
+      radial: (v, s) => { for (let i = 0; i < 6; i++) v.tone(1900 + ((i * 370) % 900), 0.09, { gain: 0.022, delay: (s * i) / 7, attack: 0.002 }); strain(v, s, 440, 1.2, 0.025); },
+      seam: (v, s) => { ripCloth(v, 0.3, 0.12); strain(v, s * 0.85, 165, 2.4, 0.05, s * 0.12); },
+      patch: (v, s) => { for (let i = 0; i < 9; i++) v.hiss(0.035, { gain: 0.09, type: 'bandpass', freq: 2600 + (i % 2) * 700, q: 2.5, delay: (s * i) / 9 }); ripCloth(v, s, 0.05); },
+      stitch: (v, s) => { for (let i = 0; i < 4; i++) strain(v, s * (1 - i * 0.1), 220 * (1 + i * 0.26), 1.9, 0.028, i * 0.07); },
+      sever: (v, s) => { strain(v, s, 494, 1.12, 0.05); whet(v, 0.5, 0.08, s - 0.55); },
+    },
+    phase(v, phase) {
+      ripCloth(v, 1.2, 0.2);
+      strain(v, 1.6, phase === 2 ? 147 : 110, phase === 2 ? 1.5 : 2.6, 0.06, 0.15);
+      if (phase === 3) strain(v, 1.6, 116, 2.4, 0.05, 0.2);
+    },
+    fall(v) {
+      // The blades fall shut and do not open. Then somebody sews: small even stitches, one long thread, no knot.
+      whet(v, 0.35, 0.14);
+      v.tone(196, 0.5, { gain: 0.07, endFreq: 98, attack: 0.003, delay: 0.3 });
+      for (let i = 0; i < 16; i++) v.hiss(0.05, { gain: 0.05, type: 'bandpass', freq: 1700 + (i % 2) * 260, q: 3, delay: 0.55 + i * 0.13 });
+      v.tone(294, 3.2, { wave: 'triangle', gain: 0.04, delay: 0.9, attack: 0.9 });
+      v.tone(440, 2.6, { wave: 'triangle', gain: 0.028, delay: 1.6, attack: 0.9 });
     },
   },
   'enemy.hemora': {

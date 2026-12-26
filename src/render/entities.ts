@@ -1,3 +1,4 @@
+import { passageDepth } from './bosses/unravelerStage';
 import * as THREE from 'three';
 import { CREATURE_FALLS } from '../data/creatureFall';
 import { poseDrift } from './creatures/drift';
@@ -572,7 +573,7 @@ export class EntityView {
     v.lastX = a.x;
     v.lastY = a.y;
     rig.root.position.set(a.x, rig.root.position.y, a.y);
-    if (v.dying <= 0) rig.root.position.y = 0;
+    if (v.dying <= 0) rig.root.position.y = -passageDepth(a);
     // Facing: models are authored facing +z; sim facing is an angle in the x/y plane.
     const targetYaw = Math.PI / 2 - a.facing;
     let dy = targetYaw - rig.root.rotation.y;

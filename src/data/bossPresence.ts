@@ -216,6 +216,12 @@ export const BOSS_PRESENCE: Readonly<Record<string, BossPresence>> = {
       cut: [{ lean: -0.22, y: 0.16, L: [-0.15, 0, 0.55], R: [-0.15, 0, -0.55] }, { lean: 0.3, y: -0.1, L: [-0.5, 0, -0.42], R: [-0.5, 0, 0.42] }],
       swipe: [{ lean: -0.08, twist: 0.5, L: [0, 0, 0.35], R: [0.2, 0, -0.65] }, { lean: 0.2, twist: -0.5, L: [-0.35, 0, -0.3], R: [-0.55, 0, 0.35] }],
       radial: [{ lean: 0.16, y: -0.2, twist: -0.45, L: [0, 0, -0.35], R: [0, 0, 0.35] }, { lean: -0.14, y: 0.24, twist: 0.4, L: [-0.2, 0, 0.6], R: [-0.2, 0, -0.6] }],
+      // Head first into the floor; out of it with the blades wide.
+      seam: [{ lean: 0.33, y: -0.45, L: [-0.2, 0, -0.35], R: [-0.2, 0, 0.35] }, { lean: 0.2, y: 0.1, twist: -0.4, L: [-0.4, 0, -0.35], R: [-0.5, 0, 0.35] }],
+      // Turns above the cloth like a tailor's wheel, then lets go of it.
+      patch: [{ lean: 0.24, twist: 0.6, y: 0.14, L: [-0.55, 0, 0.3], R: [-0.55, 0, -0.3] }, { lean: -0.1, twist: -0.3, y: 0.24, L: [0.1, 0, 0.75], R: [0.1, 0, -0.75] }],
+      // Gathers the threads and pulls up.
+      stitch: [{ lean: 0.22, y: -0.24, L: [-0.35, 0, -0.38], R: [-0.35, 0, 0.38] }, { lean: -0.26, y: 0.34, L: [-0.75, 0, -0.2], R: [-0.75, 0, 0.2] }],
       // Slowly, over the thread the player marked.
       sever: [{ lean: 0.1, side: 0.14, y: 0.22, L: [-0.7, 0, 0.7], R: [-0.7, 0, -0.7] }, { lean: 0.33, y: -0.14, L: [-0.75, 0, -0.45], R: [-0.75, 0, 0.45] }],
     },

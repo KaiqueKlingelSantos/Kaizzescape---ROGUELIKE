@@ -2,6 +2,16 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-26 — Boss identity: the Unraveler
+
+Spec, result and scores: `docs/enemy-boss-overhaul/DESFIADOR.md`. Awaits the owner's validation.
+
+- **Rule.** A cut is not over when it lands: the open seam is used (`src/sim/seams.ts`). The passage goes in by one seam and out of another; the patch cuts out the ground under the player and leaves one side or corner attached; the stitch draws the open cuts shut. The second twin cut aims at where the player runs.
+- **Presentation.** `src/render/bosses/unravelerStage.ts`: snapped stitches that cross and pull tight, the taut line of the passage, the falling patch, needles on thread, loose threads in phase 3, and every seam sewn shut at the end. Own voices; nobody has listened to them yet.
+- **Tools.** `e2e/boss-tour.mjs` takes `--first <attack>` for attacks that need another one before them.
+- **Gates.** Typecheck; 1675 unit tests; bench 12/12; render check in the Void (164 of 195 on Medium); soak; autopilot 8/8; keyboard 22/22.
+- **Measured with the project's robot, not a person:** 52 s a fight (49 before), 3 % repeats (11 before), about 2 damage taken (0 before), health unchanged. The robot reads every warning, so difficulty needs real players.
+
 ## 2026-12-26 — Boss identity: the Archivist
 
 Spec, result and scores: `docs/enemy-boss-overhaul/ARQUIVISTA.md`. Awaits the owner's validation.

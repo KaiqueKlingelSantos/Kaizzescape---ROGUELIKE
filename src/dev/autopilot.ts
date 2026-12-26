@@ -191,6 +191,15 @@ export class Autopilot {
       inp.dashPressed = through;
       return;
     }
+    // The Unraveler's patch: out by the corner still sewn on, or over the cut when the ground is about to go.
+    for (const a of w.actors) {
+      const patch = a.alive ? a.rule?.patch : null;
+      if (!patch || Math.max(Math.abs(p.x - patch.x - 0.5), Math.abs(p.y - patch.y - 0.5)) > 4) continue;
+      inp.moveX = patch.x + 0.5 + patch.gateX * 5 - p.x;
+      inp.moveY = patch.y + 0.5 + patch.gateY * 5 - p.y;
+      inp.dashPressed = patch.id > 0 && a.ai!.timer < 0.35;
+      return;
+    }
     // The candle's turn: through the jet as it comes, against its turn.
     for (const a of w.actors) {
       if (!a.alive || a.ai?.state !== 'active' || a.ai.attack?.kind !== 'vigil') continue;
@@ -208,6 +217,15 @@ export class Autopilot {
       if (kind === 'surge') {
         if (Math.hypot(a.ai.aimX - p.x, a.ai.aimY - p.y) > a.ai.attack.radius + p.radius + 0.3) continue;
         away(a.ai.aimX, a.ai.aimY, false, a.ai.timer < 0.1);
+        return;
+      }
+      if (kind === 'stitch') {
+        const s = a.rule!.sewn.find((x) => touchesStrip(p.x, p.y, p.radius + 0.3, x.x, x.y, x.angle, x.length, 2 * BOSS_RULES.unraveler.stitch.reach));
+        if (!s) continue;
+        const nx = -Math.sin(s.angle), ny = Math.cos(s.angle), side = (p.x - s.x) * nx + (p.y - s.y) * ny >= 0 ? 1 : -1;
+        inp.moveX = nx * side;
+        inp.moveY = ny * side;
+        inp.dashPressed = a.ai.timer < 0.25;
         return;
       }
       if (kind === 'correction') {

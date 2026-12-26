@@ -5,6 +5,7 @@ import { applyDamage, canAct, hasStatus, inFront, inflictStatus, makePacket, spe
 import { ELEMENTS } from '../data/elements';
 import { addBubble, drawGlyphs, segmentDistance, startRingWaves, tracePrism } from './arena';
 import { footnote, raisePage, rulePage, schoolDue, strikeOut, warnCorrection } from './library';
+import { beginPassage, beginPatch, beginStitch, cutPatch, pullStitch, seamReady } from './seams';
 import { landCut, landSever, onArchivistRead, onEchoCast, planRootwall, raiseRootwall, recordMark, severAvailable, startEchoReplay, startReel, startSever } from './bossRules';
 import { explode } from './deliveries';
 import { damageMulOf, imposedElement, isFleeing, playerHeld, ruleState, spendCharges, startLatch, stealEchoes } from './enemyRules';
@@ -234,6 +235,7 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
     if (atk.grimoire && !grimoireTurn(a, atk)) continue;
     if (atk.mimic && (a.rule?.mimic ?? null) !== atk.mimic) continue;
     if (atk.kind === 'sever' && !severAvailable(world)) continue;
+    if (!seamReady(world, a, atk)) continue;
     if (twin && (atk.kind === 'channel' || atk.kind === 'vigil') && !togetherReady(world, a)) continue;
     if (atk.kind === 'mend' && !mendWanted(world, a, atk.radius)) continue;
     if (!reached && SHELTERED_KINDS.has(atk.kind)) continue;
@@ -363,11 +365,20 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
     // The Sovereign's reel: a ring around the throne (fixed, not on the Crown) for the pull radius.
     case 'reel': world.events.emit('telegraph', { ...base, actorId: 0, kind: 'ring', x: world.heart.x, y: world.heart.y, radius: atk.radius }); break;
     case 'cut': {
-      // The cut runs from the Unraveler through the player's position up to its length or the first wall.
-      ai.reach = rayReach(world, a.x, a.y, ang, atk.radius);
+      // The cut runs from the Unraveler through the player's position up to its length or the first wall; a second one is
+      // measured: it goes where the player will be if they keep running.
+      if (continuing) {
+        a.facing = base.angle = Math.atan2(p.y + p.vy * ai.timer - a.y, p.x + p.vx * ai.timer - a.x);
+        ai.dirX = Math.cos(a.facing);
+        ai.dirY = Math.sin(a.facing);
+      }
+      ai.reach = rayReach(world, a.x, a.y, base.angle, atk.radius);
       world.events.emit('telegraph', { ...base, actorId: 0, kind: 'line', radius: ai.reach, width: BOSS_RULES.unraveler.cutWidth });
       break;
     }
+    case 'seam': beginPassage(world, a, ai); break;
+    case 'patch': ai.extraTelegraphs = beginPatch(world, a, ai); break;
+    case 'stitch': ai.extraTelegraphs = beginStitch(world, a, ai); break;
     case 'sever':
       world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 1.2 });
       startSever(world, a);
@@ -487,10 +498,11 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
   ai.emitAngle = Math.atan2(ai.dirY, ai.dirX);
   const baseAngle = ai.emitAngle;
   world.events.emit('enemyStrike', {
-    actorId: a.id, by: a.def!.id, kind: atk.kind, x: a.x, y: a.y, angle: baseAngle, radius: atk.radius, arcDeg: atk.arcDeg,
+    actorId: a.id, by: a.def!.id, kind: atk.kind === 'seam' ? 'swipe' : atk.kind, x: a.x, y: a.y, angle: baseAngle, radius: atk.radius, arcDeg: atk.arcDeg,
     length: atk.kind === 'charge' ? ai.reach : atk.kind === 'lunge' || atk.kind === 'dive' ? rayReach(world, a.x, a.y, baseAngle, atk.radius) : atk.radius, duration: ai.timer,
   });
   switch (atk.kind) {
+    case 'seam':
     case 'swipe':
       hitPlayerIfInCone(world, a, atk);
       hitPropsArc(world, a.x, a.y, atk.radius, baseAngle, (atk.arcDeg * Math.PI) / 360, atk.damage);
@@ -580,6 +592,8 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       break;
     }
     case 'rootHunt': startRootHunt(world, a, atk); break;
+    case 'patch': cutPatch(world, a, ai); break;
+    case 'stitch': pullStitch(world, a, atk); break;
     case 'sever': landSever(world, a); break;
     case 'mend': mend(world, a, atk); break;
     case 'rootwall': raiseRootwall(world, a, atk); break;

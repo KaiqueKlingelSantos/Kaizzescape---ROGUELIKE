@@ -7,6 +7,7 @@ import { HemoraStage } from './hemoraStage';
 import { MorvaneStage } from './morvaneStage';
 import { ThornveilStage } from './thornveilStage';
 import { TwinsStage } from './twinsStage';
+import { UnravelerStage } from './unravelerStage';
 
 /** What a boss brings to its arena besides its own body (docs/enemy-boss-overhaul/): drawn from the simulation, never read by it. */
 export interface BossStage {
@@ -41,6 +42,7 @@ export function bossStageFor(t: StageTools): BossStage | null {
     case 'enemy.morvane': return new Both([new MorvaneStage(t), new TwinsStage(t)]);
     case 'enemy.hemora': return new HemoraStage(t);
     case 'enemy.archivist': return new ArchivistStage(t);
+    case 'enemy.unraveler': return new UnravelerStage(t);
     default: return null;
   }
 }

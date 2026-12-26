@@ -19,7 +19,9 @@ export type Archetype = 'melee' | 'ranged' | 'assassin' | 'tank' | 'summoner' | 
  * warns the whole floor but for one opening (Morvane, sim/bellAttacks.ts); `guard` waits and answers
  * whoever strikes it, `crescents` are shots that arc in from both sides, `bloodRain` falls outside a circle around her and
  * `watches` is a score of nine blows (Lady Hemora, sim/duel.ts); `ruled` strikes along ruled lines, `correction` crosses out the
- * way the player was running and `pageTurn` sweeps the room with a page that has holes (the Archivist, sim/library.ts).
+ * way the player was running and `pageTurn` sweeps the room with a page that has holes (the Archivist, sim/library.ts); `seam`
+ * comes out of an open cut beside the player, `patch` cuts out the ground they stand on and `stitch` pulls the open cuts shut
+ * (the Unraveler, sim/seams.ts).
  */
 export type AttackKind =
   | 'swipe' | 'lunge' | 'volley' | 'slam' | 'summon' | 'dive' | 'explode' | 'radial' | 'spiral' | 'rootSlam' | 'vineSweep'
@@ -27,7 +29,8 @@ export type AttackKind =
   | 'reel' | 'mend' | 'rootwall' | 'bough' | 'rootHunt' | 'lanterns' | 'bellThrow' | 'resonance' | 'hush'
   | 'guard' | 'crescents' | 'bloodRain' | 'watches'
   | 'channel' | 'surge' | 'vigil'
-  | 'ruled' | 'correction' | 'pageTurn';
+  | 'ruled' | 'correction' | 'pageTurn'
+  | 'seam' | 'patch' | 'stitch';
 /** Attacks of a body at arm's length: a wall in between stops them, and none is begun through one (docs/specs/FAIR_COMBAT.md §2). */
 export const SHELTERED_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>(['swipe', 'slam', 'implode', 'explode']);
 /** Attacks that cross the room from their owner: begun outside the screen, they get a mark at its edge (FAIR_COMBAT.md §3). */
@@ -553,6 +556,12 @@ export const ENEMIES: EnemyDef[] = [
       { id: 'atk.needle_ring', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.1, recovery: 0.8, cooldown: 4.5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3],
         projectile: { speed: 5, radius: 0.3, count: 12, spreadDeg: 360, life: 4.2, color: 0xd8c8ff } },
       { id: 'atk.twin_cut', kind: 'cut', minRange: 0, maxRange: 18, telegraph: 0.75, active: 0.15, recovery: 0.35, cooldown: 5, damage: 16, radius: 16, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], riftLife: 6, chain: 2, finalRecovery: 0.9 },
+      // Into one open seam and out of another beside the player: the shears for those who keep away, and then the pin.
+      { id: 'atk.passage', kind: 'seam', minRange: 0, maxRange: 30, telegraph: 1.3, active: 0.15, recovery: 1.3, cooldown: 9, damage: 20, radius: 3.8, arcDeg: 130, token: 'none', weight: 4, phases: [2, 3], exposesCore: true },
+      // The ground under the player, cut round and dropped; the active time is how long it hangs.
+      { id: 'atk.patch', kind: 'patch', minRange: 0, maxRange: 30, telegraph: 1.0, active: 1.6, recovery: 0.9, cooldown: 14, damage: 18, radius: 0, arcDeg: 0, token: 'none', weight: 4, phases: [2, 3] },
+      // Every open cut pulled shut at once.
+      { id: 'atk.stitch', kind: 'stitch', minRange: 0, maxRange: 30, telegraph: 1.3, active: 0.15, recovery: 1.2, cooldown: 9, damage: 18, radius: 0, arcDeg: 0, token: 'none', weight: 9, phases: [3], exposesCore: true },
       // Phase 3: cuts the Loom slot the player marks (BOSS_RULES.unraveler.sever); no damage.
       { id: 'atk.sever', kind: 'sever', minRange: 0, maxRange: 30, telegraph: 2.5, active: 0.1, recovery: 0.6, cooldown: 16, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 4, phases: [3] },
     ],

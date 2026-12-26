@@ -77,17 +77,18 @@ for (const shot of arg('shots', '1:root_slam').split(',')) {
     w.player.x = b.x + away * 0.45; w.player.y = b.y + away * 0.9;
   }, [Number(arg('away', 6)), SECRET]);
   if (!change && attack !== '!kill' && attack !== '!out') {
-    const began = await page.evaluate(([id, who]) => {
+    const began = await page.evaluate(([id, who, first]) => {
       const { stage, world } = window.__kzs;
       for (let i = 0; i < 900; i++) {
-        window.only(id, who);
+        // `--first`: an attack the wanted one needs before it (the cuts a stitch draws shut).
+        window.only(first && (world().actors.find((x) => x.id === window.foe)?.rule?.seams.length ?? 0) < 2 ? first : id, who);
         stage.step(1);
         const a = world().actors.find((x) => x.id === window.foe);
         if (a?.ai.state === 'windup' && a.ai.attack.id === id) { window.shot = 1; return true; }
       }
       window.shot = 1;
       return false;
-    }, [`atk.${attack}`, WHO]);
+    }, [`atk.${attack}`, WHO, arg('first', '') && `atk.${arg('first', '')}`]);
     if (!began) console.log(`${shot}: never started`);
   } else await page.evaluate((what) => {
     const w = window.__kzs.world(), b = w.actors.find((a) => a.alive && a.def?.archetype === 'boss');

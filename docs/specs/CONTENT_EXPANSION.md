@@ -204,7 +204,8 @@ All bosses have three phases with a new rule per phase and a weak point readable
     - During the telegraph the player picks the slot to lose with the Interact action, which moves the mark to the next filled slot. By default the mark is on the last filled slot.
     - When it lands, that slot is cut for 10 s and the Loom compiles without it. The HUD shows the slot severed.
     - A sever never starts while a slot is already cut, and it is skipped when the Loom has fewer than 2 filled slots, so the player always keeps a spell.
-  - Weak point: the central pin, exposed while the blades are open (the Shear's recovery).
+  - Since the combat identity work: *passage* and *patch* (phases 2–3) and *stitch* (phase 3) use the seams its cuts leave open; rules in `docs/enemy-boss-overhaul/DESFIADOR.md`.
+  - Weak point: the central pin, exposed while the blades are open (the recovery of the Shear, the passage and the stitch).
   - On death, every chasm closes, and a cut slot is restored.
   - *Accept:* three phases are always seen (clamps); a cut damages a player on its line, misses one off it, and leaves a chasm that closes after 6 s; phase 2 opens the cross and keeps the door clear; a dash crosses the chasm and never ends over it; walking cannot enter it; the sever cuts the marked slot for 10 s, Interact moves the mark, the default is the last filled slot, a 1-slot Loom is never cut; the death restores everything.
 - **Run plan.** A normal run becomes Forest → Catacombs → Citadel → Ruins → Void (5 floors). The e2e autopilot keeps `floors=2`. A unit test runs the full five-floor plan in god mode.

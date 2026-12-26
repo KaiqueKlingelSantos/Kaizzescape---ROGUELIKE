@@ -16,6 +16,7 @@ import { cancelTelegraphs, releaseToken } from './enemyAI';
 import { ruleState } from './enemyRules';
 import { DMG_DOT, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket, type EchoEntry, type EchoState, type Shelf } from './types';
 import { closeBook, openBook, tearPage, updatePage } from './library';
+import { releasePatch, rememberSeam, updateSeams } from './seams';
 import { isTwin } from './twins';
 import type { World } from './world';
 
@@ -84,7 +85,10 @@ export function onBossPhase(world: World, boss: Actor): void {
       if (boss.phase === 2) copyDelivery(world, boss);
       else if (boss.phase === 3) raiseShelves(world, room, boss);
       break;
-    case 'unraveler': if (boss.phase === 2) openCross(world, room, boss); break;
+    case 'unraveler':
+      releasePatch(world, boss);
+      if (boss.phase === 2) openCross(world, room, boss);
+      break;
     case 'echo': beginRepertoire(world, boss); break;
     case 'sovereign':
       // The throne belongs to the Crown even if a phase is ever started from the Mantle (dev staging).
@@ -561,6 +565,7 @@ export function landCut(world: World, boss: Actor, atk: AttackDef, x1: number, y
   const tiles = tilesAlong(world, boss.x, boss.y, x1, y1).filter((idx) => map.roomOf[idx] === room.index
     && !nearRoomDoor(room, idx % map.width, (idx / map.width) | 0, clear));
   openRift(world, tiles, atk.riftLife);
+  rememberSeam(world, boss, x1, y1, atk.riftLife, tiles);
 }
 
 /**
@@ -678,6 +683,7 @@ function updateSever(world: World, dt: number): void {
 
 /** The Unraveler fell: every chasm in its room closes and a cut slot comes back. */
 export function onUnravelerKilled(world: World, boss: Actor): void {
+  releasePatch(world, boss);
   closeRifts(world, boss.roomIndex);
   if (world.sever.ownerId === boss.id) clearSever(world, world.sever.slot >= 0 ? 'restore' : 'cancel');
 }
@@ -790,6 +796,7 @@ export function updateBossRules(world: World, dt: number): void {
     if (a.def?.boss?.rules === 'warden') updateWarden(world, a);
     else if (isTwin(a)) updateTwin(world, a, dt);
     else if (a.rule?.page) updatePage(world, a, dt);
+    else if (a.def?.boss?.rules === 'unraveler') updateSeams(world, a, dt);
     else if (a.ai.state === 'dormant' && isMantle(a)) updateOpenMantle(world, a, dt);
     else if (isEcho(a)) updateEcho(world, a, dt);
   }
