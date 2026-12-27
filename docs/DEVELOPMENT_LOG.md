@@ -2,6 +2,17 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-27 — Loot: exact gold, three sizes of purse, elites and bosses
+
+Audit, design, results and scores: `docs/loot-overhaul/` (start at `IMPLEMENTATION_REPORT.md`). Awaits the owner's validation.
+
+- **Gold adds up.** A total is split into whole coins that sum to it, and a fraction waits for the next drop. A foe worth 0 pays 0: summoned paper birds paid 1 each, without limit. No chance and no amount in the tables changed.
+- **Nothing earned is lost.** Gold on the floor, and gold under a lid still rising, comes along through the portal. A thing inside a stone is let out. A full batch grows instead of hiding what does not fit.
+- **Income with the same robot, per floor, before → after:** Forest 268 → 280, Catacombs 369 → 352, Citadel 449 → 442, Ruins 511 → 481, Void 560 → 594.
+- **Presentation.** Three sizes of purse; pieces of each world shed around rewards (`src/data/lootTheme.ts`, `src/render/lootHusks.ts`); a light where an elite fell; a boss lets go of its gold once its body is gone; coins arrive in a stream; rarity in the notices; mana answers in the HUD; four new sounds.
+- **Seen in the game.** Three purses, a foe, an elite, Thornveil, a legendary chest, the Forest's hidden chest, drops in five worlds. Not filmed: the Catacombs' hidden chest and a crowded fight.
+- **Gates.** Type check, 877 + 895 unit tests, 12 benchmarks, the production build, keyboard 22/22, autopilot 8/8 over a full two-floor run, the render budget and the soak test. Not run: gamepad, chronicles and desktop suites. Nobody has played it or heard it.
+
 ## 2026-12-26 — World interaction: the ground answers magic (Phase 3)
 
 Spec, measurements and result: `docs/world-interaction/MAGICAL_INTERACTIONS.md`. Awaits the owner's validation.

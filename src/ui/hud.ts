@@ -1,10 +1,11 @@
-import { BOSS_RULES, FEEL, ROOMS } from '../data/balance';
+import { BOSS_RULES, FEEL, PICKUPS, ROOMS } from '../data/balance';
 import { getBoon } from '../data/props';
 import { bossTitleOf, getEnemy } from '../data/enemies';
 import { getEvent } from '../data/events';
 import { bossBarHp, crownGuarded } from '../sim/bossRules';
 import { STATUS_COLOR, STATUS_IDS, type StatusId } from '../data/elements';
 import { HERO_ASSET_BY_CHARACTER } from '../data/heroAssets';
+import { getRelic } from '../data/relics';
 import { getSigil } from '../data/sigils';
 import type { Unsubscribe } from '../core/events';
 import type { InputManager } from '../input/input';
@@ -276,15 +277,16 @@ export class Hud {
         if (this.noManaToast <= 0) { this.toast(t('toast.noMana'), 'warn'); this.noManaToast = 2.5; }
       }),
       ev.on('pickup', (e) => {
+        if (e.kind === 'mana') this.mana.pulse('gain');
         if (!e.boon) return;
         const b = getBoon(e.boon);
-        this.toast(t('toast.boon', { name: contentName(b.id, b.name), text: contentDescription(b.id, b.description) }), 'good');
+        this.toast(t('toast.boon', { name: contentName(b.id, b.name), text: contentDescription(b.id, b.description) }), 'boon');
       }),
       ev.on('propBreak', (e) => { if (e.reward === 'sigil') this.toast(t('toast.propSigil'), 'gold big'); }),
       ev.on('purchaseFailed', (e) => this.toast(t(e.reason === 'gold' ? 'toast.noGold' : e.reason === 'owned' ? 'toast.ownedRelic' : 'toast.fullHealth'), 'warn')),
       ev.on('loot', (e) => {
-        if (e.kind === 'sigil' && e.id) this.toast(t(getSigil(e.id).fusion ? 'toast.fused' : 'toast.newSigil', { name: sigilName(e.id) }), 'good');
-        else if (e.kind === 'relic' && e.id) this.toast(t('toast.newRelic', { name: relicName(e.id) }), 'good');
+        if (e.kind === 'sigil' && e.id) this.toast(t(getSigil(e.id).fusion ? 'toast.fused' : 'toast.newSigil', { name: sigilName(e.id) }), `t-${getSigil(e.id).rarity}`);
+        else if (e.kind === 'relic' && e.id) this.toast(t('toast.newRelic', { name: relicName(e.id) }), `t-${getRelic(e.id).rarity}`);
         else if (e.kind === 'catalyst') this.toast(t('toast.catalyst'), 'good');
         else if (e.kind === 'echoes') this.toast(t('toast.echoCache', { n: e.amount }), 'good');
         else if (e.kind === 'gold') this.toast(t('toast.purse'), 'good');
@@ -683,9 +685,9 @@ export class Hud {
         this.gainLeft = GOLD_GAIN;
         this.goldGain.textContent = `+${formatNumber(this.gained)}`;
         this.goldGain.classList.add('on');
-        this.gold.classList.remove('bump');
+        this.gold.classList.remove('bump', 'hoard');
         void this.gold.offsetWidth;
-        this.gold.classList.add('bump');
+        this.gold.classList.add(this.gained >= PICKUPS.purse[1] ? 'hoard' : 'bump');
       }
       this.lastGold = run.gold;
       this.goldText.textContent = formatNumber(run.gold);

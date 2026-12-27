@@ -158,6 +158,13 @@ export const PICKUPS = {
   release: 1.5,
   /** Behind a wall it waits this long (s), then comes anyway: nothing is ever lost. */
   patience: 3,
+  /** Coins of one pile set off this long after each other (s), in `lanes` turns: a stream, not a lump. */
+  stagger: 0.045,
+  lanes: 6,
+  /** A purse is a handful from the first amount up and a hoard from the second (docs/loot-overhaul/LOOT_ART_DIRECTION.md). */
+  purse: [14, 40],
+  /** How much farther its coins are thrown, by size. */
+  scatter: [0.85, 1.1, 1.6],
 } as const;
 
 export const ROOMS = {
@@ -172,6 +179,8 @@ export const ROOMS = {
   bossIntroDelay: 1.4,
   bossTransition: 1.8,
   bossPortalDelay: 1.6,
+  /** A boss lets go of its gold once its body is gone, before the way out opens. */
+  bossSpoilsDelay: 1,
   shrineHpCost: 0.15,
   roomGoldBase: 18,
   roomGoldPerDepth: 5,

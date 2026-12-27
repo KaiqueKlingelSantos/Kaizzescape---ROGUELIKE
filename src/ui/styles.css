@@ -249,6 +249,7 @@ p { margin: 0; }
 .bar .label { position: absolute; inset: 0 var(--sp-2) 0 0; display: flex; align-items: center; justify-content: center; gap: var(--sp-1); font-size: var(--fs-caption); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 3px #000, 0 0 5px #000; }
 .bar .label b { font-weight: 800; font-size: var(--fs-body); }
 .bar.mana .label b { font-size: var(--fs-small); }
+.bar.mana.gain { animation: heal-flash var(--slow) ease-out; }
 .bar.heal { animation: heal-flash var(--slow) ease-out; }
 @keyframes heal-flash { 40% { filter: brightness(1.35) saturate(0.8); } }
 .hud-sub { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding-left: var(--sp-3); max-width: 14rem; }
@@ -273,6 +274,8 @@ p { margin: 0; }
 .gold .gain { position: absolute; right: calc(100% + var(--sp-1)); opacity: 0; font-size: var(--fs-body); white-space: nowrap; transition: opacity var(--normal) ease-out; }
 .gold .gain.on { opacity: 1; }
 .gold.bump { animation: bump var(--normal) ease-out; }
+.gold.hoard { animation: hoard var(--normal) ease-out; }
+@keyframes hoard { 30% { transform: scale(1.4) rotate(-2deg); } 60% { transform: scale(1.12) rotate(1deg); } }
 @keyframes bump { 40% { transform: scale(1.22); } }
 /* The map lies on the scene as a worn patch, with no frame of its own. */
 .minimap { width: 10rem; height: 10rem; background: rgba(12, 11, 17, 0.62); -webkit-mask-image: radial-gradient(circle, #000 52%, transparent 70%); mask-image: radial-gradient(circle, #000 52%, transparent 70%); }
@@ -355,6 +358,16 @@ p { margin: 0; }
 .toast { padding: var(--sp-2) var(--sp-4); --hem: var(--bone-dim); background: var(--weave), linear-gradient(180deg, transparent calc(100% - 0.22rem), var(--hem) calc(100% - 0.22rem) calc(100% - 0.1rem), transparent calc(100% - 0.1rem)), rgba(19, 18, 27, 0.94); clip-path: polygon(0 0, 100% 0, calc(100% - 0.35rem) 17%, 100% 34%, calc(100% - 0.35rem) 51%, 100% 68%, calc(100% - 0.35rem) 85%, 100% 100%, 0 100%, 0.35rem 83%, 0 66%, 0.35rem 49%, 0 32%, 0.35rem 15%); font-weight: 600; font-size: var(--fs-body); animation: toast-in var(--normal) var(--ease); max-width: 100%; text-align: center; }
 .toast.warn { --hem: var(--danger); color: #ffd0d8; }
 .toast.good { --hem: var(--ok); }
+.toast.boon { --hem: #d0a8ff; }
+/* What went into the bag: the hem says how rare, and a rare one's cloth is cut to a point and written larger. */
+.toast.t-common { --hem: var(--r-common); }
+.toast.t-uncommon { --hem: var(--r-uncommon); }
+.toast.t-rare { --hem: var(--r-rare); }
+.toast.t-epic { --hem: var(--r-epic); }
+.toast.t-legendary { --hem: var(--r-legendary); }
+.toast.t-rare, .toast.t-epic, .toast.t-legendary { font-size: var(--fs-lead); color: color-mix(in srgb, var(--hem) 45%, white); }
+.toast.t-epic, .toast.t-legendary { font-family: var(--title); letter-spacing: 0.03em; padding: var(--sp-2) var(--sp-6) var(--sp-3); }
+.toast.t-legendary { font-size: var(--fs-h3); }
 .toast.gold { --hem: var(--gold); color: var(--gold); }
 .toast.big { font-family: var(--title); font-size: var(--fs-h3); letter-spacing: 0.03em; padding: var(--sp-2) var(--sp-6) var(--sp-3); }
 .toast.out { opacity: 0; transform: translateY(-6px); transition: opacity var(--slow), transform var(--slow); }

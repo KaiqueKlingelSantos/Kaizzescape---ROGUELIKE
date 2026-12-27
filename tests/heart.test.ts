@@ -141,9 +141,10 @@ describe("Prison's Heart: floor", () => {
     expect(heals).toHaveLength(1);
     const h = heals[0];
     expect(h.amount).toBeCloseTo(w.player.maxHp * HEART.healFraction, 6);
-    expect(h.life).toBe(Infinity);
     expect(w.map.roomOf[idxOf(w, Math.floor(h.x), Math.floor(h.y))]).toBe(start.index);
     expect(w.map.walkableAt(h.x, h.y)).toBe(true);
+    step(w, 60 * 60);
+    expect(w.pickups).toContain(h);
   });
 });
 

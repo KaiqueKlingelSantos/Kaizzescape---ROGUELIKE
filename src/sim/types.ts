@@ -577,7 +577,6 @@ export interface Pickup {
   vx: number;
   vy: number;
   amount: number;
-  life: number;
   /** Boon id of a `boon` pickup. */
   boon: string | null;
   /** Seconds since it was dropped, and seconds it has been coming to the hero (0: at rest). */
@@ -700,6 +699,10 @@ export interface SimEvents {
   /** `from: 'chest'`: it comes out of an opened chest. */
   loot: { kind: 'sigil' | 'relic' | 'gold' | 'heal' | 'catalyst' | 'echoes'; id: string | null; amount: number; x: number; y: number; from?: 'chest' };
   /** Something dropped has touched the floor. */
+  /** Gold thrown on the floor. `tier`: 0 a few coins, 1 a handful, 2 a hoard. */
+  goldSpill: { x: number; y: number; amount: number; tier: number };
+  /** What an elite or a boss leaves behind. */
+  spoils: { x: number; y: number; tier: 'elite' | 'boss'; color: number };
   pickupLand: { kind: PickupKind; amount: number; x: number; y: number };
   /** The hero touched a chest: its contents (`tier`: how rare) come out after `delay` s. */
   chestOpen: { id: number; x: number; y: number; tier: Rarity; secret: boolean; delay: number };

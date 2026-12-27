@@ -24,7 +24,7 @@ export function updatePickups(world: World, dt: number, fighting: boolean): void
     k.age += dt;
     if (!landed && k.age >= PICKUPS.land[k.kind]) world.events.emit('pickupLand', { kind: k.kind, amount: k.amount, x: k.x, y: k.y });
     const dx = p.x - k.x, dy = p.y - k.y, d = length(dx, dy) || 0.001;
-    const wanted = k.age >= PICKUPS.settle[k.kind] && p.alive && wantsPickup(world, k.kind);
+    const wanted = k.age >= PICKUPS.settle[k.kind] + (k.kind === 'gold' ? (k.id % PICKUPS.lanes) * PICKUPS.stagger : 0) && p.alive && wantsPickup(world, k.kind);
     if (!wanted || d > reach * (k.pull > 0 ? PICKUPS.release : 1)) k.pull = 0;
     else if (k.pull > 0 || k.age > PICKUPS.patience || map.solidAt(k.x, k.y) || hasLineOfSight(map, k.x, k.y, p.x, p.y)) k.pull += dt;
     if (k.pull > 0) {
@@ -37,9 +37,11 @@ export function updatePickups(world: World, dt: number, fighting: boolean): void
       k.vy *= decay;
     }
     const nx = k.x + k.vx * dt, ny = k.y + k.vy * dt;
-    if (map.isFlyableTile(map.get(Math.floor(nx), Math.floor(k.y)))) k.x = nx;
+    // What ended up inside something solid is let out.
+    const inside = !map.isFlyableTile(map.get(Math.floor(k.x), Math.floor(k.y)));
+    if (inside || map.isFlyableTile(map.get(Math.floor(nx), Math.floor(k.y)))) k.x = nx;
     else k.vx = 0;
-    if (map.isFlyableTile(map.get(Math.floor(k.x), Math.floor(ny)))) k.y = ny;
+    if (inside || map.isFlyableTile(map.get(Math.floor(k.x), Math.floor(ny)))) k.y = ny;
     else k.vy = 0;
     if (!wanted || length(p.x - k.x, p.y - k.y) > ROOMS.collectRadius + p.radius) continue;
     world.pickups.splice(i, 1);
@@ -47,11 +49,23 @@ export function updatePickups(world: World, dt: number, fighting: boolean): void
   }
 }
 
+/** Every coin on the floor, wherever it lies, straight into the purse. */
+export function gatherGold(world: World): void {
+  let amount = 0;
+  for (let i = world.pickups.length - 1; i >= 0; i--) if (world.pickups[i].kind === 'gold') amount += world.pickups.splice(i, 1)[0].amount;
+  if (!amount) return;
+  world.run.gold += amount;
+  world.events.emit('pickup', { kind: 'gold', amount, x: world.player.x, y: world.player.y, boon: null });
+}
+
 function take(world: World, k: Pickup): void {
-  let amount = k.amount;
-  if (k.kind === 'gold') world.run.gold += amount = Math.max(1, Math.round(amount));
+  let { amount } = k;
+  if (k.kind === 'gold') world.run.gold += amount;
   else if (k.kind === 'heal') world.healPlayer(amount);
-  else if (k.kind === 'mana') world.ps.mana = Math.min(world.stats.maxMana, world.ps.mana + amount);
+  else if (k.kind === 'mana') {
+    amount = Math.min(world.stats.maxMana - world.ps.mana, amount);
+    world.ps.mana += amount;
+  }
   else if (k.boon) world.run.grantBoon(k.boon);
   world.events.emit('pickup', { kind: k.kind, amount, x: k.x, y: k.y, boon: k.boon });
 }

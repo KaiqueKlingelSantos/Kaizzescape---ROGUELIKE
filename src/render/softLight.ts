@@ -35,6 +35,13 @@ export function shaft(): THREE.BufferGeometry {
   for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); }
   return faded(pts, idx);
 }
+/** A column of light with no edge to it, flat to the camera: strongest a hand over the floor, gone at its sides and top. */
+export function pillar(): THREE.BufferGeometry {
+  const xs = [-1, -0.62, -0.3, 0, 0.3, 0.62, 1], pts: Array<[Vec3, number]> = [], idx: number[] = [], n = xs.length;
+  for (const [h, w, a] of [[0, 0.8, 0], [0.1, 1, 0.8], [0.45, 0.8, 0.4], [1, 0.55, 0]]) for (const x of xs) pts.push([[x * w, h - (h ? 0 : 0.03 * (1 - x * x)), 0], a * (1 - Math.abs(x)) ** 1.5]);
+  for (let j = 0; j < 3; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; idx.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
+  return faded(pts, idx);
+}
 export const soft = (color: number, add: boolean): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending });
 
 /** `n` splinters in a ring, uneven in height, all leaning the way they turn: how rare an offer is, told by a form. */

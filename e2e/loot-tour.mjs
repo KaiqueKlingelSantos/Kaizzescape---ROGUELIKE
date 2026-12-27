@@ -3,6 +3,7 @@
  * collected and an object broken for what it holds.
  *
  *   node e2e/loot-tour.mjs --out <folder> --shots chest:relic,secret:sigil,drops,collect,many,object:gold,fight,offers
+ *     (also foe, elite, boss, purse:<gold>)
  *     [--biome forgotten_forest] [--dist dist] [--port N] [--every 6] [--frames 120] [--quality medium] [--zoom 1.8]
  *     [--clip x,y,w,h] [--scale 1] [--hud] [--seed 8919] [--relic <id>]
  *
@@ -65,6 +66,19 @@ for (const shot of arg('shots', 'chest:relic').split(',')) {
     }
     // `offers`: one pedestal of each rarity, as the stage lays them out.
     if (scene === 'offers') { const n = w.floor.rooms.find((r) => r.type === 'treasure'); stage.teleport(n.index, { quiet: true }); stage.seconds(0.4); window.go = () => stage.feel('rewards'); return ''; }
+    // What each tier of foe leaves behind, and gold by the amount (`purse:70`).
+    if (scene === 'foe' || scene === 'elite' || scene === 'boss' || scene === 'purse') {
+      const n = w.floor.rooms.find((r) => r.type === (scene === 'boss' ? 'boss' : 'treasure'));
+      stage.teleport(n.index, { quiet: true });
+      stage.seconds(0.6);
+      const x = p.x + 1.8, y = p.y - 1.8;
+      if (scene === 'purse') { window.go = () => w.dropGold(x, y, Number(what)); return ''; }
+      const id = scene === 'boss' ? w.biome.bossId : what || 'enemy.thornling';
+      const foe = w.spawnEnemy(id, x, y, { elite: scene === 'elite', room: n.index });
+      stage.seconds(0.1);
+      window.go = () => w.killActor(foe);
+      return '';
+    }
     if (scene === 'object') {
       const all = w.props.filter((o) => !o.broken), o = all.find((x) => x.reward.type === (what || 'gold')) ?? all[0];
       stage.teleport(o.room, { quiet: true });

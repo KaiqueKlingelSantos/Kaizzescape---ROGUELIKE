@@ -2,7 +2,7 @@ import { EventBus } from '../core/events';
 import { QueryBuffer, SpatialHash } from '../core/spatialHash';
 import { streamFor, type Rng } from '../core/rng';
 import { BIOME_BY_ID, type BiomeDef } from '../data/biomes';
-import { BOSS_RULES, COMBAT, FEEL, FLOORS } from '../data/balance';
+import { BOSS_RULES, COMBAT, FEEL, FLOORS, PICKUPS, ROOMS } from '../data/balance';
 import { ELITE_AFFIX, getEnemy } from '../data/enemies';
 import type { PlayerStats } from '../data/relics';
 import { tickStatuses, type QueuedReaction } from '../combat/damage';
@@ -405,7 +405,10 @@ export class World {
       if (summoner) summoner.summonCount = Math.max(0, summoner.summonCount - 1);
     }
     this.events.emit('kill', { x: a.x, y: a.y, enemyId: def.id, elite: a.elite, boss, actorId: a.id, color: def.accent });
-    this.dropGold(a.x, a.y, def.gold * (a.elite ? ELITE_AFFIX.goldMul : boss ? 1 : this.biome.foeGold ?? 1) * this.stats.goldMul * this.run.floorGoldMul());
+    const gold = def.gold * (a.elite ? ELITE_AFFIX.goldMul : boss ? 1 : this.biome.foeGold ?? 1) * this.stats.goldMul * this.run.floorGoldMul();
+    if (boss) this.addTimer(ROOMS.bossSpoilsDelay, () => { this.events.emit('spoils', { x: a.x, y: a.y, tier: 'boss', color: def.accent }); this.dropGold(a.x, a.y, gold); });
+    else this.dropGold(a.x, a.y, gold);
+    if (a.elite) this.events.emit('spoils', { x: a.x, y: a.y, tier: 'elite', color: def.accent });
     if (this.rngCombat.next() < (a.elite ? 0.6 : 0.06)) this.dropPickup('heal', a.x, a.y, 12);
     onEnemyKilled(this, a);
     if (boss) this.rooms.onBossKilled(a);
@@ -423,16 +426,29 @@ export class World {
     }
   }
 
+  /** Part of a coin still owed: multipliers pay in full over many drops. */
+  private goldOwed = 0;
+
+  /** Throws `total` gold on the floor in whole coins that add up to it. Whatever is worth something pays at least one. */
   dropGold(x: number, y: number, total: number, rng = this.rngCombat): void {
-    const coins = Math.min(8, Math.max(1, Math.round(total / 4)));
-    const per = total / coins;
-    for (let i = 0; i < coins; i++) this.dropPickup('gold', x, y, per, rng);
+    if (total <= 0) return;
+    const coins = Math.min(8, Math.max(1, Math.round(total / 4))), whole = Math.max(1, Math.floor(total + this.goldOwed + 1e-9));
+    this.goldOwed = Math.max(0, total + this.goldOwed - whole);
+    const tier = whole >= PICKUPS.purse[1] ? 2 : whole >= PICKUPS.purse[0] ? 1 : 0, each = Math.floor(whole / coins), more = whole % coins;
+    for (let i = 0; i < coins; i++) {
+      const k = this.dropPickup('gold', x, y, each + (i < more ? 1 : 0), rng);
+      k.vx *= PICKUPS.scatter[tier];
+      k.vy *= PICKUPS.scatter[tier];
+    }
+    this.events.emit('goldSpill', { x, y, amount: whole, tier });
   }
 
-  dropPickup(kind: PickupKind, x: number, y: number, amount: number, rng = this.rngCombat, boon: string | null = null): void {
+  dropPickup(kind: PickupKind, x: number, y: number, amount: number, rng = this.rngCombat, boon: string | null = null): Pickup {
     const ang = rng.next() * Math.PI * 2;
     const sp = 2 + rng.next() * 3;
-    this.pickups.push({ id: this.nextId(), kind, x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, amount, life: 40, boon, age: 0, pull: 0 });
+    const k: Pickup = { id: this.nextId(), kind, x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, amount, boon, age: 0, pull: 0 };
+    this.pickups.push(k);
+    return k;
   }
 
   /** Advances the simulation by one fixed step. */

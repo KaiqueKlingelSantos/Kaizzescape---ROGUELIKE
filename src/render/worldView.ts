@@ -91,6 +91,8 @@ export class WorldView {
   readonly threats: ThreatView;
   /** What the player earns: things on the floor and prizes coming out of chests. */
   readonly loot: LootView;
+  private manaGain = 0;
+  private manaWait = 0;
   /** What the floor's boss brings to its arena. */
   private readonly stage: BossStage | null;
   private readonly subs: Unsubscribe[] = [];
@@ -120,7 +122,7 @@ export class WorldView {
     this.secret = secretDoor(world.floor);
     this.level = new LevelView(world.floor, world.biome, q);
     this.fx = new FxView(this.particles);
-    this.loot = new LootView(this.particles, (x, y, color, radius) => this.fx.flashLight(x, y, color, radius));
+    this.loot = new LootView(this.particles, (x, y, color, radius) => this.fx.flashLight(x, y, color, radius), world.biome.id);
     this.blasts = new BlastView(this.particles);
     this.threats = new ThreatView(this.particles);
     this.bolts = new BoltView(this.particles);
@@ -321,7 +323,12 @@ export class WorldView {
       this.particles.burst(h.x, h.y, 0.5, 0x5cff8a, { count: 14, speed: 1.2, life: 0.9, size: 0.22, gravity: -3, drag: 1.5, spread: 0.8 }, 2);
       this.numbers.spawn(h.x, h.y, h.amount, { color: '#5cff8a', text: `+${Math.round(h.amount)}` });
     }));
-    s.push(ev.on('pickup', (p) => this.loot.absorb(p.kind, p.x, p.y)));
+    s.push(ev.on('pickup', (p) => {
+      this.loot.absorb(p.kind, p.x, p.y, p.amount);
+      if (p.kind === 'mana') { this.manaGain += p.amount; this.manaWait = 0.16; }
+    }));
+    s.push(ev.on('goldSpill', (e) => this.loot.spill(e.x, e.y, e.tier)));
+    s.push(ev.on('spoils', (e) => this.loot.spoil(e.x, e.y, e.tier, e.color)));
     s.push(ev.on('pickupLand', (p) => this.loot.land(p.kind, p.x, p.y)));
     s.push(ev.on('chestOpen', (e) => this.loot.open(e.x, e.y, e.tier, chestLook(w.biome.id), e.secret)));
     s.push(ev.on('loot', (e) => { if (e.kind !== 'gold' && e.kind !== 'heal') this.loot.reveal(e.kind, e.id, e.x, e.y, e.from === 'chest'); }));
@@ -730,6 +737,12 @@ export class WorldView {
     this.entities.update(dt, w);
     this.fx.update(dt, w);
     this.loot.update(dt, w, this.r.iso.camera);
+    // Several splinters taken together are one number.
+    if (this.manaGain > 0 && (this.manaWait -= dt) <= 0) {
+      const n = Math.round(this.manaGain);
+      if (n) this.numbers.spawn(w.player.x, w.player.y, n, { color: '#7fb4ff', text: `+${n}` });
+      this.manaGain = 0;
+    }
     this.blasts.update(dt);
     this.threats.update(dt);
     this.stage?.update(dt, w);

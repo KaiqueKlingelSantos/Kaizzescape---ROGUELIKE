@@ -408,7 +408,7 @@ export class AudioEngine {
     if (hits > 0) this.tone(this.sfxBus, 140, 0.12, { wave: 'square', gain: 0.07, endFreq: 70, filter: 800 });
   }
 
-  pickup(kind: PickupKind): void {
+  pickup(kind: PickupKind, amount = 1): void {
     if (!this.allow(`pickup-${kind}`, 3, 0.035, 0.2)) return;
     const now = this.ctx!.currentTime;
     this.pickupStreak = now - this.lastPickup < 0.5 ? Math.min(12, this.pickupStreak + 1) : 0;
@@ -417,6 +417,8 @@ export class AudioEngine {
       const f = 1320 * Math.pow(2, this.pickupStreak / 24);
       this.tone(this.uiBus, f, 0.09, { wave: 'sine', gain: 0.06 });
       this.tone(this.uiBus, f * 1.5, 0.12, { wave: 'sine', gain: 0.04, delay: 0.03 });
+      // A pile has a weight to it, an octave and a half under the ring.
+      if (amount >= 6) this.tone(this.uiBus, f * 0.375, 0.14, { wave: 'triangle', gain: 0.05 });
       return;
     }
     // Heal: a warm major chord that swells. Mana: open fifths, glassy, sliding up. Boon: a longer run that rings.
@@ -1093,6 +1095,24 @@ export class AudioEngine {
     }
     if (voice === 'wood' || voice === 'iron' || voice === 'steel') this.tone(bus, 84, 0.16, { wave: 'sine', gain: 0.13, endFreq: 58, delay: 0.5 });
     this.tone(bus, 392 * Math.pow(2, (rarityIndex * 2) / 12), 0.6, { wave: 'sine', gain: 0.045, endFreq: 784 * Math.pow(2, (rarityIndex * 2) / 12), attack: 0.16, delay: 0.26 });
+  }
+
+  /** Gold is thrown: a few coins say nothing yet, a handful is shaken out, a hoard pours. The coins ring as they land. */
+  goldSpill(tier: number): void {
+    if (tier === 0 || !this.allow('gold-spill', 1, 0.12, 0.5)) return;
+    const hoard = tier === 2;
+    this.hiss(this.sfxBus, hoard ? 0.42 : 0.2, { gain: hoard ? 0.085 : 0.045, type: 'highpass', freq: 3400, endFreq: 5200, attack: 0.02 });
+    if (!hoard) return;
+    this.tone(this.sfxBus, 98, 0.22, { wave: 'sine', gain: 0.12, endFreq: 62 });
+    for (let i = 0; i < 5; i++) this.tone(this.sfxBus, 1900 + ((i * 677) % 1500), 0.13, { wave: 'sine', gain: 0.026, delay: 0.06 + i * 0.05 });
+  }
+
+  /** What an elite leaves: two notes over the fall. A boss: the same two, opened into the chord they belonged to. */
+  spoils(tier: 'elite' | 'boss'): void {
+    if (!this.allow('spoils', 1, 0.2, 1.4)) return;
+    const boss = tier === 'boss', notes = boss ? [0, 7, 12, 16, 19, 24] : [7, 12];
+    for (const [i, n] of notes.entries()) this.tone(this.uiBus, 294 * Math.pow(2, n / 12), boss ? 1.5 - i * 0.1 : 0.4, { wave: i < 2 ? 'triangle' : 'sine', gain: boss ? 0.055 : 0.05, attack: 0.02, delay: i * (boss ? 0.075 : 0.07) });
+    if (boss) this.tone(this.sfxBus, 73, 1.2, { wave: 'sine', gain: 0.14, endFreq: 55, attack: 0.03 });
   }
 
   /** Something dropped touches the floor. Many coins make a shower, never a wall of sound. */

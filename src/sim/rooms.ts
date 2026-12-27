@@ -11,7 +11,7 @@ import { secretDoor } from '../world/hidden';
 import { Tile } from '../world/tilemap';
 import { cancelTelegraphs, releaseToken, setCooldown } from './enemyAI';
 import { clearGlyphs } from './arena';
-import { updatePickups } from './pickups';
+import { gatherGold, updatePickups } from './pickups';
 import { getSigil, type Rarity } from '../data/sigils';
 import { getRelic } from '../data/relics';
 import { TEAM_ENEMY, type Actor, type Interactable, type InteractableKind, type SimEvents } from './types';
@@ -315,7 +315,7 @@ export class RoomDirector {
           const tx = door ? cx + Math.sign(door.x + 0.5 - cx) * Math.min(3, Math.abs(door.x + 0.5 - cx)) : cx;
           const ty = door ? cy + Math.sign(door.y + 0.5 - cy) * Math.min(3, Math.abs(door.y + 0.5 - cy)) : cy;
           const s = this.freeSpotNear(tx, ty);
-          w.pickups.push({ id: w.nextId(), kind: 'heal', x: s.x, y: s.y, vx: 0, vy: 0, amount: w.player.maxHp * HEART.healFraction, life: Infinity, boon: null, age: PICKUPS.settle.heal, pull: 0 });
+          w.pickups.push({ id: w.nextId(), kind: 'heal', x: s.x, y: s.y, vx: 0, vy: 0, amount: w.player.maxHp * HEART.healFraction, boon: null, age: PICKUPS.settle.heal, pull: 0 });
         }
         if (w.run.floorIndex === 0) this.placeStartChoices(room);
         break;
@@ -438,6 +438,7 @@ export class RoomDirector {
       case 'exitPortal':
         it.used = true;
         w.events.emit('interact', { interactable: it });
+        this.takeAlong();
         w.run.noteFloorCleared();
         if (w.run.isLastFloor) {
           w.victory = true;
@@ -582,6 +583,13 @@ export class RoomDirector {
     }
     this.spills.push(out);
     w.events.emit('chestOpen', { id: it.id, x: it.x, y: it.y, tier, secret, delay: ROOMS.chestOpening });
+  }
+
+  /** Leaving the floor: gold still lying on it, or under a lid on its way up, comes along. */
+  private takeAlong(): void {
+    const w = this.world;
+    for (const s of this.spills.splice(0)) for (const n of [s.purse, ROOMS.chestGold]) w.dropGold(s.it.x, s.it.y, n * w.stats.goldMul);
+    gatherGold(w);
   }
 
   /** Lids that are up let go of what they held. */

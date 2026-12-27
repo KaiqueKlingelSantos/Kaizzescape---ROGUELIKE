@@ -5,7 +5,8 @@ import { chestLook } from '../src/data/chests';
 import { RARITIES } from '../src/data/sigils';
 import { chestPose, forestChest, OPENING } from '../src/render/chest';
 import { disposeRig } from '../src/render/dispose';
-import { DROP_KINDS, dropHeight, LootView, revealTime } from '../src/render/lootView';
+import { huskForm, huskPose } from '../src/render/lootHusks';
+import { DROP_KINDS, dropHeight, LootView, revealTime, swerve } from '../src/render/lootView';
 import { ParticleSystem } from '../src/render/particles';
 import { makeWorld, step } from './helpers';
 
@@ -139,5 +140,88 @@ describe('the rewards on screen', () => {
     for (; t < 60; t++) step(w, 1);
     expect(at).toHaveLength(1);
     expect(at[0] / 60).toBeCloseTo(PICKUPS.land.gold, 1);
+  });
+});
+
+describe('what LOOT_SYSTEM_AUDIT.md found', () => {
+  const scene = (biome = '') => { const w = makeWorld(3); return { w, view: new LootView(new ParticleSystem(256), undefined, biome) }; };
+  const count = (v: LootView) => { let n = 0; for (const m of v.group.children as THREE.InstancedMesh[]) if (m.isInstancedMesh) n = Math.max(n, m.count); return n; };
+
+  it('draws every drop, however many lie there', () => {
+    const { w, view } = scene();
+    for (let i = 0; i < 700; i++) w.dropPickup('heal', w.player.x + 3, w.player.y, 3);
+    view.update(1 / 60, w);
+    expect(count(view)).toBeGreaterThanOrEqual(700);
+    const batches = view.group.children.length;
+    view.update(1 / 60, w);
+    expect(view.group.children.length).toBe(batches);
+  });
+
+  it('a hoard is many more coins on screen than a handful, and never crowds out a drop', () => {
+    const shown = (gold: number, times = 1) => {
+      const { w, view } = scene();
+      for (let i = 0; i < times; i++) w.dropGold(w.player.x + 3, w.player.y, gold);
+      view.update(1 / 60, w);
+      let n = 0;
+      for (const m of view.group.children as THREE.InstancedMesh[]) if (m.isInstancedMesh && m.count && m.castShadow === false) n += m.geometry.name === '' ? m.count : 0;
+      return { n, drops: w.pickups.length };
+    };
+    expect(shown(120).n).toBeGreaterThan(shown(30).n * 1.5);
+    expect(shown(30).n).toBeGreaterThan(shown(8).n * 1.5);
+    const full = shown(120, 40);
+    expect(full.n).toBeGreaterThanOrEqual(full.drops * 3); // each with its shadow and its light
+    expect(full.n).toBeLessThan(full.drops * 3 + 200);
+  });
+
+  it('the world sheds its own pieces, five forms with five ways to move, and they are gone soon', () => {
+    const paths = new Set<string>(), sizes = new Set<number>();
+    for (const husk of ['leaf', 'ash', 'scale', 'rune', 'splinter'] as const) {
+      const g = huskForm(husk), at = new THREE.Object3D();
+      sizes.add(g.getAttribute('position').count);
+      g.computeBoundingSphere();
+      expect(g.boundingSphere!.radius, husk).toBeLessThan(0.18);
+      const track: string[] = [], last = new THREE.Vector3();
+      for (let f = 0; f <= 69; f++) {
+        huskPose(husk, f / 69, 1, 4, 3, at);
+        expect(at.position.y, husk).toBeGreaterThan(0);
+        expect(Math.hypot(at.position.x, at.position.z), husk).toBeLessThan(1);
+        if (f > 1) expect(at.position.distanceTo(last), husk).toBeLessThan(0.14);
+        last.copy(at.position);
+        track.push(at.position.y.toFixed(1));
+      }
+      expect(at.scale.x, husk).toBeLessThan(0.02);
+      paths.add(track.join());
+      g.dispose();
+    }
+    expect(paths.size).toBe(5);
+    expect(sizes.size).toBeGreaterThan(3);
+  });
+
+  it('what is drawn in bends aside and is back on the line where it is taken', () => {
+    const hero = { x: 0, y: 0 }, sides = new Set<number>();
+    for (let id = 1; id < 30; id++) {
+      const at = (d: number, kind: 'gold' | 'mana' | 'heal' | 'boon' = 'gold') => ({ ...swerve({ id, kind, x: d, y: 0, pull: 0.3 }, hero, 1) });
+      expect(Math.hypot(at(2.8).x, at(2.8).y)).toBeLessThan(0.56);
+      for (const k of ['gold', 'mana', 'heal'] as const) expect(Math.hypot(at(0.35, k).x, at(0.35, k).y, at(0.35, k).h)).toBe(0);
+      expect(at(2.8, 'boon')).toEqual({ x: 0, y: 0, h: 0 });
+      sides.add(Math.sign(at(2.8).y));
+    }
+    expect(sides.size).toBe(2);
+  });
+
+  it("an elite's and a boss's light come and go, the boss's longer and never as a flash when those are off", () => {
+    const last = { elite: 0, boss: 0 };
+    for (const tier of ['elite', 'boss'] as const) {
+      const w = makeWorld(3);
+      let flashes = 0;
+      const view = new LootView(new ParticleSystem(256), () => flashes++);
+      view.reduceFlashing = true;
+      view.spoil(w.player.x, w.player.y, tier, 0xff0000);
+      for (let f = 0; f < 240; f++) { view.update(1 / 60, w); if (view.group.children.some((m) => m.visible && !(m as THREE.InstancedMesh).isInstancedMesh)) last[tier] = f; }
+      expect(flashes).toBe(0);
+    }
+    expect(last.elite).toBeGreaterThan(20);
+    expect(last.boss).toBeGreaterThan(last.elite * 1.8);
+    expect(last.boss).toBeLessThan(150);
   });
 });

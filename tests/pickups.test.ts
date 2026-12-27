@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PICKUPS, ROOMS } from '../src/data/balance';
+import { FEEL, PICKUPS, ROOMS } from '../src/data/balance';
 import type { Interactable, Pickup } from '../src/sim/types';
 import type { World } from '../src/sim/world';
 import { Tile } from '../src/world/tilemap';
@@ -90,5 +90,117 @@ describe('a chest', () => {
       tiers.add((ev.chestOpen[0] as { tier: string }).tier);
     }
     expect(tiers.size).toBeGreaterThan(1);
+  });
+});
+
+describe('gold (docs/loot-overhaul/LOOT_SYSTEM_AUDIT.md)', () => {
+  const coins = (w: World): number[] => w.pickups.filter((k) => k.kind === 'gold').map((k) => k.amount);
+  const sum = (list: number[]): number => list.reduce((a, b) => a + b, 0);
+
+  it('is split into whole coins that add up to what was owed, for any amount', () => {
+    for (let total = 1; total <= 600; total++) {
+      const w = makeWorld(5);
+      w.dropGold(w.player.x, w.player.y, total);
+      const list = coins(w);
+      expect(sum(list), `${total}`).toBe(total);
+      expect(list.every((n) => Number.isInteger(n) && n >= 1)).toBe(true);
+      expect(Math.max(...list) - Math.min(...list)).toBeLessThanOrEqual(1);
+      if (total > 60) total += 36;
+    }
+  });
+
+  it('pays multipliers in full over many drops, not one lost fraction at a time', () => {
+    const w = makeWorld(5);
+    for (let i = 0; i < 200; i++) w.dropGold(w.player.x, w.player.y, 3 * 1.15);
+    expect(coins(w).every(Number.isInteger)).toBe(true);
+    expect(Math.abs(sum(coins(w)) - 200 * 3 * 1.15)).toBeLessThan(1);
+  });
+
+  it('gives a foe worth less than a coin one coin, and a foe worth nothing none', () => {
+    const w = makeWorld(5);
+    w.dropGold(w.player.x, w.player.y, 0.4);
+    expect(coins(w)).toEqual([1]);
+    w.dropGold(w.player.x, w.player.y, 0);
+    expect(coins(w)).toEqual([1]);
+    const bird = w.spawnEnemy('enemy.paper_bird', w.player.x + 3, w.player.y);
+    w.killActor(bird);
+    expect(sum(coins(w))).toBe(1);
+  });
+
+  it('reaches the purse to the coin', () => {
+    const w = makeWorld(5), before = w.run.gold;
+    for (const n of [1, 7, 10, 18, 70, 123]) w.dropGold(w.player.x + 1, w.player.y, n);
+    step(w, 240);
+    expect(coins(w)).toEqual([]);
+    expect(w.run.gold - before).toBe(229);
+  });
+
+  it('says how big a purse was, so it can be shown and heard as such', () => {
+    const w = makeWorld(5), ev = record(w, ['goldSpill']);
+    for (const n of [3, 30, 120]) w.dropGold(w.player.x, w.player.y, n);
+    expect(ev.goldSpill).toEqual([0, 1, 2].map((tier) => expect.objectContaining({ tier })));
+  });
+
+  it('a pile leaves for the hero coin after coin', () => {
+    const w = makeWorld(5);
+    w.dropGold(w.player.x + 1.5, w.player.y, 40);
+    const left = new Map<number, number>();
+    for (let i = 0; i < 120; i++) { step(w, 1); for (const k of w.pickups) if (k.pull > 0 && !left.has(k.id)) left.set(k.id, i); }
+    expect(new Set(left.values()).size).toBeGreaterThan(3);
+  });
+});
+
+describe('nothing earned is lost', () => {
+  const leave = (w: World): void => {
+    w.rooms.interact({ id: w.nextId(), kind: 'exitPortal', x: w.player.x, y: w.player.y, room: w.floor.bossRoom, used: false, price: 0, itemId: null, choices: [], paid: false });
+  };
+
+  it('gold still on the floor comes along through the portal, once', () => {
+    const w = makeWorld(5), before = w.run.gold, ev = record(w, ['pickup']);
+    w.dropGold(w.player.x + 30, w.player.y, 70);
+    w.dropPickup('heal', w.player.x + 30, w.player.y, 10);
+    leave(w);
+    expect(w.run.gold - before).toBe(70);
+    expect(w.pickups.map((k) => k.kind)).toEqual(['heal']);
+    expect(ev.pickup).toEqual([expect.objectContaining({ kind: 'gold', amount: 70 })]);
+    step(w, 60);
+    expect(w.run.gold - before).toBe(70);
+  });
+
+  it('so does the gold of a chest whose lid is still rising', () => {
+    const w = makeWorld(7), before = w.run.gold;
+    w.run.rollChestReward = () => 'relic';
+    w.rooms.interact(chestAt(w));
+    leave(w);
+    expect(w.run.gold - before).toBe(ROOMS.chestGold);
+    step(w, 60);
+    expect(w.run.gold - before).toBe(ROOMS.chestGold);
+  });
+
+  it('a thing that ends up inside a stone still comes out', () => {
+    const w = makeWorld(5), p = w.player, k = drop(w, 'gold', 2.5);
+    for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) w.map.tiles[(Math.floor(k.y) + dy) * w.map.width + Math.floor(k.x) + dx] = Tile.Wall;
+    step(w, Math.ceil((PICKUPS.settle.gold + 1.5) / DT));
+    expect(w.pickups).not.toContain(k);
+    expect(p.alive).toBe(true);
+  });
+
+  it("a boss's gold waits for its body to be gone", () => {
+    const w = makeWorld(5), ev = record(w, ['goldSpill', 'spoils']);
+    const boss = w.spawnEnemy(w.biome.bossId, w.player.x + 3, w.player.y, { room: w.floor.bossRoom });
+    w.killActor(boss);
+    expect(ev.goldSpill).toHaveLength(0);
+    // The kill's own hit stop comes first.
+    step(w, Math.ceil((ROOMS.bossSpoilsDelay + FEEL.hitStopBossKill) / DT) + 2);
+    expect(ev.goldSpill).toEqual([expect.objectContaining({ tier: 2 })]);
+    expect(ev.spoils).toEqual([expect.objectContaining({ tier: 'boss' })]);
+    expect(ROOMS.bossSpoilsDelay).toBeLessThan(ROOMS.bossPortalDelay);
+  });
+
+  it('an elite says it was one', () => {
+    const w = makeWorld(5), ev = record(w, ['spoils']);
+    w.killActor(w.spawnEnemy('enemy.thornling', w.player.x + 3, w.player.y, { elite: true }));
+    w.killActor(w.spawnEnemy('enemy.thornling', w.player.x + 3, w.player.y));
+    expect(ev.spoils).toEqual([expect.objectContaining({ tier: 'elite' })]);
   });
 });
