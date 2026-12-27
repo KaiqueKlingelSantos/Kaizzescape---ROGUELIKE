@@ -71,4 +71,29 @@ export const en: ChapterText = {
     'enemy.echo_thief': 'Wears a face that somebody left behind. It takes what it can carry and apologizes in a stranger’s voice.',
     'enemy.carillon': 'The practice bells, where children learned the notes. It still plays the same exercise and still leaves gaps where they used to lose count.',
   },
+  traces: {
+    'trace.crypt.step': {
+      title: 'Louder, Please',
+      text: 'Scratched with a nail, just above the waterline: sing louder, I cannot hear the end. Below it, in another hand and much later: there isn’t one yet.',
+    },
+    'trace.crypt.metal': {
+      title: 'What the Bells Are Made Of',
+      text: 'A list of what each family brought to be melted. A buckle. Two spoons. A key to nothing. Last of all, a boy’s whistle, and his question: will it still work?',
+    },
+    'trace.crypt.register': {
+      title: 'One Cell Marked Empty',
+      text: 'A jailer’s register, every line in the same square hand. One cell is marked empty. The ink of that word has been rubbed pale by a thumb, over and over.',
+      own: '“I kept very good books. That is the only line in them that is not true.”',
+    },
+    'trace.crypt.echo': {
+      title: 'The Open Mouth',
+      text: 'An old singer stands with his mouth open on a note. He walked out in the middle of a verse, got this far, and cannot decide whether to go back.',
+      options: { note: 'Hold the note for him', song: 'Tell him they are waiting' },
+      answers: { note: 'You hold it, badly. He closes his mouth for the first time since the water rose, nods to you as to a colleague, and is gone.', song: 'He straightens his collar and turns round. His steps go down the stairs. They sound wet, and after a while they do not.' },
+    },
+    'trace.crypt.rope': {
+      title: 'A Rope for Small Hands',
+      text: 'A practice rope, tied to nothing, with a knot at the height of a child’s chin. On the wall behind it somebody kept count of the lessons. There were many. They went well.',
+    },
+  },
 };

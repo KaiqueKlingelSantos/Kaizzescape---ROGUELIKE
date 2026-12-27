@@ -1,3 +1,4 @@
+import type { TraceDef } from '../data/traces';
 import type { Language } from '../save/save';
 
 /**
@@ -54,6 +55,8 @@ export interface BiomeChapter extends ChapterBase {
   kind: 'biome';
   boss: string;
   creatures: readonly CreatureDef[];
+  /** What can be found left along the way there (data/traces.ts). */
+  traces: readonly TraceDef[];
 }
 
 export interface HeroChapter extends ChapterBase {
@@ -72,12 +75,26 @@ export interface PageText {
   caption?: string;
 }
 
+/** A thing left along the way. */
+export interface TraceText {
+  title: string;
+  /** Said on the spot and kept in the codex. */
+  text: string;
+  /** What the hero it belongs to says on finding it. */
+  own?: string;
+  /** An echo: what one can answer, and what it does then. */
+  options?: Readonly<Record<string, string>>;
+  answers?: Readonly<Record<string, string>>;
+}
+
 export interface ChapterText {
   /** Over the chapter's first page and on its index card. */
   subtitle: string;
   pages: Readonly<Record<string, PageText>>;
   /** One or two sentences per creature id (biomes only). */
   creatures?: Readonly<Record<string, string>>;
+  /** One per trace id (biomes only). */
+  traces?: Readonly<Record<string, TraceText>>;
   /** What the hero says when the codex finds them (heroes only). */
   reveal?: string;
 }

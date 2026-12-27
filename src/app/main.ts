@@ -50,7 +50,7 @@ import { LoomScreen } from '../ui/loom';
 import { MapScreen } from '../ui/map';
 import { CharacterSelect, ChoiceScreen, loomPadHint, MainMenu, PauseScreen, ResultScreen, SettingsScreen, ShrineScreen } from '../ui/menus';
 import { PathScreen } from '../ui/path';
-import { EventScreen } from '../ui/events';
+import { echoQuote, EventScreen } from '../ui/events';
 import { FusionScreen } from '../ui/fusion';
 import { seamKitText, SeamScreen, VendorScreen } from '../ui/hearthScreens';
 import { chapterOf } from '../narrative/chapters';
@@ -411,7 +411,7 @@ class App implements UiContext {
   continueRun(): void {
     const open = this.profile.openRun;
     if (!open) return;
-    void this.whenHeroReady(open.start.character, () => this.launch(resumeRun(this.profile, open.start), open.startNotes));
+    void this.whenHeroReady(open.start.character, () => this.launch(resumeRun(this.profile, open.start), { ...open.startNotes, traces: open.nowNotes.traces }));
   }
 
   restartLessons(): void {
@@ -661,6 +661,7 @@ class App implements UiContext {
         world.events.on('victory', () => { session.endTimer = 1.4; }),
         // Written at the start of a floor and after every room: a crash costs the room at hand, never the journey.
         world.events.on('roomCleared', () => { if (!world.hub) this.keepOpenRun(); }),
+        world.events.on('traceFound', () => { if (!world.hub) this.keepOpenRun(); }),
         world.events.on('floorComplete', () => { session.floorTimer = 1.0; }),
         world.events.on('kill', (e) => {
           if (!e.boss) return;
@@ -716,6 +717,15 @@ class App implements UiContext {
         // Closed first: an answer that brings a choice opens its own screen.
         this.closeModal(screen);
         this.audio.ui(rooms.explore.resolve(it.id, option, pick).ok ? 'confirm' : 'error');
+      }, () => this.closeModal(screen), this.sound);
+      this.openModal(screen);
+      return;
+    }
+    if (it.kind === 'trace') {
+      const { player, run } = s.world;
+      const screen: EventScreen = new EventScreen(echoQuote(it.itemId!), { hp: player.hp, gold: run.gold }, (option) => {
+        this.closeModal(screen);
+        rooms.traces.answer(it.id, option);
       }, () => this.closeModal(screen), this.sound);
       this.openModal(screen);
       return;

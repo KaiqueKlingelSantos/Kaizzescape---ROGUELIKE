@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MATTERS } from '../src/data/threatVfx';
 import { ELEMENT_IDS } from '../src/data/elements';
 import { SYNERGIES } from '../src/data/synergies';
+import { TRACES } from '../src/data/traces';
 import { AudioEngine } from '../src/audio/audio';
 import type { Voices } from '../src/audio/blastSounds';
 import { BOSS_VOICES } from '../src/audio/bossVoices';
@@ -30,6 +31,7 @@ describe('AudioEngine before unlock', () => {
       for (const e of [null, ...ELEMENT_IDS]) a.explosion(2.2, e);
       for (const m of MATTERS) { for (const what of ['swing', 'loose', 'burst'] as const) a.threat(what, m); a.threatBeam(m, 1); }
       for (const id in BOSS_VOICES) { a.bossWarns(id, 'swipe', 1); a.bossPhase(id, 2); a.kill(false, true, id); a.bossCounts(id, 1); }
+      for (const k of new Set(TRACES.map((t) => t.kind))) a.trace(k);
       a.gather(1, 'fire');
       a.noMana();
       a.ui('confirm');

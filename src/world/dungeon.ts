@@ -9,6 +9,7 @@ import { floorKindOf, type FloorKind } from '../data/runPlan';
 import { dressEvents, shutGates, validateForks, weaveForks, type ForkLink } from './explore';
 import { generateHubFloor, validateHubFloor, type HubStation } from './hub';
 import { stageMechanism, type MechanismSpec } from './mechanism';
+import { stageTraces, type TraceSpots } from './traces';
 import { planProps, type PropSpec } from './props';
 import { planShape } from './roomShapes';
 import { Tile, TileMap } from './tilemap';
@@ -94,6 +95,8 @@ export interface Floor {
   forks?: ForkLink[];
   /** What else opens the secret wall (world/mechanism.ts). */
   mechanism?: MechanismSpec;
+  /** Where something may have been left along the way (world/traces.ts). */
+  traces?: TraceSpots;
 }
 
 /** Run-dependent generation options (pure data: the same seed and options always give the same floor). */
@@ -599,6 +602,7 @@ export function generateFloor(seed: number, biome: BiomeDef, kind: FloorKind = f
       stageSecret(floor, streamFor(attemptSeed, 'secret.scene'));
       floor.props = planProps(floor);
       stageMechanism(floor, streamFor(attemptSeed, 'mechanism'), (f) => validateFloor(f).length === 0);
+      stageTraces(floor, streamFor(attemptSeed, 'traces'));
       return floor;
     }
   }

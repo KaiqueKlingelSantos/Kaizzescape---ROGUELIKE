@@ -71,4 +71,30 @@ export const pt: ChapterText = {
     'enemy.bibliophage': 'Queria entender todos os livros e começou, com bom senso, pela primeira página. O que ele arranca aprende a voar.',
     'enemy.scribe': 'Não lhe pergunte nada. Ele escreve a pergunta no chão, e o chão responde.',
   },
+  traces: {
+    'trace.ruins.margin': {
+      title: 'Quase',
+      text: 'Uma conta gravada no mármore por alguém que estudava, e errada. Ao lado, em letra leve: quase. Olhe de novo a terceira linha, não há pressa.',
+      own: '“De manhã estava certa. Nós fingimos que tinha sido fácil.”',
+    },
+    'trace.ruins.overdue': {
+      title: 'Em Atraso',
+      text: 'Livros não devolvidos. As onze últimas linhas são do mesmo título, para a mesma pessoa, um dia depois do outro: Como Sair de uma Sala. A biblioteca só tinha um exemplar.',
+    },
+    'trace.ruins.drawer': {
+      title: 'Ver: Pássaros',
+      text: 'A etiqueta de latão de uma gaveta. Anomalia. Cai para cima. Ver: pássaros. A gaveta está vazia, e embaixo da prateleira de cima há a marca de um pé descalço.',
+      own: '“Era uma gaveta confortável. Eu li as dos dois lados.”',
+    },
+    'trace.ruins.echo': {
+      title: 'A Mão Meio Erguida',
+      text: 'Uma aluna chegou até a porta e voltou para perguntar só mais uma coisa. Está com a mão meio erguida. Faz muito tempo que espera com educação.',
+      options: { ask: 'Perguntar o que ela quer', wait: 'Erguer a mão também' },
+      answers: { ask: 'Algo sobre pássaros, por favor. Você não tem. Diz que vai procurar, e era isso que ela tinha vindo buscar.', wait: 'Ela olha para você, depois para a mesa vazia, e ri sem som. As duas mãos esperam juntas por um tempo. Depois sobra só a sua.' },
+    },
+    'trace.ruins.gloves': {
+      title: 'Um Par Gasto',
+      text: 'Um par de luvas brancas, finas nas pontas de tanto virar páginas para os outros. Em volta, centenas de ganchos com uma luva só em cada um. Essas parecem novas.',
+    },
+  },
 };

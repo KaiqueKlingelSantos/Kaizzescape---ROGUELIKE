@@ -11,6 +11,7 @@ import { Tile } from '../world/tilemap';
 import { secretDoor } from '../world/hidden';
 import { SECRETS, SECRET_RULES } from '../data/secrets';
 import { shrineLook } from '../data/shrines';
+import { getTrace } from '../data/traces';
 import { doorLook } from '../data/doors';
 import { GROUND_ANSWERS } from '../data/ground';
 
@@ -102,6 +103,7 @@ export class AudioBinder {
         a.secret(SECRET_RULES.chordDelay);
       }),
       ev.on('secretStruck', () => a.hollow()),
+      ev.on('traceFound', (e) => a.trace(getTrace(e.id).kind)),
       ev.on('offering', () => a.offering(shrineLook(world.biome.id).voice)),
       ev.on('mechanism', (e) => { const def = world.rooms.mechanism.state!.def; a.mechanism(def.voice, e.act, e.step, e.part, def.amount); }),
       ev.on('secretGlimpsed', () => a.glimpse()),

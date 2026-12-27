@@ -78,4 +78,29 @@ export const pt: ChapterText = {
     'enemy.unthreaded_weaver': 'O manto ainda se lembra da lição. Se você a vir remendando os outros, não é magia: é costume.',
     'enemy.broken_hourglass': 'Alguém pediu, um dia, que esta hora não acabasse nunca. Ela faz o que pode e distribui o que sobra.',
   },
+  traces: {
+    'trace.void.arrows': {
+      title: 'Para Baixo É Ali',
+      text: 'Setas de giz em um pedaço de piso, para marcar onde fica o embaixo. Não há duas iguais. Quem desenhou assinou cada uma, com cada vez menos certeza.',
+    },
+    'trace.void.slip': {
+      title: 'Pronto na Quinta',
+      text: 'A ficha de um conserto. Um casaco, punho rasgado, sem nós, por favor, a pele de quem usa é fina. Pronto na quinta. Embaixo, quinta foi riscada, com muita educação, quatrocentas vezes.',
+    },
+    'trace.void.spool': {
+      title: 'O Outro Azul',
+      text: 'Um carretel de linha azul, nunca aberto, girando devagar no ar. Na cinta de papel a loja escreveu o nome da cor. Outra letra completou: não, este não.',
+      own: '“Comprei os dois, por garantia. Eu ia dizer que a culpa foi da loja.”',
+    },
+    'trace.void.echo': {
+      title: 'No Dez',
+      text: 'Um homem está sentado em meia escada, com a mão estendida para uma porta que já foi embora. Está contando. No dez vai se levantar e passar por ela.',
+      options: { count: 'Contar com ele', sit: 'Sentar ao lado dele' },
+      answers: { count: 'Dez, vocês dizem juntos. Não há porta nenhuma. Ele se levanta e passa por ela.', sit: 'Ele perde a conta e não recomeça. Quando você se levanta, o degrau está morno do lado dele.' },
+    },
+    'trace.void.buttons': {
+      title: 'Uma Lata de Botões',
+      text: 'Botões, separados pelo casaco de onde vieram, uma etiqueta para cada casaco. Uma divisão pequena tem só um ponto de interrogação. O botão guardado ali combina muito bem com o seu.',
+    },
+  },
 };

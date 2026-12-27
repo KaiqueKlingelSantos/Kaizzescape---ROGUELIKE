@@ -4,6 +4,7 @@ import { ENEMY_BY_ID } from '../data/enemies';
 import { RELICS } from '../data/relics';
 import type { FloorPlan } from '../data/runPlan';
 import { SIGIL_PATHS } from '../data/sigilPaths';
+import { knownNote } from '../data/traces';
 import { SIGIL_BY_ID } from '../data/sigils';
 
 /**
@@ -61,6 +62,7 @@ export interface SavedNotes {
   creatures: string[];
   bosses: string[];
   secretBiomes: string[];
+  traces: string[];
 }
 
 const PATH_IDS = new Set(SIGIL_PATHS.map((p) => p.id));
@@ -98,6 +100,7 @@ function savedNotes(v: unknown): SavedNotes {
   return {
     secretsFound: count(d.secretsFound), flawlessRooms: count(d.flawlessRooms), shrinesAccepted: count(d.shrinesAccepted), maxGold: count(d.maxGold),
     loomFilled: d.loomFilled === true, creatures: ids(d.creatures, enemy), bosses: ids(d.bosses, enemy), secretBiomes: ids(d.secretBiomes, (id) => BIOME_BY_ID.has(id)),
+    traces: ids(d.traces, knownNote),
   };
 }
 

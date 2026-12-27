@@ -2,6 +2,16 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-27 — Left along the way (request L, phase 7)
+
+- Twenty-five optional finds, five per world with rooms: hidden writing, a record, a hero's thing, an echo that asks for one of two answers, and a sign in the room before the boss. Data in `src/data/traces.ts`, placement in `src/world/traces.ts` (own random stream, last stage), rules in `src/sim/traces.ts`, forms in `src/render/traces.ts`, sound in `audio.trace`.
+- No new codex, screen or save file: they fill a new page of each world's chapter, echoes use the event screen, and `chronicles.traces` is one more list (older saves read as none found). They pay nothing, cost nothing and wait while a fight is on.
+- A find is read on a slip at the bottom of the screen without pausing. It leaves when a fight begins.
+- `e2e/trace-tour.mjs` films each one; `--flow` does it with real keys, then reloads the page and looks for what was written.
+- Expectations changed on purpose: the Forest chapter has 10 spreads and 21 records (was 9 and 16), and the Chronicles save shape has `traces`.
+- **Gates.** Type check, 927 + 944 unit tests, 12 benchmarks, both builds, the render budget on Low and Medium, soak, keyboard 22/22, gamepad 6/6, autopilot 8/8, chronicles book 8/8, journey 15/15, worlds 9/9 and its pages in six window sizes. Not run: desktop suite. Nobody has played it or heard it.
+- Details, pictures and what was not verified: `docs/world-interaction/NARRATIVE_DISCOVERIES.md`.
+
 ## 2026-12-27 — Rooms that answer the fight (request L, phase 6)
 
 - Fight doors appeared and vanished in one frame (WI-08). Each world's gate now shuts in 0.24 s and clears in 0.56 s in its own way and with its own sound: `src/data/doors.ts`, `src/render/doors.ts`, `audio.doors(closing, voice)`. The way is shut and free in the same step as before.

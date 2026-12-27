@@ -71,4 +71,29 @@ export const en: ChapterText = {
     'enemy.standard_bearer': 'It has never struck the first blow in its life. It does not need to; look at how the others behave when it is watching.',
     'enemy.executioner': 'Built for one man, who was pardoned. Nobody had the heart to tell the machine.',
   },
+  traces: {
+    'trace.citadel.names': {
+      title: 'The Passwords',
+      text: 'One under the other, the passwords of the watch, going back years. Each is a woman’s name, and none is used twice. They are the names of the recruits’ mothers.',
+    },
+    'trace.citadel.lots': {
+      title: 'Drawing Lots',
+      text: 'The cup from which the Regents drew for the ninth hour, the worst one. The slips are still here, nine of them. By the end, all nine had the same name on them.',
+    },
+    'trace.citadel.bowl': {
+      title: 'A Bowl That Never Filled',
+      text: 'A tithe bowl, scrubbed until the pattern came off. Scratched underneath, very small: still empty. Then a date, and the same two words again, for forty days.',
+      own: '“Forty days. I was a slow learner. It was a very pretty pattern.”',
+    },
+    'trace.citadel.echo': {
+      title: 'The Speech',
+      text: 'A recruit stands at the gate in his socks, with a bundle under his arm. He is practicing what he will tell the sergeant. He always stops at the same word.',
+      options: { relieve: 'Tell him his watch is over', word: 'Give him the word' },
+      answers: { relieve: 'He salutes, mostly out of surprise, and walks out through the closed gate without making a sound.', word: 'Home, you say. He tries it once, aloud, and finds that he does not need the rest of the speech.' },
+    },
+    'trace.citadel.cups': {
+      title: 'Two Cups',
+      text: 'A small table, laid for the change of the watch. Two cups. One has been washed and put back every night; the ring it left in the wood is deep. The other has never been used.',
+    },
+  },
 };

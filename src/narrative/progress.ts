@@ -1,5 +1,6 @@
 import { CHARACTER_BY_ID } from '../data/characters';
 import { seamOpen } from '../meta/hearth';
+import { noteTrace, traceMark } from '../data/traces';
 import type { RunFacts } from '../meta/progression';
 import type { Profile } from '../save/save';
 import { biomeChapter, chapterOf, heroChapter } from './chapters';
@@ -13,10 +14,13 @@ import type { ChapterDef, PageDef, Unlock } from './types';
 /** The page of creature records, bound at the end of a world's chapter. */
 export const CREATURES_PAGE = 'creatures';
 
+/** The page of what was found left along the way, bound after the creatures. */
+export const TRACES_PAGE = 'traces';
+
 export interface BookPage {
-  /** A `PageDef` id, or `CREATURES_PAGE`. */
+  /** A `PageDef` id, `CREATURES_PAGE` or `TRACES_PAGE`. */
   id: string;
-  /** Null for the creature records. */
+  /** Null for the two pages of records. */
   def: PageDef | null;
   /** The page is bound but closed: the book shows what opens it (R8). */
   sealed: boolean;
@@ -52,6 +56,7 @@ export function opensBook(profile: Profile, target: string): boolean {
 export function bookPages(profile: Profile, chapter: ChapterDef): BookPage[] {
   const pages: BookPage[] = [...chapter.pages, ...chapter.extras].map((def) => ({ id: def.id, def, sealed: def.unlock !== undefined && !unlockMet(profile, def.unlock) }));
   if (chapter.kind === 'biome' && chapter.creatures.length > 0) pages.push({ id: CREATURES_PAGE, def: null, sealed: false });
+  if (chapter.kind === 'biome' && chapter.traces.length > 0) pages.push({ id: TRACES_PAGE, def: null, sealed: false });
   return pages;
 }
 
@@ -65,10 +70,12 @@ export function storyPages(chapter: ChapterDef): BookPage[] {
   return chapter.pages.map((def) => ({ id: def.id, def, sealed: false }));
 }
 
-/** Extra pages and creature records found so far, by the id they are marked with. */
+/** Extra pages, creature records and traces found so far, by the id they are marked with. */
 function finds(profile: Profile, chapter: ChapterDef): string[] {
   const pages = chapter.extras.filter((p) => unlockMet(profile, p.unlock!)).map((p) => p.id);
-  return chapter.kind === 'biome' ? [...pages, ...chapter.creatures.filter((c) => profile.chronicles.creatures.includes(c.id)).map((c) => c.id)] : pages;
+  if (chapter.kind !== 'biome') return pages;
+  const { creatures, traces } = profile.chronicles;
+  return [...pages, ...chapter.creatures.filter((c) => creatures.includes(c.id)).map((c) => c.id), ...chapter.traces.filter((x) => traceMark(traces, x.id) !== null).map((x) => x.id)];
 }
 
 export function isFresh(profile: Profile, chapter: ChapterDef, id: string): boolean {
@@ -79,7 +86,7 @@ export function chapterProgress(profile: Profile, chapter: ChapterDef): { found:
   const found = finds(profile, chapter);
   return {
     found: chapter.pages.length + found.length,
-    total: chapter.pages.length + chapter.extras.length + (chapter.kind === 'biome' ? chapter.creatures.length : 0),
+    total: chapter.pages.length + chapter.extras.length + (chapter.kind === 'biome' ? chapter.creatures.length + chapter.traces.length : 0),
     fresh: found.filter((id) => isFresh(profile, chapter, id)).length,
   };
 }
@@ -108,5 +115,6 @@ export function noteRun(profile: Profile, facts: RunFacts): void {
   for (const id of facts.bossesFelled ?? []) add(c.bosses, id);
   for (const id of facts.creaturesMet ?? []) add(c.creatures, id);
   for (const id of facts.secretBiomes ?? []) add(c.secrets, id);
+  for (const note of facts.traces ?? []) { const [id, mark = ''] = note.split(':'); noteTrace(c.traces, id, mark); }
   if (facts.run.roomsCleared > 0) c.heroRuns[facts.run.character.id] = (c.heroRuns[facts.run.character.id] ?? 0) + 1;
 }

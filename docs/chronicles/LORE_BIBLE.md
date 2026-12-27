@@ -108,6 +108,18 @@ All six are written. §5 holds each one in full; §6 does the same for the heroe
 - **The name he is wearing** was taken from an apprentice who was out on an errand. It almost fits.
 - **There are no creatures**, only machines that were never told the cloth is finished.
 
+### 5.7 What was left along the way [new]
+
+Twenty-five small finds, five in each world with rooms (`src/data/traces.ts`; words in each chapter). They add facts to the layers above and contradict none:
+
+- **Forest.** Children counted for a game of hiding and stopped at ninety-one. The night lamp two hundred and twelve went out, the baker left his ovens lit to go and look. Orin told a lamp, not the villagers, which star was the destination.
+- **Catacombs.** The bells were cast from what each family could spare, a boy's whistle last. Brann kept the jail's register and left one false line in it: a cell marked empty. A child learned the ropes, and the lessons went well.
+- **Citadel.** The guard's passwords were the names of the recruits' mothers. The Regents drew lots for the ninth hour until all nine slips carried one name. Vessa wrote *still empty* under the tithe bowl for forty days. Two cups were set at every change of the guard, one never used.
+- **Ruins.** Ilunë corrected a sum with the word *almost*, not with the answer. One student borrowed *How to Leave a Room* eleven days running. Sefa slept in a drawer. The Archivist's worn pair of gloves is the one that turned pages for others.
+- **Void.** Chalk arrows mark a down that never stays. The coat promised for Thursday has been promised four hundred times. Kaizz bought two spools of blue. One button in the tailor's box matches the reader's own.
+
+**Echoes** follow §1: each is the memory of one attempt to leave. The answer only changes how that memory ends. Nobody living is freed, lost or paid.
+
 ## 6. The heroes
 
 | Hero | Wants | Will not say | Tied to |

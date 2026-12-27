@@ -25,6 +25,8 @@ import { Minimap } from './map';
 import { castSpans } from './weave';
 import type { RunState } from '../sim/run';
 import { REACTIONS, type ReactionId } from '../data/elements';
+import { TRACE_SLIP } from '../data/traces';
+import { tracePrompt, traceTail, traceText } from './traceText';
 import type { LessonDef } from '../data/lessons';
 import type { Action } from '../input/input';
 import { reactionRecipe } from './loom';
@@ -170,6 +172,9 @@ export class Hud {
   /** One thing to learn, while it helps (docs/specs/ONBOARDING.md). */
   private readonly lesson = h('div', { class: 'lesson', role: 'status' });
   private lessonKey = '';
+  /** What was just found along the way: a few lines, no pause, gone as soon as a fight begins. */
+  private readonly slip = h('div', { class: 'slip', role: 'status' });
+  private slipLeft = 0;
   private lastPromptText = '';
   private lowHp = false;
   private time = 0;
@@ -204,7 +209,7 @@ export class Hud {
       h('div', { class: 'hud-tr' }, this.gold, this.minimap.canvas, this.relicRow),
       // Boss bar and toasts share one top-center column, so a long name or a big UI scale stacks them, never overlaps.
       this.top,
-      this.prompt, this.offer, this.lesson,
+      this.prompt, this.offer, this.lesson, this.slip,
       h('div', { class: 'hud-bottom' }, this.loomBar),
       this.hints,
     );
@@ -252,6 +257,7 @@ export class Hud {
     this.boss.classList.remove('visible');
     this.card.skip();
     this.prompt.classList.remove('visible');
+    this.endSlip();
     for (const toast of this.toastList) toast.el.remove();
     this.toastList.length = 0;
     const ev = world.events;
@@ -313,6 +319,8 @@ export class Hud {
           this.card.phase(short, t('toast.bossPhase', { name: short }), t('hud.phase', { n: phaseNumeral(e.phase) }));
         }
       }),
+      ev.on('traceFound', (e) => this.showSlip(e.id, e.mark)),
+      ev.on('roomLocked', () => this.endSlip()),
       ev.on('interactPrompt', (e) => { this.promptId = e.id; this.lastPromptText = ''; }),
       ev.on('kill', (e) => {
         if (!e.boss) return;
@@ -575,10 +583,26 @@ export class Hud {
     return this.input.lastDevice === 'gamepad' ? [t('lesson.stick')] : (['moveUp', 'moveLeft', 'moveDown', 'moveRight'] as const).map((a) => this.input.glyph(a));
   }
 
+  /** An echo has just asked its question on screen, so only what it does is told; a thing is told whole. */
+  private showSlip(id: string, mark: string): void {
+    const text = traceText(id), tail = traceTail(id, mark), said = text.options ? tail! : text.text;
+    clear(this.slip);
+    this.slip.append(h('h3', { text: text.title }), h('p', { text: said }), ...(tail && !text.options ? [h('p', { class: 'slip-own', text: tail })] : []),
+      h('span', { class: 'slip-kept' }, icon('book'), t('trace.kept')));
+    this.slip.classList.add('visible');
+    this.slipLeft = TRACE_SLIP.least + this.slip.textContent!.length / TRACE_SLIP.lettersPerSecond;
+  }
+
+  private endSlip(): void {
+    this.slipLeft = 0;
+    this.slip.classList.remove('visible');
+  }
+
   private promptText(it: Interactable, world: World): string {
     if (it.kind === 'station') return t('prompt.station', { name: stationName(it.itemId!) });
     if (it.kind === 'mechanism') return t(`prompt.${it.itemId}` as StringKey);
     if (it.kind === 'feature') return eventText(it.itemId!).prompt;
+    if (it.kind === 'trace') return tracePrompt(it.itemId!);
     const name = it.itemId ? (it.kind === 'shopRelic' ? relicName(it.itemId) : it.kind === 'shopSigil' ? sigilName(it.itemId) : '') : '';
     return t(`prompt.${it.kind}` as StringKey, { name, price: it.price, hp: Math.round(world.player.maxHp * ROOMS.shrineHpCost) });
   }
@@ -767,6 +791,7 @@ export class Hud {
     }
 
     this.minimap.update(dt, world, cam, this.time);
+    if (this.slipLeft > 0 && (this.slipLeft -= dt) <= 0) this.endSlip();
   }
 
   /** Toast lifetimes: they run on every screen, with or without a world. */

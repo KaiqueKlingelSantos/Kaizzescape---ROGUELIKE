@@ -1,3 +1,4 @@
+import { tracesOf } from '../../../data/traces';
 import type { BiomeChapter } from '../../types';
 import { en } from './text.en';
 import { pt } from './text.pt';
@@ -26,5 +27,6 @@ export const CRIMSON_CITADEL: BiomeChapter = {
     { id: 'relieved', layout: 'plateLeft', plate: 'citadel/relieved', unlock: { kind: 'boss', enemy: 'enemy.hemora' } },
   ],
   creatures: ['shieldbearer', 'gargoyle', 'standard_bearer', 'executioner'].map(creature),
+  traces: tracesOf('biome.crimson_citadel'),
   text: { en, pt },
 };

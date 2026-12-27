@@ -1,3 +1,4 @@
+import { tracesOf } from '../../../data/traces';
 import type { BiomeChapter } from '../../types';
 import { en } from './text.en';
 import { pt } from './text.pt';
@@ -24,5 +25,6 @@ export const PRISON_HEART: BiomeChapter = {
     { id: 'first_crown', layout: 'plateRight', plate: 'heart/first_crown', unlock: { kind: 'relic', relic: 'relic.hungering_crown' } },
   ],
   creatures: [],
+  traces: tracesOf('biome.prison_heart'),
   text: { en, pt },
 };

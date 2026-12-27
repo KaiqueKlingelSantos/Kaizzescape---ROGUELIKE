@@ -71,4 +71,29 @@ export const pt: ChapterText = {
     'enemy.standard_bearer': 'Nunca na vida deu o primeiro golpe. Nem precisa: repare como os outros se comportam quando ele está olhando.',
     'enemy.executioner': 'Construído para um único homem, que foi perdoado. Ninguém teve coragem de avisar a máquina.',
   },
+  traces: {
+    'trace.citadel.names': {
+      title: 'As Senhas',
+      text: 'Uma embaixo da outra, as senhas da guarda, de muitos anos. Cada uma é um nome de mulher, e nenhum se repete. São os nomes das mães dos recrutas.',
+    },
+    'trace.citadel.lots': {
+      title: 'O Sorteio',
+      text: 'O copo em que os Regentes sorteavam a nona hora, a pior de todas. Os papéis ainda estão aqui, e são nove. No fim, os nove traziam o mesmo nome.',
+    },
+    'trace.citadel.bowl': {
+      title: 'A Tigela que Nunca Encheu',
+      text: 'Uma tigela do dízimo, esfregada até perder o desenho. Embaixo, riscado bem pequeno: continua vazia. Depois uma data, e as mesmas duas palavras, por quarenta dias.',
+      own: '“Quarenta dias. Demorei para aprender. O desenho era muito bonito.”',
+    },
+    'trace.citadel.echo': {
+      title: 'O Discurso',
+      text: 'Um recruta está diante do portão, de meias, com uma trouxa embaixo do braço. Ensaia o que vai dizer ao sargento. Sempre para na mesma palavra.',
+      options: { relieve: 'Dizer que a guarda acabou', word: 'Dar a ele a palavra' },
+      answers: { relieve: 'Ele bate continência, mais por susto do que por hábito, e atravessa o portão fechado sem fazer barulho.', word: 'Casa, você diz. Ele experimenta uma vez, em voz alta, e descobre que não precisa do resto do discurso.' },
+    },
+    'trace.citadel.cups': {
+      title: 'Duas Xícaras',
+      text: 'Uma mesa pequena, posta para a troca da guarda. Duas xícaras. Uma foi lavada e devolvida ao lugar toda noite; a marca dela na madeira é funda. A outra nunca foi usada.',
+    },
+  },
 };

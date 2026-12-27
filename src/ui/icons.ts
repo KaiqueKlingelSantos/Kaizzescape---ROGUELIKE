@@ -76,6 +76,8 @@ const P: Record<string, string> = {
   info: 'M12 3 A9 9 0 1 1 11.99 3 Z M12 11 V17 M12 7.5 h.01',
   chest: 'M3 10 H21 V20 H3 Z M3 10 C3 5 21 5 21 10 M12 13 V16',
   shop: 'M4 9 L6 4 H18 L20 9 Z M5 9 V20 H19 V9 M10 20 V14 H14 V20',
+  /** An open book: something went into the Chronicles. */
+  book: 'M3 5 C7 3 10 4 12 6 C14 4 17 3 21 5 V19 C17 17 14 18 12 20 C10 18 7 17 3 19 Z M12 6 V20',
   shrine: 'M12 3 L15 8 H9 Z M7 8 H17 M8 8 V20 M16 8 V20 M5 20 H19',
   // The Unraveler's sever mark on a Loom slot.
   scissors: 'M6 3.5 A2.5 2.5 0 1 1 5.99 3.5 Z M6 15.5 A2.5 2.5 0 1 1 5.99 15.5 Z M8 7.5 L20 18 M8 16.5 L20 6',

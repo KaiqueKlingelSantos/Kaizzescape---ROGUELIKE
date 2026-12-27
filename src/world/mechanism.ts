@@ -1,5 +1,5 @@
 import type { Rng } from '../core/rng';
-import { MECHANISM_RULES as R, mechanismOf, type MechanismDef } from '../data/mechanisms';
+import { MECHANISM_RULES as R, mechanismOf } from '../data/mechanisms';
 import type { Floor, Room } from './dungeon';
 import { secretDoor } from './hidden';
 import { Tile } from './tilemap';
@@ -25,7 +25,7 @@ export function stageMechanism(floor: Floor, rng: Rng, valid: (floor: Floor) => 
   if (room.type === 'boss' || room.type === 'start') return;
   const reached = walkable(floor, room);
   const tiles: number[] = [];
-  for (const t of rng.shuffle(spots(floor, room, def, reached))) {
+  for (const t of rng.shuffle(spots(floor, room, def.part === 'post', reached))) {
     if (tiles.length === def.parts) break;
     if (tiles.every((o) => Math.hypot((o % width) - (t % width), ((o / width) | 0) - ((t / width) | 0)) >= R.apart[def.part])) tiles.push(t);
   }
@@ -43,7 +43,7 @@ export function stageMechanism(floor: Floor, rng: Rng, valid: (floor: Floor) => 
 }
 
 /** Every tile one can walk to from the middle of the room, with the secret wall standing. */
-function walkable({ map }: Floor, room: Room): Set<number> {
+export function walkable({ map }: Floor, room: Room): Set<number> {
   const from = room.cy * map.width + room.cx, seen = new Set([from]), todo = [from];
   while (todo.length) {
     const i = todo.pop()!;
@@ -52,8 +52,9 @@ function walkable({ map }: Floor, room: Room): Set<number> {
   return seen;
 }
 
-function spots(floor: Floor, room: Room, def: MechanismDef, reached: ReadonlySet<number>): number[] {
-  const { map } = floor, w = map.width, out: number[] = [], post = def.part === 'post';
+/** Free tiles of a room, clear of its doors, goods, objects and foes' spots: by a wall for a `post`, else in the open. */
+export function spots(floor: Floor, room: Room, post: boolean, reached: ReadonlySet<number>): number[] {
+  const { map } = floor, w = map.width, out: number[] = [];
   const middle = room.type === 'combat' || room.type === 'elite' ? R.fromMiddle : R.fromGoods;
   const doors = room.doors.flatMap((d) => d.tiles);
   for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) {

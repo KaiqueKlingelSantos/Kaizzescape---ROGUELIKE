@@ -71,4 +71,29 @@ export const pt: ChapterText = {
     'enemy.echo_thief': 'Usa um rosto que alguém esqueceu. Leva o que consegue carregar e pede desculpas com a voz de um desconhecido.',
     'enemy.carillon': 'Os sinos de treino, onde as crianças aprendiam as notas. Toca até hoje o mesmo exercício e deixa falhas onde elas perdiam a conta.',
   },
+  traces: {
+    'trace.crypt.step': {
+      title: 'Mais Alto, por Favor',
+      text: 'Riscado com um prego, logo acima da linha da água: cantem mais alto, não ouço o fim. Embaixo, em outra letra e muito depois: ainda não tem.',
+    },
+    'trace.crypt.metal': {
+      title: 'Do Que São Feitos os Sinos',
+      text: 'A lista do que cada família trouxe para fundir. Uma fivela. Duas colheres. Uma chave de nada. Por último, o apito de um menino, e a pergunta dele: ainda vai apitar?',
+    },
+    'trace.crypt.register': {
+      title: 'Uma Cela Marcada Vazia',
+      text: 'O registro de um carcereiro, todas as linhas na mesma letra quadrada. Uma cela está marcada como vazia. A tinta dessa palavra ficou clara de tanto um polegar passar por cima.',
+      own: '“Eu mantinha os livros em ordem. Essa é a única linha deles que não é verdade.”',
+    },
+    'trace.crypt.echo': {
+      title: 'A Boca Aberta',
+      text: 'Um velho cantor está parado com a boca aberta em uma nota. Saiu no meio de um verso, chegou até aqui e não sabe se deve voltar.',
+      options: { note: 'Segurar a nota por ele', song: 'Dizer que o esperam' },
+      answers: { note: 'Você segura, desafinando. Ele fecha a boca pela primeira vez desde que a água subiu, faz um aceno de colega e some.', song: 'Ele ajeita a gola e se vira. Os passos descem a escada. Soam molhados, e depois de um tempo não soam mais.' },
+    },
+    'trace.crypt.rope': {
+      title: 'Uma Corda para Mãos Pequenas',
+      text: 'Uma corda de treino, presa a nada, com um nó na altura do queixo de uma criança. Na parede de trás alguém contou as aulas. Foram muitas. Foram bem.',
+    },
+  },
 };

@@ -4,7 +4,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { getEnemy } from '../src/data/enemies';
 import { EntityView } from '../src/render/entities';
 import { FxView } from '../src/render/fx';
+import { TRACES } from '../src/data/traces';
 import { buildShrine } from '../src/render/shrines';
+import { buildTrace } from '../src/render/traces';
 import { buildProp } from '../src/render/interactables';
 import { buildEnemy, ENEMY_OUTLINE } from '../src/render/models';
 import { shardRing } from '../src/render/softLight';
@@ -31,6 +33,7 @@ beforeAll(() => {
   for (const n of [2, 4, 6, 9]) shardRing(n);
   for (const kind of ['chest', 'relicChoice', 'fusionLoom'] as const) buildProp(kind, 0xffffff);
   buildShrine('roots');
+  for (const t of TRACES) buildTrace(t.id);
   const { shape, color, accent } = getEnemy('enemy.thornling');
   buildEnemy(shape, color, accent);
 });

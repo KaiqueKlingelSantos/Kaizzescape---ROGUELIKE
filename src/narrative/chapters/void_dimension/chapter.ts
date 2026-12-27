@@ -1,3 +1,4 @@
+import { tracesOf } from '../../../data/traces';
 import type { BiomeChapter } from '../../types';
 import { en } from './text.en';
 import { pt } from './text.pt';
@@ -27,5 +28,6 @@ export const VOID_DIMENSION: BiomeChapter = {
     { id: 'echo', layout: 'wide', plate: 'void/echo', unlock: { kind: 'boss', enemy: 'enemy.echo' } },
   ],
   creatures: ['inverse_shard', 'light_devourer', 'unthreaded_weaver', 'broken_hourglass'].map(creature),
+  traces: tracesOf('biome.void_dimension'),
   text: { en, pt },
 };

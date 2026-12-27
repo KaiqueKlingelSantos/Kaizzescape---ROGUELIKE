@@ -537,8 +537,9 @@ export interface GroundStrike {
 }
 
 /** `feature`: an event or a root gate (sim/explore.ts); `itemId` is its id in data/events.ts. */
+/** `trace`: something left along the way (sim/traces.ts); `itemId` is its id in data/traces.ts. */
 /** `station`: a Weavers' Hearth station (spec H3); `itemId` is its `HearthStationDef` id, and it is never used up. */
-export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal' | 'fusionLoom' | 'pathKnot' | 'station' | 'feature' | 'mechanism';
+export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal' | 'fusionLoom' | 'pathKnot' | 'station' | 'feature' | 'mechanism' | 'trace';
 
 export interface Interactable {
   id: number;
@@ -691,6 +692,8 @@ export interface SimEvents {
   mechanism: { act: 'wake' | 'part' | 'tune' | 'wrong' | 'fade' | 'solved' | 'rest'; part: number; step: number; x: number; y: number };
   /** The hero's health went to a shrine, which now answers. */
   offering: { x: number; y: number };
+  /** A trace was read or an echo answered; `mark` as `data/traces.ts` keeps it. */
+  traceFound: { id: string; mark: string; x: number; y: number };
   secretStruck: { x: number; y: number };
   bossIntro: { name: string; id: string };
   bossPhase: { phase: number };

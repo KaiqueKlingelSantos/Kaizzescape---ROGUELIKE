@@ -75,6 +75,8 @@ export class RunState {
   explore = EXPLORE_DEFAULT;
   /** Events answered this run that must not come back (data/events.ts, `repeat: 'run'`). */
   readonly eventsSeen: string[] = [];
+  /** Traces the profile already holds (data/traces.ts): they are not left out again. Set when the run is made. */
+  readonly tracesKnown: string[] = [];
   /**
    * The Loom (sigil ids) the player held at the end of their previous run, for Your Echo's phase 2; null when no
    * record has one (the Echo then uses the hero's starting Loom).

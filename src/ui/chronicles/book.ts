@@ -1,5 +1,5 @@
 import type { UiNav } from '../../input/input';
-import { bookPages, chapterProgress, CREATURES_PAGE, isFresh, markSeen, storyPages, type BookPage } from '../../narrative/progress';
+import { bookPages, chapterProgress, CREATURES_PAGE, isFresh, markSeen, storyPages, TRACES_PAGE, type BookPage } from '../../narrative/progress';
 import type { ChapterDef } from '../../narrative/types';
 import type { Profile } from '../../save/save';
 import { h, navButton, type Screen } from '../dom';
@@ -231,10 +231,10 @@ export class BookScreen implements Screen {
     if (page.def.unlock) markSeen(this.opt.profile, this.chapter.id, page.id);
   }
 
-  /** Creature records are marked when the book leaves them: until then the page shows which ones are new. */
+  /** Creature records and traces are marked when the book leaves them: until then the page shows which ones are new. */
   noteCreatures(): void {
-    if (this.chapter.kind !== 'biome' || this.pageId !== CREATURES_PAGE) return;
-    for (const c of this.chapter.creatures) if (isFresh(this.opt.profile, this.chapter, c.id)) markSeen(this.opt.profile, this.chapter.id, c.id);
+    if (this.chapter.kind !== 'biome' || (this.pageId !== CREATURES_PAGE && this.pageId !== TRACES_PAGE)) return;
+    for (const c of this.pageId === TRACES_PAGE ? this.chapter.traces : this.chapter.creatures) if (isFresh(this.opt.profile, this.chapter, c.id)) markSeen(this.opt.profile, this.chapter.id, c.id);
   }
 
   get progress(): { found: number; total: number; fresh: number } {

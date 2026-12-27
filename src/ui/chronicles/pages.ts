@@ -2,12 +2,13 @@ import { BIOME_BY_ID } from '../../data/biomes';
 import { CHARACTER_BY_ID } from '../../data/characters';
 import { ENEMY_BY_ID } from '../../data/enemies';
 import { getRelic } from '../../data/relics';
-import { CREATURES_PAGE, isFresh, type BookPage } from '../../narrative/progress';
+import { CREATURES_PAGE, isFresh, TRACES_PAGE, type BookPage } from '../../narrative/progress';
 import type { BiomeChapter, ChapterDef, ChapterText, HeroChapter, Unlock } from '../../narrative/types';
 import type { Profile } from '../../save/save';
 import { h } from '../dom';
 import { heroStatRows } from '../heroStats';
-import { contentDescription, contentName, contentTitle, language, t } from '../i18n';
+import { contentDescription, contentName, contentTitle, language, t, type StringKey } from '../i18n';
+import { traceEntry } from '../traceText';
 import { sigilChip } from '../widgets';
 import { corner, divider, emblem, seal } from './ornaments';
 import { plate } from './plates';
@@ -77,6 +78,7 @@ export function buildSpread(info: SpreadInfo): HTMLElement {
     return root;
   }
   if (page.id === CREATURES_PAGE) { creatures(root, info, c as BiomeChapter); return root; }
+  if (page.id === TRACES_PAGE) { traces(root, info, c as BiomeChapter); return root; }
   const def = page.def!;
   const words = text.pages[def.id];
   const title = heading(info, words.title, number === 1);
@@ -146,6 +148,23 @@ function creatures(root: HTMLElement, info: SpreadInfo, c: BiomeChapter): void {
   root.append(
     side(c, 'l', info.number, h('h2', { class: 'page-title', text: t('codex.creatures') }), list(0, half)),
     side(c, 'r', info.number, list(half, c.creatures.length)));
+}
+
+/** What was left along the way there: found ones in full, the others as where to look. */
+function traces(root: HTMLElement, info: SpreadInfo, c: BiomeChapter): void {
+  root.classList.add('layout-traces');
+  const entry = ({ id, kind }: BiomeChapter['traces'][number]) => {
+    const e = traceEntry(info.profile.chronicles.traces, id);
+    return h('div', { class: `trace-note${e ? '' : ' unmet'}`, 'data-trace': id },
+      h('h3', null, e ? e.title : t('codex.trace.none'), e && isFresh(info.profile, c, id) ? h('span', { class: 'fresh', text: t('codex.new') }) : null),
+      h('p', { text: e ? e.text : t(`codex.trace.where.${kind}` as StringKey) }),
+      e?.tail ? h('p', { class: 'trace-tail', text: e.tail }) : null,
+      e?.whose ? h('p', { class: 'trace-whose', text: t('codex.trace.whose') }) : null);
+  };
+  const list = (from: number, to: number) => h('div', { class: 'creature-list', 'data-scroll': '' }, ...c.traces.slice(from, to).map(entry));
+  root.append(
+    side(c, 'l', info.number, h('h2', { class: 'page-title', text: t('codex.traces') }), list(0, 2)),
+    side(c, 'r', info.number, list(2, c.traces.length)));
 }
 
 /** A hero's unlock condition, as the select shows it. */

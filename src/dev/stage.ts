@@ -6,8 +6,10 @@ import { echoState, isMantle, startReel } from '../sim/bossRules';
 import { hitPropsCircle } from '../sim/props';
 import { EMPTY_INPUT, type SimInput, type World } from '../sim/world';
 import { ruleState } from '../sim/enemyRules';
+import { place } from '../world/traces';
+import { Rng } from '../core/rng';
 import { TEAM_ENEMY, TEAM_PLAYER } from '../sim/types';
-import type { Actor } from '../sim/types';
+import type { Actor, Interactable } from '../sim/types';
 import type { DoorDef, Room, RoomType } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
 
@@ -285,6 +287,20 @@ export class Stage {
     const [dx, dy] = l > 1 ? [((room.cx - it.x) / l) * 1.7, ((room.cy - it.y) / l) * 1.7] : [-1.2, 1.1];
     this.teleport(room.index, { quiet: true, dx: it.x + dx - room.cx, dy: it.y + dy - room.cy });
     return { id: it.id, x: it.x, y: it.y };
+  }
+
+  /** Leaves one of the world's traces in a room that has none yet, where the generator would, the hero beside it. */
+  trace(id: string): { id: number; x: number; y: number } {
+    const w = this.world(), { floor } = w, taken = new Set(w.interactables.filter((i) => i.kind === 'trace').map((i) => i.room));
+    for (const room of floor.rooms) {
+      const at = taken.has(room.index) || room.type === 'boss' || room.type === 'start' ? null : place(floor, room, new Rng(room.index + 1));
+      if (!at) continue;
+      const it: Interactable = { id: 9000 + w.interactables.length, kind: 'trace', x: (at.tile % floor.map.width) + 0.5, y: Math.floor(at.tile / floor.map.width) + 0.5, room: room.index, used: false, price: 0, itemId: id, choices: [], paid: false };
+      w.interactables.push(it);
+      this.teleport(room.index, { quiet: true, dx: it.x - room.cx - 0.1, dy: it.y - room.cy + 1.2 });
+      return { id: it.id, x: it.x, y: it.y };
+    }
+    throw new Error('stage: no room left for a trace');
   }
 
   /**

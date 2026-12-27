@@ -1,3 +1,4 @@
+import { knownNote } from '../data/traces';
 import { LESSON_IDS } from '../data/lessons';
 import { sanitizeOpenRun, type OpenRun } from './openRun';
 import { checksum, type Envelope } from './envelope';
@@ -107,6 +108,8 @@ export interface ChroniclesSave {
   creatures: string[];
   /** Biomes in which a secret room was found. */
   secrets: string[];
+  /** Things found along the way (data/traces.ts), each with what was answered or who found it. */
+  traces: string[];
   /** Runs with at least one room cleared, per hero. */
   heroRuns: Record<string, number>;
 }
@@ -124,7 +127,7 @@ export function defaultProfile(language: Language = 'en'): Profile {
     echoes: 0, totalEchoes: 0, runs: 0, wins: 0, bestTime: 0, totalKills: 0, unlockedCharacters: ['char.kaizz'],
     constellation: [], discoveredSigils: [], discoveredRelics: [], achievements: [], history: [],
     biomesCleared: [], biomeBest: {}, seamsEntered: [], hearth: {}, lastCharacter: null,
-    chronicles: { read: [], seen: [], heroesRevealed: [], bosses: [], creatures: [], secrets: [], heroRuns: {} }, openRun: null, lessons: [], settings: defaultSettings(language),
+    chronicles: { read: [], seen: [], heroesRevealed: [], bosses: [], creatures: [], secrets: [], traces: [], heroRuns: {} }, openRun: null, lessons: [], settings: defaultSettings(language),
   };
 }
 
@@ -186,7 +189,7 @@ const MIGRATIONS: Record<number, Migration> = {
     for (const r of list(d.history) as Array<Partial<RunRecord> | null>) {
       if (r && typeof r.character === 'string' && (r.rooms ?? 0) > 0) heroRuns[r.character] = (heroRuns[r.character] ?? 0) + 1;
     }
-    return { ...d, chronicles: { read: [], seen: [], heroesRevealed: list(d.unlockedCharacters), bosses, creatures: [], secrets: [], heroRuns } };
+    return { ...d, chronicles: { read: [], seen: [], heroesRevealed: list(d.unlockedCharacters), bosses, creatures: [], secrets: [], traces: [], heroRuns } };
   },
 };
 
@@ -425,6 +428,7 @@ function sanitizeChronicles(v: unknown): ChroniclesSave {
     heroesRevealed: ids('heroesRevealed', (id) => CHARACTER_BY_ID.has(id)),
     bosses: ids('bosses', enemy), creatures: ids('creatures', enemy),
     secrets: ids('secrets', (id) => SEAM_BY_BIOME.has(id)),
+    traces: ids('traces', knownNote),
     heroRuns,
   };
 }

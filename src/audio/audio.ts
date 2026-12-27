@@ -1,6 +1,7 @@
 import type { DoorVoice } from '../data/doors';
 import type { SealVoice } from '../data/secrets';
 import type { MechanismVoice } from '../data/mechanisms';
+import type { TraceKind } from '../data/traces';
 import type { ShrineVoice } from '../data/shrines';
 import type { SimEvents } from '../sim/types';
 import type { CalmLook } from '../data/ground';
@@ -1115,6 +1116,20 @@ export class AudioEngine {
   }
 
   /** A shrine takes its price and answers, in time with `poseShrine` (render/shrines.ts): the drop, then each world's own way. */
+  /** Something left along the way, read: what it is is heard first, then two soft notes for the page it opens. */
+  trace(kind: TraceKind): void {
+    if (!this.allow('trace', 1, 0.4, 1.6)) return;
+    const bus = this.sfxBus;
+    if (kind === 'message') for (const t of [0, 0.09, 0.15, 0.27]) this.hiss(bus, 0.05, { gain: 0.05, freq: 4200, endFreq: 3000, q: 3, delay: t });
+    else if (kind === 'record') { this.hiss(bus, 0.26, { gain: 0.07, freq: 1800, endFreq: 4600, q: 0.9, attack: 0.07 }); this.hiss(bus, 0.09, { gain: 0.05, freq: 700, q: 1.2, delay: 0.27 }); }
+    else if (kind === 'keepsake') { this.tone(bus, 1318.5, 0.5, { wave: 'sine', gain: 0.03 }); this.tone(bus, 1975.5, 0.4, { wave: 'sine', gain: 0.012, delay: 0.03 }); }
+    else if (kind === 'echo') { this.hiss(bus, 0.9, { gain: 0.05, freq: 520, endFreq: 1300, q: 2.6, attack: 0.35 }); this.tone(bus, 415.3, 1.1, { wave: 'sine', gain: 0.03, attack: 0.3, endFreq: 466.2 }); }
+    else { this.tone(bus, 98, 0.7, { wave: 'triangle', gain: 0.12, endFreq: 92 }); this.hiss(bus, 0.2, { gain: 0.03, freq: 420, q: 1.4 }); }
+    const late = kind === 'echo' ? 0.75 : 0.34;
+    this.tone(bus, 493.9, 0.7, { wave: 'triangle', gain: 0.035, attack: 0.04, delay: late });
+    this.tone(bus, 740, 0.9, { wave: 'triangle', gain: 0.028, attack: 0.05, delay: late + 0.16 });
+  }
+
   offering(voice: ShrineVoice): void {
     if (!this.allow('offering', 1, 0.5, 1.6)) return;
     const bus = this.sfxBus;

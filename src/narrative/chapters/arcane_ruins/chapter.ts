@@ -1,3 +1,4 @@
+import { tracesOf } from '../../../data/traces';
 import type { BiomeChapter } from '../../types';
 import { en } from './text.en';
 import { pt } from './text.pt';
@@ -26,5 +27,6 @@ export const ARCANE_RUINS: BiomeChapter = {
     { id: 'open_hands', layout: 'plateRight', plate: 'ruins/open_hands', unlock: { kind: 'boss', enemy: 'enemy.archivist' } },
   ],
   creatures: ['wandering_glyph', 'prism_sentinel', 'bibliophage', 'scribe'].map(creature),
+  traces: tracesOf('biome.arcane_ruins'),
   text: { en, pt },
 };

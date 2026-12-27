@@ -27,12 +27,14 @@ for (let i = 0; i < 80; i++) { try { if ((await fetch(BASE)).ok) break; } catch 
 
 /** Everything found: the book as a player sees it after a long time. */
 const WORLDS = ['forgotten_forest', 'abyssal_catacombs', 'crimson_citadel', 'arcane_ruins', 'void_dimension', 'prison_heart'];
+const { TRACES } = await import('../src/data/traces.ts');
 const HEROES = ['kaizz', 'brann', 'vessa', 'orin', 'sefa', 'ilune'];
 const FULL = {
   unlockedCharacters: HEROES.map((h) => `char.${h}`), biomesCleared: WORLDS.map((w) => `biome.${w}`),
   discoveredRelics: ['relic.void_compass', 'relic.debtors_chain', 'relic.loomkeeper_seal', 'relic.weaver_thimble', 'relic.hungering_crown', 'relic.phase_anklet', 'relic.crimson_grail'],
   chronicles: {
     read: [], seen: [], heroesRevealed: HEROES.map((h) => `char.${h}`), secrets: WORLDS.map((w) => `biome.${w}`), heroRuns: Object.fromEntries(HEROES.map((h) => [`char.${h}`, 8])),
+    traces: TRACES.map((t) => (t.answers ? `${t.id}:${t.answers[1]}` : t.hero ? `${t.id}:own` : t.id)),
     bosses: ['warden', 'morvane', 'hemora', 'archivist', 'unraveler', 'sovereign', 'echo'].map((n) => `enemy.${n}`), creatures: ['inverse_shard', 'light_devourer', 'unthreaded_weaver', 'broken_hourglass', 'crawler', 'lamplighter', 'echo_thief', 'carillon', 'thornling', 'sporecaster', 'duskstalker', 'barkhide', 'shaman', 'gloomwing', 'bramblebomb', 'lantern_stag', 'shieldbearer', 'gargoyle', 'standard_bearer', 'executioner', 'wandering_glyph', 'prism_sentinel', 'bibliophage', 'scribe'].map((n) => `enemy.${n}`),
   },
 };
@@ -188,7 +190,7 @@ async function journey() {
     if ((await page.locator('#btn-book-next').getAttribute('data-last')) === 'true') break;
     await page.keyboard.press('ArrowRight');
   }
-  check('the codex binds the whole chapter, sealed pages with their condition', sealed >= 1 && seen === 9, `${seen} spreads, ${sealed} sealed`);
+  check('the codex binds the whole chapter, sealed pages with their condition', sealed >= 1 && seen === 10, `${seen} spreads, ${sealed} sealed`);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   await page.keyboard.press('Escape');

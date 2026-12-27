@@ -18,6 +18,7 @@ function makeRun(profile: Profile, characterId: string, seed: number, kit: RunKi
   // The Void rift (spec C7c) opens once the Hollow Sovereign has fallen, on expeditions too (D6).
   run.riftOpen = riftOpenFor(profile);
   run.previousLoom = previousLoomOf(profile);
+  run.tracesKnown.push(...profile.chronicles.traces);
   return run;
 }
 
@@ -34,6 +35,8 @@ export function makeExpeditionRun(profile: Profile, characterId: string, seed: n
 /** The run of an open journey, as the floor it was left on began. */
 export function resumeRun(profile: Profile, saved: SavedRun): RunState {
   const run = makeRun(profile, saved.character, saved.seed, { gold: 0, catalysts: 0, extraLoomSlots: 0, sigilChoices: 0, relicChoices: 0 }, saved.plan);
+  // What was found is found, even on the floor that starts over.
+  for (const note of profile.openRun?.nowNotes.traces ?? []) run.tracesKnown.push(note);
   return run.restore(saved);
 }
 

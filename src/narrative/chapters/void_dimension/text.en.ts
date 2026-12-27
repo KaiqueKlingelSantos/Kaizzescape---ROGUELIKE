@@ -78,4 +78,29 @@ export const en: ChapterText = {
     'enemy.unthreaded_weaver': 'The robe remembers the lesson. If you see it mending the others, that is not magic, that is habit.',
     'enemy.broken_hourglass': 'Somebody once said, may this hour never end. It is doing its best, and hands out what it can spare.',
   },
+  traces: {
+    'trace.void.arrows': {
+      title: 'This Way Down',
+      text: 'Chalk arrows on a slab of floor, to mark which way is down. No two of them agree. Whoever drew them signed each one, with less and less conviction.',
+    },
+    'trace.void.slip': {
+      title: 'Ready Thursday',
+      text: 'A mender’s slip. One coat, torn at the cuff, no knots please, the owner has thin skin. Ready Thursday. Underneath, Thursday has been crossed out, very politely, four hundred times.',
+    },
+    'trace.void.spool': {
+      title: 'The Other Blue',
+      text: 'A spool of blue thread, never opened, turning slowly in the air. On the paper band the shop has written the color. A second hand has added: no, not this one.',
+      own: '“I bought both, to be safe. I was going to say that it was their fault.”',
+    },
+    'trace.void.echo': {
+      title: 'At Ten',
+      text: 'A man sits on half a staircase with his hand out, toward a door that has drifted away. He is counting. At ten he will get up and go through it.',
+      options: { count: 'Count with him', sit: 'Sit down beside him' },
+      answers: { count: 'Ten, you say together. There is no door. He gets up and goes through it.', sit: 'He loses count and does not begin again. When you get up, the stair is warm on his side.' },
+    },
+    'trace.void.buttons': {
+      title: 'A Tin of Buttons',
+      text: 'Buttons, sorted by the coat they came from, a label for every coat. One small compartment has only a question mark. The button in it is a very good match for yours.',
+    },
+  },
 };

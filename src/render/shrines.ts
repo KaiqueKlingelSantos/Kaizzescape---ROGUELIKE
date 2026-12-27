@@ -20,7 +20,7 @@ const look = (form: ShrineForm): ShrineLook => Object.values(SHRINES).find((s) =
 const span = (k: number, from: number, to: number) => smooth((k - from) / (to - from));
 
 /** A biome kit's piece in an interactable's material: what the kit paints above 2 is light (render/surfaceShader.ts). */
-function kit(g: Geo): Geo {
+export function kit(g: Geo): Geo {
   g.deleteAttribute('uv');
   const c = g.getAttribute('color') as THREE.BufferAttribute, glow = new Float32Array(c.count);
   for (let i = 0; i < c.count; i++) if (c.getX(i) >= 2) { glow[i] = 1; c.setXYZ(i, c.getX(i) - 2, c.getY(i) - 2, c.getZ(i) - 2); }
@@ -29,8 +29,8 @@ function kit(g: Geo): Geo {
   g.setAttribute('aGlow', new THREE.BufferAttribute(glow, 1));
   return g;
 }
-const kits = (list: Geo[]): Geo[] => list.map(kit);
-const slab = (w: number, h: number, d: number, seed: number, chamfer = 0.035): Geo => block(w, h, d, { chamfer, wear: chamfer * 0.5, seed });
+export const kits = (list: Geo[]): Geo[] => list.map(kit);
+export const slab = (w: number, h: number, d: number, seed: number, chamfer = 0.035): Geo => block(w, h, d, { chamfer, wear: chamfer * 0.5, seed });
 
 /** The offering: a drop that burns like a flame, smaller than the Forest's. */
 const drop = (s: number): Geo => piece(turned([[0, -0.2], [0.09, -0.15], [0.13, -0.05], [0.1, 0.06], [0.04, 0.18], [0, 0.3]], 7, { wobble: 0.08, seed: 3 }), (p, _n, out) => out.setScalar(0.3 + 0.7 * smooth(0.6 - p.y * 3)), 1, 30).scale(s, s, s);

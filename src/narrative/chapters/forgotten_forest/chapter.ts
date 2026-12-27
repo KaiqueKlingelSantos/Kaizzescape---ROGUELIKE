@@ -1,3 +1,4 @@
+import { tracesOf } from '../../../data/traces';
 import type { BiomeChapter } from '../../types';
 import { en } from './text.en';
 import { pt } from './text.pt';
@@ -26,5 +27,6 @@ export const FORGOTTEN_FOREST: BiomeChapter = {
     { id: 'heart', layout: 'plateLeft', plate: 'forest/heart', unlock: { kind: 'boss', enemy: 'enemy.warden' } },
   ],
   creatures: ['thornling', 'sporecaster', 'duskstalker', 'barkhide', 'shaman', 'gloomwing', 'bramblebomb', 'lantern_stag'].map(creature),
+  traces: tracesOf('biome.forgotten_forest'),
   text: { en, pt },
 };

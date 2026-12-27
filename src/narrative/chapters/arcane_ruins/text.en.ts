@@ -71,4 +71,30 @@ export const en: ChapterText = {
     'enemy.bibliophage': 'It wanted to understand every book, and began, reasonably, with the first page. What it tears out learns to fly.',
     'enemy.scribe': 'Ask it nothing. It will write the question on the floor, and the floor will answer.',
   },
+  traces: {
+    'trace.ruins.margin': {
+      title: 'Nearly',
+      text: 'A sum cut into the marble by a student, and wrong. Beside it, in a light hand: nearly. Look at the third line again, there is no hurry.',
+      own: '“It was right by morning. We both pretended that it had been easy.”',
+    },
+    'trace.ruins.overdue': {
+      title: 'Overdue',
+      text: 'Books not returned. The last eleven entries are one title, borrowed by one person, a day apart: How to Leave a Room. The library had a single copy.',
+    },
+    'trace.ruins.drawer': {
+      title: 'See: Birds',
+      text: 'A brass label from a drawer. Anomaly. Falls upward. See: birds. The drawer is empty, and on the underside of the shelf above it there is the print of a bare foot.',
+      own: '“It was a comfortable drawer. I read the ones on either side.”',
+    },
+    'trace.ruins.echo': {
+      title: 'A Hand Half Raised',
+      text: 'A student got as far as the door and came back to ask one more thing. She stands with her hand half raised. She has been polite about it for a very long time.',
+      options: { ask: 'Ask what she needs', wait: 'Raise your hand too' },
+      answers: { ask: 'Something about birds, please. You do not have it. You tell her that you will look, and that turns out to be what she came for.', wait: 'She looks at you, then at the empty desk, and laughs without a sound. You wait together for a while. Then it is only you.' },
+    },
+    'trace.ruins.gloves': {
+      title: 'One Pair, Worn',
+      text: 'A pair of white gloves, thin at the fingertips from turning pages for other people. Around it, hundreds of hooks with a single glove on each. Those are as good as new.',
+    },
+  },
 };

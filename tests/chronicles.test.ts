@@ -156,7 +156,7 @@ describe('Chronicles rules', () => {
     expect(chapterSealed(p, orin)).toBe(false);
     p.chronicles.bosses.push('enemy.warden');
     const pages = bookPages(p, forest);
-    expect(pages.map((x) => x.id)).toEqual(['discovery', 'past', 'corruption', 'inhabitants', 'guardian', 'omen', 'springhead', 'heart', 'creatures']);
+    expect(pages.map((x) => x.id)).toEqual(['discovery', 'past', 'corruption', 'inhabitants', 'guardian', 'omen', 'springhead', 'heart', 'creatures', 'traces']);
     expect(pages.filter((x) => x.sealed).map((x) => x.id)).toEqual(['springhead']);
     expect(bookPages(p, orin).some((x) => x.id === 'creatures')).toBe(false);
     // Nobody walks in the Prison Heart but its king: no page of records with nothing on it.
@@ -165,10 +165,10 @@ describe('Chronicles rules', () => {
 
   it('counts pages and creatures found, and marks what is new', () => {
     const p = defaultProfile();
-    expect(chapterProgress(p, forest)).toEqual({ found: 6, total: 16, fresh: 0 });
+    expect(chapterProgress(p, forest)).toEqual({ found: 6, total: 21, fresh: 0 });
     p.chronicles.creatures.push('enemy.thornling', 'enemy.crawler');
     p.chronicles.bosses.push('enemy.warden');
-    expect(chapterProgress(p, forest)).toEqual({ found: 8, total: 16, fresh: 2 });
+    expect(chapterProgress(p, forest)).toEqual({ found: 8, total: 21, fresh: 2 });
     markSeen(p, FOREST, 'heart');
     markSeen(p, FOREST, 'enemy.thornling');
     expect(chapterProgress(p, forest).fresh).toBe(0);
@@ -251,7 +251,7 @@ describe('Save v5 (Chronicles)', () => {
     expect(load(5, JSON.parse(JSON.stringify(p))).chronicles).toEqual(p.chronicles);
     const bad = JSON.parse(JSON.stringify(p));
     bad.chronicles = { read: ['x', FOREST, FOREST, 7], seen: 'no', heroesRevealed: ['char.nobody'], bosses: ['enemy.warden', 'enemy.zzz'], creatures: null, secrets: ['biome.zzz'], heroRuns: { [ORIN]: -2, 'char.kaizz': 2.7, 'char.zzz': 4 } };
-    expect(load(5, bad).chronicles).toEqual({ read: [FOREST], seen: [], heroesRevealed: [], bosses: ['enemy.warden'], creatures: [], secrets: [], heroRuns: { 'char.kaizz': 2 } });
+    expect(load(5, bad).chronicles).toEqual({ read: [FOREST], seen: [], heroesRevealed: [], bosses: ['enemy.warden'], creatures: [], traces: [], secrets: [], heroRuns: { 'char.kaizz': 2 } });
     delete bad.chronicles;
     expect(load(5, bad).chronicles).toEqual(defaultProfile().chronicles);
   });

@@ -37,7 +37,7 @@ The portals open onto places the player knows nothing about, and a new hero arri
 
 ## 4. Extra pages
 
-Each world: one page for a secret room found and one for its boss defeated (the Prison Heart has no secret rooms, so a relic opens its second page), then its creature records. Each hero: four pages. Conditions use only facts the save already keeps.
+Each world: one page for a secret room found and one for its boss defeated (the Prison Heart has no secret rooms, so a relic opens its second page), then its creature records and, in the five worlds with rooms, *Left Along the Way*: the five traces of that world (`docs/world-interaction/NARRATIVE_DISCOVERIES.md`), each in full once found and as a hint before. Each hero: four pages. Conditions use only facts the save already keeps.
 
 | Chapter | Page | Opens when | Reason in the story |
 |---|---|---|---|
@@ -74,7 +74,7 @@ Names in this table are page ids; the titles are in each chapter's text files.
 
 A new chapter is a folder and one line in the registry.
 
-**Save v5.** `chronicles: { read, seen, heroesRevealed, bosses, creatures, secrets, heroRuns }`: ids and counts only. Migration from v4: heroes already unlocked count as revealed (no backlog of reveals); bosses come from cleared biomes and boss achievements; expeditions per hero from the kept history; creatures and secrets start empty, because an old save cannot prove them.
+**Save v5.** `chronicles: { read, seen, heroesRevealed, bosses, creatures, traces, secrets, heroRuns }`: ids and counts only (a trace also keeps the answer given to an echo, or that its own hero found it; saves without the list read as none found). Migration from v4: heroes already unlocked count as revealed (no backlog of reveals); bosses come from cleared biomes and boss achievements; expeditions per hero from the kept history; creatures and secrets start empty, because an old save cannot prove them.
 
 ## 6. Pictures
 

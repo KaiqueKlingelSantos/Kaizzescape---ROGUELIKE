@@ -27,7 +27,7 @@ Estados: **OK** implementado e funcionando · **MELHORAR** implementado, precisa
 | 5 | Objetos ativáveis | PARCIAL | **P1** |
 | 6 | Baús e recompensas | OK, aguardando o dono | – |
 | 7 | Altares e santuários | MELHORAR | P2 |
-| 8 | Eventos narrativos | PARCIAL (só Floresta) | P2 |
+| 8 | Eventos narrativos | PARCIAL (eventos com prêmio só na Floresta). **Descobertas narrativas nos cinco mundos na Fase 7, aguardam validação** (`NARRATIVE_DISCOVERIES.md`) | P2 |
 | 9 | Lojas e mercadora | OK | P3 |
 | 10 | Tear de Fusão | OK | – |
 | 11 | Nós de caminho | OK | – |

@@ -1,14 +1,21 @@
 import type { ClosedReason, EventQuote, OptionQuote, QuotedCost, QuotedEffect } from '../sim/explore';
 import { EVENT_TEXT, type EventText } from '../data/eventText';
+import { getTrace, isTrace } from '../data/traces';
 import { getSigil } from '../data/sigils';
 import { clear, focusFirst, h, navButton, type Screen, type UiSound } from './dom';
 import { language, t, type StringKey } from './i18n';
 import { icon, sigilIcon } from './icons';
+import { echoText } from './traceText';
 import { rarityClass, sigilName } from './widgets';
 
 /** Name and sentences of an event in the player's language. */
 export function eventText(id: string): EventText {
-  return EVENT_TEXT[language()][id];
+  return isTrace(id) ? echoText(id) : EVENT_TEXT[language()][id];
+}
+
+/** An echo's question (data/traces.ts): two answers that cost and pay nothing. */
+export function echoQuote(id: string): EventQuote {
+  return { eventId: id, options: getTrace(id).answers!.map((a) => ({ id: a, costs: [], effects: [], needsElement: null, closed: null, picks: [] })) };
 }
 
 export interface OptionLines {

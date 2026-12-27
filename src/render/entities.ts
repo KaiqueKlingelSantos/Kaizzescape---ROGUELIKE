@@ -15,6 +15,8 @@ import { chestLook, type ChestForm } from '../data/chests';
 import { chestPose, type ChestPose } from './chest';
 import { buildChest, moveChest } from './chestForms';
 import { buildShrine, poseShrine } from './shrines';
+import { buildTrace, nearness, poseTrace, traceLight } from './traces';
+import { getTrace } from '../data/traces';
 import { shrineLook } from '../data/shrines';
 import { magicMat } from './interactables';
 import { rays, shardRing, soft } from './softLight';
@@ -240,6 +242,8 @@ export class EntityView {
   /** "Reduce flashing": pulses become steady (art bible §11). */
   reduceFlashing = false;
   private readonly hero = { x: 0, y: 0 };
+  /** A room is sealed: what was left along the way steps back. */
+  private fighting = false;
   private readonly chestNow: ChestPose = chestPose(0);
   private biome = '';
   private rooms: ReadonlyArray<{ type: string }> = [];
@@ -391,6 +395,12 @@ export class EntityView {
     }
     rigs.push(buildChest('coffer', true));
     rigs.push(buildShrine('roots'));
+    // Hidden writing and echoes draw with programs of their own, and only show once someone is near.
+    for (const id of ['trace.forest.tally', 'trace.forest.echo']) {
+      const r = buildTrace(id);
+      poseTrace(r, getTrace(id), 1, false, null, 0, 0);
+      rigs.push(r);
+    }
     for (const kind of ['exitPortal', 'sigilChoice', 'fusionLoom']) rigs.push(buildProp(kind, 0xffffff));
     // Enemy health bars: created hidden, so the visible-only compile would miss their program. The sample
     // owns its geometry and borrows the shared bar materials. Samples are disposed only when the floor ends,
@@ -511,6 +521,7 @@ export class EntityView {
     this.hero.y = world.player.y;
     this.biome = world.biome.id;
     this.rooms = world.floor.rooms;
+    this.fighting = world.rooms.fighting;
     this.chestForm = chestLook(this.biome).form;
     for (const a of world.actors) {
       if (!this.actors.has(a.id) && a.alive) this.create(a, world);
@@ -905,6 +916,7 @@ export class EntityView {
       case 'shopRelic': return it.itemId ? parseInt(getRelic(it.itemId).color.slice(1), 16) : 0xffd27a;
       case 'shopHeal': return 0x5cff8a;
       case 'shrine': return 0xff2a55;
+      case 'trace': return traceLight(this.biome);
       case 'exitPortal': return 0x7cf3ff;
       default: return 0xffd27a;
     }
@@ -912,7 +924,7 @@ export class EntityView {
 
   private createProp(it: Interactable): void {
     const color = this.propColor(it);
-    const rig = isShrine(it) ? buildShrine(shrineLook(this.biome).form) : it.kind === 'feature' ? buildEventPlace(getEvent(it.itemId!).presentation as EventPlace, color) : it.kind === 'chest' ? buildChest(chestLook(this.biome).form, this.hidden(it)) : buildProp(it.kind, color);
+    const rig = it.kind === 'trace' ? buildTrace(it.itemId!) : isShrine(it) ? buildShrine(shrineLook(this.biome).form) : it.kind === 'feature' ? buildEventPlace(getEvent(it.itemId!).presentation as EventPlace, color) : it.kind === 'chest' ? buildChest(chestLook(this.biome).form, this.hidden(it)) : buildProp(it.kind, color);
     rig.root.position.set(it.x, 0, it.y);
     rig.root.rotation.y = Math.PI / 4;
     this.group.add(rig.root);
@@ -922,6 +934,8 @@ export class EntityView {
     rig.root.visible = this.shown(it.x, it.y);
     this.props.set(it.id, { it, rig, opened: 0, offer, tier, age: 0, settled: false });
     const P = FEEDBACK.offer;
+    // Nothing announces what was left along the way: it was there before the hero.
+    if (it.kind === 'trace') return;
     if (tier === 'legendary') {
       // Legendary entrance: motes converge first (the burst follows after `legendaryGather`, in animateProp).
       this.particles.burst(it.x, it.y, 1, color, { count: P.burst.legendary, speed: 0, life: P.legendaryGather, size: 0.26, inward: 2.4 }, hdrFor(color, 2));
@@ -958,6 +972,13 @@ export class EntityView {
     const rig = p.rig;
     if (!rig.root.visible && !(rig.root.visible = this.shown(p.it.x, p.it.y))) return;
     const used = p.it.used;
+    if (p.it.kind === 'trace') {
+      if (used) p.opened += dt;
+      const near = nearness(Math.hypot(this.hero.x - p.it.x, this.hero.y - p.it.y));
+      poseTrace(rig, getTrace(p.it.itemId!), near, this.fighting, p.it.answer ?? null, p.opened, this.time);
+      if (!used && !this.fighting && Math.random() < dt * 2 * near) this.particles.emit(p.it.x + (Math.random() - 0.5) * 0.6, p.it.y + (Math.random() - 0.5) * 0.6, 0.7, 0, 0, 0.6, this.propColor(p.it), 1.4, 0.09, 0, 0, 1, 1.5);
+      return;
+    }
     if (rig.parts.float) {
       rig.parts.float.position.y = (p.it.kind === 'exitPortal' ? 1.3 : 1.0) + Math.sin(this.time * 2 + p.it.id) * 0.08;
       rig.parts.float.rotation.y = this.time * 1.5;

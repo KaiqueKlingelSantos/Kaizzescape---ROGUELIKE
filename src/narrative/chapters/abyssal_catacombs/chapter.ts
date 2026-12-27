@@ -1,3 +1,4 @@
+import { tracesOf } from '../../../data/traces';
 import type { BiomeChapter } from '../../types';
 import { en } from './text.en';
 import { pt } from './text.pt';
@@ -26,5 +27,6 @@ export const ABYSSAL_CATACOMBS: BiomeChapter = {
     { id: 'last_line', layout: 'plateRight', plate: 'catacombs/last_line', unlock: { kind: 'boss', enemy: 'enemy.morvane' } },
   ],
   creatures: ['crawler', 'lamplighter', 'echo_thief', 'carillon'].map(creature),
+  traces: tracesOf('biome.abyssal_catacombs'),
   text: { en, pt },
 };

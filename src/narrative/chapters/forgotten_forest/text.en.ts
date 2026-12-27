@@ -75,4 +75,29 @@ export const en: ChapterText = {
     'enemy.bramblebomb': 'A seed that waited too long to be planted. It has decided that any ground will do.',
     'enemy.lantern_stag': 'The search party. It finds whoever is about to go out and lights them again, and has never once asked whose side they are on.',
   },
+  traces: {
+    'trace.forest.tally': {
+      title: 'Ready or Not',
+      text: 'Chalked on the stone at the height of a child: if you are it, count to a hundred and come and find us. The strokes underneath stop at ninety-one.',
+    },
+    'trace.forest.ledger': {
+      title: 'The Baker’s Accounts',
+      text: 'Loaves, loaves, loaves. Then one night in a different hand: ovens left lit, everyone out, lamp two hundred and twelve has gone dim. Bread burned. Nobody minded.',
+    },
+    'trace.forest.lamp': {
+      title: 'The Lamp That Never Dimmed',
+      text: 'A small lamp, burning steadily. Its tag should say where the owner was going. Instead there is a drawing of a star, and next to it: after this.',
+      own: '“They asked me to say it aloud. I said it to the lamp. It seemed the better listener.”',
+    },
+    'trace.forest.echo': {
+      title: 'Someone Who Forgot Where',
+      text: 'A woman holds up a lamp that is not there. She has been trying to remember what she said, out loud, the night before she left.',
+      options: { way: 'Tell her the way out', knot: 'Help her tie the knot' },
+      answers: { way: 'She repeats it twice so as not to lose it, and leaves in a hurry, like someone late for supper.', knot: 'Four hands are enough. She steps back to see if it hangs straight. Then there is only the knot, and it is a good one.' },
+    },
+    'trace.forest.chips': {
+      title: 'A Tidy Year',
+      text: 'Wood chips, swept into a heap with great care. Whoever swung the axe stopped every evening to clean up, so that nobody would trip.',
+    },
+  },
 };

@@ -1,4 +1,5 @@
 import type { Unsubscribe } from '../core/events';
+import { noteTrace } from '../data/traces';
 import type { RunFacts } from '../meta/progression';
 import type { SavedNotes } from '../save/openRun';
 import { TEAM_ENEMY } from '../sim/types';
@@ -18,6 +19,8 @@ export class RunTracker {
   private readonly creatures = new Set<string>();
   private readonly bosses = new Set<string>();
   private readonly secretBiomes = new Set<string>();
+  /** Traces found this run, as the codex keeps them. */
+  readonly traces: string[] = [];
   private trackingRoom = -1;
   private hurtInRoom = false;
   private readonly subs: Unsubscribe[] = [];
@@ -48,6 +51,7 @@ export class RunTracker {
         this.trackingRoom = -1;
       }),
       ev.on('eventResolved', (e) => { if (e.eventId === 'event.shrine') this.shrinesAccepted++; }),
+      ev.on('traceFound', (e) => noteTrace(this.traces, e.id, e.mark)),
       ev.on('secretRevealed', () => { this.secretsFound++; this.secretBiomes.add(world.biome.id); }),
     );
   }
@@ -70,7 +74,7 @@ export class RunTracker {
     return {
       run: this.world.run, victory, secretsFound: this.secretsFound, flawlessRooms: this.flawlessRooms,
       shrinesAccepted: this.shrinesAccepted, maxGold: this.maxGold, loomFilled: this.loomFilled,
-      creaturesMet: [...this.creatures], secretBiomes: [...this.secretBiomes], bossesFelled: [...this.bosses],
+      creaturesMet: [...this.creatures], secretBiomes: [...this.secretBiomes], bossesFelled: [...this.bosses], traces: [...this.traces],
     };
   }
 
@@ -78,7 +82,7 @@ export class RunTracker {
   notes(): SavedNotes {
     return {
       secretsFound: this.secretsFound, flawlessRooms: this.flawlessRooms, shrinesAccepted: this.shrinesAccepted, maxGold: this.maxGold, loomFilled: this.loomFilled,
-      creatures: [...this.creatures], bosses: [...this.bosses], secretBiomes: [...this.secretBiomes],
+      creatures: [...this.creatures], bosses: [...this.bosses], secretBiomes: [...this.secretBiomes], traces: [...this.traces],
     };
   }
 
@@ -89,6 +93,7 @@ export class RunTracker {
     this.maxGold = n.maxGold;
     this.loomFilled = n.loomFilled;
     for (const [set, ids] of [[this.creatures, n.creatures], [this.bosses, n.bosses], [this.secretBiomes, n.secretBiomes]] as const) for (const id of ids) set.add(id);
+    this.traces.splice(0, this.traces.length, ...n.traces);
     return this;
   }
 

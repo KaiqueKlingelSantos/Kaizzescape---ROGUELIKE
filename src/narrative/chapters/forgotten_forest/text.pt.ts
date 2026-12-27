@@ -75,4 +75,29 @@ export const pt: ChapterText = {
     'enemy.bramblebomb': 'Uma semente que esperou demais para ser plantada. Decidiu que qualquer chão serve.',
     'enemy.lantern_stag': 'O grupo de busca. Encontra quem está para se apagar e o acende de novo, e nunca perguntou de que lado está.',
   },
+  traces: {
+    'trace.forest.tally': {
+      title: 'Lá Vou Eu',
+      text: 'Escrito a giz na pedra, na altura de uma criança: se é você quem conta, conte até cem e venha nos achar. Os risquinhos embaixo param no noventa e um.',
+    },
+    'trace.forest.ledger': {
+      title: 'As Contas do Padeiro',
+      text: 'Pães, pães, pães. E uma noite, em outra letra: fornos acesos, todo mundo na rua, a lâmpada duzentos e doze enfraqueceu. O pão queimou. Ninguém reclamou.',
+    },
+    'trace.forest.lamp': {
+      title: 'A Lâmpada que Nunca Enfraqueceu',
+      text: 'Uma lâmpada pequena, de chama firme. A etiqueta deveria dizer para onde ia o dono. Em vez disso há o desenho de uma estrela, e ao lado: atrás desta.',
+      own: '“Pediram que eu dissesse em voz alta. Eu disse para a lâmpada. Achei que ela escutava melhor.”',
+    },
+    'trace.forest.echo': {
+      title: 'Alguém que Esqueceu Para Onde',
+      text: 'Uma mulher ergue uma lâmpada que não existe. Tenta lembrar o que disse, em voz alta, na noite antes de partir.',
+      options: { way: 'Ensinar a saída', knot: 'Ajudar com o nó' },
+      answers: { way: 'Ela repete duas vezes para não perder e sai depressa, como quem está atrasada para o jantar.', knot: 'Quatro mãos bastam. Ela dá um passo atrás para ver se ficou reta. Depois só resta o nó, e é um bom nó.' },
+    },
+    'trace.forest.chips': {
+      title: 'Um Ano Bem Varrido',
+      text: 'Lascas de madeira, varridas para um monte com todo o cuidado. Quem usava o machado parava toda tarde para limpar, para ninguém tropeçar.',
+    },
+  },
 };

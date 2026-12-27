@@ -3,6 +3,7 @@ import { stopRain } from './duel';
 import { getPath } from '../data/sigilPaths';
 import { ExploreDirector } from './explore';
 import { MechanismDirector } from './mechanisms';
+import { TraceDirector } from './traces';
 import { rearmFusion } from './traits';
 import { CHEST_REWARDS, ECONOMY, FEEL, HEART, PICKUPS, ROOMS } from '../data/balance';
 import { bossTitleOf, getEnemy, type EnemyDef } from '../data/enemies';
@@ -69,6 +70,7 @@ export class RoomDirector {
   readonly explore: ExploreDirector;
   /** The second key to the secret wall. */
   readonly mechanism: MechanismDirector;
+  readonly traces: TraceDirector;
   private promptId: number | null = null;
   /** What a shrine gave for its price, kept back while the shrine answers, and when it is shown. */
   private answering: { it: Interactable; at: number } | null = null;
@@ -84,6 +86,7 @@ export class RoomDirector {
     this.explore = new ExploreDirector(world);
     this.explore.placeGates((room, x, y, itemId) => this.addInteractable('feature', room, x, y, { itemId }));
     this.mechanism = new MechanismDirector(world, (room, x, y, itemId) => this.addInteractable('mechanism', floor.rooms[room], x, y, { itemId }));
+    this.traces = new TraceDirector(world, (room, x, y, itemId) => this.addInteractable('trace', floor.rooms[room], x, y, { itemId }));
   }
 
   /** The Hearth: one reusable interactable per station, on its layout spot (no start kit, shop or chest). */
@@ -389,7 +392,8 @@ export class RoomDirector {
     let bestD: number = ROOMS.interactRadius;
     if (p.alive) {
       for (const it of w.interactables) {
-        if (it.used) continue;
+        // A fight is no time to read.
+        if (it.used || (it.kind === 'trace' && this.fighting)) continue;
         // The one already named keeps the hint until another is clearly nearer (WI-12).
         const d = length(it.x - p.x, it.y - p.y) + (it.id === this.promptId ? -ROOMS.promptHold : 0);
         if (d < bestD && length(it.x - p.x, it.y - p.y) < ROOMS.interactRadius) {
@@ -443,6 +447,9 @@ export class RoomDirector {
         break;
       case 'mechanism':
         this.mechanism.use(it);
+        break;
+      case 'trace':
+        this.traces.use(it);
         break;
       case 'station':
         // A Hearth station: the presentation opens its screen (Forge, Peddler, Star Table, Hall, seam). Never used up.
