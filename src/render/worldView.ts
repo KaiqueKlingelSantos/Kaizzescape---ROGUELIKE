@@ -10,11 +10,13 @@ import { BOSS_RULES } from '../data/balance';
 import type { Unsubscribe } from '../core/events';
 import { placementPoint, RAW_WEAVE_COLOR } from '../sim/spells';
 import { castAffordability } from '../sim/traits';
-import { TEAM_ENEMY } from '../sim/types';
+import { TEAM_ENEMY, type SimEvents } from '../sim/types';
 import type { World } from '../sim/world';
 import { Tile } from '../world/tilemap';
 import { secretDoor } from '../world/hidden';
 import { SECRETS, SECRET_RULES } from '../data/secrets';
+import { MECHANISM_RULES } from '../data/mechanisms';
+import { MechanismView } from './mechanismView';
 import { SEAL_LOW } from './secretSeal';
 import { GROUND_ANSWERS } from '../data/ground';
 import type { DamageNumbers } from '../ui/damageNumbers';
@@ -69,6 +71,11 @@ export class WorldView {
   /** The floor's breakable wall, if it has one, and seconds until its next breath. */
   private readonly secret: ReturnType<typeof secretDoor>;
   private draftWait = 0;
+  /** The second key to that wall, and what is left (s) of the light that runs from it to the wall. */
+  private readonly mechanism: MechanismView | null = null;
+  private threadLeft = 0;
+  private glowWait = 0;
+  private beckonWait = 0;
   readonly level: LevelView;
   readonly entities: EntityView;
   readonly fx: FxView;
@@ -138,6 +145,11 @@ export class WorldView {
     r.setBiomeLook(this.look);
     r.scene.add(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) r.scene.add(this.hearth.group);
+    const mechanism = world.rooms.mechanism.state;
+    if (mechanism && this.level.surface) {
+      this.mechanism = new MechanismView(mechanism, world.map, this.level.surface);
+      r.scene.add(this.mechanism.group);
+    }
     this.applyFeel(feel);
     r.iso.snap(world.player.x, world.player.y);
     this.bind();
@@ -362,6 +374,7 @@ export class WorldView {
       }
       this.r.iso.addTrauma(rift ? 0.45 : 0.3);
     }));
+    s.push(ev.on('mechanism', (e) => this.onMechanism(e)));
     s.push(ev.on('secretStruck', (e) => {
       this.level.knockSecret();
       const look = SECRETS[w.biome.id];
@@ -733,6 +746,7 @@ export class WorldView {
     this.level.standAt(p.x, p.y);
     this.level.update(dt);
     this.breatheSecret(dt);
+    if (this.mechanism) { this.mechanism.update(dt, w.time); this.lampGlow(dt); this.beckon(dt); this.thread(dt); }
     this.level.updateCalm(w.ground, w.time, dt);
     this.entities.update(dt, w);
     this.fx.update(dt, w);
@@ -818,6 +832,53 @@ export class WorldView {
     }
   }
 
+  /** What the mechanism lets go of when it answers: motes in the color of the draft behind the wall it opens. */
+  private onMechanism(e: SimEvents['mechanism']): void {
+    this.mechanism?.on(e);
+    const look = SECRETS[this.world.biome.id];
+    if (!look || e.act === 'rest') return;
+    const post = this.mechanism?.state.def.part === 'post', h = post ? 1.1 : 0.2;
+    if (e.act === 'tune' || e.act === 'part') this.particles.burst(e.x, e.y, h, look.draft, { count: e.act === 'part' ? 14 : 8, speed: 1.6, life: 0.7, size: 0.12, drag: 2, up: 1, spread: 1.4 }, look.draftHdr);
+    else if (e.act === 'wrong' || e.act === 'fade') this.particles.burst(e.x, e.y, h, look.dust, { count: 10, speed: 1, life: 0.7, size: 0.22, endSize: 0.4, drag: 2.4, gravity: 2, spread: 1.4 }, 0.25);
+    else if (e.act === 'solved') { this.threadLeft = MECHANISM_RULES.payoff; this.r.iso.addTrauma(0.1); }
+  }
+
+  /** Ready to be used: what leaks from the wall's joints rises from its key as well, which ties the two together. */
+  private beckon(dt: number): void {
+    const s = this.mechanism!.state, look = SECRETS[this.world.biome.id];
+    if (!look || !s.awake || s.done || this.world.rooms.current !== s.room || (this.beckonWait -= dt) > 0) return;
+    this.beckonWait = 0.5 / s.parts.length;
+    const p = s.parts[Math.floor(Math.random() * s.parts.length)], a = Math.random() * Math.PI * 2, r = s.def.voice === 'glass' ? MECHANISM_RULES.ring : 0.4;
+    if (p.on) return;
+    this.particles.emit(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, s.def.part === 'post' ? 0.7 : 0.1, 0, 0, 0.45, look.draft, 1.6, 0.11, 0.02, -0.05, 0.3, look.draftHdr * 1.3);
+  }
+
+  /** A lit lamp warms the ground round it: one wide, faint mote at a time instead of a light source. */
+  private lampGlow(dt: number): void {
+    const s = this.mechanism!.state;
+    if (s.def.voice !== 'flame' || !s.progress || (this.glowWait -= dt) > 0) return;
+    this.glowWait = 0.16;
+    for (const p of s.parts) if (p.on) this.particles.emit(p.x, p.y, 1.1, 0, 0, 0, 0xff9a40, 0.6, 2.6, 2.9, 0, 0, 0.16);
+  }
+
+  /** The light that runs from the mechanism to the wall it opens, so that nobody has to look for what changed. */
+  private thread(dt: number): void {
+    const door = this.secret, look = SECRETS[this.world.biome.id];
+    if (this.threadLeft <= 0 || !door || !look) return;
+    const from = 1 - this.threadLeft / MECHANISM_RULES.payoff;
+    this.threadLeft = Math.max(0, this.threadLeft - dt);
+    const to = 1 - this.threadLeft / MECHANISM_RULES.payoff;
+    for (const p of this.mechanism!.state.parts) {
+      const dx = door.x + 0.5 - p.x, dy = door.y + 0.5 - p.y, steps = Math.max(1, Math.ceil((to - from) * Math.hypot(dx, dy) * 13));
+      for (let i = 0; i < steps; i++) {
+        const k = from + ((to - from) * i) / steps;
+        // Drawn like a pulled strand: thick at its head, frayed where it has passed.
+        const off = (Math.random() - 0.5) * 0.22, l = Math.hypot(dx, dy);
+        this.particles.emit(p.x + dx * k - (dy / l) * off, p.y + dy * k + (dx / l) * off, 0.25 + Math.sin(k * Math.PI) * 0.5 + Math.random() * 0.15, (dx / l) * 0.6, (dy / l) * 0.6, 0.2, look.draft, 0.35 + Math.random() * 0.8, 0.1 + Math.random() * 0.22, 0.02, 0, 1, look.draftHdr * 1.5);
+      }
+    }
+  }
+
   /** Cold dust from the joints of a standing secret wall when it is quiet, and dust on the edge of the wave behind a broken one. */
   private breatheSecret(dt: number): void {
     const w = this.world, look = SECRETS[w.biome.id], door = this.secret, R = SECRET_RULES;
@@ -863,6 +924,7 @@ export class WorldView {
     this.subs.length = 0;
     this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) this.r.scene.remove(this.hearth.group);
+    if (this.mechanism) this.r.scene.remove(this.mechanism.group);
   }
 
   dispose(): void {
@@ -878,6 +940,7 @@ export class WorldView {
     this.rootPatches.dispose();
     this.props.dispose();
     this.hearth?.dispose();
+    this.mechanism?.dispose();
     this.level.dispose();
     this.entities.dispose();
     this.fx.dispose();

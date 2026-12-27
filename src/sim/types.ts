@@ -538,7 +538,7 @@ export interface GroundStrike {
 
 /** `feature`: an event or a root gate (sim/explore.ts); `itemId` is its id in data/events.ts. */
 /** `station`: a Weavers' Hearth station (spec H3); `itemId` is its `HearthStationDef` id, and it is never used up. */
-export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal' | 'fusionLoom' | 'pathKnot' | 'station' | 'feature';
+export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal' | 'fusionLoom' | 'pathKnot' | 'station' | 'feature' | 'mechanism';
 
 export interface Interactable {
   id: number;
@@ -684,6 +684,11 @@ export interface SimEvents {
   loomRecharge: { duration: number };
   secretRevealed: { x: number; y: number; room: number };
   /** A secret wall was struck while its room was sealed: it stays shut, but it sounds hollow. */
+  /**
+   * The floor's mechanism: it answers now, a part took its place, a note was sung, the wrong part, something slipped or went
+   * dark, it is solved, or the wall was opened without it.
+   */
+  mechanism: { act: 'wake' | 'part' | 'tune' | 'wrong' | 'fade' | 'solved' | 'rest'; part: number; step: number; x: number; y: number };
   secretStruck: { x: number; y: number };
   bossIntro: { name: string; id: string };
   bossPhase: { phase: number };

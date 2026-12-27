@@ -577,6 +577,7 @@ export class Hud {
 
   private promptText(it: Interactable, world: World): string {
     if (it.kind === 'station') return t('prompt.station', { name: stationName(it.itemId!) });
+    if (it.kind === 'mechanism') return t(`prompt.${it.itemId}` as StringKey);
     if (it.kind === 'feature') return eventText(it.itemId!).prompt;
     const name = it.itemId ? (it.kind === 'shopRelic' ? relicName(it.itemId) : it.kind === 'shopSigil' ? sigilName(it.itemId) : '') : '';
     return t(`prompt.${it.kind}` as StringKey, { name, price: it.price, hp: Math.round(world.player.maxHp * ROOMS.shrineHpCost) });

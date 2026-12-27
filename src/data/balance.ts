@@ -173,6 +173,8 @@ export const ROOMS = {
   waveDelay: 0.7,
   spawnMinPlayerDistance: 4,
   interactRadius: 1.7,
+  /** How much nearer (tiles) another thing must be to take the key hint over. */
+  promptHold: 0.35,
   magnetRadius: 2.8,
   clearedMagnetRadius: 14,
   collectRadius: 0.6,

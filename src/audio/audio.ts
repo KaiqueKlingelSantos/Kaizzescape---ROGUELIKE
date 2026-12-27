@@ -1,4 +1,6 @@
 import type { SealVoice } from '../data/secrets';
+import type { MechanismVoice } from '../data/mechanisms';
+import type { SimEvents } from '../sim/types';
 import type { CalmLook } from '../data/ground';
 import type { ChestVoice } from '../data/chests';
 import { BOSS_VOICES, hemoraParry, hemoraRain, morvaneToll, waxCatches } from './bossVoices';
@@ -1039,6 +1041,50 @@ export class AudioEngine {
       // Glass lets go of glass, and nothing lands.
       for (const [i, f] of [1320, 1760, 990, 1480].entries()) this.tone(bus, f, 0.7, { wave: 'sine', gain: 0.035, endFreq: f * 1.06, delay: 0.08 + i * 0.07 });
       this.tone(bus, 74, 0.9, { wave: 'sine', gain: 0.12, endFreq: 128, attack: 0.2, delay: 0.12 });
+    }
+  }
+
+  /**
+   * The floor's mechanism (docs/world-interaction/ENVIRONMENTAL_MECHANISMS.md). What it takes, what it refuses and what it
+   * loses each have their own shape in every voice; the wall that opens after it has its own sound (`secretWall`).
+   */
+  mechanism(voice: MechanismVoice, act: SimEvents['mechanism']['act'], step: number, part: number, goal: number): void {
+    if (act === 'rest' || !this.allow(`mechanism-${act}`, 3, 0.05, 0.8)) return;
+    const bus = this.sfxBus;
+    if (act === 'solved') {
+      // The same rising answer everywhere: it worked, look up.
+      for (const [i, f] of [392, 523.25, 783.99].entries()) this.tone(bus, f, 0.9 - i * 0.15, { wave: 'triangle', gain: 0.05, delay: 0.06 + i * 0.09 });
+      return;
+    }
+    if (voice === 'bell') {
+      if (act === 'wake') return;
+      if (act === 'fade') { this.tone(bus, 98, 0.8, { wave: 'sine', gain: 0.05, endFreq: 92 }); return; }
+      if (act === 'wrong') { for (const f of [207.65, 220, 233.08]) this.tone(bus, f, 0.35, { wave: 'triangle', gain: 0.05, endFreq: f * 0.97 }); this.hiss(bus, 0.1, { gain: 0.06, freq: 420 }); return; }
+      // Bronze: a strike, its hum and two partials that are not quite in tune. The larger the bell, the lower.
+      const f = [293.66, 392, 523.25][part % 3], loud = act === 'part' ? 1 : 0.6;
+      this.hiss(bus, 0.03, { gain: 0.07 * loud, freq: 2600, q: 1.5 });
+      for (const [k, g, d] of [[1, 0.1, 1.5], [0.5, 0.05, 1.8], [2.4, 0.03, 0.7], [3.76, 0.014, 0.4]] as const) this.tone(bus, f * k, d, { wave: 'sine', gain: g * loud });
+    } else if (voice === 'flame') {
+      if (act === 'part') { this.hiss(bus, 0.5, { gain: 0.09, freq: 420, endFreq: 1400, q: 0.8, attack: 0.05 }); this.tone(bus, 196 * [1, 1.25, 1.5][Math.min(2, step - 1)], 0.5, { wave: 'triangle', gain: 0.05, attack: 0.04 }); }
+      else if (act === 'fade') this.hiss(bus, 0.6, { gain: 0.06, freq: 1500, endFreq: 300, attack: 0.04 });
+      else this.hiss(bus, 0.7, { gain: 0.03, freq: 900, q: 6, attack: 0.3 });
+    } else if (voice === 'winch') {
+      if (act === 'part') {
+        // Each tooth is tighter than the last.
+        const k = step / Math.max(1, goal);
+        this.tone(bus, 118 + k * 60, 0.24, { wave: 'sawtooth', gain: 0.03, endFreq: 150 + k * 90, filter: 800, attack: 0.05 });
+        for (const t of [0, 0.09, 0.18]) this.hiss(bus, 0.025, { gain: 0.1, freq: 1700 + k * 900, q: 4, delay: t });
+        this.tone(bus, 82, 0.12, { wave: 'triangle', gain: 0.1, endFreq: 56, delay: 0.2 });
+      } else if (act === 'fade') { this.hiss(bus, 0.03, { gain: 0.07, freq: 1200, q: 4 }); this.tone(bus, 74, 0.1, { wave: 'triangle', gain: 0.07, endFreq: 52 }); }
+      else for (const t of [0, 0.14]) this.hiss(bus, 0.06, { gain: 0.05, freq: 2300, q: 6, delay: t });
+    } else if (voice === 'rune') {
+      if (act === 'part') { this.hiss(bus, 0.16, { gain: 0.09, type: 'lowpass', freq: 420 }); this.tone(bus, [440, 554.37, 659.25][Math.min(2, step - 1)], 0.6, { wave: 'triangle', gain: 0.05, delay: 0.08 }); }
+      else if (act === 'wrong') { this.tone(bus, 311, 0.4, { wave: 'triangle', gain: 0.06, endFreq: 233 }); this.hiss(bus, 0.2, { gain: 0.07, type: 'lowpass', freq: 500, delay: 0.1 }); }
+      else if (act === 'wake') for (const t of [0, 0.1, 0.19]) this.hiss(bus, 0.2, { gain: 0.06, type: 'lowpass', freq: 380, delay: t });
+    } else {
+      if (act === 'part') { this.tone(bus, 130, 2.2, { wave: 'sine', gain: 0.07, endFreq: 196, attack: 0.5 }); for (const [i, f] of [990, 1320, 1480].entries()) this.tone(bus, f, 0.5, { wave: 'sine', gain: 0.018, delay: 0.5 + i * 0.6 }); }
+      else if (act === 'fade') for (const t of [0, 0.08, 0.15]) this.hiss(bus, 0.05, { gain: 0.06, freq: 1500 - t * 3000, q: 3, delay: t });
+      else this.tone(bus, 660, 0.9, { wave: 'sine', gain: 0.02, endFreq: 742, attack: 0.3 });
     }
   }
 

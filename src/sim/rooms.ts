@@ -2,6 +2,7 @@ import { getScene, SECRET_RULES, type SceneSpot } from '../data/secrets';
 import { stopRain } from './duel';
 import { getPath } from '../data/sigilPaths';
 import { ExploreDirector } from './explore';
+import { MechanismDirector } from './mechanisms';
 import { rearmFusion } from './traits';
 import { CHEST_REWARDS, ECONOMY, FEEL, HEART, PICKUPS, ROOMS } from '../data/balance';
 import { bossTitleOf, getEnemy, type EnemyDef } from '../data/enemies';
@@ -66,6 +67,8 @@ export class RoomDirector {
   current = -1;
   /** Events, root gates and what they do to the next fight. */
   readonly explore: ExploreDirector;
+  /** The second key to the secret wall. */
+  readonly mechanism: MechanismDirector;
   private promptId: number | null = null;
   private bossSpawned = false;
   private readonly spills: Spill[] = [];
@@ -78,6 +81,7 @@ export class RoomDirector {
     else for (const room of floor.rooms) if (!isCombatRoom(room)) this.placeStaticContent(room);
     this.explore = new ExploreDirector(world);
     this.explore.placeGates((room, x, y, itemId) => this.addInteractable('feature', room, x, y, { itemId }));
+    this.mechanism = new MechanismDirector(world, (room, x, y, itemId) => this.addInteractable('mechanism', floor.rooms[room], x, y, { itemId }));
   }
 
   /** The Hearth: one reusable interactable per station, on its layout spot (no start kit, shop or chest). */
@@ -105,6 +109,7 @@ export class RoomDirector {
     if (this.current >= 0) this.updateRoom(w.floor.rooms[this.current], dt);
     updatePickups(w, dt, this.fighting);
     this.spill(dt);
+    this.mechanism.update(dt);
     this.updateInteraction(input);
   }
 
@@ -378,12 +383,13 @@ export class RoomDirector {
     const w = this.world;
     const p = w.player;
     let best: Interactable | null = null;
-    let bestD = ROOMS.interactRadius * ROOMS.interactRadius;
+    let bestD: number = ROOMS.interactRadius;
     if (p.alive) {
       for (const it of w.interactables) {
         if (it.used) continue;
-        const d = (it.x - p.x) ** 2 + (it.y - p.y) ** 2;
-        if (d < bestD) {
+        // The one already named keeps the hint until another is clearly nearer (WI-12).
+        const d = length(it.x - p.x, it.y - p.y) + (it.id === this.promptId ? -ROOMS.promptHold : 0);
+        if (d < bestD && length(it.x - p.x, it.y - p.y) < ROOMS.interactRadius) {
           bestD = d;
           best = it;
         }
@@ -430,6 +436,9 @@ export class RoomDirector {
       case 'feature':
         // The presentation layer shows `explore.quote` and calls `explore.resolve`.
         w.events.emit('interact', { interactable: it });
+        break;
+      case 'mechanism':
+        this.mechanism.use(it);
         break;
       case 'station':
         // A Hearth station: the presentation opens its screen (Forge, Peddler, Star Table, Hall, seam). Never used up.
@@ -672,6 +681,11 @@ export class RoomDirector {
     if (length(d.x + 0.5 - x, d.y + 0.5 - y) > SECRET_RULES.glimpseReach) return;
     this.glimpsedAt = w.time;
     w.events.emit('secretGlimpsed', { x: d.x + 0.5, y: d.y + 0.5 });
+  }
+
+  /** The wall opens without a blow (sim/mechanisms.ts). */
+  openSecretWall(): void {
+    if (this.secret && this.world.map.get(this.secret.x, this.secret.y) === Tile.SecretWall) this.revealAt(this.secret.x, this.secret.y);
   }
 
   private revealAt(tx: number, ty: number): boolean {

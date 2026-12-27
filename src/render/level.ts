@@ -954,7 +954,8 @@ export class LevelView {
         shaped.set(i, { pillar: columns.has(i), horizontal: own });
       }
     }
-    const staged = new Set(this.floor.rooms.flatMap((r) => r.scene?.cells.map((c) => c.tile) ?? []));
+    // Stand with their own pieces: a staged room's, and the mechanism's (render/mechanismView.ts).
+    const staged = new Set([...this.floor.rooms.flatMap((r) => r.scene?.cells.map((c) => c.tile) ?? []), ...(this.floor.mechanism?.tiles ?? [])]);
     for (let i = 0; i < map.tiles.length; i++) {
       if (map.tiles[i] !== Tile.Obstacle || (this.sculpted && staged.has(i))) continue;
       const own = shaped.get(i);

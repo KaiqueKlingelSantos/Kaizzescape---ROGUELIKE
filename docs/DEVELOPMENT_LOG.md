@@ -2,6 +2,15 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-27 — Mechanisms: the second key to a secret wall (request L, phase 4)
+
+- One rule per world: Forest lamps (`together`), Catacombs bells (`echo`), Citadel winch (`haul`), Ruins plates (`sequence`), Void ring (`still`). Data in `src/data/mechanisms.ts`, placement in `src/world/mechanism.ts` (own random stream, last stage of the floor), rules in `src/sim/mechanisms.ts`, drawing in `src/render/mechanismView.ts`.
+- Each opens the floor's existing hidden wall through the path a blow uses. No new reward, no chance changed, no element asked, nothing saved.
+- Asleep until the room is won. What lies on the floor stays flush during a fight and rises after it.
+- The key hint now stays with one object until another is clearly nearer (WI-12).
+- `e2e/mechanism-tour.mjs` films each one asleep, in use, wrong and solved.
+- Found while testing: 9 s was too short for the slowest hero in the widest Forest rooms, so the lamps burn 12 s.
+
 ## 2026-12-27 — Loot: exact gold, three sizes of purse, elites and bosses
 
 Audit, design, results and scores: `docs/loot-overhaul/` (start at `IMPLEMENTATION_REPORT.md`). Awaits the owner's validation.

@@ -164,9 +164,9 @@ interface PropView {
   settled: boolean;
 }
 
-/** Hearth stations and root gates are drawn with their level (render/hearthView.ts, LevelView.buildGates). */
+/** Hearth stations, mechanisms and root gates are drawn with their level (render/hearthView.ts, LevelView.buildGates). */
 function standsAlone(it: Interactable): boolean {
-  return it.kind !== 'station' && !(it.kind === 'feature' && getEvent(it.itemId!).presentation === 'gate');
+  return it.kind !== 'station' && it.kind !== 'mechanism' && !(it.kind === 'feature' && getEvent(it.itemId!).presentation === 'gate');
 }
 
 /** The light of each event place: its glow and motes. */

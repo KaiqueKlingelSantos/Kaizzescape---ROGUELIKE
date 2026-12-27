@@ -100,6 +100,7 @@ export class AudioBinder {
         a.secret(SECRET_RULES.chordDelay);
       }),
       ev.on('secretStruck', () => a.hollow()),
+      ev.on('mechanism', (e) => { const def = world.rooms.mechanism.state!.def; a.mechanism(def.voice, e.act, e.step, e.part, def.amount); }),
       ev.on('secretGlimpsed', () => a.glimpse()),
       ev.on('purchaseFailed', () => a.ui('error')),
       ev.on('trait', (e) => a.trait(e.kind, e.value)),

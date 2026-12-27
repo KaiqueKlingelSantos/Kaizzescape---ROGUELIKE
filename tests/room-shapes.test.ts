@@ -155,6 +155,8 @@ describe('Room shapes (World Evolution W3b)', () => {
         expect(floor.rooms.every((r) => r.shape === undefined)).toBe(true);
         // What stands in a staged secret room came later (tests/secrets.test.ts): with it taken out, nothing else moved.
         for (const r of floor.rooms) for (const c of r.scene?.cells ?? []) floor.map.tiles[c.tile] = Tile.Floor;
+        // So did the posts of a mechanism (tests/mechanisms.test.ts).
+        for (const t of floor.mechanism?.tiles ?? []) floor.map.tiles[t] = Tile.Floor;
         h = Math.imul(h ^ floorDigest(floor), 16777619);
       }
       got.push([id, rift, h >>> 0]);
