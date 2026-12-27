@@ -134,7 +134,7 @@ Resolvidos na Fase 2, aguardando validação: WI-01 a WI-06 e WI-13. Resolvidos 
 | WI-05 | Golpe durante a luta não tem resposta | `revealAt` devolve `false` | Média |
 | WI-06 | Todas as salas secretas têm a mesma composição jogável, embora o marco mude por mundo | `placeSecretReward` | Média |
 | WI-07 | O corredor secreto é um corredor comum | Geração | Baixa |
-| WI-08 | Porta de luta troca de estado num quadro | `setDoors` | Baixa |
+| WI-08 | Porta de luta troca de estado num quadro. **Resolvido na Fase 6, aguarda validação** (`REACTIVE_ENVIRONMENT.md`) | `setDoors` | Baixa |
 | WI-09 | Resistência de objeto a elemento sem resposta visível | `damageProp` | Baixa |
 | WI-10 | Altar igual em todos os mundos | `event.shrine` | Média |
 | WI-11 | Perigos do chão ignoram a magia | `src/sim/arena.ts` | Média |

@@ -1,3 +1,4 @@
+import type { LooseFeel } from '../gusts';
 import type * as THREE from 'three';
 import type { LandmarkId } from '../../data/surfaces';
 import * as crypt from './catacombKit';
@@ -30,6 +31,8 @@ export interface LevelKit {
   run(fine: boolean): THREE.BufferGeometry;
   glowDecor(fine: boolean): THREE.BufferGeometry;
   scatter(fine: boolean): THREE.BufferGeometry;
+  /** How the scatter answers a blast; without it, it never moves. */
+  loose?: LooseFeel;
   door(fine: boolean): THREE.BufferGeometry;
   doorThreads(fine: boolean): THREE.BufferGeometry;
   /** One hazard tile, origin at its center. */
@@ -58,6 +61,7 @@ export const LEVEL_KITS: Record<string, LevelKit> = {
     run: forest.ridgeRoot,
     glowDecor: forest.glowCaps,
     scatter: forest.tuft,
+    loose: { bend: 0.3, tall: 0.42 },
     door: forest.doorBriar,
     doorThreads: forest.doorThreads,
     hazard: forest.bramble,
@@ -77,6 +81,7 @@ export const LEVEL_KITS: Record<string, LevelKit> = {
     run: crypt.tombWall,
     glowDecor: crypt.votives,
     scatter: crypt.bones,
+    loose: { hop: 0.2, hang: 0.3, turn: 0.7 },
     door: crypt.ribGate,
     doorThreads: forest.doorThreads,
     hazard: waterTile,
@@ -95,6 +100,7 @@ export const LEVEL_KITS: Record<string, LevelKit> = {
     run: citadel.parapet,
     glowDecor: citadel.wardFire,
     scatter: citadel.bolt,
+    loose: { hop: 0.26, hang: 0.36, turn: 0.9 },
     door: citadel.portcullis,
     doorThreads: forest.doorThreads,
     hazard: waterTile,
@@ -113,6 +119,7 @@ export const LEVEL_KITS: Record<string, LevelKit> = {
     run: ruins.ridge,
     glowDecor: ruins.sprouts,
     scatter: ruins.leaf,
+    loose: { hop: 0.75, hang: 1.15, turn: 2.4 },
     door: ruins.dial,
     doorThreads: forest.doorThreads,
     hazard: waterTile,
@@ -131,6 +138,7 @@ export const LEVEL_KITS: Record<string, LevelKit> = {
     run: nothing.parapet,
     glowDecor: nothing.cracks,
     scatter: nothing.splinters,
+    loose: { hop: 0.55, hang: 0.95, turn: 1.3 },
     door: nothing.teeth,
     doorThreads: forest.doorThreads,
     hazard: waterTile,
@@ -155,6 +163,7 @@ export const LEVEL_KITS: Record<string, LevelKit> = {
     run: prison.drumRun,
     glowDecor: prison.needles,
     scatter: prison.snippet,
+    loose: { hop: 0.34, hang: 0.5, turn: 1.2 },
     door: prison.reedGate,
     doorThreads: forest.doorThreads,
     // Its two rooms are authored without hazard tiles.

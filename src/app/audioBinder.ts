@@ -11,6 +11,7 @@ import { Tile } from '../world/tilemap';
 import { secretDoor } from '../world/hidden';
 import { SECRETS, SECRET_RULES } from '../data/secrets';
 import { shrineLook } from '../data/shrines';
+import { doorLook } from '../data/doors';
 import { GROUND_ANSWERS } from '../data/ground';
 
 /** What an attack sounds like as it lands. The rest have their own cue (tolls, glyphs, cuts, summons) or speak when they hit the floor. */
@@ -88,8 +89,8 @@ export class AudioBinder {
         // The implode's pull ring (the second of its two telegraphs) starts the inward rush.
         if (e.kind === 'ring' && actor?.ai?.attack?.kind === 'implode') a.voidCue('implode');
       }),
-      ev.on('roomLocked', () => a.doors(true)),
-      ev.on('roomCleared', () => { a.doors(false); a.roomCleared(); }),
+      ev.on('roomLocked', () => a.doors(true, doorLook(world.biome.id).voice)),
+      ev.on('roomCleared', () => { a.doors(false, doorLook(world.biome.id).voice); a.roomCleared(); }),
       ev.on('bossIntro', () => a.bossIntro()),
       ev.on('bossPhase', (e) => { if (e.phase > 1) a.bossPhase(world.actors.find((x) => x.alive && x.def?.archetype === 'boss')?.def!.id, e.phase); }),
       ev.on('noMana', () => a.noMana()),

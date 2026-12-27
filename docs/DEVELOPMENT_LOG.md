@@ -2,6 +2,16 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-27 — Rooms that answer the fight (request L, phase 6)
+
+- Fight doors appeared and vanished in one frame (WI-08). Each world's gate now shuts in 0.24 s and clears in 0.56 s in its own way and with its own sound: `src/data/doors.ts`, `src/render/doors.ts`, `audio.doors(closing, voice)`. The way is shut and free in the same step as before.
+- What lies loose on the floor answers blasts, dashes, breaking objects and charges (`src/render/gusts.ts`): grass is laid flat and springs back, the rest hops and lands where it was. It runs in the vertex shader of the scatter's one draw: no draw, collision or damage added. Walls a blast reaches shed dust, six places at most.
+- Not built, with reasons in the spec: pushed blocks, cover that stops shots, moving platforms, foes hurt by hazards.
+- `e2e/reactive-tour.mjs` films doors, floor and walls.
+- One mechanisms test timed out on a busy machine because it generated every floor twice; it now generates each once and asks for the same thing.
+- **Gates.** Type check, 911 + 911 unit tests, 12 benchmarks, both builds, the render budget on Low and Medium, soak, keyboard 22/22, autopilot 8/8. Not run: gamepad, chronicles and desktop suites. Nobody has played it or heard it.
+- Details and pictures: `docs/world-interaction/REACTIVE_ENVIRONMENT.md`.
+
 ## 2026-12-27 — Five shrines and a dressed hidden way (request L, phase 5)
 
 - The shrine, one on every floor, was the same root bowl in five worlds. Now each world has its own place, words (EN and PT), sound and answer: `src/data/shrines.ts`, `src/render/shrines.ts`, `audio.offering`. Price, prize and odds are untouched.

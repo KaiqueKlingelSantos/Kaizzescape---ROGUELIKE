@@ -101,9 +101,9 @@ describe('how they look', () => {
   it('the lamps can be lit in time by the slowest hero, with half the time to spare for the way round things', () => {
     const slow = Math.min(...CHARACTERS.map((c) => c.stats.moveSpeed)), forest = REALMS[0];
     for (let s = 1; s <= 400; s++) {
-      const m = generateFloor(s, forest.biome).mechanism;
+      const floor = generateFloor(s, forest.biome), m = floor.mechanism;
       if (!m) continue;
-      const W = generateFloor(s, forest.biome).map.width, d = (a: number, b: number) => Math.hypot((a % W) - (b % W), Math.floor(a / W) - Math.floor(b / W)), [a, b, c] = m.tiles;
+      const W = floor.map.width, d = (a: number, b: number) => Math.hypot((a % W) - (b % W), Math.floor(a / W) - Math.floor(b / W)), [a, b, c] = m.tiles;
       const way = Math.min(d(a, b) + d(b, c), d(b, a) + d(a, c), d(a, c) + d(c, b));
       expect(way / slow).toBeLessThan(forest.def.amount / 2);
     }

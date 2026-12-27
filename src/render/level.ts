@@ -6,6 +6,9 @@ import { sceneSpot, type Floor } from '../world/dungeon';
 import { cellsAxis } from '../world/roomShapes';
 import { hiddenGround, trailSpots, type HiddenGround } from '../world/hidden';
 import { buildTrail } from './secretTrails';
+import { doorLook } from '../data/doors';
+import { doorPose, DoorSet, type DoorPose } from './doors';
+import { applyLoose, Gusts } from './gusts';
 import { Tile, type TileMap } from '../world/tilemap';
 import { getScene, SCENE_LIGHTS, SECRET_RULES, type ScenePiece } from '../data/secrets';
 import { buildScenePiece } from './secretScenes';
@@ -198,6 +201,10 @@ export class LevelView {
   private readonly floorBase: Float32Array;
   private doorMesh: THREE.InstancedMesh | null = null;
   private doorFrameMesh: THREE.InstancedMesh | null = null;
+  private readonly doors: DoorSet;
+  private readonly doorAt: DoorPose = { x: 0, y: 0, sx: 1, sy: 1, lean: 0 };
+  /** Blasts and steps, as the loose things on the floor feel them. */
+  readonly gusts = new Gusts();
   private hazardEdgeMesh: THREE.InstancedMesh | null = null;
   private readonly doorFrameMat: THREE.MeshStandardMaterial;
   private readonly hazardEdgeMat: THREE.MeshStandardMaterial;
@@ -265,6 +272,7 @@ export class LevelView {
     this.map = floor.map;
     this.plan = planComposition(floor);
     this.hiding = hiddenGround(floor);
+    this.doors = new DoorSet(floor.map.width);
     this.floorIndex = new Int32Array(this.map.width * this.map.height).fill(-1);
     this.floorBase = new Float32Array(this.map.width * this.map.height * 3);
     this.look = biomeLook(biome.id);
@@ -1172,6 +1180,7 @@ export class LevelView {
     const blades = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
     const lying = this.look.kit.scatter !== 'grass';
     if (!lying) applyWind(blades, ENVIRONMENT.wind.grassAmplitude, 0.42);
+    if (kit.loose) applyLoose(blades, kit.loose, this.gusts);
     applySurface(blades, sc.shared, sc.look, 'solid');
     // Grass gathers at the foot of the walls and thins out to nothing where the fight is.
     const tufts: Array<[number, number, number]> = [];
@@ -1308,17 +1317,7 @@ export class LevelView {
       if (t === Tile.DoorClosed) doors.push(i);
       else if (t === Tile.Hazard) hazards.push(i);
     }
-    const D = ENVIRONMENT.door;
-    const sc = this.sculpted;
-    if (sc) {
-      // A briar grown across the opening, held shut by taut threads; each tile runs along its door.
-      const turn = (idx: number) => (map.tiles[idx - map.width] === Tile.DoorClosed || map.tiles[idx + map.width] === Tile.DoorClosed ? Math.PI / 2 : 0);
-      this.doorMesh = this.replace(this.doorMesh, doors, this.changing('door', doors, sc.kit.door), sc.solid, 0, turn);
-      this.doorFrameMesh = this.replace(this.doorFrameMesh, doors, this.changing('threads', doors, sc.kit.doorThreads), this.doorFrameMat, 0, turn);
-    } else {
-      this.doorMesh = this.replace(this.doorMesh, doors, new THREE.BoxGeometry(1, D.height, 1), this.doorMat, D.height / 2);
-      this.doorFrameMesh = this.replace(this.doorFrameMesh, doors, doorFrameGeometry(D.height, D.frameWidth), this.doorFrameMat, 0);
-    }
+    if (this.doors.sync(doors, this.time) || !this.doorMesh) this.standDoors();
     // Hazard floor tint + thorn spikes.
     const hazardTint = new THREE.Color(this.look.materials.hazardTile);
     for (let i = 0; i < map.tiles.length; i++) {
@@ -1331,6 +1330,37 @@ export class LevelView {
     else this.buildHazardTiles(hazards);
     this.buildWax();
     this.buildRifts();
+  }
+
+  /** The gates in sight, shut or on their way: a piece across the opening, held by taut threads. */
+  private standDoors(): void {
+    const cells = this.doors.cells.map((c) => c.idx), sc = this.sculpted, D = ENVIRONMENT.door;
+    this.doorMesh = sc
+      ? this.replace(this.doorMesh, cells, this.changing('door', cells, sc.kit.door), sc.solid, 0)
+      : this.replace(this.doorMesh, cells, new THREE.BoxGeometry(1, D.height, 1).translate(0, D.height / 2, 0), this.doorMat, 0);
+    this.doorFrameMesh = sc
+      ? this.replace(this.doorFrameMesh, cells, this.changing('threads', cells, sc.kit.doorThreads), this.doorFrameMat, 0)
+      : this.replace(this.doorFrameMesh, cells, doorFrameGeometry(D.height, D.frameWidth), this.doorFrameMat, 0);
+    this.doorMesh.name = 'level.doors';
+    // They come up from under the floor and down from above it: the box they were measured in is not theirs.
+    this.doorMesh.frustumCulled = this.doorFrameMesh.frustumCulled = false;
+    this.moveDoors();
+  }
+
+  private moveDoors(): void {
+    const { move } = doorLook(this.biome.id), { width, tiles } = this.map, p = this.doorAt, { cells } = this.doors;
+    const door = (i: number) => tiles[i] === Tile.DoorClosed || tiles[i] === Tile.DoorOpen;
+    for (let i = 0; i < cells.length; i++) {
+      const { idx, closing } = cells[i], along = door(idx - width) || door(idx + width);
+      doorPose(move, this.doors.stand(i, this.time), closing, p);
+      this.dummy.position.set((idx % width) + 0.5 + (along ? 0 : p.x), p.y, ((idx / width) | 0) + 0.5 - (along ? p.x : 0));
+      this.dummy.rotation.set(0, along ? Math.PI / 2 : 0, p.lean * (idx % 2 ? 1 : -1));
+      this.dummy.scale.set(Math.max(0.001, p.sx), Math.max(0.001, p.sy), 1);
+      this.dummy.updateMatrix();
+      this.doorMesh!.setMatrixAt(i, this.dummy.matrix);
+      this.doorFrameMesh!.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.doorMesh!.instanceMatrix.needsUpdate = this.doorFrameMesh!.instanceMatrix.needsUpdate = true;
   }
 
   /** Thorns, or one surface of liquid per hazard tile, and the lit strips round them. */
@@ -1686,6 +1716,8 @@ export class LevelView {
     if (this.water) this.water.time.value = this.time;
     if (this.waxAnimating) this.writeWax();
     if (this.gateFall && this.gateMesh) this.fallGates();
+    if (this.doors.moving(this.time)) this.moveDoors();
+    else if (this.doors.sweep(this.time)) this.standDoors();
     if (this.revealing >= 0) this.spreadSecret(dt);
     this.seal?.update(dt);
   }

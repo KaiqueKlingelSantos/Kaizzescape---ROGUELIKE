@@ -1,3 +1,6 @@
+import { GUST_RULES, wallSpots } from './gusts';
+import { SHAPE } from './particles';
+import { doorLook } from '../data/doors';
 import { chestLook } from '../data/chests';
 import { LootView } from './lootView';
 import { BossFraming } from './bossFraming';
@@ -243,6 +246,7 @@ export class WorldView {
     }));
     s.push(ev.on('immune', (e) => this.vfx.immune(e.x, e.y, this.radiusOf(e.targetId))));
     s.push(ev.on('explosion', (e) => {
+      this.blow(e.x, e.y, e.radius);
       // An enemy's blow is matter, not light: no flash, except the hot wire it draws itself.
       if (e.by) {
         const matter = matterOf(e.by);
@@ -326,7 +330,10 @@ export class WorldView {
       this.particles.burst(p.x, p.y, 0.1, p.elite ? 0xffc94a : 0xb36bff, { count: p.elite ? 40 : 24, speed: 2.2, life: p.duration, size: 0.28, flat: 1, drag: 1, gravity: -2.5 }, 2.2);
       this.fx.shockwave(p.x, p.y, 1.1, p.elite ? 0xffc94a : 0xb36bff, false, false);
     }));
-    s.push(ev.on('playerDash', (d) => this.particles.burst(d.x, d.y, 0.8, w.run.character.accent, { count: 18, speed: 2, life: 0.35, size: 0.3, drag: 3 }, 2)));
+    s.push(ev.on('playerDash', (d) => {
+      this.blow(d.x, d.y, 1.2);
+      this.particles.burst(d.x, d.y, 0.8, w.run.character.accent, { count: 18, speed: 2, life: 0.35, size: 0.3, drag: 3 }, 2);
+    }));
     s.push(ev.on('playerStrike', (st) => {
       this.entities.onStrike();
       for (let i = 0; i < 9; i++) {
@@ -354,10 +361,12 @@ export class WorldView {
     s.push(ev.on('groundReturns', (e) => this.particles.burst(e.x, e.y, 0.1, this.look.materials.hazardEdge, { count: 3, speed: 0.8, life: 0.4, size: 0.12, up: 0.8, spread: 0.5 }, 1)));
     s.push(ev.on('secretGlimpsed', () => this.glimpse()));
     s.push(ev.on('propFuse', (e) => this.props.onFuse(e.index)));
-    s.push(ev.on('propBreak', (e) => this.props.onBreak(e.index)));
+    s.push(ev.on('propBreak', (e) => { this.props.onBreak(e.index); this.blow(e.x, e.y, 1.2); }));
     s.push(ev.on('propToll', (e) => this.fx.shockwave(e.x, e.y, e.radius, w.props[e.index].def.accent, false, true, false)));
     s.push(ev.on('shake', (e) => this.r.iso.addTrauma(e.trauma)));
     s.push(ev.on('doorsChanged', () => this.level.refreshDynamic()));
+    s.push(ev.on('roomLocked', (e) => this.doorDust(e.room, true)));
+    s.push(ev.on('roomCleared', (e) => this.doorDust(e.room, false)));
     s.push(ev.on('gateOpened', (e) => {
       const burnt = e.by === 'fire';
       this.level.openGate(burnt);
@@ -456,6 +465,7 @@ export class WorldView {
       }
     }));
     s.push(ev.on('chargeImpact', (e) => {
+      this.blow(e.x, e.y, 1.6);
       this.particles.burst(e.x, e.y, 0.5, 0x6a5c5c, { count: 22, speed: 3, life: 0.6, size: 0.32, drag: 2.5, up: 1.5, gravity: 3 }, 0.8);
       this.fx.shockwave(e.x, e.y, 1.6, 0xffa040, true, false, false);
     }));
@@ -750,6 +760,7 @@ export class WorldView {
     this.r.followLight(this.r.iso.focusX, this.r.iso.focusY);
     this.level.expireWarnings(this.world.time);
     this.level.standAt(p.x, p.y);
+    this.level.gusts.update(dt, p.x, p.y);
     this.level.update(dt);
     this.breatheSecret(dt);
     if (this.given.left > 0) this.give(dt);
@@ -893,6 +904,34 @@ export class WorldView {
         // Drawn like a pulled strand: thick at its head, frayed where it has passed.
         const off = (Math.random() - 0.5) * 0.22, l = Math.hypot(dx, dy);
         this.particles.emit(p.x + dx * k - (dy / l) * off, p.y + dy * k + (dx / l) * off, 0.25 + Math.sin(k * Math.PI) * 0.5 + Math.random() * 0.15, (dx / l) * 0.6, (dy / l) * 0.6, 0.2, look.draft, 0.35 + Math.random() * 0.8, 0.1 + Math.random() * 0.22, 0.02, 0, 1, look.draftHdr * 1.5);
+      }
+    }
+  }
+
+  private readonly wallHits = Array.from({ length: GUST_RULES.wallSpots }, () => ({ x: 0, y: 0 }));
+
+  /** A blast, as the room feels it: what lies loose moves, and the walls it reaches shed dust. */
+  private blow(x: number, y: number, radius: number): void {
+    if (!this.level.gusts.blow(x, y, radius)) return;
+    const { dust } = doorLook(this.world.biome.id), n = wallSpots(this.world.map, x, y, radius, this.wallHits);
+    for (let i = 0; i < n; i++) this.crumble(this.wallHits[i].x, this.wallHits[i].y, 1.2, dust, 3);
+  }
+
+  /** Bits of a world's stone (or bark, or paper) and the dust they come in: matter, so it never glows. */
+  private crumble(x: number, y: number, h: number, color: number, bits: number): void {
+    const P = this.particles, off = () => Math.random() - 0.5;
+    P.emit(x + off() * 0.4, y + off() * 0.4, h * 0.7, off() * 0.8, off() * 0.8, h > 1 ? -0.5 : 0.4, color, 0.55 + Math.random() * 0.3, 0.4, 0.85, 0, 2.5, 0.55, SHAPE.smoke);
+    for (let i = 0; i < Math.round(bits * P.density); i++) P.emit(x + off() * 0.7, y + off() * 0.7, h + off() * 0.3, off() * 2, off() * 2, Math.random() * 1.6, color, 0.5 + Math.random() * 0.25, 0.13, 0.1, 9, 0.6, 0.8, SHAPE.shard);
+  }
+
+  /** What a fight door knocks loose at its foot, only where someone can see it. */
+  private doorDust(room: number, closing: boolean): void {
+    const w = this.world, { dust } = doorLook(w.biome.id);
+    for (const door of w.floor.rooms[room].doors) {
+      if (door.secret) continue;
+      for (const t of door.tiles) {
+        if (Math.hypot(t.x + 0.5 - w.player.x, t.y + 0.5 - w.player.y) > 14) continue;
+        this.crumble(t.x + 0.5, t.y + 0.5, 0.15, dust, closing ? 3 : 1);
       }
     }
   }

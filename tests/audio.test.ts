@@ -1,3 +1,4 @@
+import { DOORS } from '../src/data/doors';
 import { describe, expect, it } from 'vitest';
 import { MATTERS } from '../src/data/threatVfx';
 import { ELEMENT_IDS } from '../src/data/elements';
@@ -20,7 +21,7 @@ describe('AudioEngine before unlock', () => {
       a.bossPhase();
       a.secret();
       a.loot(3);
-      a.doors(true);
+      for (const d of Object.values(DOORS)) for (const closing of [true, false]) a.doors(closing, d.voice);
       a.telegraph(true);
       a.pickup('gold');
       a.pickup('boon');

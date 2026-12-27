@@ -1,3 +1,4 @@
+import type { DoorVoice } from '../data/doors';
 import type { SealVoice } from '../data/secrets';
 import type { MechanismVoice } from '../data/mechanisms';
 import type { ShrineVoice } from '../data/shrines';
@@ -531,10 +532,34 @@ export class AudioEngine {
     this.tone(this.sfxBus, boss ? 98 : 196, boss ? 0.35 : 0.14, { wave: 'square', gain: boss ? 0.08 : 0.035, filter: boss ? 700 : 1200, endFreq: boss ? 130 : 240 });
   }
 
-  doors(closing: boolean): void {
+  /**
+   * A fight door, in time with its picture (render/doors.ts): shutting ends in a low blow in every world, because it
+   * says the same thing everywhere; what gets there, and how it goes away, is each world's own.
+   */
+  doors(closing: boolean, voice: DoorVoice): void {
     if (!this.allow('door', 1, 0.2, 0.6)) return;
-    this.tone(this.sfxBus, closing ? 82 : 123, 0.6, { wave: 'sawtooth', gain: 0.12, filter: 500, endFreq: closing ? 55 : 185 });
-    this.hiss(this.sfxBus, 0.4, { gain: 0.08, type: 'lowpass', freq: 600 });
+    const bus = this.sfxBus;
+    if (closing) this.tone(bus, 92, 0.42, { wave: 'triangle', gain: 0.17, endFreq: 46, delay: 0.14 });
+    else this.tone(bus, 98, 0.5, { wave: 'triangle', gain: 0.07, endFreq: 165, attack: 0.08 });
+    if (voice === 'briar') {
+      this.hiss(bus, closing ? 0.22 : 0.5, { gain: 0.08, freq: closing ? 900 : 1500, endFreq: closing ? 2200 : 500, q: 1.2, attack: 0.04 });
+      for (const t of closing ? [0.06, 0.13, 0.19] : [0.1, 0.24, 0.42]) this.hiss(bus, 0.04, { gain: 0.07, type: 'highpass', freq: 2600, delay: t });
+    } else if (voice === 'bone') {
+      for (const [i, t] of (closing ? [0.03, 0.08, 0.13, 0.17] : [0, 0.12, 0.26, 0.38]).entries()) this.tone(bus, (closing ? 420 : 560) - i * (closing ? -60 : 70), 0.06, { wave: 'triangle', gain: 0.075, endFreq: 260, delay: t });
+      if (!closing) this.hiss(bus, 0.5, { gain: 0.05, freq: 300, endFreq: 180, q: 1.2, attack: 0.08 });
+    } else if (voice === 'grate') {
+      if (closing) for (const [f, g] of [[610, 0.05], [905, 0.035], [1370, 0.02]]) this.tone(bus, f, 0.5, { wave: 'triangle', gain: g, endFreq: f * 0.985, delay: 0.14 });
+      else for (let i = 0; i < 6; i++) this.hiss(bus, 0.035, { gain: 0.06, freq: 1500 - i * 90, q: 4, delay: i * 0.085 });
+    } else if (voice === 'dial') {
+      for (let i = 0; i < 4; i++) this.tone(bus, closing ? 1180 + i * 60 : 1360 - i * 90, 0.035, { wave: 'square', gain: 0.022, filter: 2600, delay: i * (closing ? 0.045 : 0.12) });
+      if (closing) this.tone(bus, 740, 0.4, { wave: 'triangle', gain: 0.04, delay: 0.17 });
+    } else if (voice === 'glass') {
+      for (const [i, f] of (closing ? [980, 1310, 1640] : [1640, 1230, 820]).entries()) this.tone(bus, f, closing ? 0.22 : 0.5, { wave: 'sine', gain: 0.04, endFreq: closing ? f * 0.8 : f * 1.1, delay: i * (closing ? 0.05 : 0.09) });
+    } else {
+      // Reeds pass one by one, and the threads between them are pulled tight or let go.
+      for (const [i, t] of (closing ? [0.02, 0.07, 0.12] : [0.05, 0.17, 0.3]).entries()) this.tone(bus, closing ? 196 * (1 + i * 0.25) : 294 / (1 + i * 0.25), 0.3, { wave: 'sawtooth', gain: 0.035, filter: 1100, endFreq: closing ? 330 : 110, delay: t });
+      this.hiss(bus, 0.25, { gain: 0.05, freq: 700, endFreq: 400, q: 1.5 });
+    }
   }
 
   roomCleared(): void {
