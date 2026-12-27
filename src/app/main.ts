@@ -1,3 +1,4 @@
+import { shrineLook } from '../data/shrines';
 import '@fontsource/cinzel/600.css';
 import '@fontsource/cinzel/700.css';
 import '@fontsource/inter/400.css';
@@ -701,7 +702,7 @@ class App implements UiContext {
       return;
     }
     if (it.kind === 'shrine' && !it.paid) {
-      const screen: ShrineScreen = new ShrineScreen(rooms.shrineOffer(), () => {
+      const screen: ShrineScreen = new ShrineScreen(shrineLook(s.world.biome.id).form, rooms.shrineOffer(), () => {
         // Closed as a modal: with no relic left to offer, no other screen opens to hand the controls back.
         this.closeModal(screen);
         if (rooms.acceptShrine(it.id)) s.tracker?.noteShrineAccepted();

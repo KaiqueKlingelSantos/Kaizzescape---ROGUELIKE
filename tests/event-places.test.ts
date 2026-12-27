@@ -11,7 +11,7 @@ const shown = (r: ModelRig) => Object.keys(r.parts).filter((k) => k !== 'float' 
 
 /** The places that ask something (render/eventPlaces.ts): one model per presentation, inside the props' budgets. */
 describe('event places', () => {
-  const kinds = [...new Set(EVENTS.map((e) => e.presentation))].filter((p) => p !== 'gate');
+  const kinds = [...new Set(EVENTS.map((e) => e.presentation))].filter((p) => p !== 'gate' && p !== 'shrine'); // the shrines: shrines.test.ts
 
   it.each(kinds)('%s: painted, inside the triangle and mesh budgets, about the size of the hero', (kind) => {
     const r = buildEventPlace(kind, 0xffb45a);
@@ -47,7 +47,7 @@ describe('event places', () => {
 
   it('every answer a model waits for exists', () => {
     for (const e of EVENTS) {
-      if (e.presentation === 'gate') continue;
+      if (e.presentation === 'gate' || e.presentation === 'shrine') continue;
       const ids = e.options.map((o) => o.id);
       for (const key of Object.keys(buildEventPlace(e.presentation, 0xffffff).parts)) if (key !== 'float') expect(ids, key).toContain(key.split('.')[1]);
     }

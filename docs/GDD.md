@@ -144,7 +144,7 @@ Graph-first: critical path start → 4–6 combat rooms → boss; branches: shop
 
 ## 9. Progression
 
-- **In-run:** sigils (choices biased toward your build tags), relics (42), gold, shop (sigils, relic, healing), shrine (trade 15% max HP for a relic choice), chests, secrets. Gold always adds up to what was owed, comes in three sizes, and what is left on the floor follows the hero through the portal.
+- **In-run:** sigils (choices biased toward your build tags), relics (42), gold, shop (sigils, relic, healing), shrine (trade 15% max HP for a relic choice; one place per world: root bowl, font of the dead, blood scale, unsigned page, parted stone, each answering in its own way before the relics show), chests, secrets. Gold always adds up to what was owed, comes in three sizes, and what is left on the floor follows the hero through the portal.
 - **Meta (Sanctum):** Echoes earned from rooms, elites, boss and achievements. The **Weaver's Constellation** skill tree grants permanent stat nodes, and unlocks sigils in the loot pool. Heroes unlock on their own conditions (`src/data/characters.ts`), not through the tree.
 - **Achievements:** local achievement set designed to map 1:1 to Steam achievements later (no Steam calls without owner credentials).
 

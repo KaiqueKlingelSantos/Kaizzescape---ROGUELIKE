@@ -1,5 +1,5 @@
 import { streamFor, type Rng } from '../core/rng';
-import { ECONOMY } from '../data/balance';
+import { ECONOMY, ROOMS } from '../data/balance';
 import type { ElementId } from '../data/elements';
 import { getEvent, type EventCost, type EventDef, type EventEffect, type EventOption } from '../data/events';
 import { EXPLORE } from '../data/exploration';
@@ -160,6 +160,7 @@ export class ExploreDirector {
     it.used = true;
     it.answer = option.id;
     for (const c of quote.costs) this.pay(c, pick);
+    if (def.presentation === 'shrine') this.world.events.emit('offering', { x: it.x, y: it.y });
     for (const e of quote.effects) this.apply(e, it, option, pick);
     this.finish(def, option);
     return { ok: true };
@@ -200,7 +201,7 @@ export class ExploreDirector {
         w.events.emit('loot', { kind: 'catalyst', id: null, amount: e.count, x: it.x, y: it.y });
         break;
       case 'relicChoice':
-        w.rooms.offer('relicChoice', it, w.run.rollRelicChoices(e.count));
+        w.rooms.offer('relicChoice', it, w.run.rollRelicChoices(e.count), getEvent(it.itemId!).presentation === 'shrine' ? ROOMS.shrineAnswer : 0);
         break;
       case 'sigilChoice':
         w.rooms.offer('sigilChoice', it, e.aboveGiven

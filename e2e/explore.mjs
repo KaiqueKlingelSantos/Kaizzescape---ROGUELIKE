@@ -139,6 +139,8 @@ const FLOWS = {
     await g.shot('screen');
     const before = await g.state();
     const cost = Number((await g.lines('offer'))[0].match(/\d+/)[0]);
+    // The place answers before the relics open, and god mode would fill the health again meanwhile.
+    await g.stage('setGod', false);
     await g.choose('offer');
     check('shrine: the relic choice opens', await g.top('choice'));
     check('shrine: it took exactly the health on screen', Math.abs(before.hp - cost - (await g.state()).hp) < 0.01, `${before.hp} - ${cost} vs ${(await g.state()).hp}`);

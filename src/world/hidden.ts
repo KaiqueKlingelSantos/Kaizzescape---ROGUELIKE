@@ -77,3 +77,27 @@ export function hiddenGround(floor: Floor): HiddenGround | null {
   for (let i = 0; i < steps.length; i++) if (owner[i] > 0) steps[i] = owner[i];
   return { steps, last, room: door.room, door: { x: door.x, y: door.y, dir: door.dir } };
 }
+
+export interface TrailSpot { x: number; y: number; /** Turn that sets its back to the wall (rad). */ turn: number }
+
+/** Least tiles between two things left along the way. */
+const TRAIL_GAP = 2.5;
+
+/**
+ * Where something can lie on the way from the breakable wall to the secret room: against the walls that stand tall
+ * before the camera (north and west), clear of both ends. Only looks at the floor: nothing here is ever solid.
+ */
+export function trailSpots(floor: Floor, hidden: HiddenGround): TrailSpot[] {
+  const { map } = floor, { width } = map, room = floor.rooms[hidden.room];
+  const near: Array<TrailSpot & { step: number }> = [], out: TrailSpot[] = [];
+  for (let i = 0; i < map.tiles.length; i++) {
+    const step = hidden.steps[i], x = i % width, y = (i / width) | 0;
+    if (step < 2 || map.tiles[i] !== Tile.Floor || (x >= room.x && x < room.x + room.w && y >= room.y && y < room.y + room.h)) continue;
+    const north = map.get(x, y - 1) === Tile.Wall, west = map.get(x - 1, y) === Tile.Wall;
+    // In a corner a thing would have its side in the other wall.
+    if (north !== west) near.push({ x, y, turn: north ? 0 : Math.PI / 2, step });
+  }
+  near.sort((a, b) => a.step - b.step || a.y - b.y || a.x - b.x);
+  for (const { x, y, turn } of near) if (out.every((o) => Math.hypot(o.x - x, o.y - y) >= TRAIL_GAP)) out.push({ x, y, turn });
+  return out;
+}

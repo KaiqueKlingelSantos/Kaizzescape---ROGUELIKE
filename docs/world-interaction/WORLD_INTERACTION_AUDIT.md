@@ -123,7 +123,7 @@ Ver `docs/loot-overhaul/EXPANSAO.md`. Seis baús, um por mundo mais o da sala se
 
 ## 3. Defeitos
 
-Resolvidos na Fase 2, aguardando validação: WI-01 a WI-06 e WI-13. Resolvidos na Fase 3, aguardando validação: WI-09 e WI-11 (`MAGICAL_INTERACTIONS.md`). Resolvido na Fase 4, aguardando validação: WI-12 (`ENVIRONMENTAL_MECHANISMS.md`). A tabela descreve o jogo como estava na auditoria.
+Resolvidos na Fase 2, aguardando validação: WI-01 a WI-06 e WI-13. Resolvidos na Fase 3, aguardando validação: WI-09 e WI-11 (`MAGICAL_INTERACTIONS.md`). Resolvido na Fase 4, aguardando validação: WI-12 (`ENVIRONMENTAL_MECHANISMS.md`). Resolvidos na Fase 5, aguardando validação: WI-07 e WI-10 (`BIOME_INTERACTIONS.md`). A tabela descreve o jogo como estava na auditoria.
 
 | Id | O quê | Evidência | Gravidade |
 |---|---|---|---|

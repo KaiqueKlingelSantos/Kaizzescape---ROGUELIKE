@@ -90,6 +90,19 @@ describe('Events', () => {
     expect(it.used).toBe(false);
   });
 
+  it('the shrine answers before its relics cover the screen, and they open once', () => {
+    const { w, it } = atEvent('event.shrine');
+    const seen = record(w, ['interact', 'offering']);
+    w.player.hp = w.player.maxHp;
+    expect(w.rooms.explore.resolve(it.id, 'offer').ok).toBe(true);
+    expect(seen.offering).toEqual([{ x: it.x, y: it.y }]);
+    step(w, Math.floor(ROOMS.shrineAnswer * 60) - 2);
+    expect(seen.interact).toHaveLength(0);
+    step(w, 120);
+    expect(seen.interact).toHaveLength(1);
+    expect((seen.interact[0] as { interactable: Interactable }).interactable.kind).toBe('relicChoice');
+  });
+
   it('a price that cannot be paid changes nothing and says why', () => {
     const { w, it } = atEvent('event.forest.lamp');
     w.run.gold = ECONOMY.sigilPrice.common - 1;

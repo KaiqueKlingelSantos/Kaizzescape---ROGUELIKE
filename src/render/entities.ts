@@ -4,7 +4,7 @@ import { CREATURE_FALLS } from '../data/creatureFall';
 import { poseDrift } from './creatures/drift';
 import { StatusPips } from './statusPips';
 import { ACTOR_LOOK, ANIMATION, FEEDBACK, hdrFor, pulse, ROLE_COLORS, STATUS_OVERLAY, VFX, type StatusOverlay } from '../data/artDirection';
-import { COMBAT, BOSS_RULES, ENEMY_RULES } from '../data/balance';
+import { COMBAT, BOSS_RULES, ENEMY_RULES, ROOMS } from '../data/balance';
 import { guardUp } from '../combat/damage';
 import { adoptedElement } from '../sim/enemyRules';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -14,6 +14,8 @@ import { getEvent } from '../data/events';
 import { chestLook, type ChestForm } from '../data/chests';
 import { chestPose, type ChestPose } from './chest';
 import { buildChest, moveChest } from './chestForms';
+import { buildShrine, poseShrine } from './shrines';
+import { shrineLook } from '../data/shrines';
 import { magicMat } from './interactables';
 import { rays, shardRing, soft } from './softLight';
 import { getRelic } from '../data/relics';
@@ -170,6 +172,8 @@ function standsAlone(it: Interactable): boolean {
 }
 
 /** The light of each event place: its glow and motes. */
+/** Both the shrine of a plain floor and the one among a biome's events. */
+const isShrine = (it: Interactable): boolean => it.kind === 'shrine' || (it.kind === 'feature' && getEvent(it.itemId!).presentation === 'shrine');
 const EVENT_LIGHT = { shrine: 0xff2a55, lampPost: 0xffb45a, callingStone: 0x7ff0d0, openWall: 0xffe0a0 } as const;
 
 const white = new THREE.Color(1, 1, 1);
@@ -386,7 +390,8 @@ export class EntityView {
       for (const m of r.materials) applyActorShader(m, u);
     }
     rigs.push(buildChest('coffer', true));
-    for (const kind of ['shrine', 'exitPortal', 'sigilChoice', 'fusionLoom']) rigs.push(buildProp(kind, 0xffffff));
+    rigs.push(buildShrine('roots'));
+    for (const kind of ['exitPortal', 'sigilChoice', 'fusionLoom']) rigs.push(buildProp(kind, 0xffffff));
     // Enemy health bars: created hidden, so the visible-only compile would miss their program. The sample
     // owns its geometry and borrows the shared bar materials. Samples are disposed only when the floor ends,
     // together with the view (`WorldView.dispose`), which releases those bar materials anyway.
@@ -885,7 +890,7 @@ export class EntityView {
 
   private propColor(it: Interactable): number {
     switch (it.kind) {
-      case 'feature': return EVENT_LIGHT[getEvent(it.itemId!).presentation as EventPlace];
+      case 'feature': return EVENT_LIGHT[getEvent(it.itemId!).presentation as EventPlace | 'shrine'];
       case 'sigilChoice': {
         const best = it.choices.reduce((m, id) => Math.max(m, RARITIES.indexOf(getSigil(id).rarity)), 0);
         return RARITY_HEX[RARITIES[best]];
@@ -907,7 +912,7 @@ export class EntityView {
 
   private createProp(it: Interactable): void {
     const color = this.propColor(it);
-    const rig = it.kind === 'feature' ? buildEventPlace(getEvent(it.itemId!).presentation as EventPlace, color) : it.kind === 'chest' ? buildChest(chestLook(this.biome).form, this.hidden(it)) : buildProp(it.kind, color);
+    const rig = isShrine(it) ? buildShrine(shrineLook(this.biome).form) : it.kind === 'feature' ? buildEventPlace(getEvent(it.itemId!).presentation as EventPlace, color) : it.kind === 'chest' ? buildChest(chestLook(this.biome).form, this.hidden(it)) : buildProp(it.kind, color);
     rig.root.position.set(it.x, 0, it.y);
     rig.root.rotation.y = Math.PI / 4;
     this.group.add(rig.root);
@@ -963,7 +968,10 @@ export class EntityView {
       settleAnswer(rig, p.it.answer);
     }
     if (rig.parts.spin) rig.parts.spin.rotation.z = this.time * 2;
-    if (p.it.kind === 'chest') {
+    if (isShrine(p.it)) {
+      if (p.it.paid || p.it.answer) p.opened += dt;
+      poseShrine(rig, shrineLook(this.biome).form, Math.min(1, p.opened / ROOMS.shrineAnswer), this.time + p.it.id);
+    } else if (p.it.kind === 'chest') {
       if (used) p.opened += dt;
       this.poseChest(p);
     }

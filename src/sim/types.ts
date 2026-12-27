@@ -689,6 +689,8 @@ export interface SimEvents {
    * dark, it is solved, or the wall was opened without it.
    */
   mechanism: { act: 'wake' | 'part' | 'tune' | 'wrong' | 'fade' | 'solved' | 'rest'; part: number; step: number; x: number; y: number };
+  /** The hero's health went to a shrine, which now answers. */
+  offering: { x: number; y: number };
   secretStruck: { x: number; y: number };
   bossIntro: { name: string; id: string };
   bossPhase: { phase: number };

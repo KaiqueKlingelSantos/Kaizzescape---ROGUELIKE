@@ -4,7 +4,8 @@ import { biomeLook, ENVIRONMENT, pulse, ROLE_COLORS, type BiomeLook } from '../d
 import type { BiomeDef } from '../data/biomes';
 import { sceneSpot, type Floor } from '../world/dungeon';
 import { cellsAxis } from '../world/roomShapes';
-import { hiddenGround, type HiddenGround } from '../world/hidden';
+import { hiddenGround, trailSpots, type HiddenGround } from '../world/hidden';
+import { buildTrail } from './secretTrails';
 import { Tile, type TileMap } from '../world/tilemap';
 import { getScene, SCENE_LIGHTS, SECRET_RULES, type ScenePiece } from '../data/secrets';
 import { buildScenePiece } from './secretScenes';
@@ -389,6 +390,17 @@ export class LevelView {
       let dx = room.cx - x, dy = room.cy - y;
       if (scene.face === 'aisle') { if (ahead.x === room.cx) dy = 0; else dx = 0; }
       this.dummy.rotation.y = scene.face === 'camera' ? Math.PI / 4 : Math.atan2(dx, dy);
+    });
+  }
+
+  /** What was left along the hidden way to it: one draw for each of the world's two things. */
+  private placeTrail(solid: THREE.Material): void {
+    if (!this.hiding) return;
+    const spots = trailSpots(this.floor, this.hiding);
+    buildTrail(this.floor.biomeId).forEach((geo, kind, all) => {
+      const mine = spots.filter((_, i) => i % all.length === kind);
+      if (!mine.length) { geo.dispose(); return; }
+      this.placeKit(`level.trail.${kind}`, geo, solid, mine.map((s) => [s.x, s.y] as const), true, (_x, _y, i) => { this.dummy.rotation.y = mine[i].turn; });
     });
   }
 
@@ -975,6 +987,7 @@ export class LevelView {
       const quarter = (x: number, y: number, salt: number) => Math.floor(hash2(x, y, salt) * 4) * (Math.PI / 2);
       const free = (x: number, y: number) => { this.dummy.rotation.y = hash2(x, y, 14) * Math.PI * 2; this.dummy.scale.setScalar(0.88 + hash2(x, y, 15) * 0.24); };
       this.placeScene(solid);
+      this.placeTrail(solid);
       this.placeKit('level.obstacles.a', kit.obstacle(0, fine), solid, rocks, true, free);
       this.placeKit('level.obstacles.b', kit.obstacle(1, fine), solid, stumps, true, kit.square ? (x, y) => { this.dummy.rotation.y = quarter(x, y, 14); } : free);
       if (pillars.length) this.placeKit(kit.square ? 'level.cryptColumns' : 'level.shapePillars', kit.pillar(fine), solid, pillars, true, (x, y) => { this.dummy.rotation.y = kit.square ? quarter(x, y, 31) : hash2(x, y, 31) * Math.PI * 2; this.dummy.scale.set(1, 0.9 + hash2(x, y, 33) * 0.2, 1); });

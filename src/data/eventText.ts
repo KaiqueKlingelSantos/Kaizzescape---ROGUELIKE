@@ -37,7 +37,7 @@ const EN: Readonly<Record<string, EventText>> = {
 
 const PT: Readonly<Record<string, EventText>> = {
   'event.shrine': {
-    name: 'Santuário de Raiz-Sangue', prompt: 'Fazer uma oferenda',
+    name: 'Altar de Raiz-Sangue', prompt: 'Fazer uma oferenda',
     text: 'A bacia está rachada e as raízes não a deixam cair. Elas têm sede, e pagam o que devem.',
     options: { offer: 'Oferecer seu sangue' },
   },

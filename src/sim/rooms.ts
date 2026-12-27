@@ -70,6 +70,8 @@ export class RoomDirector {
   /** The second key to the secret wall. */
   readonly mechanism: MechanismDirector;
   private promptId: number | null = null;
+  /** What a shrine gave for its price, kept back while the shrine answers, and when it is shown. */
+  private answering: { it: Interactable; at: number } | null = null;
   private bossSpawned = false;
   private readonly spills: Spill[] = [];
 
@@ -110,6 +112,7 @@ export class RoomDirector {
     updatePickups(w, dt, this.fighting);
     this.spill(dt);
     this.mechanism.update(dt);
+    if (this.answering && this.world.time >= this.answering.at) this.interact(this.answering.it);
     this.updateInteraction(input);
   }
 
@@ -409,6 +412,7 @@ export class RoomDirector {
 
   interact(it: Interactable): void {
     const w = this.world;
+    if (this.answering?.it === it) this.answering = null;
     if (it.used) return;
     switch (it.kind) {
       case 'sigilChoice':
@@ -477,6 +481,7 @@ export class RoomDirector {
     if (!open) return false;
     w.player.hp -= cost;
     w.events.emit('playerHurt', { amount: cost, hp: w.player.hp });
+    w.events.emit('offering', { x: it.x, y: it.y });
     it.paid = true;
     it.choices = w.run.rollRelicChoices(3);
     if (it.choices.length === 0) {
@@ -484,7 +489,7 @@ export class RoomDirector {
       w.dropGold(it.x, it.y, ECONOMY.relicPrice * 0.5);
       return true;
     }
-    w.events.emit('interact', { interactable: it });
+    this.answering = { it, at: w.time + ROOMS.shrineAnswer };
     return true;
   }
 
@@ -643,10 +648,15 @@ export class RoomDirector {
     }
   }
 
-  /** A choice an event pays out, beside the place that paid it. It opens at once and waits there if left for later. */
-  offer(kind: 'sigilChoice' | 'relicChoice', by: Interactable, choices: string[]): void {
+  /**
+   * A choice an event pays out, beside the place that paid it. It opens after `wait` seconds, or once it is asked for, and
+   * stays there if left for later.
+   */
+  offer(kind: 'sigilChoice' | 'relicChoice', by: Interactable, choices: string[], wait = 0): void {
     const s = this.freeSpotNear(by.x, by.y);
-    this.world.events.emit('interact', { interactable: this.addInteractable(kind, this.world.floor.rooms[by.room], s.x, s.y, { choices }) });
+    const it = this.addInteractable(kind, this.world.floor.rooms[by.room], s.x, s.y, { choices });
+    if (wait > 0) this.answering = { it, at: this.world.time + wait };
+    else this.interact(it);
   }
 
   /** A rare find in a destructible object: a sigil choice on the spot, through the same dialog as a room's reward. */

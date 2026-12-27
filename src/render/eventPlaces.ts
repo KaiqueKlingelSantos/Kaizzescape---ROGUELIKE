@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { EventDef } from '../data/events';
-import { buildProp, hewn, magicMat, paintedMat, piece, polar, ROOT, smooth, tone, warp, wood } from './interactables';
+import { hewn, magicMat, paintedMat, piece, polar, ROOT, smooth, tone, warp, wood } from './interactables';
 import { mesh, rig, track, type ModelRig } from './models';
 import { blob, block, Hand, join, leaves, limb, noise3, put, rock, sculpted, surface, turned, type Pieces, type SurfacePaint, type Vec3 } from './sculpt';
 
@@ -9,7 +9,7 @@ import { blob, block, Hand, join, leaves, limb, noise3, put, rock, sculpted, sur
  * without the text: a hook worn bright by hands, a list cut in stone, a wall with a slot left open. A rig's parts named
  * `after.<answer>` appear, and `before.<answer>` disappear, once that answer was given (settleAnswer).
  */
-export type EventPlace = Exclude<EventDef['presentation'], 'gate'>;
+export type EventPlace = Exclude<EventDef['presentation'], 'gate' | 'shrine'>;
 
 const STONE: SurfacePaint = { base: 0xa3aa92, mottle: 0x6d755f, mottleSize: 4, moss: 0x4e6638, mossCover: 0.5, foot: 0x263027, footHeight: 0.2, edge: 0.4 };
 /** Parts turned to the camera are turned from the key light: a trace of their own color keeps them readable. */
@@ -17,7 +17,6 @@ const FILL = 0.16;
 const MOSSY = { light: 0x6f8a4a, dark: 0x24341f };
 
 export function buildEventPlace(kind: EventPlace, color: number): ModelRig {
-  if (kind === 'shrine') return buildProp('shrine', color);
   const r = rig(kind === 'lampPost' ? 2.2 : 1.6);
   const [painted, glow] = [paintedMat(), magicMat(color, 2.2)];
   track(r, painted, glow);
@@ -178,4 +177,4 @@ function openWall(): Pieces {
   return { painted: join(painted), glow: join([scrap([0.38, 0.05, 0.56], [-0.9, 0.3, 0.2], 1), scrap([-0.06, 0.13, 0.42], [-1.2, -0.5, 0.5], 0.85)]), 'after.leave': join(tablet) };
 }
 
-const MAKE: Record<Exclude<EventPlace, 'shrine'>, () => Pieces> = { lampPost, callingStone, openWall };
+const MAKE: Record<EventPlace, () => Pieces> = { lampPost, callingStone, openWall };

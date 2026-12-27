@@ -10,6 +10,7 @@ import type { World } from '../sim/world';
 import { Tile } from '../world/tilemap';
 import { secretDoor } from '../world/hidden';
 import { SECRETS, SECRET_RULES } from '../data/secrets';
+import { shrineLook } from '../data/shrines';
 import { GROUND_ANSWERS } from '../data/ground';
 
 /** What an attack sounds like as it lands. The rest have their own cue (tolls, glyphs, cuts, summons) or speak when they hit the floor. */
@@ -100,6 +101,7 @@ export class AudioBinder {
         a.secret(SECRET_RULES.chordDelay);
       }),
       ev.on('secretStruck', () => a.hollow()),
+      ev.on('offering', () => a.offering(shrineLook(world.biome.id).voice)),
       ev.on('mechanism', (e) => { const def = world.rooms.mechanism.state!.def; a.mechanism(def.voice, e.act, e.step, e.part, def.amount); }),
       ev.on('secretGlimpsed', () => a.glimpse()),
       ev.on('purchaseFailed', () => a.ui('error')),

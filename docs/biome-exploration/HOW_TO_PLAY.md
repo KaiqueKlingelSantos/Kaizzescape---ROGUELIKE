@@ -26,7 +26,7 @@ O acontecimento está em alguma sala do mapa da Floresta; é preciso andar até 
 | 7 | Uma Lâmpada para a Estrada |
 | 3 | Uma Voz que Chama Nomes |
 | 4 | Uma Pedra para o Muro |
-| 5 | Santuário de Raiz-Sangue |
+| 5 | Altar de Raiz-Sangue |
 | 13 | A Porta Segurada (portão de raízes) |
 
 ## O que há de novo

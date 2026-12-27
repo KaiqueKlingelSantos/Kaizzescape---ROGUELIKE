@@ -2,6 +2,15 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-27 — Five shrines and a dressed hidden way (request L, phase 5)
+
+- The shrine, one on every floor, was the same root bowl in five worlds. Now each world has its own place, words (EN and PT), sound and answer: `src/data/shrines.ts`, `src/render/shrines.ts`, `audio.offering`. Price, prize and odds are untouched.
+- Paying used to open the relics in the same tick, over the shrine. The offer now waits `ROOMS.shrineAnswer` (0.9 s) while the hero's blood runs over and the place answers; asking again skips the wait. The Forest's `event.shrine` follows the same rule.
+- The way behind a secret wall was a bare corridor (WI-07). `trailSpots` (`src/world/hidden.ts`) finds places along its tall walls and `src/render/secretTrails.ts` puts two things per world there. Drawing only: no tile, collision or random draw changed.
+- `e2e/shrine-tour.mjs` films the shrines and their screen; `secret-tour.mjs --way N` stands inside the corridor.
+- `tests/render-dispose.test.ts` now warms the shrine's kept templates first, as it already did for the other sculpted models.
+- Details, pictures and what was not verified: `docs/world-interaction/BIOME_INTERACTIONS.md`.
+
 ## 2026-12-27 — Mechanisms: the second key to a secret wall (request L, phase 4)
 
 - One rule per world: Forest lamps (`together`), Catacombs bells (`echo`), Citadel winch (`haul`), Ruins plates (`sequence`), Void ring (`still`). Data in `src/data/mechanisms.ts`, placement in `src/world/mechanism.ts` (own random stream, last stage of the floor), rules in `src/sim/mechanisms.ts`, drawing in `src/render/mechanismView.ts`.

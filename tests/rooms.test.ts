@@ -124,6 +124,26 @@ describe('Interactables', () => {
     expect(w.rooms.acceptShrine(shrine.id)).toBe(false); // single use
   });
 
+  it('a paid shrine answers first and then offers, once; a hero in a hurry is not made to wait', () => {
+    const paid = () => {
+      const w = makeWorld(seedWith((s) => generateFloor(s, forest).rooms.some((r) => r.type === 'event')));
+      const shrine = w.interactables.find((i) => i.kind === 'shrine')!, ev = record(w, ['interact', 'offering']);
+      w.rooms.acceptShrine(shrine.id);
+      return { w, shrine, ev };
+    };
+    const { w, shrine, ev } = paid();
+    expect(ev.offering).toEqual([{ x: shrine.x, y: shrine.y }]);
+    expect(ev.interact).toHaveLength(0);
+    step(w, Math.floor(ROOMS.shrineAnswer * 60) - 2);
+    expect(ev.interact).toHaveLength(0);
+    step(w, 120);
+    expect(ev.interact).toHaveLength(1);
+    const hurry = paid();
+    hurry.w.rooms.interact(hurry.shrine);
+    step(hurry.w, 120);
+    expect(hurry.ev.interact).toHaveLength(1);
+  });
+
   it('chest grants a sigil and gold; walking near shows the interact prompt', () => {
     const w = makeWorld(seedWith((s) => generateFloor(s, forest).rooms.some((r) => r.type === 'treasure')));
     const ev = record(w, ['interactPrompt', 'loot', 'pickup']);

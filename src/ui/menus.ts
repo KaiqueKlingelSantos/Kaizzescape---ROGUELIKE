@@ -1,3 +1,4 @@
+import type { ShrineForm } from '../data/shrines';
 import { CHARACTERS, type CharacterDef } from '../data/characters';
 import { QUALITY_PRESETS } from '../data/quality';
 import { getRelic } from '../data/relics';
@@ -546,12 +547,12 @@ export class ChoiceScreen implements Screen {
 export class ShrineScreen implements Screen {
   readonly root: HTMLElement;
 
-  constructor(offer: { cost: number; open: boolean }, accept: () => void, decline: () => void) {
+  constructor(form: ShrineForm, offer: { cost: number; open: boolean }, accept: () => void, decline: () => void) {
     const hpCost = offer.cost;
     this.root = h('div', { class: 'center dim' },
       h('div', { class: 'panel modal', role: 'dialog' },
-        h('div', { class: 'row' }, icon('shrine', 'icon lg'), h('h2', { class: 'title-m', text: t('shrine.title') })),
-        h('p', { class: 'modal-text', text: t('shrine.body', { hp: hpCost }) }),
+        h('div', { class: 'row' }, icon('shrine', 'icon lg'), h('h2', { class: 'title-m', text: t(`shrine.${form}.title`) })),
+        h('p', { class: 'modal-text', text: t(`shrine.${form}.body`, { hp: hpCost }) }),
         ...(offer.open ? [] : [h('p', { class: 'row event-line shut' }, icon('lock'), t('event.closed.health'))]),
         h('div', { class: 'row end' },
           navButton(t('shrine.decline'), decline, 'btn ghost', { 'data-autofocus': true }),

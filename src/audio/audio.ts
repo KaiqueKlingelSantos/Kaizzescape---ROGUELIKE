@@ -1,5 +1,6 @@
 import type { SealVoice } from '../data/secrets';
 import type { MechanismVoice } from '../data/mechanisms';
+import type { ShrineVoice } from '../data/shrines';
 import type { SimEvents } from '../sim/types';
 import type { CalmLook } from '../data/ground';
 import type { ChestVoice } from '../data/chests';
@@ -1085,6 +1086,38 @@ export class AudioEngine {
       if (act === 'part') { this.tone(bus, 130, 2.2, { wave: 'sine', gain: 0.07, endFreq: 196, attack: 0.5 }); for (const [i, f] of [990, 1320, 1480].entries()) this.tone(bus, f, 0.5, { wave: 'sine', gain: 0.018, delay: 0.5 + i * 0.6 }); }
       else if (act === 'fade') for (const t of [0, 0.08, 0.15]) this.hiss(bus, 0.05, { gain: 0.06, freq: 1500 - t * 3000, q: 3, delay: t });
       else this.tone(bus, 660, 0.9, { wave: 'sine', gain: 0.02, endFreq: 742, attack: 0.3 });
+    }
+  }
+
+  /** A shrine takes its price and answers, in time with `poseShrine` (render/shrines.ts): the drop, then each world's own way. */
+  offering(voice: ShrineVoice): void {
+    if (!this.allow('offering', 1, 0.5, 1.6)) return;
+    const bus = this.sfxBus;
+    // The hero's side of it is the same everywhere: a heartbeat, and something falling.
+    this.tone(bus, 62, 0.22, { wave: 'sine', gain: 0.2, endFreq: 44 });
+    this.tone(bus, 880, 0.16, { wave: 'sine', gain: 0.03, endFreq: 420, delay: 0.16 });
+    if (voice === 'root') {
+      for (const [i, t] of [0.32, 0.46, 0.6].entries()) {
+        this.hiss(bus, 0.22, { gain: 0.06, freq: 380 + i * 90, endFreq: 720 + i * 130, q: 2.4, attack: 0.06, delay: t });
+        this.tone(bus, [523.25, 622.25, 783.99][i], 0.5, { wave: 'triangle', gain: 0.03, attack: 0.05, delay: t + 0.12 });
+      }
+    } else if (voice === 'bone') {
+      this.hiss(bus, 0.34, { gain: 0.06, freq: 500, endFreq: 1100, q: 3, attack: 0.08, delay: 0.26 });
+      for (const [i, t] of [0.45, 0.65, 0.81].entries()) { this.hiss(bus, 0.03, { gain: 0.1, freq: 1500 - i * 200, q: 4, delay: t }); this.tone(bus, 207.65 * [1, 1.2, 0.75][i], 0.7, { wave: 'sine', gain: 0.055, attack: 0.05, delay: t }); }
+    } else if (voice === 'iron') {
+      this.tone(bus, 240, 0.4, { wave: 'sawtooth', gain: 0.02, endFreq: 150, filter: 900, attack: 0.1, delay: 0.34 });
+      for (const t of [0.4, 0.5, 0.58, 0.64]) this.hiss(bus, 0.03, { gain: 0.06, freq: 2100, q: 5, delay: t });
+      this.tone(bus, 92, 0.4, { wave: 'triangle', gain: 0.16, endFreq: 56, delay: 0.74 });
+      this.tone(bus, 740, 0.6, { wave: 'triangle', gain: 0.025, delay: 0.76 });
+    } else if (voice === 'pen') {
+      // Three strokes and a full stop.
+      for (const t of [0.22, 0.44, 0.65]) this.hiss(bus, 0.17, { gain: 0.05, freq: 3400, endFreq: 2300, q: 2.2, attack: 0.03, delay: t });
+      this.tone(bus, 659.25, 0.5, { wave: 'triangle', gain: 0.045, delay: 0.83 });
+      this.tone(bus, 987.77, 0.6, { wave: 'triangle', gain: 0.03, delay: 0.88 });
+    } else {
+      this.tone(bus, 110, 0.55, { wave: 'sine', gain: 0.09, endFreq: 220, attack: 0.3, delay: 0.2 });
+      this.hiss(bus, 0.05, { gain: 0.1, freq: 1900, q: 2, delay: 0.65 });
+      for (const [i, f] of [987.77, 1318.5, 1479.98].entries()) this.tone(bus, f, 0.8 - i * 0.15, { wave: 'sine', gain: 0.03, delay: 0.66 + i * 0.03 });
     }
   }
 

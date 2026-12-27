@@ -67,6 +67,9 @@ const SYNERGY_NAME_LIFT = 1.1;
 /** From a wall into the room it belongs to, by the wall's side. */
 const OUT_OF = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] } as const;
 
+/** Seconds the hero's blood takes to reach a shrine: it lands as the drop falls (render/shrines.ts). */
+const GIVE = 0.3;
+
 export class WorldView {
   /** The floor's breakable wall, if it has one, and seconds until its next breath. */
   private readonly secret: ReturnType<typeof secretDoor>;
@@ -74,6 +77,8 @@ export class WorldView {
   /** The second key to that wall, and what is left (s) of the light that runs from it to the wall. */
   private readonly mechanism: MechanismView | null = null;
   private threadLeft = 0;
+  /** The shrine the hero's blood runs to, and for how much longer (s). */
+  private readonly given = { x: 0, y: 0, left: 0 };
   private glowWait = 0;
   private beckonWait = 0;
   readonly level: LevelView;
@@ -375,6 +380,7 @@ export class WorldView {
       this.r.iso.addTrauma(rift ? 0.45 : 0.3);
     }));
     s.push(ev.on('mechanism', (e) => this.onMechanism(e)));
+    s.push(ev.on('offering', (e) => { this.given.x = e.x; this.given.y = e.y; this.given.left = GIVE; }));
     s.push(ev.on('secretStruck', (e) => {
       this.level.knockSecret();
       const look = SECRETS[w.biome.id];
@@ -746,6 +752,7 @@ export class WorldView {
     this.level.standAt(p.x, p.y);
     this.level.update(dt);
     this.breatheSecret(dt);
+    if (this.given.left > 0) this.give(dt);
     if (this.mechanism) { this.mechanism.update(dt, w.time); this.lampGlow(dt); this.beckon(dt); this.thread(dt); }
     this.level.updateCalm(w.ground, w.time, dt);
     this.entities.update(dt, w);
@@ -829,6 +836,17 @@ export class WorldView {
       // Up the face of a high wall; of a low one the camera sees the top, so across it.
       const along = seam - 1.5 + (Math.random() - 0.5) * 0.03, t = k / 29, out = high ? 0.56 : 0.5 - t;
       this.particles.emit(door.x + 0.5 + ox * out + Math.abs(oy) * along, door.y + 0.5 + oy * out + Math.abs(ox) * along, high ? 0.06 + 1.3 * t : SEAL_LOW + 0.05, 0, 0, 0, 0xffe9b0, 1.2 + Math.random() * 0.8, 0.09, 0.02, 0, 0, 0.9);
+    }
+  }
+
+  /** The price leaves the hero and goes over in an arc: seen to be theirs before the shrine does anything with it. */
+  private give(dt: number): void {
+    const g = this.given, p = this.world.player, from = 1 - g.left / GIVE;
+    g.left = Math.max(0, g.left - dt);
+    const to = 1 - g.left / GIVE;
+    for (let i = 0; i < 7; i++) {
+      const k = from + ((to - from) * i) / 7, r = 0.1 * (1 - k);
+      this.particles.emit(p.x + (g.x - p.x) * k + (Math.random() - 0.5) * r, p.y + (g.y - p.y) * k + (Math.random() - 0.5) * r, 1 + Math.sin(k * Math.PI) * 0.7 + k * 0.2, 0, 0, 0, 0xff2a55, 0.32 + Math.random() * 0.2, 0.17 - k * 0.05, 0.02, 0.6, 1, 1.8);
     }
   }
 

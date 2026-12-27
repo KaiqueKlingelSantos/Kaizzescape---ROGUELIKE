@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { getEnemy } from '../src/data/enemies';
 import { EntityView } from '../src/render/entities';
 import { FxView } from '../src/render/fx';
+import { buildShrine } from '../src/render/shrines';
 import { buildProp } from '../src/render/interactables';
 import { buildEnemy, ENEMY_OUTLINE } from '../src/render/models';
 import { shardRing } from '../src/render/softLight';
@@ -28,7 +29,8 @@ const materialDispose = THREE.Material.prototype.dispose;
 beforeAll(() => {
   buildChest('log', true);
   for (const n of [2, 4, 6, 9]) shardRing(n);
-  for (const kind of ['chest', 'relicChoice', 'shrine', 'fusionLoom'] as const) buildProp(kind, 0xffffff);
+  for (const kind of ['chest', 'relicChoice', 'fusionLoom'] as const) buildProp(kind, 0xffffff);
+  buildShrine('roots');
   const { shape, color, accent } = getEnemy('enemy.thornling');
   buildEnemy(shape, color, accent);
 });

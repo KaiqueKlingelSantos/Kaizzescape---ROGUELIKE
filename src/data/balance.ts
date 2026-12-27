@@ -184,6 +184,8 @@ export const ROOMS = {
   /** A boss lets go of its gold once its body is gone, before the way out opens. */
   bossSpoilsDelay: 1,
   shrineHpCost: 0.15,
+  /** Seconds a paid shrine answers for before it shows what it gives (render/shrines.ts). */
+  shrineAnswer: 0.9,
   roomGoldBase: 18,
   roomGoldPerDepth: 5,
   chestGold: 25,

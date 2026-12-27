@@ -5,8 +5,9 @@ import { getScene, SECRET_SCENES, SECRETS } from '../src/data/secrets';
 import { ChunkCuller } from '../src/render/chunkCuller';
 import { LevelView } from '../src/render/level';
 import { SEAL_LOW, SealView } from '../src/render/secretSeal';
+import { buildTrail } from '../src/render/secretTrails';
 import { generateFloor, sceneSpot, validateFloor, type Floor } from '../src/world/dungeon';
-import { hiddenGround } from '../src/world/hidden';
+import { hiddenGround, trailSpots } from '../src/world/hidden';
 import { Tile } from '../src/world/tilemap';
 import { RunState } from '../src/sim/run';
 import { World } from '../src/sim/world';
@@ -63,6 +64,42 @@ describe('hidden ground', () => {
         const j = (y + dy) * map.width + x + dx;
         if (map.isWalkableTile(map.tiles[j] as 0)) expect(h.steps[j]).toBeGreaterThan(0);
       }
+    }
+  });
+});
+
+describe('the way to a secret room', () => {
+  it.each(REALMS.map((b) => [b.id, b] as const))('has things left along it, behind the wall, with their backs to one (%s)', (_, biome) => {
+    let bare = 0, all = 0;
+    for (let s = 1; s <= 40; s++) {
+      const f = generateFloor(s, biome), h = hiddenGround(f);
+      if (!h) continue;
+      const spots = trailSpots(f, h), secret = f.rooms[h.room], { map } = f;
+      all++;
+      if (!spots.length) bare++;
+      for (const { x, y, turn } of spots) {
+        expect(h.steps[y * map.width + x]).toBeGreaterThan(1);
+        expect(map.get(x, y)).toBe(Tile.Floor);
+        expect(x >= secret.x && x < secret.x + secret.w && y >= secret.y && y < secret.y + secret.h).toBe(false);
+        expect(map.get(x - Math.round(Math.sin(turn)), y - Math.round(Math.cos(turn)))).toBe(Tile.Wall);
+      }
+      for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(2.4);
+    }
+    expect(bare).toBeLessThan(all * 0.1);
+  }, 30_000);
+
+  it.each(REALMS.map((b) => b.id))('in things of its own world, that stay in the half of a tile by the wall (%s)', (id) => {
+    const two = buildTrail(id);
+    expect(two).toHaveLength(2);
+    for (const g of two) {
+      g.computeBoundingBox();
+      const { min, max } = g.boundingBox!;
+      expect(max.z).toBeLessThan(0.1);
+      expect(min.z).toBeGreaterThan(-0.75);
+      expect(Math.max(-min.x, max.x)).toBeLessThan(0.85);
+      expect(max.y).toBeLessThan(1.7);
+      expect(max.y).toBeGreaterThan(0.3);
+      expect((g.index?.count ?? g.getAttribute('position').count) / 3).toBeLessThan(1500);
     }
   });
 });

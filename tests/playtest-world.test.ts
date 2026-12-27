@@ -138,6 +138,7 @@ describe('Playtest collection on the real simulation', () => {
     const shrine = { id: 999, kind: 'shrine' as const, x: hero.x, y: hero.y, room: 0, used: false, price: 0, itemId: null, choices: [], paid: false };
     world.interactables.push(shrine);
     world.rooms.acceptShrine(999);
+    world.rooms.interact(shrine); // it answers for a moment first; a second press asks at once
     p.close();
     expect(last().damage.map((d) => [d.kind, d.id, d.certainty])).toEqual([
       ['enemy', 'enemy.thornling', 'certain'], ['ranged', 'enemy.thornling', 'inferred'], ['ranged', null, 'unknown'],
