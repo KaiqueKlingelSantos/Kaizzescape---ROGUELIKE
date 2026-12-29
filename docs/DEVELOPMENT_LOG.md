@@ -2,6 +2,13 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-29 — Spell art: the 64 icons (requests N and Q, closed)
+
+- The 64 sigil icons are now rendered from the Blender scenes of the previous entry: one object of its own per sigil, 384 px, 1.1 MB in all (as before).
+- All 16 loom fusions were watched in real fights, then three at once among five foes, also with Reduce flashing: 99–117 draw calls on High.
+- Icons checked in the Loom, choice cards, paths, sanctum and HUD at 1280×800 (EN) and 1920×1080 (PT): 10 screens, none failing.
+- Report: `docs/spell-art/RELATORIO.md`. Nobody has played it yet.
+
 ## 2026-12-29 — Spell art, colour harmony and unions (requests N and Q): the effects
 
 - One source for the colour of every element and of the 45 pairs a cast can hold: `src/data/harmony.ts`. Five files used to disagree. The last element of a cast leads in shape and main colour; the other lives inside it as grain, with a seam of the pair's own colour between them.

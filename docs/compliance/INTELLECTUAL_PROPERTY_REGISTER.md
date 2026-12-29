@@ -8,7 +8,7 @@ Versão 0.1 · 2026-12-24 · Fontes F-xx em [LEGAL_REQUIREMENTS.md](LEGAL_REQUIR
 |---|---|---|---|
 | Código do jogo (`src/`) | Histórico Git: 66 commits, de 2026-12-04 a 2026-12-24 | Não localizado, exceto bibliotecas e os trechos da seção 4 | Autoria (seção 2) |
 | 6 modelos de heróis (`public/models/heroes/*.glb`) | Scripts em `art/blender/heroes/`; o cabeçalho dos 6 arquivos indica o exportador glTF do Blender 5.3 | Ferramenta Blender | Autoria; GPL dos scripts ([LICENSES_AUDIT](LICENSES_AUDIT.md)) |
-| 6 retratos, 64 sigilos, 42 relíquias, 7 artes de bioma | `e2e/portraits.mjs`, `e2e/key-art.mjs` e `src/dev/*` | Não localizado | Autoria; seção 4 |
+| 6 retratos, 42 relíquias, 7 artes de bioma; 64 sigilos | `e2e/portraits.mjs`, `e2e/key-art.mjs` e `src/dev/*`; sigilos em `art/blender/sigils/` | Não localizado | Autoria; seção 4 |
 | Pranchas "Chronicles" (`public/chronicles/`, novas, ainda não commitadas) | `e2e/chronicle-art.mjs`, `src/dev/chroniclePlates.ts` | Não analisado | Autoria; sem registro |
 | Música e efeitos | Síntese em tempo real, `src/audio/audio.ts`; não há arquivo de áudio em `public/` | Não | Autoria |
 | Textos, nomes, história, tradução PT-BR | `src/data/*`, `src/ui/i18n.ts`, `docs/` | Não localizado | Autoria; vocabulário (seção 5) |
