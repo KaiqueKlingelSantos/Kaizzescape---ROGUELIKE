@@ -1,6 +1,6 @@
 /**
  * The brush of the relic paintings: relics are objects, so each one is a small 3D shape (a distance function) lit like a
- * jewel on a dark stage. It extends the sigil brush (`sigilPaint.ts`). Offline only; original code, no texture.
+ * jewel on a dark stage. It extends the sigil brush (`brush.ts`). Offline only; original code, no texture.
  *
  * A scene writes `map(p)`: `A(distance, material)` adds a part. The object fits in a sphere of radius 1; +y is up and +z
  * faces the viewer. Materials: see `M_*`. Glowing parts (`M_LIGHT`, `M_LIGHT2`) also light the air around them.

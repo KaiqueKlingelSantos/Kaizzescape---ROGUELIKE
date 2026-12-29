@@ -63,7 +63,7 @@ function resolveGroup(world: World, r: ReactionDef, team: number): void {
       const points = [{ x: group[0].x, y: group[0].y }];
       for (const a of strongest.keys()) points.push({ x: a.x, y: a.y });
       burst(world, team, ['lightning'], 0, 0);
-      world.events.emit('chainArc', { points, color: r.color });
+      world.events.emit('chainArc', { points, elements: ['gravity', 'lightning'] });
       break;
     }
     case 'wildfire':
@@ -132,7 +132,7 @@ function rootConduit(world: World, q: QueuedReaction): boolean {
     if (t.id === q.targetId || !hasStatus(t, 'rooted')) continue;
     t.status.time[STATUS_INDEX.rooted] = 0;
     reached++;
-    world.events.emit('chainArc', { points: [{ x: q.x, y: q.y }, { x: t.x, y: t.y }], color: 0xc6d94a });
+    world.events.emit('chainArc', { points: [{ x: q.x, y: q.y }, { x: t.x, y: t.y }], elements: ['nature', 'lightning'] });
     applyDamage(world, t, makePacket({ amount: q.base * SYNERGY.conduitDamage, sourceTeam: q.team, elements: ['lightning'], flags: DMG_SHOCK_ARC | DMG_NO_REACT }));
   }
   if (reached > 0) world.events.emit('synergy', { id: 'syn.briar_conduit', x: q.x, y: q.y, toX: q.x, toY: q.y, value: reached });
@@ -145,7 +145,7 @@ function shockArc(world: World, x: number, y: number, base: number, team: number
   const targets = candidates.slice(0, COMBAT.shockArcTargets);
   if (targets.length === 0) return;
   for (const t of targets) {
-    world.events.emit('chainArc', { points: [{ x, y }, { x: t.x, y: t.y }], color: 0xfff35c });
+    world.events.emit('chainArc', { points: [{ x, y }, { x: t.x, y: t.y }], elements: ['lightning'] });
     applyDamage(world, t, makePacket({ amount: base * COMBAT.shockArcDamage, sourceTeam: team, elements: ['lightning'], flags: DMG_SHOCK_ARC | DMG_NO_REACT }));
   }
 }

@@ -11,6 +11,8 @@ import { biomeLook, FEEDBACK, hdrFor, POST, VFX, type BiomeLook, type RoomMood, 
 import { ELEMENTS, STATUS_INDEX, type ElementId } from '../data/elements';
 import { BOSS_RULES } from '../data/balance';
 import type { Unsubscribe } from '../core/events';
+import { leadOf, secondOf } from '../sim/deliveries';
+import { inkOf } from '../data/harmony';
 import { placementPoint, RAW_WEAVE_COLOR } from '../sim/spells';
 import { castAffordability } from '../sim/traits';
 import { TEAM_ENEMY, type SimEvents } from '../sim/types';
@@ -30,6 +32,7 @@ import type { ModelRig } from './models';
 import { BOLT } from '../data/boltVfx';
 import { BlastView, blowColor } from './blastView';
 import { BoltView } from './boltView';
+import { StrandView } from './strandView';
 import { FieldView } from './fieldView';
 import { ThreatView } from './threatView';
 import { bossStageFor, type BossStage } from './bosses/bossStage';
@@ -64,6 +67,9 @@ export interface FeelSettings {
 
 /** Seconds between two showings of the same synergy's name. */
 const SYNERGY_NAME_EVERY = 4;
+/** Seconds between two names of the same reaction: closer than this they would be written over each other. */
+const REACTION_NAME_EVERY = 0.7;
+const STORM_THREAD: readonly ElementId[] = ['gravity', 'lightning'];
 /** Metres it stands above the damage numbers. */
 const SYNERGY_NAME_LIFT = 1.1;
 
@@ -72,6 +78,9 @@ const OUT_OF = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] } as const;
 
 /** Seconds the hero's blood takes to reach a shrine: it lands as the drop falls (render/shrines.ts). */
 const GIVE = 0.3;
+
+/** The arc that comes back to its caster (Debt Current) is blood with the charge in it. */
+const RETURN_THREAD: readonly ElementId[] = ['lightning', 'blood'];
 
 export class WorldView {
   /** The floor's breakable wall, if it has one, and seconds until its next breath. */
@@ -102,6 +111,7 @@ export class WorldView {
   readonly blasts: BlastView;
   /** The player's shots, and the areas and traps on the floor. */
   readonly bolts: BoltView;
+  readonly strands = new StrandView();
   readonly fields: FieldView;
   readonly threats: ThreatView;
   /** What the player earns: things on the floor and prizes coming out of chests. */
@@ -151,7 +161,7 @@ export class WorldView {
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate, (x, y) => this.level.shown(x, y));
     r.setBiomeLook(this.look);
-    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) r.scene.add(this.hearth.group);
     const mechanism = world.rooms.mechanism.state;
     if (mechanism && this.level.surface) {
@@ -166,6 +176,7 @@ export class WorldView {
     this.fxSamples = [...this.fx.shaderSamples(), ...this.fields.samples()];
     this.telegraphs.beginPrewarm();
     this.bolts.beginPrewarm();
+    this.strands.beginPrewarm();
     this.blasts.beginPrewarm();
     this.threats.beginPrewarm();
     this.stage?.prewarm(true);
@@ -176,6 +187,7 @@ export class WorldView {
     wave.visible = false;
     this.telegraphs.endPrewarm();
     this.bolts.endPrewarm();
+    this.strands.endPrewarm();
     this.blasts.endPrewarm();
     this.threats.endPrewarm();
     this.stage?.prewarm(false);
@@ -184,6 +196,9 @@ export class WorldView {
 
   /** World time each synergy's name was last shown. */
   private readonly synergyNamed = new Map<string, number>();
+  private readonly reactionNamed = new Map<string, number>();
+  /** Where the Storm Core's thread is. */
+  private readonly stormFrom = { x: 0, y: 0 };
   private readonly shaderSamples: ModelRig[];
   private readonly fxSamples: THREE.Object3D[];
 
@@ -194,7 +209,7 @@ export class WorldView {
     this.telegraphs.colorblind = feel.colorblindTelegraphs;
     this.fx.lightScale = feel.reduceFlashing ? 0.4 : 1;
     this.level.reduceFlashing = feel.reduceFlashing;
-    this.blasts.reduceFlashing = this.bolts.reduceFlashing = this.fields.reduceFlashing = feel.reduceFlashing;
+    this.blasts.reduceFlashing = this.bolts.reduceFlashing = this.strands.reduceFlashing = this.fields.reduceFlashing = feel.reduceFlashing;
     this.threats.reduceFlashing = this.threats.bursts.reduceFlashing = feel.reduceFlashing;
     this.entities.reduceFlashing = this.loot.reduceFlashing = feel.reduceFlashing;
     if (this.hearth) this.hearth.reduceFlashing = feel.reduceFlashing;
@@ -205,7 +220,7 @@ export class WorldView {
     return this.world.actorById(id)?.radius ?? 0.5;
   }
 
-  private readonly next = { x: 0, y: 0, radius: 0, element: null as ElementId | null, ready: 0 };
+  private readonly next = { x: 0, y: 0, radius: 0, element: null as ElementId | null, second: null as ElementId | null, ready: 0 };
 
   /** The explosion the hero is about to cast and where it would land, while the button is held; null otherwise. */
   private nextBlast(): typeof this.next | null {
@@ -223,7 +238,8 @@ export class WorldView {
       const n = this.next;
       placementPoint(w, p.x + ps.aimDirX * 0.6, p.y + ps.aimDirY * 0.6, ps.aimDirX, ps.aimDirY, stats.range, n);
       n.radius = stats.radius * node.mods.areaMul;
-      n.element = node.elements[0] ?? null;
+      n.element = leadOf(node.elements);
+      n.second = secondOf(node.elements);
       n.ready = 1 - Math.min(1, wait / Math.max(0.3, ps.recharge > 0 ? ps.rechargeTotal : 0.3));
       return n;
     }
@@ -235,7 +251,7 @@ export class WorldView {
     const w = this.world;
     const s = this.subs;
     s.push(ev.on('hit', (h) => {
-      const color = h.toPlayer ? '#ff5c6c' : h.element ? hexToCss(ELEMENTS[h.element].color) : undefined;
+      const color = h.toPlayer ? '#ff5c6c' : h.element ? hexToCss(inkOf(h.element)) : undefined;
       this.numbers.spawn(h.x, h.y, h.amount, { crit: h.crit, color, targetId: h.targetId, toPlayer: h.toPlayer, dot: h.dot });
       if (!h.dot) {
         this.vfx.impact(h, this.radiusOf(h.targetId));
@@ -255,14 +271,14 @@ export class WorldView {
         return;
       }
       // The player's magic, and objects of the room that blow up in their own element.
-      if (this.blasts.burst(w, e.x, e.y, e.radius, e.element)) {
+      if (this.blasts.burst(w, e.x, e.y, e.radius, e.element, e.element2)) {
         this.fx.flashLight(e.x, e.y, e.color, e.radius);
         return;
       }
       // The end of a shot: boltView.ts saw it, with its direction and its matter.
       if (!e.enemy && e.radius < BOLT.end.small) return;
       this.fx.shockwave(e.x, e.y, e.radius, e.color, e.enemy, e.radius >= 1.6);
-      if (!e.enemy) this.vfx.explosion(e.x, e.y, e.radius, e.color, e.element);
+      if (!e.enemy) this.vfx.explosion(e.x, e.y, e.radius, e.color, e.element, e.element2 ?? null);
     }));
     s.push(ev.on('enemyStrike', (e) => {
       const matter = matterOf(e.by);
@@ -272,20 +288,34 @@ export class WorldView {
     }));
     s.push(ev.on('reaction', (e) => {
       this.vfx.reaction(e.id, e.x, e.y, e.radius, e.color);
-      if (!e.lead) return; // a shared burst says its name once
+      if (e.id === 'stormCore') {
+        if (!e.lead) this.strands.chain([this.stormFrom, e], STORM_THREAD);
+        this.stormFrom.x = e.x;
+        this.stormFrom.y = e.y;
+      }
+      // A shared burst says its name once, and so do two bursts of the same kind that come together.
+      if (!e.lead || w.time - (this.reactionNamed.get(e.id) ?? -REACTION_NAME_EVERY) < REACTION_NAME_EVERY) return;
+      this.reactionNamed.set(e.id, w.time);
       this.numbers.spawn(e.x, e.y, 0, { text: contentName(`react.${e.id}`, e.name), color: hexToCss(e.color), big: true });
       this.r.kickAberration(POST.aberration.reaction);
     }));
     s.push(ev.on('synergy', (e) => {
       this.vfx.synergy(e);
+      if (SYNERGY_VFX[e.id]?.motion === 'return') this.strands.chain([e, { x: e.toX, y: e.toY }], RETURN_THREAD);
       // Its name, so the player learns what did that; seldom enough not to cover the fight.
       const v = SYNERGY_VFX[e.id];
       if (!v || w.time - (this.synergyNamed.get(e.id) ?? -SYNERGY_NAME_EVERY) < SYNERGY_NAME_EVERY) return;
       this.synergyNamed.set(e.id, w.time);
       this.numbers.spawn(e.x, e.y, 0, { text: contentName(e.id, getSynergy(e.id).name), color: hexToCss(v.color), lift: SYNERGY_NAME_LIFT });
     }));
-    s.push(ev.on('beam', (e) => this.fx.beam(e.segments, e.color, e.width, e.gain)));
-    s.push(ev.on('chainArc', (e) => this.fx.arc(e.points, e.color)));
+    s.push(ev.on('beam', (e) => {
+      this.strands.lance(e.segments, e.width, e.elements, e.gain);
+      for (const g of e.segments) this.vfx.touch(g.x1, g.y1, e.elements);
+    }));
+    s.push(ev.on('chainArc', (e) => {
+      this.strands.chain(e.points, e.elements);
+      for (let i = 1; i < e.points.length; i++) this.vfx.touch(e.points[i].x, e.points[i].y, e.elements);
+    }));
     s.push(ev.on('telegraph', (t) => this.telegraphs.add(t)));
     s.push(ev.on('telegraphCancel', (t) => this.telegraphs.cancel(t.id)));
     s.push(ev.on('kill', (k) => {
@@ -779,6 +809,7 @@ export class WorldView {
     this.threats.update(dt);
     this.stage?.update(dt, w);
     this.bolts.update(dt, w);
+    this.strands.update(dt);
     this.fields.update(dt, w);
     this.blasts.prepare(this.nextBlast(), dt);
     this.vfx.update(dt, w);
@@ -979,7 +1010,7 @@ export class WorldView {
   detach(): void {
     for (const u of this.subs) u();
     this.subs.length = 0;
-    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) this.r.scene.remove(this.hearth.group);
     if (this.mechanism) this.r.scene.remove(this.mechanism.group);
   }
@@ -1006,6 +1037,7 @@ export class WorldView {
     this.threats.dispose();
     this.stage?.dispose();
     this.bolts.dispose();
+    this.strands.dispose();
     this.fields.dispose();
     this.telegraphs.dispose();
     this.particles.dispose();

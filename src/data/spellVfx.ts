@@ -1,4 +1,5 @@
 import type { ElementId, ReactionId } from './elements';
+import { PALETTE, unionOf } from './harmony';
 
 /**
  * Spell VFX catalog (art bible §8.1). Visuals are composed from these specs by `render/spellVfx.ts`:
@@ -91,9 +92,9 @@ export const ELEMENT_VFX: Record<ElementId, ElementVfx> = {
     residue: { count: 3, speed: 0.3, life: 1.2, size: 0.24, gravity: 0.8, spread: 0.5, drag: 1.5, endSize: 0.05, hdr: 1.2 },
   },
   light: {
-    cast: { count: 4, speed: 0.6, life: 0.24, size: 0.3, drag: 4, endSize: 0.5, hdr: 1.3 },
-    trail: t('ribbon', 0.42, 1.4, 1.9, 1.2, 0, 0, 0),
-    impact: { count: 14, speed: 6, life: 0.38, size: 0.4, flat: 0.6, drag: 5, endSize: 0.6, hdr: 1.4 },
+    cast: { count: 5, speed: 2.4, life: 0.2, size: 0.2, drag: 4, endSize: 0.05, hdr: 1.2 },
+    trail: t('ribbon', 0.36, 0.8, 0.2, 1.1, 0, 0, 0),
+    impact: { count: 14, speed: 6, life: 0.34, size: 0.28, flat: 0.6, drag: 5, endSize: 0.06, hdr: 1.2 },
     residue: { count: 1, speed: 0, life: 0.9, size: 0.4, endSize: 1.1, hdr: 0.9 },
   },
   gravity: {
@@ -151,7 +152,8 @@ export const REACTION_VFX: Record<ReactionId, ReactionVfx> = {
   wildfire: { shape: 'flameRing', count: 40, life: 0.75, size: 0.24, hdr: 1.9, rings: 1, clearCenter: 0.8 },
   eclipse: { shape: 'rayHalo', count: 24, life: 0.7, size: 0.3, hdr: 1.2, rings: 1, clearCenter: 0.5 },
   hemorrhage: { shape: 'dropletFountain', count: 20, life: 0.6, size: 0.15, hdr: 1.8, rings: 0, clearCenter: 0 },
-  stormCore: { shape: 'stormSpiral', count: 36, life: 0.55, size: 0.15, hdr: 1.4, rings: 1, clearCenter: 0.2 },
+  // No ring: what it did is the lightning from one weighed-down foe to the next (`worldView.ts` strings it).
+  stormCore: { shape: 'stormSpiral', count: 22, life: 0.5, size: 0.13, hdr: 1.15, rings: 0, clearCenter: 0.2 },
   arcaneDetonation: { shape: 'runeGlyph', count: 24, life: 0.55, size: 0.16, hdr: 1.9, rings: 1, clearCenter: 0.45 },
 };
 
@@ -167,9 +169,9 @@ export const HIT_READS = {
   contactOffset: 0.9,
   /** Impact height above the ground (body middle). */
   impactHeight: 0.85,
-  /** Impact count multiplier for normal (non-crit) hits and for each half of a fused hit. */
+  /** Impact count multiplier for normal (non-crit) hits, and how many of the pieces are a pair's own. */
   normalScale: 0.7,
-  fusedScale: 0.6,
+  vestiges: 5,
 } as const;
 
 /** Cue of a synergy that did something (docs/specs/LOOM_2.md §3): one motion each, readable without its color. */
@@ -185,11 +187,11 @@ export interface SynergyVfx {
 }
 
 export const SYNERGY_VFX: Readonly<Record<string, SynergyVfx>> = {
-  'syn.briar_conduit': { motion: 'splinters', color: 0xc6d94a, count: 14, life: 0.5, size: 0.15, hdr: 1.8 },
-  'syn.gilded_blight': { motion: 'harvest', color: 0xe8c04a, count: 10, life: 0.5, size: 0.17, hdr: 1.6 },
-  'syn.nightfall_anchor': { motion: 'swallow', color: 0x9a6cf0, count: 18, life: 0.45, size: 0.2, hdr: 1.8 },
-  'syn.winter_briar': { motion: 'thorns', color: 0x8fe8cf, count: 26, life: 0.75, size: 0.24, hdr: 1.6 },
-  'syn.debt_current': { motion: 'return', color: 0xff3d5a, count: 14, life: 0.45, size: 0.18, hdr: 2 },
-  'syn.ashen_mirror': { motion: 'embers', color: 0xff7a2a, count: 16, life: 0.8, size: 0.14, hdr: 1.8 },
-  'syn.silent_command': { motion: 'rune', color: 0xb06bff, count: 0, life: 0.45, size: 0, hdr: 1.6 },
+  'syn.briar_conduit': { motion: 'splinters', color: unionOf('nature', 'lightning')!.bond, count: 14, life: 0.5, size: 0.15, hdr: 1.8 },
+  'syn.gilded_blight': { motion: 'harvest', color: unionOf('poison', 'light')!.bond, count: 10, life: 0.5, size: 0.17, hdr: 1.6 },
+  'syn.nightfall_anchor': { motion: 'swallow', color: unionOf('shadow', 'gravity')!.bond, count: 18, life: 0.45, size: 0.2, hdr: 1.8 },
+  'syn.winter_briar': { motion: 'thorns', color: unionOf('ice', 'nature')!.bond, count: 26, life: 0.75, size: 0.24, hdr: 1.6 },
+  'syn.debt_current': { motion: 'return', color: unionOf('blood', 'lightning')!.bond, count: 14, life: 0.45, size: 0.18, hdr: 2 },
+  'syn.ashen_mirror': { motion: 'embers', color: unionOf('fire', 'light')!.bond, count: 16, life: 0.8, size: 0.14, hdr: 1.8 },
+  'syn.silent_command': { motion: 'rune', color: PALETTE.arcane.main, count: 0, life: 0.45, size: 0, hdr: 1.6 },
 };

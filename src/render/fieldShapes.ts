@@ -1,4 +1,5 @@
 import { FIELD } from '../data/boltVfx';
+import { JOIN, KIN_UNIFORMS } from './unionShapes';
 import { defineIds, LETTER, NOISE, PLATES, REACH, WEAVES } from './blastShapes';
 
 /**
@@ -34,6 +35,8 @@ uniform float uBeat;          // 0 to 1 after each tick of damage, 1 at rest
 uniform float uPull;          // 1 when it drags what stands in it to the middle
 ${PLATES}
 ${LETTER}
+${KIN_UNIFORMS}
+${JOIN}
 ${REACH}
 void main() {
   float r = length( vP ), t = uTime;
@@ -137,6 +140,7 @@ void main() {
   }
   lay( paint( 0.32 + 0.3 * lobes ), border * ( uWeave == FLAME || uWeave == BUBBLE || uWeave == SPLASH || uWeave == SPROUT ? 0.35 : 0.3 ), 0.45 );
   lay( paint( 0.55 ), swell * 0.22, 0.15 );
+  join( m * 2.3, t * 0.8, 1.0 );
   // It goes away in patches, not all at once.
   float keep = smoothstep( 0.0, 0.25, uLeft * 1.25 - noise( vec3( m * 1.4, 11.0 ) ) );
   // The middle, where the foes stand, stays clearer than the edge.
@@ -149,6 +153,8 @@ ${COMMON}
 uniform float uArmed;         // 0 to 1 while it arms, 1 when it is ready
 uniform float uNet;           // 1 when it holds what it catches
 ${LETTER}
+${KIN_UNIFORMS}
+${JOIN}
 void main() {
   float r = length( vP ), t = uTime, a = atan( vP.y, vP.x ) + uSeed, s = TURN / 6.0;
   vec2 m = vP * uRadius;
@@ -174,6 +180,7 @@ void main() {
   lay( uEdge * 0.7, smoothstep( 1.0, 0.94, hx ) * 0.85, 0.9 );
   lay( paint( 0.45 + 0.3 * ready ), smoothstep( 0.14, 0.06, abs( hx - 0.92 ) ), 0.6 );
   lay( paint( 0.55 + 0.2 * ready ), letter( m / 0.36 * 0.8, hash( vec3( uSeed, 3.0, 1.0 ) ) ) * step( hx, 0.9 ), 0.5 );
+  join( m * 3.4, t * 0.8, 1.0 );
   lay( uBody, exp( -r * r * 9.0 ) * 0.05 * ready * ( 0.8 + 0.2 * sin( t * 3.0 ) ), 0.0 );
   gl_FragColor = vec4( color, cover ) * uOpen * uLeft;
 }`;

@@ -3,6 +3,7 @@ import { hdrFor } from '../data/artDirection';
 import { BLAST_VFX } from '../data/blastVfx';
 import { FIELD, MOTES } from '../data/boltVfx';
 import type { ElementId } from '../data/elements';
+import { lookOf } from '../data/harmony';
 import type { World } from '../sim/world';
 import { FIELD_FRAG, FIELD_VERT, TRAP_FRAG } from './fieldShapes';
 import { SHAPE, type ParticleSystem } from './particles';
@@ -42,7 +43,7 @@ export class FieldView {
     const own: Record<string, THREE.IUniform> = trap ? { uArmed: { value: 0 }, uNet: { value: 0 } } : { uBeat: { value: 1 }, uPull: { value: 0 }, uReach: { value: new Float32Array(DIRS) } };
     const m = new THREE.Mesh(this.plane, new THREE.ShaderMaterial({
       vertexShader: FIELD_VERT, fragmentShader: trap ? TRAP_FRAG : FIELD_FRAG,
-      uniforms: { uWeave: { value: 0 }, uSeed: { value: 0 }, uTime: { value: 0 }, uRadius: { value: 1 }, uOpen: { value: 0 }, uLeft: { value: 1 }, uHot: color(), uBody: color(), uEdge: color(), ...own },
+      uniforms: { uWeave: { value: 0 }, uSeed: { value: 0 }, uTime: { value: 0 }, uRadius: { value: 1 }, uOpen: { value: 0 }, uLeft: { value: 1 }, uHot: color(), uBody: color(), uEdge: color(), uKin: { value: 0 }, uKinColor: color(), uBond: color(), ...own },
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     })) as unknown as Sheet;
     // Floor: under every warning and every blow.
@@ -56,7 +57,7 @@ export class FieldView {
     return [this.make(false), this.make(true)];
   }
 
-  private sheet(pool: Sheet[], i: number, trap: boolean, id: number, element: ElementId | undefined): Sheet {
+  private sheet(pool: Sheet[], i: number, trap: boolean, id: number, els: readonly ElementId[]): Sheet {
     let m = pool[i];
     if (!m) { m = pool[i] = this.make(trap); this.group.add(m); }
     m.visible = true;
@@ -64,11 +65,16 @@ export class FieldView {
     if (m.userData.id !== id) {
       m.userData = { id, armTime: 0, tickTimer: 0, beat: 1, x: NaN, y: NaN, radius: 0 };
       u.uSeed.value = (id * 7.31) % 40;
-      const v = BLAST_VFX[element ?? 'raw'], hot = this.reduceFlashing ? FIELD.hdr.reduced : FIELD.hdr.hot;
-      u.uWeave.value = WEAVES.indexOf(v.weave);
+      const v = lookOf(els[els.length - 1], els[0]), hot = this.reduceFlashing ? FIELD.hdr.reduced : FIELD.hdr.hot;
+      u.uWeave.value = WEAVES.indexOf(BLAST_VFX[v.weave].weave);
       (u.uHot.value as THREE.Color).setHex(v.hot).multiplyScalar(hdrFor(v.hot, hot));
       (u.uBody.value as THREE.Color).setHex(v.body);
       (u.uEdge.value as THREE.Color).setHex(v.edge);
+      u.uKin.value = v.second ? WEAVES.indexOf(BLAST_VFX[v.second].weave) : 0;
+      if (v.second) {
+        (u.uKinColor.value as THREE.Color).setHex(v.kin!);
+        (u.uBond.value as THREE.Color).setHex(v.bond!).multiplyScalar(hdrFor(v.bond!, hot));
+      }
     }
     u.uTime.value = this.time;
     return m;
@@ -77,7 +83,7 @@ export class FieldView {
   update(dt: number, world: World): void {
     this.time += dt;
     for (let i = 0; i < world.areas.length; i++) {
-      const a = world.areas[i], el = a.elements[a.elements.length - 1], m = this.sheet(this.areas, i, false, a.id, el), s = m.userData, u = m.material.uniforms;
+      const a = world.areas[i], el = a.elements[a.elements.length - 1], m = this.sheet(this.areas, i, false, a.id, a.elements), s = m.userData, u = m.material.uniforms;
       m.position.set(a.x, 0.035 + i * 0.0015, a.y);
       m.scale.set(a.radius, 1, a.radius);
       if (!(Math.abs(a.x - s.x) < 0.1 && Math.abs(a.y - s.y) < 0.1 && Math.abs(a.radius - s.radius) < 0.1)) {
@@ -98,7 +104,7 @@ export class FieldView {
     }
     for (let i = world.areas.length; i < this.areas.length; i++) this.areas[i].visible = false;
     for (let i = 0; i < world.traps.length; i++) {
-      const t = world.traps[i], els = t.packet.elements, m = this.sheet(this.traps, i, true, t.id, els[els.length - 1]), s = m.userData, u = m.material.uniforms;
+      const t = world.traps[i], m = this.sheet(this.traps, i, true, t.id, t.packet.elements), s = m.userData, u = m.material.uniforms;
       if (!s.armTime) s.armTime = Math.max(0.001, t.armTime);
       m.position.set(t.x, 0.03 + i * 0.0005, t.y);
       m.scale.set(t.triggerRadius, 1, t.triggerRadius);

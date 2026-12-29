@@ -2,11 +2,22 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-29 — Spell art, colour harmony and unions (requests N and Q): the effects
+
+- One source for the colour of every element and of the 45 pairs a cast can hold: `src/data/harmony.ts`. Five files used to disagree. The last element of a cast leads in shape and main colour; the other lives inside it as grain, with a seam of the pair's own colour between them.
+- Blast, bolt, area, trap, lance, chain and impact all draw a pair as one thing (`src/render/unionShapes.ts`, `lookTexture.ts`, `strandShapes.ts`, `strandView.ts`). The lance was two white cylinders and the chain a one-pixel line; both are now made of their element.
+- The blast led with the *first* element while everything else led with the last. It now follows the rest. Drawing only: no damage, range, cooldown or random draw changed.
+- Storm Core strings lightning between the foes it holds instead of opening screen-wide white rings, and a reaction's name shows at most once in 0.7 s.
+- **Bug.** A frozen foe pushed by a blast kept its feet where they were and its legs stretched across the floor (KZS-098). `Walker.carry` moves the whole gait; the test failed first.
+- The brush that painted the 42 relics keeps only relics; the 64 sigil icons now come from Blender scenes (`art/blender/sigils/`).
+- **Gates.** Type check, 942 + 960 unit tests, 12 benchmarks, the build, render budget on Low and Medium, soak, keyboard, autopilot. Two timing tests failed while Blender was rendering on the same machine and passed alone. All 100 combinations of blast, bolt, area, lance and impact were looked at, and 8 pairs in real fights in six worlds.
+- Details: `docs/spell-art/AUDITORIA.md`, `docs/spell-art/HARMONY.md`.
+
 ## 2026-12-29 — World interaction: polish, safety and protocol (request L, phase 8)
 
 - `tests/world-safety.test.ts` walks whole floors with the hero's body: every room won, every object reachable and on free ground, every reward paid once, the way out open. 60 seeds per world in each run; 500 per world (2,500 floors) run once, clean. Three planted defects were all caught.
 - `e2e/world-protocol.mjs` plays the owner's 15-item protocol in the built game with real keys and mouse, and with a virtual gamepad, in the five worlds. All pass.
-- **Bugs it found.** The hero stopped dead on the corner of an obstacle grazed by 10 cm, in every room of the game (KZS-095). The path knot was born beside the chest and the cursed relics in the Wax Twins' room (KZS-096).
+- **Bugs it found.** The hero stopped dead on the corner of an obstacle grazed by 10 cm, in every room of the game (KZS-097). The path knot was born beside the chest and the cursed relics in the Wax Twins' room (KZS-096).
 - The key pressed on something that cannot be used during a fight now says why (`interactRefused`).
 - `e2e/sound-sheet.mjs` renders and measures the 49 sounds of the world. The wall's draft was inaudible (−49 dB) and mute in a floor's first seconds; both fixed. Blows, falling walls and doors now vary in pitch.
 - `e2e/reactive-tour.mjs --only fight` films a crowded fight; the Prison's loose threads were filmed too.

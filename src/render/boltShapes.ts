@@ -1,17 +1,17 @@
 import { BOLT } from '../data/boltVfx';
 import { defineIds, LETTER, NOISE, WEAVES } from './blastShapes';
+import { LOOK_READ, LOOK_VARYINGS } from './lookTexture';
+import { JOIN } from './unionShapes';
 
 /**
  * The player's shots, painted on one sheet each that lies along the flight and faces the camera (boltView.ts). All of them
- * are one instanced draw: `vLook` picks the matter of the head and of the tail. Units are collision radii, +x is forward.
+ * are one instanced draw: `vLook` holds the matter and the one that lives inside it, and the colors of the pair come with them. Units are collision radii, +x is forward.
  * Premultiplied color: `rgb` is added, `a` covers what is behind.
  */
-const N = WEAVES.length;
-
 export const BOLT_VERT = /* glsl */ `
 attribute vec3 aAt;           // x, height, z
 attribute vec4 aFlight;       // cos and sin of the heading, curl of the path (1/m), length of the tail (m)
-attribute vec4 aLook;         // build, matter of the head, matter of the tail, seed
+attribute vec4 aLook;         // build, matter, second matter (0: none), seed
 attribute vec4 aState;        // radius (m), way flown in radii, end (0 flying, then 0 to 1), fade
 varying vec2 vQ;
 varying float vTail;
@@ -21,6 +21,8 @@ varying float vFade;
 varying float vSeed;
 varying float vFloor;
 flat varying ivec3 vLook;
+${LOOK_VARYINGS}
+${LOOK_READ}
 void main() {
   vec3 dir = vec3( aFlight.x, 0.0, aFlight.y ), side = vec3( -aFlight.y, 0.0, aFlight.x );
   vec3 eye = vec3( viewMatrix[ 0 ][ 2 ], viewMatrix[ 1 ][ 2 ], viewMatrix[ 2 ][ 2 ] );
@@ -28,6 +30,7 @@ void main() {
   vRun = aState.y; vEnd = aState.z; vFade = aState.w; vSeed = aLook.w;
   vTail = max( 0.001, aFlight.w / r );
   vLook = ivec3( aLook.xyz + 0.5 );
+  readLook( vLook.y, vLook.z );
   vFloor = position.z;
   vec3 p;
   if ( position.z > 0.5 ) {
@@ -59,9 +62,10 @@ varying float vFloor;
 flat varying ivec3 vLook;
 uniform float uTime;
 uniform float uJump;          // how often a spark finds a new way (per second)
-uniform vec3 uHot[ ${N} ];
-uniform vec3 uBody[ ${N} ];
-uniform vec3 uEdge[ ${N} ];
+${LOOK_VARYINGS}
+#define KIN vLook.z
+#define KIN_COLOR vKin
+#define BOND_COLOR vBond
 #define uSeed vSeed
 #define HEAVY 1
 #define BLADE 2
@@ -72,12 +76,13 @@ ${LETTER}
 vec3 color = vec3( 0.0 );
 float cover = 0.0;
 int matter = 0;
-vec3 paint( float heat ) { return mix( mix( uEdge[ matter ], uBody[ matter ], smoothstep( 0.12, 0.3, heat ) ), uHot[ matter ], smoothstep( 0.55, 0.78, heat ) ); }
+vec3 paint( float heat ) { return mix( mix( vEdge, vBody, smoothstep( 0.12, 0.3, heat ) ), vHot, smoothstep( 0.55, 0.78, heat ) ); }
 void lay( vec3 c, float a, float dark ) { color = mix( color, c, a ); cover = max( cover, a * dark ); }
+${JOIN}
 mat2 rot( float a ) { float c = cos( a ), s = sin( a ); return mat2( c, -s, s, c ); }
 float leaf( vec2 p, float l, float w ) { float k = clamp( p.x / l, 0.0, 1.0 ); return w * pow( 4.0 * k * ( 1.0 - k ), 0.7 ) * ( 1.0 - 0.35 * k ) * step( 0.0, p.x ) * step( p.x, l ) - abs( p.y ); }
 
-/** What the matter leaves behind: b runs from 0 at the head to 1 at the end. Pieces that stay in the air use the way flown. */
+/** What the shot leaves behind: b runs from 0 at the head to 1 at the end. Pieces that stay in the air use the way flown. */
 void tail( vec2 q ) {
   if ( q.x > 0.2 ) return;
   float b = clamp( -q.x / vTail, 0.0, 1.0 ), still = q.x + vRun, t = uTime, thin = 1.0 - b;
@@ -128,7 +133,7 @@ void tail( vec2 q ) {
     float n = noise( vec3( q.x * 0.7 + t * 5.0, q.y * 1.3, t ) );
     float y = abs( q.y + sin( q.x * 0.8 + t * 5.0 + vSeed ) * 0.3 * b ), w = mix( 0.95, 0.5, b );
     float veil = smoothstep( 0.0, 0.2, 1.0 - y / w - b * 0.35 + ( n - 0.55 ) * ( 0.4 + 1.4 * b ) );
-    lay( mix( uEdge[ matter ], uBody[ matter ], 0.25 + 0.5 * n * thin ), veil * mouth, 0.75 );
+    lay( mix( vEdge, vBody, 0.25 + 0.5 * n * thin ), veil * mouth, 0.75 );
     lay( paint( 0.6 ), smoothstep( 0.12, 0.02, abs( y - w * 0.82 * thin ) ) * mouth * thin * 0.8, 0.4 );
   } else if ( matter == RAY ) {
     float row = floor( q.y * 4.0 ), h = hash( vec3( row, vSeed, 3.0 ) );
@@ -161,23 +166,23 @@ void head( vec2 q ) {
   } else if ( matter == FLAME ) {
     n = noise( vec3( q.x * 1.6 + t * 8.0, q.y * 2.2, t * 2.0 ) );
     float d = length( vec2( q.x > 0.0 ? q.x : q.x * 0.6, q.y ) ) + ( n - 0.5 ) * 0.35;
-    lay( paint( 1.15 - d * 1.05 ), smoothstep( 1.08, 0.98, d ), 0.85 );
+    lay( paint( 1.05 - d * 1.05 ), smoothstep( 1.08, 0.98, d ), 0.85 );
   } else if ( matter == CRYSTAL ) {
     float w = q.x > 0.1 ? ( 1.9 - q.x ) * 0.55 : ( q.x + 1.35 ) * 0.68, d = abs( q.y ) - max( 0.0, w );
     float ridge = q.y - 0.22 * ( q.x > 0.1 ? 1.0 - ( q.x - 0.1 ) / 1.8 : ( q.x + 1.35 ) / 1.45 );
     float tone = ridge > 0.0 ? 0.42 : ( q.x > 0.1 ? 0.62 : 0.24 );
     lay( paint( tone ), smoothstep( 0.03, -0.03, d ), 0.85 );
     lay( paint( 1.0 ), smoothstep( 0.09, 0.03, min( abs( ridge ), abs( q.x - 0.1 - q.y * 0.2 ) * 1.3 ) ) * step( d, 0.0 ) * 0.85, 0.6 );
-    lay( paint( 0.8 ), smoothstep( 0.1, 0.03, abs( d + 0.04 ) ), 0.6 );
+    lay( paint( 0.66 ), smoothstep( 0.1, 0.03, abs( d + 0.04 ) ), 0.6 );
   } else if ( matter == BRANCH ) {
     float jump = floor( t * uJump ), a = atan( q.y, q.x );
     float spike = 0.5 + 0.75 * hash( vec3( floor( ( a / TURN + 0.5 ) * 7.0 ), jump, vSeed ) ), cell = abs( fract( ( a / TURN + 0.5 ) * 7.0 ) - 0.5 ) * 2.0;
     float d = r / mix( spike * 1.25, 0.42, smoothstep( 0.0, 0.85, cell ) );
     lay( paint( 0.2 ), smoothstep( 1.35, 0.9, d ) * 0.6, 0.55 );
-    lay( paint( 1.1 - 0.5 * d ), smoothstep( 1.0, 0.8, d ), 0.6 );
+    lay( paint( 1.05 - 0.85 * d ), smoothstep( 1.0, 0.8, d ), 0.7 );
   } else if ( matter == BUBBLE ) {
     float a = atan( q.y, q.x ), d = r + 0.1 * sin( a * 3.0 + t * 11.0 + vSeed ) + 0.07 * sin( a * 2.0 - t * 7.0 );
-    lay( paint( 0.42 - 0.2 * d + 0.16 * smoothstep( 0.6, 0.95, d ) ), smoothstep( 1.02, 0.95, d ), 0.85 );
+    lay( paint( 0.36 - 0.24 * d * d - 0.1 * q.y + 0.1 * smoothstep( 0.86, 0.95, d ) ), smoothstep( 1.02, 0.95, d ), 0.85 );
     for ( int k = 0; k < 3; k++ ) {
       float f = float( k ), s = 0.2 + 0.09 * f;
       float l = length( q - vec2( cos( t * 3.0 + f * 2.1 ), sin( t * 4.0 + f * 2.6 ) ) * 0.45 ) / s;
@@ -191,14 +196,14 @@ void head( vec2 q ) {
     lay( paint( 1.0 ), letter( q * 0.72, hash( vec3( vSeed, 3.0, 1.0 ) ) ), 0.7 );
   } else if ( matter == HOLLOW ) {
     n = noise( vec3( q * 1.8 + vec2( t * 3.0, 0.0 ), t ) );
-    lay( mix( uEdge[ matter ], uBody[ matter ], 0.3 + 0.4 * n ), smoothstep( 1.0, 0.9, r + ( n - 0.5 ) * 0.25 ), 0.85 );
+    lay( mix( vEdge, vBody, 0.3 + 0.4 * n ), smoothstep( 1.0, 0.9, r + ( n - 0.5 ) * 0.25 ), 0.85 );
     float moon = smoothstep( 1.04, 0.97, r ) * smoothstep( 0.9, 1.0, length( q + vec2( 0.42, 0.0 ) ) );
     lay( paint( 0.55 + 0.45 * smoothstep( 0.2, 0.9, q.x ) ), moon, 0.7 );
   } else if ( matter == RAY ) {
     float d = abs( q.y ) / 0.62 + abs( q.x - 0.2 ) / 1.75, star = abs( q.x ) / 0.2 + abs( q.y ) / 1.5;
     lay( paint( 0.3 ), smoothstep( 1.05, 0.7, r ) * 0.55, 0.35 );
     lay( paint( 0.6 ), smoothstep( 1.0, 0.8, star ) * 0.8, 0.35 );
-    lay( paint( 1.15 - 0.6 * d ), smoothstep( 1.0, 0.9, d ), 0.55 );
+    lay( paint( 1.0 - 0.95 * d ), smoothstep( 1.0, 0.9, d ), 0.7 );
   } else if ( matter == COIL ) {
     float a = atan( q.y, q.x );
     lay( paint( 0.12 + 0.2 * noise( vec3( q * 3.0, 2.0 ) ) + 0.12 * step( 0.25, q.y + q.x * 0.4 ) ), smoothstep( 0.86, 0.8, r + 0.05 * sin( a * 5.0 + vSeed ) ), 0.95 );
@@ -210,7 +215,7 @@ void head( vec2 q ) {
   } else if ( matter == SPLASH ) {
     float w = q.x > 0.0 ? sqrt( max( 0.0, 1.0 - q.x * q.x ) ) : pow( clamp( 1.0 + q.x / 2.0, 0.0, 1.0 ), 1.4 );
     float d = abs( q.y + sin( q.x * 2.4 + t * 12.0 ) * 0.1 * max( 0.0, -q.x ) ) - w * 0.96;
-    lay( paint( 0.3 + 0.22 * smoothstep( 0.0, -0.8, d ) ), smoothstep( 0.03, -0.03, d ), 0.9 );
+    lay( paint( 0.13 + 0.17 * smoothstep( 0.0, -0.75, d ) + 0.1 * q.y ), smoothstep( 0.03, -0.03, d ), 0.9 );
     lay( paint( 0.95 ), smoothstep( 0.17, 0.08, length( ( q - vec2( 0.3, 0.42 ) ) * vec2( 0.55, 1.2 ) ) ), 0.5 );
   } else {
     // Two leaves around a seed, tumbling: they are seen flat, then almost from the side.
@@ -219,7 +224,7 @@ void head( vec2 q ) {
       float s = k == 0 ? 1.0 : -1.0;
       vec2 p = rot( -s * ( 0.35 + 0.25 * turn ) ) * ( q + vec2( 1.05, 0.0 ) );
       float f = leaf( p, 2.35, 0.78 * ( 0.55 + 0.45 * abs( turn * 0.5 + s * 0.5 ) ) );
-      lay( paint( 0.36 + ( p.y * s > 0.0 ? 0.16 : 0.0 ) ), smoothstep( 0.0, 0.04, f ), 0.9 );
+      lay( paint( 0.18 + ( p.y * s > 0.0 ? 0.2 : 0.0 ) + 0.1 * smoothstep( 0.0, 1.6, p.x ) ), smoothstep( 0.0, 0.04, f ), 0.9 );
       lay( paint( 0.75 ), smoothstep( 0.07, 0.02, abs( p.y ) ) * step( 0.02, f ), 0.6 );
     }
     lay( paint( 0.9 ), smoothstep( 0.34, 0.24, length( q ) ), 0.8 );
@@ -280,7 +285,7 @@ void ending( vec2 q, float k ) {
   } else if ( matter == COIL ) {
     float in_ = 0.95 - 0.8 * out_, arm = fract( ( a + r * 5.0 ) / TURN * 4.0 + uTime * 2.0 );
     lay( paint( 0.36 + 0.4 * noise( vec3( q * 5.0, 2.0 ) ) ), smoothstep( 0.12, 0.03, abs( arm - 0.5 ) * ( 0.3 + r ) ) * smoothstep( in_, in_ - 0.35 * h, r ) * smoothstep( 0.0, 0.3, left ), 0.45 );
-    lay( uEdge[ matter ], smoothstep( 0.2, 0.05, r ) * left, 0.9 );
+    lay( vEdge, smoothstep( 0.2, 0.05, r ) * left, 0.9 );
   } else {
     // Threads whip out and curl; rays run straight.
     float y = matter == RAY ? 0.0 : sin( p.x * 6.0 - k * 7.0 + h * 6.0 ) * 0.09 * smoothstep( 0.1, 0.6, p.x );
@@ -288,7 +293,7 @@ void ending( vec2 q, float k ) {
     lay( paint( 0.95 - 0.5 * k - 0.3 * p.x ), smoothstep( w + 0.012, w - 0.004, abs( p.y - y ) ) * step( from, p.x ) * step( p.x, far ), 0.4 );
   }
   // The knot of the blow, only for the first instant.
-  lay( uHot[ matter ], smoothstep( 0.26, 0.08, r ) * smoothstep( 0.22, 0.0, k ) * 0.9, 0.5 );
+  lay( vHot, smoothstep( 0.26, 0.08, r ) * smoothstep( 0.22, 0.0, k ) * 0.9, 0.5 );
 }
 
 void main() {
@@ -296,19 +301,17 @@ void main() {
   if ( vFloor > 0.5 ) {
     float d = 1.0 - min( 1.0, length( vQ ) ), on = d * d * ( vEnd > 0.0 ? ( 1.0 - vEnd ) * 1.3 : 1.0 ) * vFade;
     if ( on < 0.01 ) discard;
-    gl_FragColor = vec4( uBody[ matter ] * on * 0.2, 0.0 );
+    gl_FragColor = vec4( vBody * on * 0.2, 0.0 );
   } else {
-    if ( vEnd > 0.0 ) ending( vQ, vEnd );
+    if ( vEnd > 0.0 ) { ending( vQ, vEnd ); join( vQ * 4.0, uTime, 1.0 ); }
     else {
-      matter = vLook.z;
       tail( vQ );
-      matter = vLook.y;
       vec2 q = vQ;
       if ( vLook.x == BLADE ) blade( rot( uTime * 19.0 + vSeed ) * q );
       else if ( vLook.x == ORBIT ) blade( q * 1.05 );
       else {
         float glow = exp( -dot( q, q ) * 0.75 ) * 0.22;
-        color += uBody[ matter ] * glow * ( 1.0 - cover );
+        color += vBody * glow * ( 1.0 - cover );
         head( q );
         if ( vLook.x == HEAVY ) {
           // What a heavy thing pushes: a bow of pressed air, torn at the ends.
@@ -318,6 +321,8 @@ void main() {
         }
       }
     }
+    // It streams back along the shot.
+    if ( vEnd <= 0.0 ) join( vQ * vec2( 1.15, 1.5 ) + vec2( uTime * 5.0 + vSeed, vSeed ), uTime, 1.0 );
     if ( cover < 0.01 && color.r + color.g + color.b < 0.01 ) discard;
     gl_FragColor = vec4( color, cover ) * vFade;
   }

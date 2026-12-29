@@ -14,6 +14,9 @@ export class Walker {
   private readonly restX: Float64Array;
   private readonly restZ: Float64Array;
   private fresh = true;
+  /** Where the body was last. */
+  private bodyX = 0;
+  private bodyZ = 0;
   /** Mean way from the body's middle to a foot: what a turn asks of them. */
   readonly span: number;
 
@@ -37,6 +40,17 @@ export class Walker {
       if (this.fresh || Math.hypot(f.x - this.restX[i], f.z - this.restZ[i]) > 3) { f.x = f.fromX = this.restX[i]; f.z = f.fromZ = this.restZ[i]; f.y = 0; f.air = false; }
     }
     this.fresh = false;
+    this.bodyX = x;
+    this.bodyZ = z;
+  }
+
+  /** The feet go with the body as they are (it is a block of ice, and something pushed it). */
+  carry(x: number, z: number): void {
+    if (this.fresh) return;
+    const dx = x - this.bodyX, dz = z - this.bodyZ;
+    for (const f of this.feet) { f.x += dx; f.z += dz; f.fromX += dx; f.fromZ += dz; }
+    this.bodyX = x;
+    this.bodyZ = z;
   }
 
   /** Whether a body that stands still has a foot to put right. */

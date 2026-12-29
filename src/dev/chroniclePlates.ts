@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { BRUSH } from './sigilPaint';
+import { BRUSH } from './brush';
 import { PLATES, type PlateScene } from './chronicleScenes';
 
 /**

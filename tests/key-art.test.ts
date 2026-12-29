@@ -1,19 +1,25 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SEAMS } from '../src/data/hearth';
 import { RELICS } from '../src/data/relics';
 import { SIGILS } from '../src/data/sigils';
 import { BIOME_SCENES } from '../src/dev/biomeScenes';
 import { RELIC_SCENES } from '../src/dev/relicScenes';
-import { SIGIL_SCENES } from '../src/dev/sigilScenes';
 import { keyArtUrl, relicArtUrl, sigilArtUrl } from '../src/ui/art';
 
 const kb = (url: string) => statSync(`public/${url}`).size / 1024;
 
+/** The Blender scenes of the sigils: id → the function that builds it, read from the scripts' own tables. */
+const sigilScenes = (): [string, string][] => ['deliveries', 'tools', 'elements', 'fusions'].flatMap((file) => {
+  const table = readFileSync(`art/blender/sigils/${file}.py`, 'utf8').split(/^SCENES = /m)[1];
+  return [...table.matchAll(/'([\w.]+)': \(?(\w+)/g)].map((m): [string, string] => [`sigil.${file === 'fusions' ? 'fusion.' : ''}${m[1]}`, `${file}.${m[2]}`]);
+});
+
 describe('Painted art', () => {
   it('every sigil has its own scene and a painting of at most 60 KB', () => {
-    expect(Object.keys(SIGIL_SCENES).sort()).toEqual(SIGILS.map((s) => s.id).sort());
-    expect(new Set(Object.values(SIGIL_SCENES).map((s) => s.body)).size).toBe(SIGILS.length);
+    const scenes = sigilScenes();
+    expect(scenes.map(([id]) => id).sort()).toEqual(SIGILS.map((s) => s.id).sort());
+    expect(new Set(scenes.map(([, make]) => make)).size).toBe(SIGILS.length);
     for (const s of SIGILS) {
       expect(existsSync(`public/${sigilArtUrl(s.id)}`), s.id).toBe(true);
       expect(kb(sigilArtUrl(s.id)), s.id).toBeLessThan(60);

@@ -3,7 +3,7 @@ import type { AudioEngine, MusicState } from '../audio/audio';
 import type { Unsubscribe } from '../core/events';
 import type { AttackKind } from '../data/enemies';
 import { matterOf, THREAT_BURST_FROM } from '../data/threatVfx';
-import { BLAST_VFX } from '../data/blastVfx';
+import { leadOf } from '../sim/deliveries';
 import { RARITIES, getSigil } from '../data/sigils';
 import { getRelic } from '../data/relics';
 import type { World } from '../sim/world';
@@ -61,7 +61,7 @@ export class AudioBinder {
       ev.on('loomRecharge', (e) => {
         // Only while the button is held: the same moment the floor shows the blast gathering.
         const blast = world.castHeld ? world.run.compiled.casts[0]?.nodes.find((n) => n.kind === 'explosion') : undefined;
-        if (blast && BLAST_VFX[blast.elements[0] ?? 'raw']) a.gather(e.duration, blast.elements[0] ?? null);
+        if (blast) a.gather(e.duration, leadOf(blast.elements));
       }),
       ev.on('reaction', (e) => a.reaction(e.id)),
       ev.on('synergy', (e) => a.synergy(e.id)),

@@ -64,6 +64,11 @@ const SCENES = {
   sovereign: { biome: 'prison_heart', boss: true, want: 'swipe' },
 };
 const ONLY = arg('only', Object.keys(SCENES).join(',')).split(',');
+// Any pair in any world: `mix-ice-fire-rune_burst-abyssal_catacombs` (the second element leads).
+for (const id of ONLY) {
+  const [, a, b, cast, biome] = /^mix-(\w+)-(\w+)-(\w+)-(\w+)$/.exec(id) ?? [];
+  if (cast) SCENES[id] = { loom: [`element.${a}`, `element.${b}`, cast], foes: /bolt|orb|blade/.test(cast) ? FAR : FOES, aim: /bolt|orb|blade/.test(cast) ? 7 : 4.4, on: { rune_burst: 'explosion', prism_lance: 'beam', arc_chain: 'chainArc' }[cast] ?? 'cast', biome };
+}
 mkdirSync(OUT, { recursive: true });
 
 const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock', '--outDir', path.resolve(arg('dist', path.join(root, 'dist')))], { cwd: root, stdio: 'ignore' });

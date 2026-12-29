@@ -468,11 +468,11 @@ Written before the code from the Phase 7 audit, then corrected to what was built
 
 Owner's request of 2026-12-22: the seam and results images and the sigil pictures looked bland; they should impress.
 
-- **Sigils.** Each of the 64 sigils has its own painted scene showing what the spell does (a black hole for Gravity Well, a prism splitting light for Prism Lance). One subject, one dominant hue, a dark cold backdrop, a near-white core. It must still read at HUD size.
+- **Sigils.** Each of the 64 sigils is a real object of a dark workshop (a chain, an hourglass, a bone whistle), lit by one warm or cold lamp in front of dim smoke; the magic in it is a detail, not a glow around it. One subject, one silhouette no other sigil has, no neon outline, no starry sky. It must still read at HUD size. Element colors come from `src/data/harmony.ts` (`docs/spell-art/HARMONY.md`).
 - **Relics.** A relic is an object, a sigil is an event: each of the 42 relics is a lit 3D object (gold, steel, iron, bone, leather, wood, crystal) on a dark stage in its own hue, so the two never read alike. Pieces of a set share a palette. The object stays in the middle three quarters of the height, because cards crop the rest.
 - **Key art.** Each biome has a 1600×900 painting: its guardian, painted as a rim-lit figure, on the right, its architecture, one light source, and a dark left third for the text. It fills the seam and results screens.
 - **Where:** choice cards, the Loom, HUD, tooltips, Fusion Loom, collection, seams, results. Rarity keeps its frame, letter and label.
-- **Cost:** images only, made offline (`node e2e/key-art.mjs sigils|relics|biomes`). Limits, tested in `tests/key-art.test.ts`: 60 KB per sigil or relic, 250 KB per key art. If an image fails to load, the vector icon or plain panel stays.
+- **Cost:** images only, made offline (`art/blender/paint_sigils.py` for sigils, `node e2e/key-art.mjs relics|biomes`). Limits, tested in `tests/key-art.test.ts`: 60 KB per sigil or relic, 250 KB per key art. If an image fails to load, the vector icon or plain panel stays.
 - **Motion:** slow settling and drifting light only; none under reduced motion.
 
 ## 11. Photosensitivity

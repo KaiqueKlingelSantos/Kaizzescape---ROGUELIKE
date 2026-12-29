@@ -1,4 +1,5 @@
 import type { BlastWeave } from '../data/blastVfx';
+import { JOIN, KIN_UNIFORMS } from './unionShapes';
 
 /**
  * What each element's thread looks like when it bursts (docs/combat-overhaul/COMBAT_ART_DIRECTION.md): the drawing half of
@@ -100,6 +101,8 @@ ${PAINT}
 vec3 color = vec3( 0.0 );
 float cover = 0.0;
 void lay( vec3 c, float a, float dark ) { color = mix( color, c, a ); cover = max( cover, a * dark ); }
+${KIN_UNIFORMS}
+${JOIN}
 /** Raw Weave and fire: a torn front, then fallen threads or a burning floor and its scorch. */
 void weaveFloor( float r, vec2 d ) {
   // The front: lobes of different lengths, torn behind, darker where it lifts the floor.
@@ -333,6 +336,8 @@ void main() {
   else if ( uWeave == COIL ) coilFloor( r, ang );
   else if ( uWeave == SPLASH ) splashFloor( r, d, ang );
   else sproutFloor( r, ang );
+  // Thin things take it whole, a branch or a ray at a time.
+  join( vP * ( uWeave == BRANCH || uWeave == RAY ? 2.6 : 5.0 ), uTime, smoothstep( 0.0, 0.25, uMark ) );
   float inside = smoothstep( stop, stop - 0.02, r );
   if ( inside * max( cover, color.r + color.g + color.b ) < 0.004 ) discard;
   gl_FragColor = vec4( color * inside, cover * inside );
@@ -395,8 +400,12 @@ varying float vTall;
 uniform float uTorn;          // 0 whole, 1 gone
 ${COMMON}
 ${PAINT}
+vec3 color = vec3( 0.0 );
+float cover = 0.0;
+${KIN_UNIFORMS}
+${JOIN}
 /** One standing piece of the crown: x runs across it (-0.5 to 0.5), h and g are its own two numbers. */
-void piece( float x, float h, float g, out float heat, out float cover ) {
+void piece( float x, float h, float g, out float heat ) {
   float v = vUp;
   heat = 0.0;
   cover = 0.0;
@@ -478,7 +487,7 @@ void piece( float x, float h, float g, out float heat, out float cover ) {
   }
 }
 void main() {
-  float heat, cover;
+  float heat;
   if ( uWeave == FLAME ) {
     // Tongues: noise that climbs, cut higher and higher, so each one narrows to a tip and lets go.
     float wide = vRing > 0.5 ? 3.4 : 5.2, climb = 1.7;
@@ -507,8 +516,10 @@ void main() {
     float n = vRing > 0.5 ? 5.0 : ( uWeave == RUNE ? 18.0 : 12.0 );
     float a = mod( atan( vDir.y, vDir.x ) / TURN * n + n, n ), cell = floor( mod( a + 0.01, n ) ), x = a - cell - 0.5;
     float h = hash( vec3( cell, uSeed, 5.0 + vRing ) ), g = hash( vec3( cell, uSeed, 11.0 + vRing ) );
-    piece( x, h, g, heat, cover );
+    piece( x, h, g, heat );
   }
-  gl_FragColor = vec4( paint( heat ) * cover * ( 0.75 + 0.35 * heat ), cover );
+  color = paint( heat ) * cover * ( 0.75 + 0.35 * heat );
+  join( vec2( atan( vDir.y, vDir.x ) * 3.2, vUp * 3.4 ), uTime, 1.0 );
+  gl_FragColor = vec4( color, cover );
 }`;
 

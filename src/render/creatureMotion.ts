@@ -129,6 +129,7 @@ export class CreatureMotion {
 
   update(dt: number, i: MotionInput): void {
     this.scale = i.scale;
+    if (i.frozen) this.walker?.carry(i.x, i.z);
     if (i.frozen || dt <= 0) return;
     const g = this.gait, speed = Math.hypot(i.vx, i.vz), still = speed < STILL;
     this.time += dt;

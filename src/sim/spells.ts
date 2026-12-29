@@ -1,5 +1,6 @@
 import { ELEMENTS } from '../data/elements';
 import { LOOM } from '../data/balance';
+import { PALETTE } from '../data/harmony';
 import { makePacket } from '../combat/damage';
 import type { CastNode, CompiledCast } from '../magic/compiler';
 import { castBeam, castChain, explode, scheduleDetonation, shotScale, spawnArea, spawnOrbitals, spawnSummon, spawnTrap } from './deliveries';
@@ -9,7 +10,7 @@ import type { World } from './world';
 import { length } from '../core/math';
 
 /** Neutral Weave color used when a cast carries no element. */
-export const RAW_WEAVE_COLOR = 0x8ccfff;
+export const RAW_WEAVE_COLOR = PALETTE.raw.main;
 
 export function nodeColor(node: CastNode): number {
   return node.elements.length ? ELEMENTS[node.elements[node.elements.length - 1]].color : RAW_WEAVE_COLOR;
@@ -122,7 +123,7 @@ export function spawnNode(world: World, node: CastNode, ox: number, oy: number, 
         const x = target.x + Math.cos(a) * ring;
         const y = target.y + Math.sin(a) * ring;
         if (world.map.solidAt(x, y)) continue;
-        explode(world, x, y, stats.radius * mods.areaMul, { ...packet, knockback: 5 }, color, { root: node.effects.rootOnBlast, splits: mods.splits, element: node.elements[0] ?? null });
+        explode(world, x, y, stats.radius * mods.areaMul, { ...packet, knockback: 5 }, color, { root: node.effects.rootOnBlast, splits: mods.splits });
         if (mods.detonate) scheduleDetonation(world, x, y, packet, color, mods.areaMul);
       }
       break;

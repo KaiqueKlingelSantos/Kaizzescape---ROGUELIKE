@@ -17,7 +17,6 @@ import { length } from '../core/math';
 export interface ExplodeOptions {
   root?: boolean;
   splits?: number;
-  element?: ElementId | null;
   /** Hits every team (enemy exploders hurt their allies too). */
   hitsAll?: boolean;
   /** The enemy (definition id) that blows up, for its look and sound. */
@@ -30,9 +29,13 @@ const SUMMON_RANGE = 9.5;
 /** Key of an orbital's last object hit in `lastHit` (actor ids start at 1). */
 const PROP_HIT = 0;
 
+/** The last element woven in leads: it names the hit, gives the magic its shape, and the other one lives inside it. */
+export const leadOf = (els: readonly ElementId[]): ElementId | null => els[els.length - 1] ?? null;
+export const secondOf = (els: readonly ElementId[]): ElementId | null => (els.length > 1 && els[0] !== els[els.length - 1] ? els[0] : null);
+
 export function explode(world: World, x: number, y: number, radius: number, packet: DamagePacket, color: number, opts: ExplodeOptions = {}): void {
   const enemyCaused = packet.sourceTeam === TEAM_ENEMY;
-  world.events.emit('explosion', { x, y, radius, color, element: opts.element ?? packet.elements[0] ?? null, enemy: enemyCaused, by: opts.by });
+  world.events.emit('explosion', { x, y, radius, color, element: leadOf(packet.elements), element2: secondOf(packet.elements), enemy: enemyCaused, by: opts.by });
   if (!enemyCaused) world.events.emit('shake', { trauma: Math.min(0.3, 0.06 + radius * 0.04) });
   if (packet.weave?.swallowShots) swallowShots(world, x, y, radius);
   const targets = opts.hitsAll
@@ -111,7 +114,7 @@ export function castBeam(
     if (hitX || !hitY) dx = -dx;
     if (hitY || !hitX) dy = -dy;
   }
-  world.events.emit('beam', { segments, color, width });
+  world.events.emit('beam', { segments, elements: packet.elements, width });
   if (packet.weave && packet.weave.emberLine > 0) leaveLines(world, segments, packet, packet.weave.emberLine);
   if (detonate) {
     const last = segments[segments.length - 1];
@@ -133,7 +136,7 @@ export function castChain(
     .filter(({ e, d }) => ((e.x - ox) * dx + (e.y - oy) * dy) / (d || 1) >= cone)
     .sort((a, b) => a.d - b.d);
   if (candidates.length === 0) {
-    world.events.emit('chainArc', { points: [{ x: ox, y: oy }, { x: ox + dx * 2.5, y: oy + dy * 2.5 }], color });
+    world.events.emit('chainArc', { points: [{ x: ox, y: oy }, { x: ox + dx * 2.5, y: oy + dy * 2.5 }], elements: packet.elements });
     const free = rayFreeDistance(world.map, ox, oy, dx, dy, 2.5);
     hitPropsSegment(world, ox, oy, ox + dx * free, oy + dy * free, 0.3, packet.amount, packet.elements);
     touchGroundLine(world, ox, oy, ox + dx * free, oy + dy * free, packet.elements);
@@ -165,7 +168,7 @@ export function castChain(
     }
     extraFoes += hit.size - 1;
     last = current;
-    world.events.emit('chainArc', { points, color });
+    world.events.emit('chainArc', { points, elements: packet.elements });
     if (node.mods.detonate) scheduleDetonation(world, current.x, current.y, packet, color, node.mods.areaMul);
   }
   if (node.effects.returnMana > 0) returnCurrent(world, last, extraFoes, node.effects.returnMana);

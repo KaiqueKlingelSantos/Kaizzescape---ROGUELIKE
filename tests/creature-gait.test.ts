@@ -43,6 +43,16 @@ function feet(b: Beast): THREE.Vector3[] {
 }
 
 describe('creatures with legs', () => {
+  it('a frozen one is one block: pushed across the floor, its feet go with it', () => {
+    for (const s of LEGGED) {
+      const b = make(s);
+      go(b, 1, 0, defOf(s).speed);
+      const apart = feet(b).map((f) => [f.x - b.in.x, f.z - b.in.z]);
+      go(b, 0.5, 6, -3, undefined, { frozen: true });
+      feet(b).forEach((f, i) => { expect(Math.hypot(f.x - b.in.x - apart[i][0], f.z - b.in.z - apart[i][1]), `${s} ${i}`).toBeLessThan(0.02); });
+    }
+  });
+
   it('hold a foot that carries weight', () => {
     for (const s of LEGGED) {
       const v = defOf(s).speed;

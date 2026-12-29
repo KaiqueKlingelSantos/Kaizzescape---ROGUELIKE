@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { hdrFor } from '../data/artDirection';
-import { BLAST, BLAST_VFX, type BlastVfx, type Debris } from '../data/blastVfx';
+import { BLAST, BLAST_VFX, vestigeOf, type BlastVfx, type Debris } from '../data/blastVfx';
+import { lookOf, PALETTE, type Look } from '../data/harmony';
 import { ELEMENTS, type ElementId } from '../data/elements';
 import { shelteredReach } from '../sim/motion';
 import type { World } from '../sim/world';
@@ -63,6 +64,8 @@ interface Blast {
   crown: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   shared: Record<string, THREE.IUniform>;
   vfx: BlastVfx<string> | null;
+  /** The colors of the cast, where they are not simply those of the material. */
+  look: Look | null;
   t: number;
   radius: number;
 }
@@ -98,6 +101,7 @@ export class BlastView {
     const shared: Record<string, THREE.IUniform> = {
       uFront: { value: 0 }, uSeed: { value: 0 }, uTime: { value: 0 }, uReach: { value: new Float32Array(REACH_DIRS) }, uWeave: { value: 0 },
       uHot: { value: new THREE.Color() }, uBody: { value: new THREE.Color() }, uEdge: { value: new THREE.Color() },
+      uKin: { value: 0 }, uKinColor: { value: new THREE.Color() }, uBond: { value: new THREE.Color() },
     };
     const floor = new THREE.Mesh(this.sheet, new THREE.ShaderMaterial({ vertexShader: FLOOR_VERT, fragmentShader: this.shapes.floorFrag, uniforms: { ...shared, uMark: { value: 0 }, uPush: { value: 0 }, uSketch: { value: 0 } }, ...PREMULTIPLIED }));
     const crown = new THREE.Mesh(this.tongues, new THREE.ShaderMaterial({ vertexShader: this.shapes.crownVert, fragmentShader: this.shapes.crownFrag, uniforms: { ...shared, uHeight: { value: 0 }, uLean: { value: 0 }, uTorn: { value: 0 } }, ...PREMULTIPLIED }));
@@ -107,29 +111,36 @@ export class BlastView {
     floor.renderOrder = -1;
     crown.renderOrder = 1;
     this.group.add(floor, crown);
-    return { floor, crown, shared, vfx: null, t: 0, radius: 1 };
+    return { floor, crown, shared, vfx: null, look: null, t: 0, radius: 1 };
   }
 
   private dress(b: Blast, vfx: BlastVfx<string>, hot: number): void {
-    (b.shared.uHot.value as THREE.Color).setHex(vfx.hot).multiplyScalar(hdrFor(vfx.hot, hot));
-    (b.shared.uBody.value as THREE.Color).setHex(vfx.body).multiplyScalar(Math.max(1, hot * 0.75));
-    (b.shared.uEdge.value as THREE.Color).setHex(vfx.edge);
+    const c = b.look ?? vfx, body = Math.max(1, hot * 0.75), s = b.shared;
+    (s.uHot.value as THREE.Color).setHex(c.hot).multiplyScalar(hdrFor(c.hot, hot));
+    (s.uBody.value as THREE.Color).setHex(c.body).multiplyScalar(body);
+    (s.uEdge.value as THREE.Color).setHex(c.edge);
+    s.uKin.value = b.look?.union ? this.shapes.names.indexOf(BLAST_VFX[b.look.second!].weave) : 0;
+    if (b.look?.union) {
+      (s.uKinColor.value as THREE.Color).setHex(b.look.kin!).multiplyScalar(body);
+      (s.uBond.value as THREE.Color).setHex(b.look.bond!).multiplyScalar(hdrFor(b.look.bond!, hot));
+    }
     b.shared.uWeave.value = this.shapes.names.indexOf(vfx.weave);
   }
 
-  /** Bursts at (x, y). False when this element has no blast of its own yet, it is small, or too many are alive. */
-  burst(world: World, x: number, y: number, radius: number, element: ElementId | null): boolean {
-    return radius >= BLAST.minRadius && this.burstOf(world, x, y, radius, BLAST_VFX[element ?? 'raw']);
+  /** Bursts at (x, y); `second` lives inside `element` (data/harmony.ts). False when it is small or too many are alive. */
+  burst(world: World, x: number, y: number, radius: number, element: ElementId | null, second: ElementId | null = null): boolean {
+    return radius >= BLAST.minRadius && this.burstOf(world, x, y, radius, BLAST_VFX[element ?? 'raw'], lookOf(element, second));
   }
 
   /** The same for a look given outright. False when too many are alive. */
-  burstOf(world: World, x: number, y: number, radius: number, vfx: BlastVfx<string>): boolean {
+  burstOf(world: World, x: number, y: number, radius: number, vfx: BlastVfx<string>, look: Look | null = null): boolean {
     let b = this.pool.find((p) => !p.vfx);
     if (!b) {
       if (this.pool.length >= BLAST.cap) return false;
       this.pool.push((b = this.make()));
     }
     b.vfx = vfx;
+    b.look = look;
     b.t = 0;
     b.radius = radius;
     b.shared.uSeed.value = Math.random() * 40;
@@ -142,34 +153,37 @@ export class BlastView {
     b.floor.visible = b.crown.visible = true;
     this.pose(b);
     this.throwDebris(vfx.debris, x, y, radius);
+    if (look?.union) this.scatter(vestigeOf(look.union), x, y, radius);
     return true;
   }
 
   /** The pieces alone, thrown as far as the last burst could reach (or all the way: `open`). */
   throwDebris(debris: readonly Debris[], x: number, y: number, radius: number, open = false): void {
     if (open) TRACED.fill(1);
+    for (const d of debris) this.scatter(d, x, y, radius);
+  }
+
+  private scatter(d: Debris, x: number, y: number, radius: number): void {
     const P = this.particles;
     const between = (r: readonly [number, number]): number => r[0] + (r[1] - r[0]) * Math.random();
     // A bigger blast throws farther, not only more.
     const reach = Math.sqrt(radius / 2.2);
-    for (const d of debris) {
-      const n = Math.max(1, Math.round(d.count * P.density * Math.min(1.5, radius / 2.2)));
-      DARK.setHex(d.color);
-      for (let i = 0; i < n; i++) {
-        const a = ((i + Math.random()) / n) * Math.PI * 2;
-        const c = Math.cos(a), s = Math.sin(a);
-        const dir = Math.min(REACH_DIRS - 1, Math.floor((a / (Math.PI * 2)) * REACH_DIRS));
-        const from = between(d.from) * radius * TRACED[dir];
-        const speed = between(d.speed) * reach * TRACED[dir];
-        const size = between(d.size);
-        P.emit(x + c * from, y + s * from, 0.15 + Math.random() * 0.3, c * speed, s * speed, between(d.up), DARK, between(d.life), size, size * d.grow, d.gravity, d.drag,
-          d.shape === 'smoke' ? d.hdr : hdrFor(d.color, d.hdr), SHAPE[d.shape]);
-      }
+    const n = Math.max(1, Math.round(d.count * P.density * Math.min(1.5, radius / 2.2)));
+    DARK.setHex(d.color);
+    for (let i = 0; i < n; i++) {
+      const a = ((i + Math.random()) / n) * Math.PI * 2;
+      const c = Math.cos(a), s = Math.sin(a);
+      const dir = Math.min(REACH_DIRS - 1, Math.floor((a / (Math.PI * 2)) * REACH_DIRS));
+      const from = between(d.from) * radius * TRACED[dir];
+      const speed = between(d.speed) * reach * TRACED[dir], turn = speed * (d.spin ?? 0);
+      const size = between(d.size);
+      P.emit(x + c * from, y + s * from, 0.15 + Math.random() * 0.3, c * speed - s * turn, s * speed + c * turn, between(d.up), DARK, between(d.life), size, size * d.grow, d.gravity, d.drag,
+        d.shape === 'smoke' ? d.hdr : hdrFor(d.color, d.hdr), SHAPE[d.shape]);
     }
   }
 
   /** The next blast, being prepared: `ready` 0 to 1. Call every frame; `null` lets it fade. */
-  prepare(at: { x: number; y: number; radius: number; element: ElementId | null; ready: number } | null, dt: number): void {
+  prepare(at: { x: number; y: number; radius: number; element: ElementId | null; second?: ElementId | null; ready: number } | null, dt: number): void {
     const vfx = at ? BLAST_VFX[at.element ?? 'raw'] : undefined;
     this.sketchShown += ((at && vfx ? 1 : 0) - this.sketchShown) * Math.min(1, dt * 14);
     const s = this.sketch;
@@ -178,6 +192,7 @@ export class BlastView {
       s.floor.material.uniforms.uSketch.value = Math.max(0.001, s.floor.material.uniforms.uSketch.value * (1 - Math.min(1, dt * 14)));
       return;
     }
+    s.look = lookOf(at.element, at.second);
     this.dress(s, vfx, 1);
     s.shared.uTime.value += dt;
     s.floor.position.set(at.x, 0.055, at.y);
@@ -239,4 +254,4 @@ export class BlastView {
 }
 
 /** The color an element's blow leaves on the body it strikes. */
-export const blowColor = (element: ElementId | null): number => (element ? ELEMENTS[element].color : 0xdff6ff);
+export const blowColor = (element: ElementId | null): number => (element ? ELEMENTS[element].color : PALETTE.raw.light);

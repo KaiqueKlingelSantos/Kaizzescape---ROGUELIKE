@@ -1,4 +1,4 @@
-import { ELEMENTS } from '../data/elements';
+import { inkOf } from '../data/harmony';
 import { FUSION_RECIPES } from '../data/fusions';
 import { getRelic, RELIC_SET_BY_ID } from '../data/relics';
 import { getSigil, type SigilDef } from '../data/sigils';
@@ -34,7 +34,7 @@ export function rarityClass(r: string): string {
 
 /** Icon tint: elements use their element color, everything else uses the rarity color. */
 export function sigilTint(s: SigilDef): string | null {
-  if (s.kind === 'element' && s.element) return `#${ELEMENTS[s.element].color.toString(16).padStart(6, '0')}`;
+  if (s.kind === 'element' && s.element) return `#${inkOf(s.element).toString(16).padStart(6, '0')}`;
   return null;
 }
 

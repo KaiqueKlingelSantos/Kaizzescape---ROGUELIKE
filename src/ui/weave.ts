@@ -1,4 +1,4 @@
-import { ELEMENTS } from '../data/elements';
+import { inkOf } from '../data/harmony';
 import type { SigilDef } from '../data/sigils';
 import type { CompiledCast, CompileResult, Diagnostic } from '../magic/compiler';
 import { h } from './dom';
@@ -152,7 +152,7 @@ export function castThreads(cast: CompiledCast, sigilAt: (slot: number) => Sigil
     let color: string | null = null;
     if (s.kind === 'element' && s.element) {
       const e = s.element;
-      color = `#${ELEMENTS[e].color.toString(16).padStart(6, '0')}`;
+      color = `#${inkOf(e).toString(16).padStart(6, '0')}`;
       if (!seen.has(e)) to = cast.nodes.filter((n) => n.elements.includes(e)).map((n) => n.slot);
       seen.add(e);
     } else if (s.kind === 'multicast') to = cast.nodes.filter((n) => n.slot > slot).map((n) => n.slot);

@@ -40,9 +40,9 @@ describe('spell VFX catalog (Phase 5, art bible §8.1)', () => {
         expect(cappedHdr(ELEMENTS[id].color, hdr), `${id} ${layer} capped`).toBeLessThanOrEqual(hdr);
       }
     }
-    // Near-white elements (light, lightning) are capped at the near-white maximum.
+    // Light is the one near-white element; lightning is a saturated blue whose spark alone is near white (data/harmony.ts).
     expect(cappedHdr(ELEMENTS.light.color, ELEMENT_VFX.light.impact.hdr)).toBeLessThanOrEqual(VFX.hdr.nearWhiteMax);
-    expect(cappedHdr(ELEMENTS.lightning.color, ELEMENT_VFX.lightning.impact.hdr)).toBeLessThanOrEqual(VFX.hdr.nearWhiteMax);
+    expect(cappedHdr(ELEMENTS.lightning.core, ELEMENT_VFX.lightning.impact.hdr)).toBeLessThanOrEqual(VFX.hdr.nearWhiteMax);
   });
 
   it('each element has its own trail motion (identifiable by motion, not hue)', () => {

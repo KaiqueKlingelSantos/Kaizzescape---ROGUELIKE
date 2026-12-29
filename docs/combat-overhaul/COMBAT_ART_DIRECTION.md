@@ -1,8 +1,9 @@
 # Direção artística do combate
 
 **Estado:** piloto aprovado pelo dono ("Aprovar e expandir"). Em expansão: prontas as explosões dos dez elementos, os
-ataques de inimigos e chefes (`depois/golpes-inimigos.jpg`) e os tiros, áreas e armadilhas do herói
-(`depois/tiros-do-heroi.jpg`). Faltam: lança, corrente, golpe básico, invocações, mortes por elemento, sinais de chefe e o acabamento.
+ataques de inimigos e chefes (`depois/golpes-inimigos.jpg`), os tiros, áreas e armadilhas do herói
+(`depois/tiros-do-heroi.jpg`), a lança, a corrente, as invocações e a união de dois elementos (`docs/spell-art/HARMONY.md`).
+Faltam: golpe básico, mortes por elemento, sinais de chefe e o acabamento.
 
 ## A ideia: magia é fio
 

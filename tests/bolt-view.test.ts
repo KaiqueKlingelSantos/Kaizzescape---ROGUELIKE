@@ -19,7 +19,7 @@ const shot = (o: Partial<Projectile> = {}): Projectile => ({
 }) as Projectile;
 /** A floor of open tiles from 0 to 20 with a pillar at (10, 10) and nothing outside. */
 const map = { solidAt: (x: number, y: number) => x < 0 || y < 0 || x >= 20 || y >= 20 || (Math.floor(x) === 10 && Math.floor(y) === 10) };
-const world = (o: Partial<World> = {}): World => ({ map, projectiles: [], orbitals: [], areas: [], traps: [], player: { x: -9, y: -9 }, activeProjectiles: 0, ...o }) as unknown as World;
+const world = (o: Partial<World> = {}): World => ({ map, projectiles: [], orbitals: [], summons: [], areas: [], traps: [], player: { x: -9, y: -9 }, activeProjectiles: 0, ...o }) as unknown as World;
 const fly = (w: World, view: BoltView, frames: number, steer?: (p: Projectile) => void) => {
   for (let i = 0; i < frames; i++) {
     for (const p of w.projectiles) if (p.active) { steer?.(p); p.x += p.vx * DT; p.y += p.vy * DT; p.life -= DT; }
@@ -69,11 +69,22 @@ describe('BoltView', () => {
     expect((view.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount).toBe(2);
   });
 
-  it('two elements in one shot: the head is the last one, the tail the first', () => {
+  it('two elements in one shot: the last one is its matter from head to tail, the first lives inside it', () => {
     const view = new BoltView(new ParticleSystem(64));
     fly(world({ projectiles: [shot({ packet: packet('ice', 'fire') })] }), view, 1);
-    const [, head, tail] = at(view, 'aLook');
-    expect([WEAVES[head], WEAVES[tail]]).toEqual(['flame', 'crystal']);
+    const [, matter, kin] = at(view, 'aLook');
+    expect([WEAVES[matter], WEAVES[kin]]).toEqual(['flame', 'crystal']);
+    const alone = new BoltView(new ParticleSystem(64));
+    fly(world({ projectiles: [shot({ packet: packet('fire', 'fire') })] }), alone, 1);
+    expect(at(alone, 'aLook')[2]).toBe(0);
+  });
+
+  it('a familiar is drawn in the matter it shoots', () => {
+    const view = new BoltView(new ParticleSystem(64));
+    fly(world({ summons: [{ id: 3, index: 0, x: 2, y: 1, life: 5, packet: packet('ice', 'poison') }] as unknown as World['summons'] }), view, 2);
+    expect((view.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount).toBe(1);
+    const [, matter, kin] = at(view, 'aLook');
+    expect([WEAVES[matter], WEAVES[kin]]).toEqual(['bubble', 'crystal']);
   });
 
   it('a tail is never longer than what the shot has flown', () => {

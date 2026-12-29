@@ -1,4 +1,4 @@
-import type { PaletteId } from './sigilScenes';
+import type { PaletteId } from './paintPalettes';
 
 /** One painting per relic: the object as a distance function (`relicPaint.ts`), its light, and what surrounds it. */
 export interface RelicScene {

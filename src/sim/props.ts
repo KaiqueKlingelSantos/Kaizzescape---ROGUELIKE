@@ -1,5 +1,5 @@
 import { DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER, type Actor, type BeamSegment } from './types';
-import { ELEMENTS, type ElementId } from '../data/elements';
+import type { ElementId } from '../data/elements';
 import { getProp, PROP_RULES, type PropCollapse, type PropDef, type PropExplosion, type PropShove, type PropSplit } from '../data/props';
 import { applyDamage, makePacket } from '../combat/damage';
 import { length } from '../core/math';
@@ -213,7 +213,7 @@ function splitSpell(world: World, p: Prop, fx: PropSplit): void {
     const reach = rayFreeDistance(world.map, p.x, p.y, Math.cos(a), Math.sin(a), fx.length);
     segments.push({ x0: p.x, y0: p.y, x1: p.x + Math.cos(a) * reach, y1: p.y + Math.sin(a) * reach });
   }
-  world.events.emit('beam', { segments, color: ELEMENTS[element].color, width: fx.width, gain: 0.32 });
+  world.events.emit('beam', { segments, elements: [element], width: fx.width, gain: 0.32 });
   world.events.emit('shake', { trauma: 0.18 });
   const base = { sourceTeam: TEAM_ENEMY, sourceX: p.x, sourceY: p.y, knockback: 4 };
   const crossed = (a: Actor) => segments.some((s) => distToSegment(a.x, a.y, s) <= fx.width + a.radius);

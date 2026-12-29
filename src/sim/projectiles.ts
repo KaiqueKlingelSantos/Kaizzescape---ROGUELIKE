@@ -1,7 +1,7 @@
 import { COMBAT, ENEMY_RULES } from '../data/balance';
 import { applyDamage } from '../combat/damage';
 import { LOOM_LIMITS } from '../magic/compiler';
-import { explode, scheduleDetonation } from './deliveries';
+import { explode, leadOf, scheduleDetonation, secondOf } from './deliveries';
 import { TEAM_ENEMY, TEAM_PLAYER, type Actor, type Projectile } from './types';
 import { inBubble, reelProjectile } from './arena';
 import { trySwallow } from './enemyRules';
@@ -188,7 +188,7 @@ function findTarget(world: World, p: Projectile): Actor | null {
 }
 
 function onImpact(world: World, p: Projectile): void {
-  world.events.emit('explosion', { x: p.x, y: p.y, radius: p.radius * 1.6, color: p.color, element: p.packet.elements[0] ?? null, enemy: p.team === TEAM_ENEMY, by: p.by });
+  world.events.emit('explosion', { x: p.x, y: p.y, radius: p.radius * 1.6, color: p.color, element: leadOf(p.packet.elements), element2: secondOf(p.packet.elements), enemy: p.team === TEAM_ENEMY, by: p.by });
   spawnSplits(world, p);
   if (p.detonate) scheduleDetonation(world, p.x, p.y, p.packet, p.color, p.areaMul);
 }

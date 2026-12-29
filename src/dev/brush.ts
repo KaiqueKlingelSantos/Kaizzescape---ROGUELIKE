@@ -1,6 +1,6 @@
 /**
- * The brush of the sigil paintings: GLSL shared by every scene in `sigilScenes.ts`. Offline only (dev page
- * `sigil-art.html`, script `e2e/sigil-art.mjs`), which writes `public/sigils/*.webp`; none of it ships. All of it is
+ * The brush of the relic paintings, the biome key art and the Chronicles' plates. Offline only (dev pages and
+ * `e2e/key-art.mjs`); none of it ships. All of it is
  * original code written for this project: noise, light and shapes, no texture and no third-party shader.
  *
  * Space: `p` is centered, y up, the frame's half-height is 1. Scenes add light to `col` (HDR), then `finish` tone-maps.

@@ -1,7 +1,9 @@
 import { hdrFor, VFX } from '../data/artDirection';
 import { ELEMENTS, type ElementId, type ReactionId } from '../data/elements';
 import { ELEMENT_VFX, HIT_READS, RAW_VFX, REACTION_VFX, SYNERGY_VFX, type ElementVfx, type EmitterSpec, type TrailSpec } from '../data/spellVfx';
+import { vestigeOf } from '../data/blastVfx';
 import { MOTES, SPLINTER, SPLINTER_SCALE } from '../data/boltVfx';
+import { lookOf, PALETTE, unionOf, type Union } from '../data/harmony';
 import { TEAM_ENEMY, type Projectile } from '../sim/types';
 import type { World } from '../sim/world';
 import type { FxView } from './fx';
@@ -11,7 +13,8 @@ import { SHAPE, type ParticleSystem } from './particles';
  * Spell VFX composer (art bible §8.1): turns simulation events into layered visuals from the data in
  * `data/spellVfx.ts`: cast flare, per-element trail motion, impact at the contact point, ground residue,
  * crit / resisted / immune reads, and one shape program per reaction. Nothing is authored per spell
- * combination: a fused projectile alternates its two trails and plays both impacts at reduced count.
+ * combination: the first element gives a pair its motion and most of its pieces, and the pair adds a few of its own, the same
+ * everywhere (data/harmony.ts). Two elements never take turns.
  * Allocation-free per event and per frame (module scratch objects, memoized HDR caps).
  */
 export type HitRead = 'crit' | 'resisted' | 'normal';
@@ -85,7 +88,6 @@ function desaturate(hex: number, k: number): number {
 export class SpellVfx {
   private readonly residue = new ResidueBudget(VFX.residuePerSecond);
   private time = 0;
-  private toggle = false;
   private frame = 0;
   /** When the last swallowing ring was drawn: one per blast, however many shots it took. */
   private swallowAt = -1;
@@ -116,7 +118,9 @@ export class SpellVfx {
   cast(x: number, y: number, dirX: number, dirY: number, elements: readonly ElementId[], fallback: number): void {
     const e = elements.length ? elements[elements.length - 1] : null;
     const s = this.spec(e).cast;
-    this.emitSpec(s, e, this.color(e, fallback), x + dirX * 0.6, y + dirY * 0.6, 1.0, 1, VFX.budget.cast.count);
+    const union = unionOf(e, elements[0]);
+    if (union) this.vestige(union, x + dirX * 0.7, y + dirY * 0.7, 1.0, 2, 0.35);
+    this.emitSpec(s, e, this.color(e, fallback), x + dirX * 0.6, y + dirY * 0.6, 1.0, 1, VFX.budget.cast.count - (union ? 2 : 0));
   }
 
   impact(h: HitLike, targetRadius: number): void {
@@ -138,17 +142,13 @@ export class SpellVfx {
     }
     const scale = read === 'crit' ? HIT_READS.crit.impactScale : HIT_READS.normalScale;
     const spec = this.spec(h.element);
-    if (h.element2) {
-      const f = HIT_READS.fusedScale;
-      this.emitSpec(spec.impact, h.element, color, pt.x, pt.y, H, scale * f, budget / 2);
-      this.emitSpec(this.spec(h.element2).impact, h.element2, this.color(h.element2, color), pt.x, pt.y, H, scale * f, budget / 2);
-    } else {
-      this.emitSpec(spec.impact, h.element, color, pt.x, pt.y, H, scale, budget);
-    }
-    if (spec.impactGlyph) this.fx.hexMark(h.x, h.y, Math.max(0.6, targetRadius * 1.2), color, 1.6, 0.4, 'glyph');
+    const union = unionOf(h.element, h.element2), extra = union ? HIT_READS.vestiges : 0;
+    this.emitSpec(spec.impact, h.element, color, pt.x, pt.y, H, scale, budget - extra);
+    if (union) this.vestige(union, pt.x, pt.y, H, extra, targetRadius);
+    if (spec.impactGlyph) this.fx.hexMark(h.x, h.y, Math.max(0.42, targetRadius * 0.85), union?.bond ?? color, 1.05, 0.28, 'glyph');
     if (read === 'crit') {
       const C = HIT_READS.crit;
-      const core = h.element ? ELEMENTS[h.element].core : 0xffffff;
+      const core = lookOf(h.element, h.element2).hot;
       this.particles.star(pt.x, pt.y, H, color, C.points, C.speed, C.life, C.size, C.drag, hdrFor(color, C.hdr), Math.random());
       this.particles.emit(pt.x, pt.y, H, 0, 0, 0, core, C.coreLife, C.coreSize, 0, 0, 0, hdrFor(core, C.hdr));
     }
@@ -162,8 +162,10 @@ export class SpellVfx {
     this.fx.hexMark(x, y, Math.max(0.5, targetRadius * I.radiusMul), I.color, I.hdr, I.life, 'ripple');
   }
 
-  explosion(x: number, y: number, radius: number, color: number, element: ElementId | null): void {
+  explosion(x: number, y: number, radius: number, color: number, element: ElementId | null, second: ElementId | null): void {
     if (radius < 0.8) return;
+    const union = unionOf(element, second);
+    if (union) this.vestige(union, x, y, 0.6, HIT_READS.vestiges, radius);
     const s = this.spec(element).impact;
     this.emitSpec(s, element, color, x, y, 0.6, Math.min(2, 0.6 + radius * 0.5), VFX.budget.impact.count);
   }
@@ -203,8 +205,7 @@ export class SpellVfx {
         p.ring(e.x, e.y, 0.1, 0.7, v.color, v.count * 0.6, { out: -0.2, up: 3.4, life: v.life, size: v.size, endSize: v.size * 0.7, drag: 4 }, hdr);
         p.ring(e.x, e.y, 0.1, 0.95, v.color, v.count * 0.4, { out: 0.5, up: 1.4, life: v.life * 0.8, size: v.size * 0.8, drag: 4 }, hdr);
         break;
-      case 'return':
-        this.fx.arc([{ x: e.x, y: e.y }, { x: e.toX, y: e.toY }], v.color);
+      case 'return': // the thread itself is drawn by strandView.ts
         for (let i = 0; i < n; i++) { // drops along the arc, all arriving together
           const k = i / n;
           p.emit(e.x + dx * k, e.y + dy * k, 0.9, (dx * (1 - k)) / v.life, (dy * (1 - k)) / v.life, 0, v.color, v.life, v.size, v.size * 0.5, 0, 0, hdr);
@@ -294,7 +295,6 @@ export class SpellVfx {
   // ------------------------------------------------------------------ per frame
   update(dt: number, world: World): void {
     this.time += dt;
-    this.toggle = !this.toggle;
     this.residue.refill(dt);
     // The body and the tail are painted (boltView.ts); these are the crumbs that fall off, from every shot every other frame,
     // and every fourth past 260 live shots.
@@ -310,11 +310,32 @@ export class SpellVfx {
   private trail(p: Projectile): void {
     const els = p.packet.elements;
     const primary = els.length ? els[els.length - 1] : null;
-    const secondary = els.length > 1 && els[0] !== primary ? els[0] : null;
-    const e = secondary && this.toggle ? secondary : primary;
-    const piece = SPLINTER[e ?? 'raw'];
-    const color = piece === 'smoke' ? MOTES[e ?? 'raw'].color : e ? ELEMENTS[e].color : p.color;
-    this.emitTrail(this.spec(e).trail, p, 0.95, color, piece);
+    const union = unionOf(primary, els[0]);
+    // One crumb in three is of the pair.
+    if (union && (p.id + this.frame) % 3 === 0) { this.vestige(union, p.x, p.y, 0.95, 1, p.radius); return; }
+    const piece = SPLINTER[primary ?? 'raw'];
+    const color = piece === 'smoke' ? MOTES[primary ?? 'raw'].color : primary ? ELEMENTS[primary].color : p.color;
+    this.emitTrail(this.spec(primary).trail, p, 0.95, color, piece);
+  }
+
+  /** Where a lance ends or a chain strikes: a few pieces of the matter it is made of. */
+  touch(x: number, y: number, elements: readonly ElementId[]): void {
+    const e = elements.length ? elements[elements.length - 1] : null, union = unionOf(e, elements[0]);
+    this.emitSpec(this.spec(e).impact, e, this.color(e, PALETTE.raw.main), x, y, 0.9, 0.35, 6);
+    if (union) this.vestige(union, x, y, 0.9, 2, 0.3);
+  }
+
+  /** `n` pieces of what two elements leave together, around a point, in the pair's own motion. */
+  private vestige(union: Union, x: number, y: number, h: number, n: number, radius: number): void {
+    const d = vestigeOf(union), P = this.particles, rnd = Math.random, hdr = d.shape === 'smoke' ? d.hdr : hdrFor(d.color, d.hdr);
+    // The same pieces as a blast's, thrown for something the size of a body.
+    const k = 0.45, count = Math.max(1, Math.round(n * P.density));
+    for (let i = 0; i < count; i++) {
+      const a = rnd() * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), from = (d.from[0] + (d.from[1] - d.from[0]) * rnd()) * radius;
+      const speed = (d.speed[0] + (d.speed[1] - d.speed[0]) * rnd()) * k, turn = speed * (d.spin ?? 0), size = (d.size[0] + (d.size[1] - d.size[0]) * rnd()) * 0.75;
+      P.emit(x + c * from, y + s * from, h, c * speed - s * turn, s * speed + c * turn, (d.up[0] + (d.up[1] - d.up[0]) * rnd()) * k, d.color,
+        Math.min(VFX.budget.impact.life, d.life[0] * 0.7), size, size * d.grow, d.gravity * k, d.drag, hdr, SHAPE[d.shape]);
+    }
   }
 
   private emitTrail(t: TrailSpec, p: Projectile, h: number, color: number, piece: keyof typeof SPLINTER_SCALE): void {

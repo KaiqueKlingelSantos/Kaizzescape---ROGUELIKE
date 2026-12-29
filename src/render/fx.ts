@@ -6,22 +6,21 @@ import { threatShotGeometry } from './threatShots';
 import { BOSS_RULES, ENEMY_RULES, SYNERGY } from '../data/balance';
 import { SYNERGY_VFX } from '../data/spellVfx';
 import { ISO } from './isoCamera';
-import { TEAM_ENEMY, type BeamSegment } from '../sim/types';
+import { TEAM_ENEMY } from '../sim/types';
 import type { World } from '../sim/world';
 import type { ParticleSystem } from './particles';
 import { disposeTree } from './dispose';
 import { fieldSheet, fxClock, fxMaterial, glyphSheet, waveSheet } from './fxMaterials';
 
 /**
- * Pooled, allocation-free (per frame) views for transient magic: enemy shots, beams, chain arcs, shock rings,
- * flash lights, burning lines, summons and pickups (the player's shots, areas and traps: boltView.ts, fieldView.ts). Hostile projectiles use a reserved look (dark core, hot magenta rim) so they
+ * Pooled, allocation-free (per frame) views for transient magic: enemy shots, shock rings,
+ * flash lights, burning lines and pickups (the player's shots and familiars, areas and traps, lances and chains: boltView.ts, fieldView.ts,
+ * strandView.ts). Hostile projectiles use a reserved look (dark core, hot magenta rim) so they
  * never read like player spells.
  */
 const HOSTILE_RIM = new THREE.Color(...ROLE_COLORS.hostileRim);
 /** Radii of a hostile shot's core, of the bright edge around it and of its glow, as multiples of the collision radius. */
 const HOSTILE_SHOT = { core: 0.8, edge: 1.04, glow: 1.55 } as const;
-/** Half width (m) up to which a beam glows at full strength. */
-const BEAM_FULL_WIDTH = 0.3;
 const EMBER_COLOR = SYNERGY_VFX['syn.ashen_mirror'].color;
 const tmpColor = new THREE.Color();
 const tmpObj = new THREE.Object3D();
@@ -29,7 +28,7 @@ const tmpObj = new THREE.Object3D();
 const THREAD_POINTS = 9;
 
 /**
- * Every lazily pooled transient (beam, arc, ring, flash, zone) is built from these factories, so the
+ * Every lazily pooled transient (ring, flash, zone, thread) is built from these factories, so the
  * shader prewarm can compile the exact same program variants before combat (`shaderSamples`).
  */
 function additiveMaterial(side: THREE.Side = THREE.FrontSide): THREE.MeshBasicMaterial {
@@ -79,7 +78,7 @@ interface Transient {
   obj: THREE.Mesh | THREE.Line;
   life: number;
   maxLife: number;
-  kind: 'beam' | 'arc' | 'ring' | 'flash' | 'glyph' | 'ripple';
+  kind: 'ring' | 'flash' | 'glyph' | 'ripple';
   radius: number;
 }
 
@@ -88,14 +87,11 @@ export class FxView {
   private readonly hostileHalos: InstancedPool;
   /** Enemy shots, a pair of pools (dark core, hot edge) for each outline; made for the first one fired. */
   private readonly shots = new Map<ThreatShot, { cores: InstancedPool; edges: InstancedPool }>();
-  private readonly wisps: InstancedPool;
   private readonly linePool: THREE.Mesh[] = [];
   /** Hostile floor glyphs (Ruins scribes, Archivist): dark core disc + magenta hex rim, one pair per glyph. */
   private readonly glyphCorePool: THREE.Mesh[] = [];
   private readonly glyphRimPool: THREE.Mesh[] = [];
   private readonly transients: Transient[] = [];
-  private readonly beamPool: THREE.Mesh[] = [];
-  private readonly arcPool: THREE.Line[] = [];
   private readonly ringPool: THREE.Mesh[] = [];
   private readonly flashPool: THREE.Mesh[] = [];
   private readonly hexPool: THREE.Mesh[] = [];
@@ -113,14 +109,12 @@ export class FxView {
   private reelRing: THREE.Mesh | null = null;
   private absorbRing: THREE.Mesh | null = null;
   private time = 0;
-  private trailToggle = false;
   lightScale = 1;
 
   constructor(private readonly particles: ParticleSystem) {
     const sphere = new THREE.SphereGeometry(1, 12, 8);
     this.hostileHalos = new InstancedPool(sphere, fxMaterial('threat', 0.42), 512);
-    this.wisps = new InstancedPool(sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 16);
-    for (const p of [this.hostileHalos, this.wisps]) this.group.add(p.mesh);
+    for (const p of [this.hostileHalos]) this.group.add(p.mesh);
     for (let i = 0; i < 4; i++) {
       const light = new THREE.PointLight(0xffffff, 0, 9, 2);
       light.position.set(0, -100, 0);
@@ -147,65 +141,6 @@ export class FxView {
     const o = pool.find((p) => !p.visible) ?? (() => { const m = make(); pool.push(m); this.group.add(m); return m; })();
     o.visible = true;
     return o;
-  }
-
-  beam(segments: BeamSegment[], color: number, width: number, gain = 1): void {
-    // A wide lance spreads the light of a narrow one: at full strength it whited out the foes it struck.
-    const spread = Math.min(1, BEAM_FULL_WIDTH / width);
-    for (const s of segments) {
-      const len = Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
-      if (len < 0.05) continue;
-      for (const layer of [0, 1]) {
-        const m = this.take(this.beamPool, () => {
-          const g = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
-          g.rotateZ(Math.PI / 2);
-          return new THREE.Mesh(g, additiveMaterial());
-        });
-        const w = layer === 0 ? width : Math.min(width, BEAM_FULL_WIDTH) * 0.35;
-        m.position.set((s.x0 + s.x1) / 2, 0.9, (s.y0 + s.y1) / 2);
-        m.rotation.set(0, -Math.atan2(s.y1 - s.y0, s.x1 - s.x0), 0);
-        m.scale.set(len, w, w);
-        (m.material as THREE.MeshBasicMaterial).color.copy(layer === 0 ? hdr(color, 2.2 * gain * spread * spread) : hdr(0xffffff, 3 * gain * spread));
-        this.transients.push({ obj: m, life: 0.16, maxLife: 0.16, kind: 'beam', radius: w });
-      }
-      this.particles.burst(s.x1, s.y1, 0.9, color, { count: 5, speed: 4, life: 0.25, size: 0.2, drag: 3 });
-    }
-  }
-
-  arc(points: Array<{ x: number; y: number }>, color: number): void {
-    if (points.length < 2) return;
-    const line = this.take(this.arcPool, () => {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(64 * 3), 3).setUsage(THREE.DynamicDrawUsage));
-      const l = new THREE.Line(g, arcMaterial());
-      l.frustumCulled = false;
-      return l;
-    });
-    const attr = line.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const arr = attr.array as Float32Array;
-    let n = 0;
-    for (let i = 0; i < points.length - 1 && n < 60; i++) {
-      const a = points[i];
-      const b = points[i + 1];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const steps = Math.min(8, Math.max(2, Math.round(len / 0.6)));
-      for (let k = 0; k <= steps && n < 63; k++) {
-        if (i > 0 && k === 0) continue;
-        const t = k / steps;
-        const off = k === 0 || k === steps ? 0 : (Math.random() - 0.5) * 0.7;
-        arr[n * 3] = a.x + dx * t - (dy / len) * off;
-        arr[n * 3 + 1] = 0.9 + (k === 0 || k === steps ? 0 : (Math.random() - 0.5) * 0.4);
-        arr[n * 3 + 2] = a.y + dy * t + (dx / len) * off;
-        n++;
-      }
-      this.particles.burst(b.x, b.y, 0.9, color, { count: 4, speed: 6, life: 0.18, size: 0.16, drag: 4 }, 3);
-    }
-    line.geometry.setDrawRange(0, n);
-    attr.needsUpdate = true;
-    (line.material as THREE.LineBasicMaterial).color.copy(hdr(color, 3.2));
-    this.transients.push({ obj: line, life: 0.14, maxLife: 0.14, kind: 'arc', radius: 0 });
   }
 
   /**
@@ -265,7 +200,6 @@ export class FxView {
   update(dt: number, world: World): void {
     this.time += dt;
     fxClock.value = this.time;
-    this.trailToggle = !this.trailToggle;
     this.updateHostileShots(world);
     this.updateZones(world);
     for (let i = this.transients.length - 1; i >= 0; i--) {
@@ -277,7 +211,6 @@ export class FxView {
       if (t.kind === 'ring') t.obj.scale.setScalar(t.radius * (0.25 + 0.75 * (1 - k * k)));
       else if (t.kind === 'glyph') { t.obj.scale.setScalar(t.radius * (1.15 - 0.15 * (1 - k))); t.obj.rotation.y += dt * 2.4; }
       else if (t.kind === 'ripple') t.obj.scale.setScalar(t.radius * (0.7 + 0.3 * (1 - k)));
-      if (t.kind === 'beam') t.obj.scale.set(t.obj.scale.x, t.radius * (0.6 + 0.4 * k), t.radius * (0.6 + 0.4 * k));
       if (t.life <= 0) {
         t.obj.visible = false;
         this.transients.splice(i, 1);
@@ -356,17 +289,6 @@ export class FxView {
     this.updateBubbles(world);
     this.updateThreads(world);
     this.updateThrone(world);
-
-    this.wisps.begin();
-    for (const s of world.summons) {
-      const bob = Math.sin(this.time * 4 + s.index) * 0.15;
-      tmpObj.position.set(s.x, 1.5 + bob, s.y);
-      tmpObj.rotation.set(0, 0, 0);
-      tmpObj.scale.setScalar(0.2);
-      this.wisps.push(tmpObj, hdr(s.color, 3));
-      if (this.trailToggle) this.particles.emit(s.x, s.y, 1.5 + bob, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, -0.3, s.color, 0.5, 0.2, 0, 0, 1, 1.8);
-    }
-    this.wisps.end();
   }
 
   /**

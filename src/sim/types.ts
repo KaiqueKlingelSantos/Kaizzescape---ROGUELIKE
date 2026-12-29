@@ -634,15 +634,15 @@ export interface SimEvents {
   heal: { x: number; y: number; amount: number };
   immune: { x: number; y: number; targetId: number };
   kill: { x: number; y: number; enemyId: string; elite: boolean; boss: boolean; actorId: number; color: number };
-  /** `by`: the enemy (definition id) whose blow this is; absent for the player's magic and for objects. */
-  explosion: { x: number; y: number; radius: number; color: number; element: ElementId | null; enemy: boolean; by?: string };
+  /** `by`: the enemy (definition id) whose blow this is; absent for the player's magic and for objects. `element2`: as in `hit`. */
+  explosion: { x: number; y: number; radius: number; color: number; element: ElementId | null; element2?: ElementId | null; enemy: boolean; by?: string };
   /** One per foe that set the reaction off; `lead` marks the first of those that share one burst. */
   reaction: { x: number; y: number; id: ReactionId; name: string; color: number; radius: number; lead: boolean };
   /** `gain` dims a fan of beams that share one origin, whose light adds up (1 when absent). */
   /** A synergy did something, from (x, y) to (toX, toY); `value` is the mana, radius or seconds it was worth. */
   synergy: { id: string; x: number; y: number; toX: number; toY: number; value: number };
-  beam: { segments: BeamSegment[]; color: number; width: number; gain?: number };
-  chainArc: { points: Array<{ x: number; y: number }>; color: number };
+  beam: { segments: BeamSegment[]; elements: readonly ElementId[]; width: number; gain?: number };
+  chainArc: { points: Array<{ x: number; y: number }>; elements: readonly ElementId[] };
   status: { targetId: number; status: StatusId };
   playerHurt: { amount: number; hp: number };
   playerDash: { x: number; y: number; dirX: number; dirY: number };

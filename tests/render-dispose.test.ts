@@ -129,8 +129,6 @@ describe('render layers release their GPU resources (KZS-032)', () => {
     fx.shockwave(0, 0, 2, 0xff8844, false, true);
     fx.shockwave(1, 1, 2, 0xff8844, true, false);
     fx.hexMark(0, 0, 1, 0x88aaff, 2, 0.4, 'glyph');
-    fx.beam([{ x0: 0, y0: 0, x1: 4, y1: 0 }] as never, 0x88ffcc, 0.3);
-    fx.arc([{ x: 0, y: 0 }, { x: 3, y: 1 }, { x: 5, y: 0 }], 0xccccff);
     fx.update(1 / 60, world);
     const owned = materialsOf(fx.group);
     expect(created.size).toBeGreaterThan(5);

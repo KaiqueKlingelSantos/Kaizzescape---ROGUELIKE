@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BIOME_SCENES } from './biomeScenes';
-import { BRUSH } from './sigilPaint';
+import { BRUSH } from './brush';
 
 /**
  * Dev page `biome-art.html`: paints one biome's key art per call (`e2e/key-art.mjs` writes `public/keyart/*.webp`).
