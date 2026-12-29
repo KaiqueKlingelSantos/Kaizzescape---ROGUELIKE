@@ -222,7 +222,8 @@ export class RoomDirector {
     w.events.emit('roomCleared', { room: room.index, reward: room.reward });
     this.grantClearReward(room);
     if (++this.fightsCleared === ROOMS.pathKnotAfter) {
-      const s = this.freeSpotNear(room.cx + 2.6, room.cy + 0.5);
+      // A secret boss's room has its relics on that side.
+      const s = this.freeSpotNear(room.cx + (room.type === 'secret' ? -1.6 : 2.6), room.cy + 0.5);
       this.addInteractable('pathKnot', room, s.x, s.y);
     }
   }
@@ -407,7 +408,21 @@ export class RoomDirector {
       this.promptId = id;
       w.events.emit('interactPrompt', { id });
     }
-    if (best && input.interactPressed) this.interact(best);
+    if (!input.interactPressed) return;
+    if (best) this.interact(best);
+    else if (p.alive) this.refuse();
+  }
+
+  /** The key pressed beside something that waits for the room to be won: it says so, for nothing hints at it meanwhile. */
+  private refuse(): void {
+    const w = this.world, p = w.player;
+    for (const it of w.interactables) {
+      if (length(it.x - p.x, it.y - p.y) >= ROOMS.interactRadius) continue;
+      if (it.kind !== 'trace' && it.kind !== 'mechanism') continue;
+      if (it.kind === 'trace' ? it.used || !this.fighting : !this.mechanism.asleep) continue;
+      w.events.emit('interactRefused', { kind: it.kind, x: it.x, y: it.y });
+      return;
+    }
   }
 
   interactableById(id: number): Interactable | undefined {

@@ -23,7 +23,7 @@ O nome comum é **vestígio**. Não há códice, moeda, tela ou save novos: a p�
 - **R1.** Até dois vestígios por andar: um em uma sala do caminho ou de lado (80 % dos andares) e um na sala antes do chefe (70 %). Nenhum é necessário para nada.
 - **R2.** Só aparece o que o perfil ainda não achou. O objeto de um herói volta uma vez para o seu dono, e nesse caso vem antes dos outros.
 - **R3.** Ficam encostados em uma parede do fundo da sala, em chão alcançável, longe de portas, mercadorias, objetos, mecanismos e pontos de inimigos. Não ocupam o chão: ninguém esbarra neles.
-- **R4.** Durante uma luta selada não aceitam comando e o eco some. Se a luta começa com um texto na tela, o texto sai.
+- **R4.** Durante uma luta selada não aceitam comando e o eco some. Se a luta começa com um texto na tela, o texto sai. Apertar a tecla responde "Não há tempo de ler durante a luta".
 - **R5.** O texto curto aparece embaixo, sem pausar o jogo. Só o eco abre uma tela, e só quando o jogador pede. Ir embora é sempre possível, e ele continua lá.
 - **R6.** O que foi achado é escrito uma vez, sobrevive à morte, à saída e à volta de uma jornada aberta. A resposta dada a um eco não muda depois.
 - **R7.** Não pagam, não custam e não mudam a jornada: mesma semente, mesmo andar, mesmos inimigos e prêmios.

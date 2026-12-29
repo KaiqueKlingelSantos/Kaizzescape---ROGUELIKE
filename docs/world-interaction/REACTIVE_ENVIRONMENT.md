@@ -62,7 +62,7 @@ A passagem fecha no mesmo instante de antes: a regra não muda. O desenho agora 
 
 - **Portas:** dados em `src/data/doors.ts`, movimento em `src/render/doors.ts`, desenho em `level.ts` (`standDoors`, `moveDoors`), som em `audio.doors(fechando, voz)`. O pó sai de `worldView.ts` (`crumble`).
 - **Chão solto e paredes:** `src/render/gusts.ts`. O movimento é calculado na placa de vídeo, no mesmo desenho que já existia.
-- **Filme:** `e2e/reactive-tour.mjs` (`--only door,gust`, `--wall`, `--bare`).
+- **Filme:** `e2e/reactive-tour.mjs` (`--only door,gust,fight`, `--wall`, `--bare`).
 
 ## 6. O que vi nas imagens
 
@@ -80,5 +80,5 @@ A passagem fecha no mesmo instante de antes: a regra não muda. O desenho agora 
 - **Som:** ninguém ouviu as seis portas.
 - **Pessoas:** ninguém jogou. Falta saber se 0,24 s para fechar parece rápido e claro.
 - **Placa de vídeo real e taxa de quadros:** não medidas.
-- **Luta cheia:** não filmei várias explosões ao mesmo tempo.
-- **Restos de linha da Prisão:** têm movimento próprio, mas não foram filmados.
+
+Filmados na Fase 8: a luta cheia (`VISUAL_AUDIO_DIRECTION.md`, §2) e os restos de linha da Prisão, que se mexem, mas tão pouco que quase não se notam.

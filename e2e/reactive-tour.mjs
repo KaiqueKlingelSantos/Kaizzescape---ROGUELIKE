@@ -2,7 +2,7 @@
  * Films what answers a fight (docs/world-interaction/REACTIVE_ENVIRONMENT.md): a door shutting and opening, and the
  * loose things on the floor when a blast lands among them.
  *
- *   node e2e/reactive-tour.mjs --out <folder> [--only door,gust] [--biomes forgotten_forest,...] [--dist dist] [--port N]
+ *   node e2e/reactive-tour.mjs --out <folder> [--only door,gust,fight] [--biomes forgotten_forest,...] [--dist dist] [--port N]
  *     [--zoom 2] [--quality medium] [--bare] [--wall] [--shut 0.03,0.09,0.15,0.4] [--open 0.1,0.25,0.4,0.7] [--gust 0,0.08,0.2,0.4,0.8,1.6]
  *
  * One still per moment (seconds since the door was told, or since the blast). Prints the draw calls.
@@ -82,12 +82,30 @@ for (const biome of BIOMES) {
     await tell(false);
     await steps(`${biome}-open`, OPEN);
   }
-  if (ONLY.includes('gust') && biome !== 'prison_heart') {
+  if (ONLY.includes('fight')) {
+    // A crowded fight: foes in the middle of their blows, five blasts and a dash among them, and the floor and walls answering.
+    await page.evaluate((foes) => {
+      const w = window.__kzs.world(), stage = window.__kzs.stage;
+      stage.setGod(true);
+      stage.script({ aimDx: 3, aimDy: -3 });
+      const r = w.floor.rooms.filter((q) => q.type === 'combat').sort((a, b) => b.w * b.h - a.w * a.h)[0];
+      stage.teleport(r.index, { quiet: true });
+      foes.forEach((id, i) => stage.spawn(id, Math.cos(i * 0.9) * 4, Math.sin(i * 0.9) * 4));
+      for (let t = 0; t < 400 && w.actors.filter((a) => a.alive && a.ai?.state === 'windup').length < 2; t++) stage.step(1);
+    }, await page.evaluate(() => { const w = window.__kzs.world(); return [...new Set(w.floor.rooms.flatMap((r) => r.waves.flat().map((s) => s.enemyId)))].slice(0, 7); }));
+    await page.evaluate(() => {
+      const { events, player: p } = window.__kzs.world();
+      events.emit('playerDash', { x: p.x, y: p.y, dirX: 1, dirY: 0 });
+      for (const [dx, dy, color, element] of [[3, -2, 0xff7a3a, 'fire'], [-3, -2.4, 0x9fd8ff, 'ice'], [1, 3.4, 0xb98aff, 'arcane'], [-3.6, 2, 0x8fe06a, 'poison'], [4.4, 2.6, 0xffe27a, 'lightning']]) events.emit('explosion', { x: p.x + dx, y: p.y + dy, radius: 2, color, element, enemy: false });
+    });
+    await steps(`${biome}-fight`, GUST);
+  }
+  if (ONLY.includes('gust')) {
     // Where most of it lies: at the foot of a wall away from the camera, the hero in front.
     await page.evaluate(() => {
       const w = window.__kzs.world(), stage = window.__kzs.stage, FLOOR = 1, WALL = 0, at = (x, y) => w.map.get(x, y);
       let best = null;
-      for (const r of w.floor.rooms) if (r.type === 'combat') for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+      for (const r of w.floor.rooms) if (r.type === 'combat' || r.type === 'boss' && w.floor.rooms.length === 2) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
         let foot = 0, free = 0;
         for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (at(x + dx, y + dy) === FLOOR) {
           free++;

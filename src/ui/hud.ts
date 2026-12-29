@@ -290,6 +290,7 @@ export class Hud {
       }),
       ev.on('propBreak', (e) => { if (e.reward === 'sigil') this.toast(t('toast.propSigil'), 'gold big'); }),
       ev.on('purchaseFailed', (e) => this.toast(t(e.reason === 'gold' ? 'toast.noGold' : e.reason === 'owned' ? 'toast.ownedRelic' : 'toast.fullHealth'), 'warn')),
+      ev.on('interactRefused', (e) => this.toast(t(`toast.refused.${e.kind}`), 'warn')),
       ev.on('loot', (e) => {
         if (e.kind === 'sigil' && e.id) this.toast(t(getSigil(e.id).fusion ? 'toast.fused' : 'toast.newSigil', { name: sigilName(e.id) }), `t-${getSigil(e.id).rarity}`);
         else if (e.kind === 'relic' && e.id) this.toast(t('toast.newRelic', { name: relicName(e.id) }), `t-${getRelic(e.id).rarity}`);

@@ -54,6 +54,11 @@ export class MechanismDirector {
     this.state = { def, room: m.room, parts, order: m.order, progress: 0, awake: false, done: false };
   }
 
+  /** Still to be woken by the room being won. */
+  get asleep(): boolean {
+    return !!this.state && !this.state.done && !this.state.awake;
+  }
+
   update(dt: number): void {
     const s = this.state, w = this.world;
     if (!s) return;

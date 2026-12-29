@@ -30,6 +30,7 @@ O que muda é a descoberta: quem não notou a parede ganha outro jeito de achar 
 |---|---|
 | Onde | Na sala que tem a parede secreta, em metade dos andares que têm uma. Nunca na sala do chefe |
 | Estado inicial | Adormecido enquanto a sala não foi vencida: não responde e não aparece aviso de tecla |
+| Tecla apertada cedo demais | Durante a luta, ao lado de uma peça: um toque seco e "Não se move até a sala ser vencida" |
 | Ativação | Tecla de interagir (lâmpada, sino, guincho) ou pisar (laje, anel) |
 | Estados | adormecido → pronto → em uso → resolvido; errado e perdendo força são passagens, com movimento e som próprios |
 | Consequência | Meio segundo depois, um fio de luz corre das peças até a parede, e ela abre como sempre |

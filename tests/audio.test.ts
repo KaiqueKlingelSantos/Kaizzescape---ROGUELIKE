@@ -70,3 +70,50 @@ describe('boss voices (docs/enemy-boss-overhaul)', () => {
     expect(heard((v) => BOSS_VOICES[id].phase(v, 2)).length).toBeGreaterThan(1);
   });
 });
+
+describe('the sounds of the world', () => {
+  /** An engine on a device that only writes down which notes are asked of it. */
+  function listening(): { a: AudioEngine; notes: number[]; noises: () => number; at: (t: number) => void } {
+    const notes: number[] = [];
+    let noises = 0;
+    const param = (hear?: (v: number) => void) => ({ value: 0, setValueAtTime: (v: number) => hear?.(v), setTargetAtTime: () => {}, exponentialRampToValueAtTime: () => {}, linearRampToValueAtTime: () => {} });
+    const node = (more = {}) => { const n: Record<string, unknown> = { gain: param(), frequency: param(), Q: param(), detune: param(), playbackRate: param(), threshold: param(), ratio: param(), attack: param(), release: param(), start: () => {}, stop: () => {}, ...more }; n.connect = (to: unknown) => to; return n; };
+    const ctx = {
+      currentTime: 0, state: 'running', sampleRate: 100, destination: {},
+      createGain: () => node(), createBiquadFilter: () => node(), createDynamicsCompressor: () => node(), createBufferSource: () => { noises++; return node(); },
+      createOscillator: () => node({ frequency: param((v) => notes.push(v)) }),
+      createBuffer: () => ({ getChannelData: () => new Float32Array(100) }),
+    };
+    const g = globalThis as unknown as { window?: unknown }, had = g.window;
+    g.window = { AudioContext: function () { return ctx; }, setInterval: () => 0, clearInterval: () => {} };
+    const a = new AudioEngine();
+    a.unlock();
+    g.window = had;
+    return { a, notes, noises: () => noises, at: (t) => { ctx.currentTime = t; notes.length = 0; } };
+  }
+
+  it('a wall can breathe and shine in the first second of sound', () => {
+    const { a, notes, noises, at } = listening();
+    at(0.5);
+    a.draft();
+    expect(noises()).toBeGreaterThan(0);
+    a.glimpse();
+    expect(notes.length).toBeGreaterThan(0);
+  });
+
+  it('what is struck never lands twice on the same note; what is rung always does', () => {
+    const { a, notes, at } = listening();
+    const twice = (play: () => void) => [10, 20].map((t) => { at(t); play(); return [...notes]; });
+    for (const play of [() => a.doors(true, 'grate'), () => a.hollow(), () => a.secretWall('stone')]) {
+      const [one, two] = twice(play);
+      expect(one.length).toBeGreaterThan(0);
+      one.forEach((f, i) => { expect(two[i]).not.toBe(f); expect(Math.abs(two[i] / f - 1)).toBeLessThan(0.1); });
+      // The whole blow moves together: its parts keep their distances.
+      expect(two[0] / one[0]).toBeCloseTo(two.at(-1)! / one.at(-1)!, 6);
+    }
+    for (const play of [() => a.mechanism('bell', 'part', 1, 1, 3), () => a.mechanism('rune', 'part', 1, 0, 3), () => a.trace('echo')]) {
+      const [one, two] = twice(play);
+      expect(two).toEqual(one);
+    }
+  });
+});

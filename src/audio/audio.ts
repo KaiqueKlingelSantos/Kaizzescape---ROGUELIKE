@@ -77,6 +77,8 @@ export class AudioEngine {
   private music: GenerativeMusic | null = null;
   private pickupStreak = 0;
   private lastPickup = 0;
+  /** Pitch of the blow being played (see `struck`). */
+  private pitch = 1;
 
   get ready(): boolean {
     return this.ctx !== null && this.ctx.state === 'running';
@@ -184,7 +186,7 @@ export class AudioEngine {
   private allow(key: string, maxVoices: number, minGap: number, duration: number): boolean {
     if (!this.ready) return false;
     const now = this.ctx!.currentTime;
-    const last = this.lastPlay.get(key) ?? -1;
+    const last = this.lastPlay.get(key) ?? -Infinity;
     if (now - last < minGap) return false;
     const list = (this.voices.get(key) ?? []).filter((v) => v.until > now);
     if (list.length >= maxVoices) { this.voices.set(key, list); return false; }
@@ -192,6 +194,13 @@ export class AudioEngine {
     this.voices.set(key, list);
     this.lastPlay.set(key, now);
     return true;
+  }
+
+  /** Things struck by hand or weight land a little higher or lower each time, all their parts together. */
+  private struck(play: () => void): void {
+    this.pitch = 0.955 + Math.random() * 0.09;
+    play();
+    this.pitch = 1;
   }
 
   // Every synth voice goes through tone() or hiss(): before unlock() (no user gesture yet, e.g. a
@@ -202,8 +211,8 @@ export class AudioEngine {
     const t = ctx.currentTime + (opts.delay ?? 0);
     const osc = ctx.createOscillator();
     osc.type = opts.wave ?? 'sine';
-    osc.frequency.setValueAtTime(freq, t);
-    if (opts.endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.endFreq), t + dur);
+    osc.frequency.setValueAtTime(freq * this.pitch, t);
+    if (opts.endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, opts.endFreq * this.pitch), t + dur);
     if (opts.detune) osc.detune.value = opts.detune;
     const g = ctx.createGain();
     const peak = opts.gain ?? 0.2;
@@ -538,7 +547,10 @@ export class AudioEngine {
    * says the same thing everywhere; what gets there, and how it goes away, is each world's own.
    */
   doors(closing: boolean, voice: DoorVoice): void {
-    if (!this.allow('door', 1, 0.2, 0.6)) return;
+    if (this.allow('door', 1, 0.2, 0.6)) this.struck(() => this.door(closing, voice));
+  }
+
+  private door(closing: boolean, voice: DoorVoice): void {
     const bus = this.sfxBus;
     if (closing) this.tone(bus, 92, 0.42, { wave: 'triangle', gain: 0.17, endFreq: 46, delay: 0.14 });
     else this.tone(bus, 98, 0.5, { wave: 'triangle', gain: 0.07, endFreq: 165, attack: 0.08 });
@@ -986,8 +998,10 @@ export class AudioEngine {
   /** A blow on a secret wall that stays shut: a knock with room behind it. */
   hollow(): void {
     if (!this.allow('hollow', 1, 0.3, 0.5)) return;
-    this.tone(this.sfxBus, 150, 0.1, { wave: 'triangle', gain: 0.14, endFreq: 92 });
-    this.tone(this.sfxBus, 212, 0.42, { wave: 'sine', gain: 0.06, endFreq: 196, delay: 0.02 });
+    this.struck(() => {
+      this.tone(this.sfxBus, 150, 0.1, { wave: 'triangle', gain: 0.14, endFreq: 92 });
+      this.tone(this.sfxBus, 212, 0.42, { wave: 'sine', gain: 0.06, endFreq: 196, delay: 0.02 });
+    });
     this.hiss(this.sfxBus, 0.22, { gain: 0.035, type: 'highpass', freq: 2600, delay: 0.05 });
   }
 
@@ -1030,13 +1044,16 @@ export class AudioEngine {
   /** Cold air through a joint. */
   draft(): void {
     if (!this.allow('draft', 1, 3, 1.8)) return;
-    this.hiss(this.sfxBus, 1.7, { gain: 0.03, freq: 1050, endFreq: 1420, q: 16, attack: 0.7 });
-    this.hiss(this.sfxBus, 1.5, { gain: 0.022, freq: 420, endFreq: 360, q: 2, attack: 0.5 });
+    this.hiss(this.sfxBus, 1.7, { gain: 0.3, freq: 1050, endFreq: 1420, q: 16, attack: 0.7 });
+    this.hiss(this.sfxBus, 1.5, { gain: 0.09, freq: 420, endFreq: 360, q: 2, attack: 0.5 });
   }
 
   /** A secret wall coming apart, in time with its pieces (render/secretSeal.ts): the blow, then each world's own way. */
   secretWall(voice: SealVoice): void {
-    if (!this.allow('secretWall', 1, 0.5, 1.4)) return;
+    if (this.allow('secretWall', 1, 0.5, 1.4)) this.struck(() => this.wallFalls(voice));
+  }
+
+  private wallFalls(voice: SealVoice): void {
     const bus = this.sfxBus;
     this.tone(bus, 128, 0.14, { wave: 'triangle', gain: 0.17, endFreq: 62 });
     this.hiss(bus, 0.12, { gain: 0.09, freq: 1300, endFreq: 500 });
@@ -1093,7 +1110,7 @@ export class AudioEngine {
       for (const [k, g, d] of [[1, 0.1, 1.5], [0.5, 0.05, 1.8], [2.4, 0.03, 0.7], [3.76, 0.014, 0.4]] as const) this.tone(bus, f * k, d, { wave: 'sine', gain: g * loud });
     } else if (voice === 'flame') {
       if (act === 'part') { this.hiss(bus, 0.5, { gain: 0.09, freq: 420, endFreq: 1400, q: 0.8, attack: 0.05 }); this.tone(bus, 196 * [1, 1.25, 1.5][Math.min(2, step - 1)], 0.5, { wave: 'triangle', gain: 0.05, attack: 0.04 }); }
-      else if (act === 'fade') this.hiss(bus, 0.6, { gain: 0.06, freq: 1500, endFreq: 300, attack: 0.04 });
+      else if (act === 'fade') { this.hiss(bus, 0.09, { gain: 0.14, freq: 2600, endFreq: 900, q: 0.8 }); this.tone(bus, 147, 0.34, { wave: 'triangle', gain: 0.06, endFreq: 73, delay: 0.05 }); this.hiss(bus, 0.7, { gain: 0.05, type: 'highpass', freq: 5200, attack: 0.2, delay: 0.12 }); }
       else this.hiss(bus, 0.7, { gain: 0.03, freq: 900, q: 6, attack: 0.3 });
     } else if (voice === 'winch') {
       if (act === 'part') {
@@ -1110,12 +1127,11 @@ export class AudioEngine {
       else if (act === 'wake') for (const t of [0, 0.1, 0.19]) this.hiss(bus, 0.2, { gain: 0.06, type: 'lowpass', freq: 380, delay: t });
     } else {
       if (act === 'part') { this.tone(bus, 130, 2.2, { wave: 'sine', gain: 0.07, endFreq: 196, attack: 0.5 }); for (const [i, f] of [990, 1320, 1480].entries()) this.tone(bus, f, 0.5, { wave: 'sine', gain: 0.018, delay: 0.5 + i * 0.6 }); }
-      else if (act === 'fade') for (const t of [0, 0.08, 0.15]) this.hiss(bus, 0.05, { gain: 0.06, freq: 1500 - t * 3000, q: 3, delay: t });
+      else if (act === 'fade') for (const [i, t] of [0, 0.08, 0.15].entries()) { this.hiss(bus, 0.05, { gain: 0.09, freq: 1500 - t * 3000, q: 3, delay: t }); this.tone(bus, 660 - i * 110, 0.12, { wave: 'sine', gain: 0.045, endFreq: 440 - i * 80, delay: t }); }
       else this.tone(bus, 660, 0.9, { wave: 'sine', gain: 0.02, endFreq: 742, attack: 0.3 });
     }
   }
 
-  /** A shrine takes its price and answers, in time with `poseShrine` (render/shrines.ts): the drop, then each world's own way. */
   /** Something left along the way, read: what it is is heard first, then two soft notes for the page it opens. */
   trace(kind: TraceKind): void {
     if (!this.allow('trace', 1, 0.4, 1.6)) return;
@@ -1130,6 +1146,7 @@ export class AudioEngine {
     this.tone(bus, 740, 0.9, { wave: 'triangle', gain: 0.028, attack: 0.05, delay: late + 0.16 });
   }
 
+  /** A shrine takes its price and answers, in time with `poseShrine` (render/shrines.ts): the drop, then each world's own way. */
   offering(voice: ShrineVoice): void {
     if (!this.allow('offering', 1, 0.5, 1.6)) return;
     const bus = this.sfxBus;

@@ -53,6 +53,28 @@ export function slideAlongWalls(map: TileMap, a: Actor, dir: { x: number; y: num
   dir.y *= wish / left;
 }
 
+/**
+ * Takes the push into an exposed corner out of a step, in place, so that a body that only grazes one goes round it instead
+ * of stopping dead. A flat wall, or the joint between two of its tiles, changes nothing; the step never grows.
+ */
+export function roundCorners(map: TileMap, a: Actor, move: { x: number; y: number }): void {
+  const r = a.radius + length(move.x, move.y);
+  for (let ty = Math.floor(a.y - r); ty <= Math.floor(a.y + r); ty++) {
+    for (let tx = Math.floor(a.x - r); tx <= Math.floor(a.x + r); tx++) {
+      if (map.isWalkableTile(map.get(tx, ty))) continue;
+      const nx = a.x - Math.max(tx, Math.min(a.x, tx + 1));
+      const ny = a.y - Math.max(ty, Math.min(a.y, ty + 1));
+      const d = length(nx, ny);
+      if (nx === 0 || ny === 0 || d >= r) continue;
+      if (!map.isWalkableTile(map.get(tx + Math.sign(nx), ty)) || !map.isWalkableTile(map.get(tx, ty + Math.sign(ny)))) continue;
+      const into = (move.x * nx + move.y * ny) / d;
+      if (into >= 0) continue;
+      move.x -= (into * nx) / d;
+      move.y -= (into * ny) / d;
+    }
+  }
+}
+
 /** Marches along a ray until a solid tile; returns the free distance (capped at maxDist). */
 export function rayFreeDistance(map: TileMap, x: number, y: number, dirX: number, dirY: number, maxDist: number, step = 0.2): number {
   for (let d = step; d <= maxDist; d += step) {

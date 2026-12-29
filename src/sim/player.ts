@@ -4,7 +4,7 @@ import type { PlayerStats } from '../data/relics';
 import { applyDamage, isImmune, canAct, makePacket, speedFactor } from '../combat/damage';
 import { length, moveTowards } from '../core/math';
 import { Tile } from '../world/tilemap';
-import { moveActor, moveActorWith } from './motion';
+import { moveActor, moveActorWith, roundCorners } from './motion';
 import { hitPropsArc, pushOffProps, shatterPropsAround } from './props';
 import { isCalm } from './ground';
 import { inBubble, inRootPatch, settleAfterDash } from './arena';
@@ -14,6 +14,8 @@ import { DMG_DOT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER, type Act
 import { QueryBuffer } from '../core/spatialHash';
 import type { SimInput, World } from './world';
 
+/** This tick's step on foot (reused). */
+const stride = { x: 0, y: 0 };
 /** Reused by the dash contact test (no allocation per tick). */
 const dashScratch = new QueryBuffer<Actor>();
 
@@ -137,7 +139,10 @@ function updateMovement(world: World, input: SimInput, onHazard: boolean, dt: nu
   const accel = (len > 0.01 ? world.stats.moveSpeed / FEEL.accelTime : world.stats.moveSpeed / FEEL.decelTime) * dt;
   p.vx = moveTowards(p.vx, tvx, accel);
   p.vy = moveTowards(p.vy, tvy, accel);
-  moveActor(world.map, p, (p.vx + p.kx) * dt, (p.vy + p.ky) * dt);
+  stride.x = (p.vx + p.kx) * dt;
+  stride.y = (p.vy + p.ky) * dt;
+  roundCorners(world.map, p, stride);
+  moveActor(world.map, p, stride.x, stride.y);
   pushOffProps(world, p);
   const decay = Math.exp(-10 * dt);
   p.kx *= decay;

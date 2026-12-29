@@ -108,6 +108,7 @@ export class AudioBinder {
       ev.on('mechanism', (e) => { const def = world.rooms.mechanism.state!.def; a.mechanism(def.voice, e.act, e.step, e.part, def.amount); }),
       ev.on('secretGlimpsed', () => a.glimpse()),
       ev.on('purchaseFailed', () => a.ui('error')),
+      ev.on('interactRefused', () => a.ui('error')),
       ev.on('trait', (e) => a.trait(e.kind, e.value)),
       ev.on('ringWave', (e) => a.bellToll(e.heavy, e.voice)),
       ev.on('hush', (e) => { if (e.state === 'still') a.hushMusic(e.seconds); }),

@@ -155,7 +155,8 @@ describe('finding one', () => {
   it('R4: in a sealed fight it neither prompts nor answers', () => {
     for (const id of ['trace.forest.ledger', 'trace.forest.echo']) {
       const { w, it } = beside(id), room = w.rooms.state[it.room];
-      let prompt: number | null = it.id, got = 0;
+      let prompt: number | null = it.id, got = 0, refused = 0;
+      w.events.on('interactRefused', (e) => { if (e.kind === 'trace') refused++; });
       w.events.on('interactPrompt', (e) => { prompt = e.id; });
       w.events.on('traceFound', () => got++);
       w.events.on('interact', () => got++);
@@ -164,6 +165,7 @@ describe('finding one', () => {
       (w.rooms as unknown as { updateInteraction(i: unknown): void }).updateInteraction({ interactPressed: true });
       w.rooms.interact(it);
       expect([prompt, got, w.rooms.traces.answer(it.id, 'way')]).toEqual([null, 0, false]);
+      expect(refused).toBe(1);
     }
   });
 

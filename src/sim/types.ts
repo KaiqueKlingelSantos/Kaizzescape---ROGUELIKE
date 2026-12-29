@@ -718,6 +718,8 @@ export interface SimEvents {
   chestOpen: { id: number; x: number; y: number; tier: Rarity; secret: boolean; delay: number };
   /** A Fusion Loom turned two sigils into `result`. `free` when a catalyst paid for it. */
   fusion: { a: string; b: string; result: string; free: boolean; x: number; y: number };
+  /** The key was pressed beside something that waits for the room to be won. */
+  interactRefused: { kind: 'mechanism' | 'trace'; x: number; y: number };
   purchaseFailed: { id: number; reason: 'gold' | 'full' | 'owned' };
   /** A knot set a sigil on a path (data/sigilPaths.ts). */
   pathTaken: { path: string; sigil: string; x: number; y: number };

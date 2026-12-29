@@ -165,6 +165,8 @@ Resolvidos na Fase 2, aguardando validação: WI-01 a WI-06 e WI-13. Resolvidos 
 | Passar do limite de desenhos | Peças em lote; o limite do Medium é conferido a cada fase |
 | Mudar a economia sem querer | O que o baú sorteia e as relíquias amaldiçoadas não mudam |
 
+> **Atualização de 29/12/2026:** as oito fases foram implementadas. Resultado, notas e o que falta em `IMPLEMENTATION_REPORT.md`.
+
 ## 7. Ordem de trabalho
 
 1. **Fase 2, agora:** WI-01 a WI-05 e WI-13 nos cinco mundos, com a Floresta como primeira peça (`SECRET_DISCOVERY_DESIGN.md`). Depois, temas de sala secreta (WI-06).

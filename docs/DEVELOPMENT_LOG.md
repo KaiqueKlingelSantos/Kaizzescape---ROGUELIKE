@@ -2,6 +2,17 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-29 — World interaction: polish, safety and protocol (request L, phase 8)
+
+- `tests/world-safety.test.ts` walks whole floors with the hero's body: every room won, every object reachable and on free ground, every reward paid once, the way out open. 60 seeds per world in each run; 500 per world (2,500 floors) run once, clean. Three planted defects were all caught.
+- `e2e/world-protocol.mjs` plays the owner's 15-item protocol in the built game with real keys and mouse, and with a virtual gamepad, in the five worlds. All pass.
+- **Bugs it found.** The hero stopped dead on the corner of an obstacle grazed by 10 cm, in every room of the game (KZS-095). The path knot was born beside the chest and the cursed relics in the Wax Twins' room (KZS-096).
+- The key pressed on something that cannot be used during a fight now says why (`interactRefused`).
+- `e2e/sound-sheet.mjs` renders and measures the 49 sounds of the world. The wall's draft was inaudible (−49 dB) and mute in a floor's first seconds; both fixed. Blows, falling walls and doors now vary in pitch.
+- `e2e/reactive-tour.mjs --only fight` films a crowded fight; the Prison's loose threads were filmed too.
+- **Gates.** Type check, 933 + 955 unit tests, 12 benchmarks, both builds, render budget on Low and Medium, soak, keyboard 22/22, autopilot 8/8. Not run: the desktop and chronicles suites (their code is untouched). Nobody has played it or heard it.
+- Reports: `docs/world-interaction/PROCEDURAL_SAFETY.md`, `VISUAL_AUDIO_DIRECTION.md`, `PLAYTEST_REPORT.md`, `IMPLEMENTATION_REPORT.md`.
+
 ## 2026-12-27 — Left along the way (request L, phase 7)
 
 - Twenty-five optional finds, five per world with rooms: hidden writing, a record, a hero's thing, an echo that asks for one of two answers, and a sign in the room before the boss. Data in `src/data/traces.ts`, placement in `src/world/traces.ts` (own random stream, last stage), rules in `src/sim/traces.ts`, forms in `src/render/traces.ts`, sound in `audio.trace`.

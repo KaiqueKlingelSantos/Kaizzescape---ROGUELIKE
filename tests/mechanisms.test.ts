@@ -222,6 +222,36 @@ describe('what they do', () => {
   });
 });
 
+describe('the key pressed on what cannot be used yet', () => {
+  it('says why, once a press, and only beside it', () => {
+    const { w } = withMechanism('biome.forgotten_forest'), ev = record(w, ['interactRefused', 'interactPrompt']), post = mech(w).parts[0];
+    // Beside the post and nothing else the hero could use.
+    w.interactables.splice(0, w.interactables.length, ...w.interactables.filter((i) => i.kind === 'mechanism'));
+    w.rooms.state[mech(w).room].phase = 'active';
+    w.rooms.state[mech(w).room].waveDelay = 1e9;
+    onto(w, 0);
+    step(w, 1, { interactPressed: true });
+    expect(ev.interactRefused).toEqual([{ kind: 'mechanism', x: post.x, y: post.y }]);
+    step(w, 30);
+    expect(ev.interactRefused).toHaveLength(1);
+    w.player.x = w.floor.rooms[mech(w).room].cx + 0.5;
+    w.player.y = w.floor.rooms[mech(w).room].cy + 0.5;
+    step(w, 1, { interactPressed: true });
+    expect(ev.interactRefused).toHaveLength(1);
+  });
+
+  it('is quiet once the mechanism has done its work, and when something else answers the key', () => {
+    const { w } = withMechanism('biome.crimson_citadel'), ev = record(w, ['interactRefused']);
+    onto(w, 0);
+    step(w, 1, { interactPressed: true });
+    expect(mech(w).progress).toBe(1);
+    w.rooms.openSecretWall();
+    step(w, 2);
+    step(w, 1, { interactPressed: true });
+    expect(ev.interactRefused).toHaveLength(0);
+  });
+});
+
 describe('the key hint', () => {
   it('stays with one of two neighbors until the other is clearly nearer', () => {
     const w = makeWorld(5), ev = record(w, ['interactPrompt']), p = w.player;
