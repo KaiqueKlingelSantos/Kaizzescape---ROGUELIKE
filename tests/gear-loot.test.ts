@@ -90,7 +90,7 @@ describe('where gear comes from', () => {
       if (!w.floor.rooms.some((r) => r.type === 'shop')) continue;
       n++;
       expect(it!.gear).toHaveLength(1);
-      expect(it!.price).toBe(gearPrice(it!.gear![0]));
+      expect(it!.price).toBe(w.run.price(gearPrice(it!.gear![0])));
       const ev = record(w, ['purchaseFailed', 'gearTaken']);
       w.run.gold = it!.price - 1;
       expect(w.rooms.buyGear(it!.id, true)).toBe(false);

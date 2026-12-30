@@ -1,0 +1,22 @@
+char.kaizz, 20 Traversals each. Floors cleared (of 6), victories, minutes, gold earned and left, relics, where it fell
+  nothing bought     floors 2.05  won  20 %    7.7 min  gold  1386/  641  relics  2.6  abyssal_catacombs:boss 8, forgotten_forest:boss 5, crimson_citadel:boss 2, prison_heart:boss 1
+      forgotten_forest    reached  20   180 s  lost  0.75 (boss 0.64)  boss   63 s
+      abyssal_catacombs   reached  15   182 s  lost  1.09 (boss 0.89)  boss   64 s
+      crimson_citadel     reached   7   172 s  lost  0.96 (boss 0.72)  boss   63 s
+      arcane_ruins        reached   5   137 s  lost  0.28 (boss 0.07)  boss   48 s
+      void_dimension      reached   5   143 s  lost  0.53 (boss 0.22)  boss   51 s
+      prison_heart        reached   5    71 s  lost  0.84 (boss 0.84)  boss   68 s
+  the usual          floors 5.30  won  80 %   13.3 min  gold  3865/ 2126  relics  6.3  forgotten_forest:boss 1, crimson_citadel:boss 1, prison_heart:boss 1, arcane_ruins:boss 1
+      forgotten_forest    reached  20   162 s  lost  0.46 (boss 0.37)  boss   57 s
+      abyssal_catacombs   reached  19   172 s  lost  0.66 (boss 0.52)  boss   62 s
+      crimson_citadel     reached  19   165 s  lost  0.51 (boss 0.39)  boss   65 s
+      arcane_ruins        reached  18   146 s  lost  0.40 (boss 0.18)  boss   48 s
+      void_dimension      reached  17   147 s  lost  0.22 (boss 0.08)  boss   51 s
+      prison_heart        reached  17    72 s  lost  0.56 (boss 0.56)  boss   70 s
+  everything bought  floors 5.55  won  85 %   14.5 min  gold  4140/ 2384  relics  6.2  crimson_citadel:boss 2, prison_heart:boss 1
+      forgotten_forest    reached  20   174 s  lost  0.46 (boss 0.39)  boss   67 s
+      abyssal_catacombs   reached  20   179 s  lost  0.67 (boss 0.53)  boss   70 s
+      crimson_citadel     reached  20   176 s  lost  0.72 (boss 0.60)  boss   76 s
+      arcane_ruins        reached  18   147 s  lost  0.31 (boss 0.14)  boss   52 s
+      void_dimension      reached  18   156 s  lost  0.32 (boss 0.13)  boss   61 s
+      prison_heart        reached  18    79 s  lost  0.79 (boss 0.79)  boss   77 s

@@ -96,7 +96,8 @@ export const SYNERGY = {
 
 export const ECONOMY = {
   sigilPrice: { common: 35, uncommon: 60, rare: 100, epic: 160, legendary: 240 } as Record<Rarity, number>,
-  relicPrice: 140,
+  /** The middle rarity's price is also what a relic is worth in gold when none is left to give. */
+  relicPrice: { common: 110, uncommon: 140, rare: 190, epic: 240, legendary: 300 } as Record<Rarity, number>,
   healPrice: 45,
   healFraction: 0.35,
   rarityWeightsByDepth: (depth: number): Record<Rarity, number> => ({
@@ -203,7 +204,8 @@ export const ROOMS = {
 
 /**
  * Multi-floor run tuning (docs/specs/CONTENT_EXPANSION.md §3.2). Floor index is 0-based. Regular enemies
- * scale with the floor; bosses carry their own per-floor stats in data and are not scaled again.
+ * and bosses scale with the floor. Bosses did not until the balance overhaul, and every world after the first was easier
+ * than the one before it: what the hero gains between worlds outgrew them (docs/balance/AUDITORIA.md, C2).
  */
 /** The Prison Heart, the boss-only final floor (docs/specs/CONTENT_EXPANSION.md, "Design for C7b"). */
 export const HEART = {
@@ -216,12 +218,23 @@ export const FLOORS = {
   hpPerFloor: 0.45,
   /** Enemy damage: × (1 + damagePerFloor × floorIndex). */
   damagePerFloor: 0.12,
+  /** Boss max HP: × (1 + bossHpPerFloor × floorIndex). Gentler than their servants': a longer fight is not a better one. */
+  bossHpPerFloor: 0.15,
+  /**
+   * The Traversal opens once every world has fallen, to heroes with the upgrades and the arsenal of all six: its first
+   * floor is as hard as the third portal, and pays like it.
+   */
+  traversalTier: 2,
   /** Gold dropped by enemies: × (1 + goldPerFloor × floorIndex). */
   goldPerFloor: 0.25,
+  /** Everything on sale and the Fusion Loom: × (1 + pricePerFloor × floorIndex), so a purse that grows still has to choose. */
+  pricePerFloor: 0.2,
   /** Loot rarity rolls treat a room as this much deeper per floor. */
   lootDepthPerFloor: 2,
   /** Fraction of missing HP restored when the player steps onto the next floor. */
   healOnArrive: 0.4,
+  /** Share of max HP a second life starts with. */
+  secondLife: 0.5,
   /** Echoes for every floor completed (on top of rooms, elites and bosses). */
   echoesPerFloor: 12,
 } as const;

@@ -92,7 +92,7 @@ describe("Prison's Heart: data", () => {
     const crown = getEnemy('enemy.sovereign');
     const mantle = getEnemy('enemy.sovereign_mantle');
     expect(crown.archetype).toBe('boss');
-    expect(crown.hp).toBe(4200);
+    expect(crown.hp).toBe(3400);
     expect(crown.flying).toBe(true);
     expect(crown.preferredRange).toEqual([6, 10]);
     expect(crown.boss).toMatchObject({ rules: 'sovereign', pair: 'enemy.sovereign_mantle' });

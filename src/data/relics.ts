@@ -91,15 +91,15 @@ export const RELICS: RelicDef[] = [
   { id: 'relic.echo_chime', name: 'Echo Chime', rarity: 'rare', glyph: '♫', color: '#c77dff', description: '15% chance for any cast to echo.', modifiers: [{ stat: 'echoChance', op: 'add', value: 0.15 }] },
   { id: 'relic.prism_shard', name: 'Prism Shard', rarity: 'uncommon', glyph: '△', color: '#9dffef', description: '+35% status effect potency.', modifiers: [{ stat: 'potencyMul', op: 'mul', value: 1.35 }] },
   { id: 'relic.hoarders_purse', name: "Hoarder's Purse", rarity: 'common', glyph: '⛁', color: '#ffc94a', description: '+30% gold found.', modifiers: [{ stat: 'goldMul', op: 'mul', value: 1.3 }] },
-  { id: 'relic.swift_weave', name: 'Swift Weave', rarity: 'uncommon', glyph: '≋', color: '#5fd38d', description: '−15% cast delay, −20% Loom recharge.', modifiers: [{ stat: 'castDelayMul', op: 'mul', value: 0.85 }, { stat: 'rechargeMul', op: 'mul', value: 0.8 }] },
+  { id: 'relic.swift_weave', name: 'Swift Weave', rarity: 'uncommon', glyph: '≋', color: '#5fd38d', description: '−15% cast delay, −20% Loom recharge. Casts cost 10% less mana.', modifiers: [{ stat: 'manaCostMul', op: 'mul', value: 0.9 }, { stat: 'castDelayMul', op: 'mul', value: 0.85 }, { stat: 'rechargeMul', op: 'mul', value: 0.8 }] },
   { id: 'relic.thorn_mantle', name: 'Thorn Mantle', rarity: 'uncommon', glyph: '✶', color: '#9dff5c', description: 'Dashing through enemies deals 18 damage.', modifiers: [{ stat: 'dashDamage', op: 'add', value: 18 }] },
   { id: 'relic.titan_heart', name: 'Titan Heart', rarity: 'common', glyph: '♥', color: '#ff6b6b', description: '+30 max health.', modifiers: [{ stat: 'maxHp', op: 'add', value: 30 }] },
-  { id: 'relic.void_battery', name: 'Void Battery', rarity: 'common', glyph: '◉', color: '#7b4dff', description: '+40 max mana.', modifiers: [{ stat: 'maxMana', op: 'add', value: 40 }] },
+  { id: 'relic.void_battery', name: 'Void Battery', rarity: 'common', glyph: '◉', color: '#7b4dff', description: '+40 max mana, +15% mana regeneration.', modifiers: [{ stat: 'maxMana', op: 'add', value: 40 }, { stat: 'manaRegen', op: 'mul', value: 1.15 }] },
   { id: 'relic.phase_anklet', name: 'Phase Anklet', rarity: 'rare', glyph: '⟡', color: '#6effff', description: '+1 dash charge.', modifiers: [{ stat: 'dashCharges', op: 'add', value: 1 }] },
 
   // ---- Set pieces (content expansion C2)
-  { id: 'relic.weaver_spindle', name: "Weaver's Spindle", rarity: 'uncommon', category: 'set', set: 'set.weaver', glyph: '⟟', color: '#7cf3ff', description: '−10% cast delay.', modifiers: [{ stat: 'castDelayMul', op: 'mul', value: 0.9 }] },
-  { id: 'relic.weaver_shuttle', name: "Weaver's Shuttle", rarity: 'uncommon', category: 'set', set: 'set.weaver', glyph: '⧖', color: '#7cf3ff', description: '+20 max mana.', modifiers: [{ stat: 'maxMana', op: 'add', value: 20 }] },
+  { id: 'relic.weaver_spindle', name: "Weaver's Spindle", rarity: 'uncommon', category: 'set', set: 'set.weaver', glyph: '⟟', color: '#7cf3ff', description: '−10% cast delay. Casts cost 6% less mana.', modifiers: [{ stat: 'manaCostMul', op: 'mul', value: 0.94 }, { stat: 'castDelayMul', op: 'mul', value: 0.9 }] },
+  { id: 'relic.weaver_shuttle', name: "Weaver's Shuttle", rarity: 'uncommon', category: 'set', set: 'set.weaver', glyph: '⧖', color: '#7cf3ff', description: '+20 max mana, +10% mana regeneration.', modifiers: [{ stat: 'maxMana', op: 'add', value: 20 }, { stat: 'manaRegen', op: 'mul', value: 1.1 }] },
   { id: 'relic.weaver_thimble', name: "Weaver's Thimble", rarity: 'uncommon', category: 'set', set: 'set.weaver', glyph: '⌓', color: '#7cf3ff', description: '+6% critical chance.', modifiers: [{ stat: 'critChance', op: 'add', value: 0.06 }] },
   { id: 'relic.pilgrim_censer', name: "Pilgrim's Censer", rarity: 'uncommon', category: 'set', set: 'set.pilgrim', glyph: '♨', color: '#ff9a4a', description: '+20% Fire damage.', modifiers: [{ stat: 'element.fire', op: 'add', value: 0.2 }] },
   { id: 'relic.pilgrim_staff', name: "Pilgrim's Staff", rarity: 'common', category: 'set', set: 'set.pilgrim', glyph: '⟊', color: '#ff9a4a', description: '+8% movement speed.', modifiers: [{ stat: 'moveSpeed', op: 'mul', value: 1.08 }] },
@@ -113,15 +113,15 @@ export const RELICS: RelicDef[] = [
 
   // ---- Cursed relics: power with a drawback, found in secret rooms only
   { id: 'relic.hungering_crown', name: 'Hungering Crown', rarity: 'rare', category: 'cursed', glyph: '♛', color: '#b03a5b', description: '+40% damage. You take 25% more damage.', modifiers: [{ stat: 'damageMul', op: 'mul', value: 1.4 }, { stat: 'damageTakenMul', op: 'mul', value: 1.25 }] },
-  { id: 'relic.bleeding_quill', name: 'Bleeding Quill', rarity: 'rare', category: 'cursed', glyph: '✒', color: '#b03a5b', description: '−30% cast delay. Healing you receive is halved.', modifiers: [{ stat: 'castDelayMul', op: 'mul', value: 0.7 }, { stat: 'healMul', op: 'mul', value: 0.5 }] },
+  { id: 'relic.bleeding_quill', name: 'Bleeding Quill', rarity: 'rare', category: 'cursed', glyph: '✒', color: '#b03a5b', description: '−30% cast delay, +30% mana regeneration. Healing you receive is halved.', modifiers: [{ stat: 'manaRegen', op: 'mul', value: 1.3 }, { stat: 'castDelayMul', op: 'mul', value: 0.7 }, { stat: 'healMul', op: 'mul', value: 0.5 }] },
   { id: 'relic.hollow_lantern', name: 'Hollow Lantern', rarity: 'rare', category: 'cursed', glyph: '⏚', color: '#b03a5b', description: '+60 max mana, +40% mana regeneration. −25 max health.', modifiers: [{ stat: 'maxMana', op: 'add', value: 60 }, { stat: 'manaRegen', op: 'mul', value: 1.4 }, { stat: 'maxHp', op: 'add', value: -25 }] },
   { id: 'relic.debtors_chain', name: "Debtor's Chain", rarity: 'rare', category: 'cursed', glyph: '⛓', color: '#b03a5b', description: '+60% gold found. −10% movement speed.', modifiers: [{ stat: 'goldMul', op: 'mul', value: 1.6 }, { stat: 'moveSpeed', op: 'mul', value: 0.9 }] },
-  { id: 'relic.split_mirror', name: 'Split Mirror', rarity: 'rare', category: 'cursed', glyph: '⧄', color: '#b03a5b', description: '20% chance for any cast to echo. Casts cost 15% more mana.', modifiers: [{ stat: 'echoChance', op: 'add', value: 0.2 }, { stat: 'manaCostMul', op: 'mul', value: 1.15 }] },
+  { id: 'relic.split_mirror', name: 'Split Mirror', rarity: 'rare', category: 'cursed', glyph: '⧄', color: '#b03a5b', description: '45% chance for any cast to echo. Casts cost 15% more mana.', modifiers: [{ stat: 'echoChance', op: 'add', value: 0.45 }, { stat: 'manaCostMul', op: 'mul', value: 1.15 }] },
   { id: 'relic.ashen_vow', name: 'Ashen Vow', rarity: 'rare', category: 'cursed', glyph: '⚚', color: '#b03a5b', description: '+20% critical chance and +50% critical damage. −1 dash charge.', modifiers: [{ stat: 'critChance', op: 'add', value: 0.2 }, { stat: 'critMul', op: 'add', value: 0.5 }, { stat: 'dashCharges', op: 'add', value: -1 }] },
 
   // ---- Boss relics: a defeated boss offers two, the player keeps one
   { id: 'relic.thornheart', name: 'Thornheart', rarity: 'legendary', category: 'boss', glyph: '❦', color: '#7bd66b', description: '+30% Nature damage. Dashing through enemies deals 30 damage.', modifiers: [{ stat: 'element.nature', op: 'add', value: 0.3 }, { stat: 'dashDamage', op: 'add', value: 30 }] },
-  { id: 'relic.loomkeeper_seal', name: "Loomkeeper's Seal", rarity: 'legendary', category: 'boss', glyph: '⌬', color: '#7cf3ff', description: '−25% Loom recharge, −20% cast delay.', modifiers: [{ stat: 'rechargeMul', op: 'mul', value: 0.75 }, { stat: 'castDelayMul', op: 'mul', value: 0.8 }] },
+  { id: 'relic.loomkeeper_seal', name: "Loomkeeper's Seal", rarity: 'legendary', category: 'boss', glyph: '⌬', color: '#7cf3ff', description: '−25% Loom recharge, −20% cast delay. Casts cost 15% less mana.', modifiers: [{ stat: 'manaCostMul', op: 'mul', value: 0.85 }, { stat: 'rechargeMul', op: 'mul', value: 0.75 }, { stat: 'castDelayMul', op: 'mul', value: 0.8 }] },
   { id: 'relic.star_anvil', name: 'Star Anvil', rarity: 'legendary', category: 'boss', glyph: '✹', color: '#ffe08a', description: '+35% damage.', modifiers: [{ stat: 'damageMul', op: 'mul', value: 1.35 }] },
   { id: 'relic.wraith_mantle', name: 'Wraith Mantle', rarity: 'legendary', category: 'boss', glyph: '☾', color: '#b9a6ff', description: '+1 dash charge, +10% movement speed.', modifiers: [{ stat: 'dashCharges', op: 'add', value: 1 }, { stat: 'moveSpeed', op: 'mul', value: 1.1 }] },
   { id: 'relic.crimson_grail', name: 'Crimson Grail', rarity: 'legendary', category: 'boss', glyph: '♆', color: '#ff4d6d', description: 'Heal for 4% of damage dealt. +25 max health.', modifiers: [{ stat: 'lifesteal', op: 'add', value: 0.04 }, { stat: 'maxHp', op: 'add', value: 25 }] },
@@ -149,7 +149,7 @@ export const RELIC_SETS: RelicSetDef[] = [
   {
     id: 'set.hoard', name: 'Gilded Hoard', color: '#ffc94a', pieces: ['relic.hoard_coin', 'relic.hoard_ledger', 'relic.hoard_scale'],
     bonus2: { description: '+25% gold found.', modifiers: [{ stat: 'goldMul', op: 'mul', value: 1.25 }] },
-    bonus3: { description: '+20% damage.', modifiers: [{ stat: 'damageMul', op: 'mul', value: 1.2 }] },
+    bonus3: { description: '+12% damage.', modifiers: [{ stat: 'damageMul', op: 'mul', value: 1.12 }] },
   },
 ];
 
@@ -183,6 +183,18 @@ export function getRelic(id: string): RelicDef {
   return r;
 }
 
+/**
+ * Bonuses to these add up: two relics of +30 % and +40 % give +70 %, not +82 %. Multiplying them made eight relics worth
+ * four times the damage (docs/balance/AUDITORIA.md, A1). What lowers one still multiplies.
+ */
+const POOLED: ReadonlySet<StatKey> = new Set(['damageMul', 'potencyMul', 'goldMul', 'manaRegen']);
+
+/** The next value of a stat that started the reckoning at `base`. */
+export function modified(base: number, now: number, m: StatModifier): number {
+  if (m.op === 'add') return now + m.value;
+  return m.value > 1 && POOLED.has(m.stat as StatKey) ? now + base * (m.value - 1) : now * m.value;
+}
+
 export function applyModifiers(base: PlayerStats, mods: readonly StatModifier[]): PlayerStats {
   const s: PlayerStats = { ...base, elementDamage: { ...base.elementDamage } };
   for (const m of mods) {
@@ -192,7 +204,7 @@ export function applyModifiers(base: PlayerStats, mods: readonly StatModifier[])
       s.elementDamage[el] = m.op === 'add' ? cur + m.value : cur * m.value;
     } else {
       const key = m.stat as StatKey;
-      s[key] = m.op === 'add' ? s[key] + m.value : s[key] * m.value;
+      s[key] = modified(base[key], s[key], m);
     }
   }
   return s;

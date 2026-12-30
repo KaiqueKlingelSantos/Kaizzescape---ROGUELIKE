@@ -1,0 +1,19 @@
+char.kaizz, 30 expeditions each. Victories; seconds a run; health lost a run (bars), of it to the boss; boss seconds; healed (bars); where it fell
+  nothing bought    forgotten_forest      87 %   145 s  lost  0.66 (boss 0.55, ground 0.27)  boss   56 s  healed  0.33  gold  315  relics  0.9  boss 4
+  nothing bought    abyssal_catacombs     40 %   181 s  lost  1.12 (boss 0.93, ground 0.30)  boss   68 s  healed  0.34  gold  296  relics  0.9  boss 18
+  nothing bought    crimson_citadel       37 %   202 s  lost  1.20 (boss 1.01, ground 0.41)  boss   88 s  healed  0.41  gold  337  relics  1.9  boss 19
+  nothing bought    arcane_ruins          37 %   175 s  lost  1.22 (boss 0.83, ground 0.10)  boss   62 s  healed  0.53  gold  348  relics  1.7  boss 19
+  nothing bought    void_dimension        67 %   218 s  lost  1.14 (boss 0.80, ground 0.23)  boss   95 s  healed  0.60  gold  519  relics  3.1  boss 10
+  nothing bought    prison_heart           0 %   103 s  lost  1.41 (boss 1.41, ground 0.00)  boss   97 s  healed  0.31  gold    0  relics  3.0  boss 30
+  the usual         forgotten_forest      87 %   145 s  lost  0.66 (boss 0.55, ground 0.27)  boss   56 s  healed  0.33  gold  315  relics  0.9  boss 4
+  the usual         abyssal_catacombs     73 %   181 s  lost  0.94 (boss 0.77, ground 0.30)  boss   70 s  healed  0.42  gold  402  relics  1.0  boss 8
+  the usual         crimson_citadel       63 %   193 s  lost  0.93 (boss 0.78, ground 0.38)  boss   84 s  healed  0.38  gold  461  relics  2.2  boss 11
+  the usual         arcane_ruins          90 %   185 s  lost  0.79 (boss 0.51, ground 0.10)  boss   74 s  healed  0.47  gold  583  relics  2.2  boss 3
+  the usual         void_dimension        83 %   212 s  lost  0.72 (boss 0.51, ground 0.14)  boss   95 s  healed  0.39  gold  669  relics  3.3  boss 5
+  the usual         prison_heart          13 %   126 s  lost  1.28 (boss 1.28, ground 0.00)  boss  120 s  healed  0.28  gold   76  relics  3.0  boss 26
+  everything bought forgotten_forest     100 %   136 s  lost  0.36 (boss 0.28, ground 0.13)  boss   46 s  healed  0.22  gold  410  relics  2.1  
+  everything bought abyssal_catacombs    100 %   176 s  lost  0.68 (boss 0.58, ground 0.17)  boss   68 s  healed  0.42  gold  447  relics  2.3  
+  everything bought crimson_citadel       90 %   187 s  lost  0.82 (boss 0.70, ground 0.36)  boss   79 s  healed  0.59  gold  546  relics  3.4  boss 3
+  everything bought arcane_ruins          97 %   188 s  lost  0.78 (boss 0.58, ground 0.09)  boss   75 s  healed  0.49  gold  633  relics  3.4  boss 1
+  everything bought void_dimension       100 %   217 s  lost  0.58 (boss 0.41, ground 0.11)  boss  103 s  healed  0.44  gold  775  relics  4.4  
+  everything bought prison_heart          43 %   173 s  lost  1.58 (boss 1.58, ground 0.00)  boss  168 s  healed  0.56  gold  261  relics  3.6  boss 17

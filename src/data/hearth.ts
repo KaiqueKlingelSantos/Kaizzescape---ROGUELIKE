@@ -40,6 +40,8 @@ export const EXPEDITION = {
     /** One relic choice every `tiersPerRelicChoice` tiers. */
     tiersPerRelicChoice: 2,
     goldPerTier: 40,
+    /** On top, for a world that is only its boss (the Prison Heart): what its rooms would have given on the way. */
+    noRooms: { sigilChoices: 1, relicChoices: 1 },
   },
   /** Loom slots never exceed this, whatever the upgrades (the Loom screen is laid out for up to 8). */
   maxLoomSlots: 8,

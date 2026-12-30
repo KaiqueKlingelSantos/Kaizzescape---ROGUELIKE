@@ -229,10 +229,10 @@ export class World {
     a.elite = elite;
     a.height = def.height * (elite ? ELITE_AFFIX.sizeMul : 1);
     const boss = def.archetype === 'boss';
-    a.maxHp = a.hp = def.hp * (elite ? ELITE_AFFIX.hpMul : 1) * this.depthHpScale(opts.room ?? -1) * (boss ? 1 : this.run.floorHpMul());
+    a.maxHp = a.hp = def.hp * (elite ? ELITE_AFFIX.hpMul : 1) * this.depthHpScale(opts.room ?? -1) * this.run.floorHpMul(boss);
     a.maxPoise = a.poise = def.poise * (elite ? ELITE_AFFIX.poiseMul : 1);
     a.armor = def.armor;
-    a.damageMul = (elite ? ELITE_AFFIX.damageMul : 1) * (boss ? 1 : this.run.floorDamageMul());
+    a.damageMul = (elite ? ELITE_AFFIX.damageMul : 1) * this.run.floorDamageMul();
     a.roomIndex = opts.room ?? this.map.roomAt(x, y);
     a.summonerId = opts.summonerId ?? 0;
     a.ai = createAI(this.rngAi.next());
@@ -385,7 +385,7 @@ export class World {
     if (a.team === TEAM_PLAYER) {
       if (this.run.revivesLeft() > 0) {
         this.run.revivesUsed++;
-        a.hp = a.maxHp * 0.5;
+        a.hp = a.maxHp * FLOORS.secondLife;
         a.invuln = 2;
         this.events.emit('playerDeath', { revived: true });
         return;

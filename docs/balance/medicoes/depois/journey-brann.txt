@@ -1,0 +1,9 @@
+  hard luck: prison_heart stood after 12, wearing vigil_hood:common smith_grips:rare root_greaves:rare tidewater_charm:rare duelist_band:epic
+char.brann: 12 profiles from nothing, each portal until it falls (12 tries at most), buying the cheapest and wearing what is found; then two Traversals.   52 min of fighting each
+  forgotten_forest    tries  1.50  first try  58 %  never 0  lost  0.79  boss  104 s   on arrival: 0.0 pieces worn,  0.0 upgrades
+  abyssal_catacombs   tries  1.00  first try 100 %  never 0  lost  0.53  boss   68 s   on arrival: 1.9 pieces worn,  7.3 upgrades
+  crimson_citadel     tries  1.08  first try  92 %  never 0  lost  0.45  boss   69 s   on arrival: 3.3 pieces worn, 11.3 upgrades
+  arcane_ruins        tries  1.00  first try 100 %  never 0  lost  0.38  boss   66 s   on arrival: 4.3 pieces worn, 15.0 upgrades
+  void_dimension      tries  1.00  first try 100 %  never 0  lost  0.30  boss   83 s   on arrival: 4.5 pieces worn, 19.1 upgrades
+  prison_heart        tries  1.92  first try  92 %  never 1  lost  0.96  boss  159 s   on arrival: 4.8 pieces worn, 22.6 upgrades
+  Traversal: won  92 %, floors 5.63; health lost by floor 0.20 0.41 0.44 0.16 0.14 0.32; boss seconds 40 59 65 43 44 74

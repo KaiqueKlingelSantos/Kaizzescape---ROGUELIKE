@@ -94,7 +94,8 @@ describe('Playtest collection on the real simulation', () => {
     p.phase('play');
     const tracker = new RunTracker(world);
     // The bot's hero is kept frail, so a real blow ends the run whatever the balance of the day.
-    const bot = new Autopilot(world);
+    // It never sees a blow coming either: without one there is no lost run to look at.
+    const bot = new Autopilot(world, { slips: 1 });
     for (let t = 0; t < 1200 * 60 && !world.gameOver && !world.victory; t++) {
       world.player.hp = Math.min(world.player.hp, 8);
       world.update(DT, bot.next(DT));

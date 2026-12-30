@@ -82,8 +82,8 @@ describe('Multi-floor run (two Forest floors as a test plan)', () => {
     expect(run.firstBossTime).toBeLessThan(run.time);
   });
 
-  it('regular enemies scale with the floor; bosses do not', () => {
-    const run = new RunState(4242, 'char.kaizz', [], [], 0, [FOREST, FOREST]);
+  it('enemies and bosses scale with the floor, bosses more gently in health', () => {
+    const run = new RunState(4242, 'char.kaizz', [], [], 0, [{ ...FOREST, tier: 0 }, { ...FOREST, tier: 1 }]);
     const w1 = worldForRun(run);
     const p1 = w1.player;
     const thorn1 = w1.spawnEnemy('enemy.thornling', p1.x + 3, p1.y, { room: w1.floor.startRoom });
@@ -95,8 +95,8 @@ describe('Multi-floor run (two Forest floors as a test plan)', () => {
     const boss2 = w2.spawnEnemy('enemy.warden', p2.x + 6, p2.y, { room: w2.floor.startRoom });
     expect(thorn2.maxHp / thorn1.maxHp).toBeCloseTo(1 + FLOORS.hpPerFloor, 6);
     expect(thorn2.damageMul / thorn1.damageMul).toBeCloseTo(1 + FLOORS.damagePerFloor, 6);
-    expect(boss2.maxHp).toBeCloseTo(boss1.maxHp, 6);
-    expect(boss2.damageMul).toBeCloseTo(boss1.damageMul, 6);
+    expect(boss2.maxHp / boss1.maxHp).toBeCloseTo(1 + FLOORS.bossHpPerFloor, 6);
+    expect(boss2.damageMul / boss1.damageMul).toBeCloseTo(1 + FLOORS.damagePerFloor, 6);
   });
 
   it('Echoes pay for every boss and every floor', () => {

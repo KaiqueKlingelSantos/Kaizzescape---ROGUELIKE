@@ -95,7 +95,7 @@ export class ExploreDirector {
       case 'relicChoice': {
         // Every relic already held: half a relic's price in gold, as in the rooms.
         const count = Math.min(e.count, w.run.relicsLeft());
-        return count > 0 ? { op: 'relicChoice', count } : { op: 'gold', amount: Math.round(ECONOMY.relicPrice * 0.5) };
+        return count > 0 ? { op: 'relicChoice', count } : { op: 'gold', amount: Math.round(ECONOMY.relicPrice.uncommon * 0.5) };
       }
       case 'sigilChoice': {
         // A profile that has not unlocked enough of the promised rarity is promised the best it can really be offered.

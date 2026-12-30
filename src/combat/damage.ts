@@ -314,7 +314,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   if (fromPlayer) {
     world.run.damageDealt += amount;
     const steal = p.lifesteal + world.stats.lifesteal + (p.elements.includes('blood') ? 0.03 : 0);
-    if (steal > 0) world.healPlayer(amount * steal, true);
+    if (steal > 0) world.gear.steal(amount * steal);
   }
 
   // Poise / stagger and knockback.

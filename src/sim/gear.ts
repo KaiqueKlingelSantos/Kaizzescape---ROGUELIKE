@@ -399,16 +399,21 @@ export class GearRules {
     return (this.v.braced > 0 && this.braced > 0 ? 1 - this.v.braced : 1) * this.world.swing.guard();
   }
 
+  /** Health taken from damage, whatever took it: one ceiling a second for all of it together. */
+  steal(amount: number): void {
+    const { player: p, stats } = this.world;
+    const heal = Math.min(this.stealLeft, amount, (p.maxHp - p.hp) / (stats.healMul || 1));
+    if (heal <= 0) return;
+    this.stealLeft -= heal;
+    this.world.healPlayer(heal, true);
+  }
+
   /** The hero hurt `e` for `amount`. */
   onHit(amount: number, crit: boolean, p: DamagePacket): void {
     const { v } = this;
     if (this.striking) {
       if (crit && v.critMana > 0) this.giveMana(v.critMana);
-      if (v.strikeSteal > 0) {
-        const heal = Math.min(this.stealLeft, amount * v.strikeSteal);
-        this.stealLeft -= heal;
-        this.world.healPlayer(heal, true);
-      }
+      if (v.strikeSteal > 0) this.steal(amount * v.strikeSteal);
       return;
     }
     if (crit && v.critHaste > 0 && this.haste <= 0 && !(p.flags & (DMG_DOT | DMG_REACTION | DMG_SHOCK_ARC | DMG_NO_STATUS))) {

@@ -1,0 +1,9 @@
+  hard luck: abyssal_catacombs fell after 7, wearing needle_pair:common vigil_hood:common smith_grips:rare root_greaves:epic tidewater_charm:uncommon duelist_band:common
+char.ilune: 12 profiles from nothing, each portal until it falls (12 tries at most), buying the cheapest and wearing what is found; then two Traversals.   49 min of fighting each
+  forgotten_forest    tries  1.33  first try  75 %  never 0  lost  0.80  boss   67 s   on arrival: 0.0 pieces worn,  0.0 upgrades
+  abyssal_catacombs   tries  2.08  first try  58 %  never 0  lost  1.11  boss   84 s   on arrival: 1.8 pieces worn,  7.3 upgrades
+  crimson_citadel     tries  1.17  first try  83 %  never 0  lost  0.47  boss   65 s   on arrival: 3.8 pieces worn, 12.0 upgrades
+  arcane_ruins        tries  1.00  first try 100 %  never 0  lost  0.27  boss   46 s   on arrival: 4.3 pieces worn, 15.8 upgrades
+  void_dimension      tries  1.00  first try 100 %  never 0  lost  0.24  boss   63 s   on arrival: 4.7 pieces worn, 20.3 upgrades
+  prison_heart        tries  1.50  first try  67 %  never 0  lost  0.62  boss   87 s   on arrival: 4.8 pieces worn, 23.3 upgrades
+  Traversal: won  92 %, floors 5.58; health lost by floor 0.22 0.50 0.23 0.29 0.20 0.54; boss seconds 34 55 45 46 52 88

@@ -283,7 +283,8 @@ describe('Relics: categories, sets, curses', () => {
     run.addRelic(a);
     run.addRelic(b);
     expect(run.getStats().rechargeMul).toBeCloseTo(base * 0.85, 6);
-    expect(relicModifiers([a, b])).toHaveLength(3);
+    const own = [a, b].flatMap((id) => RELICS.find((r) => r.id === id)!.modifiers);
+    expect(relicModifiers([a, b])).toEqual([...own, ...RELIC_SETS[0].bonus2.modifiers]);
   });
 
   it('standard relic rolls never offer cursed or boss relics; each pool draws only its own', () => {

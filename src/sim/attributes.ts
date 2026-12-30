@@ -1,5 +1,5 @@
 import { DEFENSE_HALF, LEAST_TAKEN, STAT_LIMITS, type StrikeForm } from '../data/gear';
-import { applyModifiers, getRelic, setProgress, type PlayerStats, type StatKey, type StatModifier } from '../data/relics';
+import { applyModifiers, getRelic, modified, setProgress, type PlayerStats, type StatKey, type StatModifier } from '../data/relics';
 import type { BoonDef } from '../data/props';
 import { gearLines, gearModifiers, itemsIn, type WornGear } from './gearItems';
 
@@ -87,7 +87,7 @@ export function attributeSheet(b: Build): SheetRow[] {
     for (const m of layer.mods) {
       if (m.stat.startsWith('element.')) continue;
       const k = m.stat as StatKey;
-      running[k] = m.op === 'add' ? running[k] + m.value : running[k] * m.value;
+      running[k] = modified(b.character.stats[k], running[k], m);
     }
     if (layer.source.layer !== 'gear') {
       for (const k of keys) note(k, layer.source, running[k] - before[k]);
@@ -98,7 +98,8 @@ export function attributeSheet(b: Build): SheetRow[] {
     const lines = itemsIn(b.worn).map((it) => ({ id: it.def, list: gearLines(it).filter((l) => !l.stat.startsWith('element.')) }));
     for (const { list } of lines) for (const l of list) if (l.op === 'add') added[l.stat as StatKey] += l.value;
     for (const { id, list } of lines) for (const k of keys) {
-      note(k, { layer: 'gear', id }, list.reduce((s, l) => (l.stat !== k ? s : s + (l.op === 'add' ? l.value : added[k] * l.value)), 0));
+      const whole = modified(b.character.stats[k], added[k], { stat: k, op: 'mul', value: 2 }) - added[k];
+      note(k, { layer: 'gear', id }, list.reduce((s, l) => (l.stat !== k ? s : s + (l.op === 'add' ? l.value : whole * l.value)), 0));
     }
   }
   for (const k of keys) rows.get(k)!.limited = Math.abs(running[k] - final[k]) > 1e-6;

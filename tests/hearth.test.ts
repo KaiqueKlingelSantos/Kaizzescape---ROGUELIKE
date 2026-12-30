@@ -10,6 +10,7 @@ import {
 } from '../src/meta/hearth';
 import { riftOpenFor } from '../src/meta/progression';
 import { defaultProfile, type Profile } from '../src/save/save';
+import { makeExpeditionRun } from '../src/meta/runSetup';
 import { generateRunFloor, worldForRun } from '../src/sim/floorFlow';
 import { RunState } from '../src/sim/run';
 
@@ -166,14 +167,16 @@ describe('Expedition plan and catch-up kit (spec D1, D4, D4b)', () => {
     expect(() => expeditionPlan('biome.nowhere')).toThrow();
   });
 
-  it('tier scaling equals the old floor scaling for every tier (enemy HP, damage, gold, loot rarity, chests)', () => {
+  it('a portal of tier k plays like a Traversal floor of the same tier (enemy HP, damage, gold, loot rarity, chests)', () => {
     for (const seam of SEAMS) {
       const exp = new RunState(4040, 'char.kaizz', [], [], 0, expeditionPlan(seam.biomeId));
-      const old = traversalAt(4040, seam.tier);
-      expect(exp.floorIndex).toBe(0);
+      // The Traversal starts some tiers up, so the first portals have no floor to be compared with.
       expect(exp.difficultyIndex).toBe(seam.tier);
-      expect(old.difficultyIndex).toBe(seam.tier);
       expect(exp.floorHpMul()).toBe(1 + FLOORS.hpPerFloor * seam.tier);
+      if (seam.tier < FLOORS.traversalTier) continue;
+      const old = traversalAt(4040, seam.tier - FLOORS.traversalTier);
+      expect(exp.floorIndex).toBe(0);
+      expect(old.difficultyIndex).toBe(seam.tier);
       expect(exp.floorHpMul()).toBe(old.floorHpMul());
       expect(exp.floorDamageMul()).toBe(old.floorDamageMul());
       expect(exp.floorGoldMul()).toBe(old.floorGoldMul());
@@ -184,10 +187,10 @@ describe('Expedition plan and catch-up kit (spec D1, D4, D4b)', () => {
     }
   });
 
-  it('the Traversal keeps scaling by floor', () => {
+  it('the Traversal keeps scaling by floor, from its own first tier', () => {
     const run = traversalAt(9, 3);
     expect(run.floorPlan.tier).toBeUndefined();
-    expect(run.difficultyIndex).toBe(3);
+    expect(run.difficultyIndex).toBe(3 + FLOORS.traversalTier);
   });
 
   it('catch-up kit: min(k, 3) sigil choices, ⌊k/2⌋ relic choices and 40·k gold, from data', () => {
@@ -197,6 +200,16 @@ describe('Expedition plan and catch-up kit (spec D1, D4, D4b)', () => {
       relicChoices: Math.floor(k / EXPEDITION.kit.tiersPerRelicChoice),
     })));
     expect(catchUpKit(5)).toEqual({ gold: 200, catalysts: 0, extraLoomSlots: 0, sigilChoices: 3, relicChoices: 2 });
+  });
+
+  it('the Prison Heart, which is only its boss, gives on arrival what its rooms would have', () => {
+    const p = defaultProfile(), plain = catchUpKit(5), heart = expeditionKit(p, HEART);
+    expect(heart.sigilChoices).toBe(plain.sigilChoices + EXPEDITION.kit.noRooms.sigilChoices);
+    expect(heart.relicChoices).toBe(plain.relicChoices + EXPEDITION.kit.noRooms.relicChoices);
+    const w = worldForRun(makeExpeditionRun(p, 'char.kaizz', 5, HEART));
+    const waiting = w.interactables.filter((i) => i.room === w.floor.startRoom && (i.kind === 'sigilChoice' || i.kind === 'relicChoice'));
+    expect(waiting).toHaveLength(heart.sigilChoices + heart.relicChoices);
+    for (const a of waiting) for (const b of waiting) if (a.id < b.id) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(0.9);
   });
 
   it('Peddler supplies add to the expedition kit; only the Purse, Catalyst and Loom Brace reach the Traversal', () => {

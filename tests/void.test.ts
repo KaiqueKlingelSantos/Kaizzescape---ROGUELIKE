@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyDamage, makePacket } from '../src/combat/damage';
-import { BOSS_RULES, ENEMY_RULES, FEEL } from '../src/data/balance';
+import { BOSS_RULES, ENEMY_RULES, FEEL, FLOORS } from '../src/data/balance';
 import { BIOMES } from '../src/data/biomes';
 import { CHARACTERS } from '../src/data/characters';
 import { type ElementId } from '../src/data/elements';
@@ -242,7 +242,7 @@ describe('Inverse Shard: implode', () => {
       step(w, 2);
       return hp - w.player.hp;
     };
-    expect(run(2.0)).toBeCloseTo(atk.damage, 0);
+    expect(run(2.0)).toBeCloseTo(atk.damage * (1 + FLOORS.damagePerFloor * FLOORS.traversalTier), 0);
     expect(run(3.4)).toBe(0);
   });
 });
@@ -451,7 +451,7 @@ describe('The Unraveler', () => {
     const hp = w.player.hp;
     while (b.ai!.state === 'windup') { w.player.invuln = 0; step(w, 1); }
     step(w, 2);
-    expect(hp - w.player.hp).toBeCloseTo(atk.damage, 0);
+    expect(hp - w.player.hp).toBeCloseTo(atk.damage * w.run.floorDamageMul(), 0);
     expect(w.riftTiles.length + w.riftPending.length).toBeGreaterThan(3);
     for (const r of w.riftTiles) {
       expect(w.map.roomOf[r.idx]).toBe(room.index);

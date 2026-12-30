@@ -4,7 +4,7 @@ import { EXPLORE_DEFAULT } from '../data/exploration';
 import { EXPEDITION } from '../data/hearth';
 import { getBoon, type BoonDef } from '../data/props';
 import { activeRunPlan, floorSeed, type FloorPlan } from '../data/runPlan';
-import { relicCategory, RELICS, type PlayerStats, type RelicCategory, type StatModifier } from '../data/relics';
+import { getRelic, relicCategory, RELICS, type PlayerStats, type RelicCategory, type StatModifier } from '../data/relics';
 import { getGear, type GearSlot, type GearSource, type StrikeForm, type Virtues } from '../data/gear';
 import { LOOT_SIGILS, RARITIES, getSigil, type Rarity, type SigilDef } from '../data/sigils';
 import { getPath, onPath, pathsOf } from '../data/sigilPaths';
@@ -222,16 +222,16 @@ export class RunState {
   }
 
   /**
-   * How hard the current floor is: its plan tier on an expedition (spec D4), else its floor index (the Traversal).
-   * Every per-floor scaling reads this, so tier k plays exactly like floor k of the Traversal.
+   * How hard the current floor is: its plan tier on an expedition (spec D4), else its place in the Traversal, which starts
+   * `FLOORS.traversalTier` tiers up. Every per-floor scaling reads this, rewards included.
    */
   get difficultyIndex(): number {
-    return this.floorPlan.tier ?? this.floorIndex;
+    return this.floorPlan.tier ?? this.floorIndex + FLOORS.traversalTier;
   }
 
-  /** Enemy HP multiplier for the current floor (bosses are tuned per floor in data and skip it). */
-  floorHpMul(): number {
-    return 1 + FLOORS.hpPerFloor * this.difficultyIndex;
+  /** Enemy HP multiplier for the current floor. */
+  floorHpMul(boss = false): number {
+    return 1 + (boss ? FLOORS.bossHpPerFloor : FLOORS.hpPerFloor) * this.difficultyIndex;
   }
 
   floorDamageMul(): number {
@@ -532,7 +532,16 @@ export class RunState {
     return true;
   }
 
+  /** What something worth `base` on the first floor sells for on this one. */
+  price(base: number): number {
+    return Math.round(base * (1 + FLOORS.pricePerFloor * this.difficultyIndex));
+  }
+
   sigilPrice(id: string): number {
-    return ECONOMY.sigilPrice[getSigil(id).rarity];
+    return this.price(ECONOMY.sigilPrice[getSigil(id).rarity]);
+  }
+
+  relicPrice(id: string): number {
+    return this.price(ECONOMY.relicPrice[getRelic(id).rarity]);
   }
 }

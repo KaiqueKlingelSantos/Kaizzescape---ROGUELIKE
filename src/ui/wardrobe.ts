@@ -1,5 +1,5 @@
 import { HERO_ASSET_BY_CHARACTER } from '../data/heroAssets';
-import { GEAR_SLOTS, getGear, type GearSlot } from '../data/gear';
+import { GEAR_SLOTS, getGear, VIRTUE_RULES, type GearSlot } from '../data/gear';
 import { RARITIES } from '../data/sigils';
 import type { Build } from '../sim/attributes';
 import { gearLines, virtueAwake, type GearItem, type WornGear } from '../sim/gearItems';
@@ -256,7 +256,7 @@ export function attributeList(b: Build): HTMLElement {
   for (const r of sheetRows(b)) {
     const moved = r.parts.length > 1;
     const row = h('div', { class: `attr${moved ? ' moved' : ''}${r.limited ? ' limited' : ''}`, tabindex: 0, 'data-nav': true, 'data-attr': r.stat }, h('span', { text: statName(r.stat as ShownStat) }), h('b', { text: r.text }), r.limited ? icon('lock') : null);
-    setTip(row, () => h('div', null, h('div', { class: 'tip-title', text: `${statName(r.stat)}: ${r.text}` }), ...r.parts.map((p) => h('p', { class: 'small', text: partText(p) })), r.limited ? h('p', { class: 'small', text: t('attr.limited') }) : null));
+    setTip(row, () => h('div', null, h('div', { class: 'tip-title', text: `${statName(r.stat)}: ${r.text}` }), ...r.parts.map((p) => h('p', { class: 'small', text: partText(p) })), r.stat === 'lifesteal' ? h('p', { class: 'small', text: t('attr.stealCeiling', { n: VIRTUE_RULES.stealPerSecond }) }) : null, r.limited ? h('p', { class: 'small', text: t('attr.limited') }) : null));
     list.append(row);
   }
   return h('div', null, h('div', { class: 'pouch-head' }, h('div', { class: 'section-title', text: t('attr.title') }), h('span', { class: 'small muted', text: t('attr.hint') })), list);

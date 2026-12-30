@@ -1,0 +1,9 @@
+eight relics chosen one by one for the most of one thing, over the late gear of a build; damage to six and health a second
+  lifesteal         damage    damage    460 ->   1396 (3.04x)   health a second  11.3 ->   11.9   hungering_crown, ashen_vow, star_anvil, glass_focus, prism_core, stormglass_lens, weaver_thimble, weaver_spindle
+  lifesteal         healing   damage    460 ->    494 (1.07x)   health a second  11.3 ->   11.3   swift_weave, pilgrim_staff
+  magic damage      damage    damage    572 ->   1888 (3.30x)   health a second   0.0 ->    0.0   hungering_crown, star_anvil, weaver_spindle, glass_focus, ember_heart, ashen_vow, echo_chime, echo_choir
+  magic damage      healing   damage    572 ->    573 (1.00x)   health a second   0.0 ->   12.2   crimson_grail, weaver_spindle
+  high critical     damage    damage    319 ->   1090 (3.42x)   health a second   0.0 ->    0.0   hungering_crown, ashen_vow, star_anvil, glass_focus, bleeding_quill, swift_weave, stormglass_lens, prism_core
+  high critical     healing   damage    319 ->    357 (1.12x)   health a second   0.0 ->   12.4   crimson_grail, split_mirror, weaver_thimble
+  damage over time  damage    damage   1323 ->   4147 (3.13x)   health a second  12.5 ->   12.1   prism_core, hungering_crown, ashen_vow, star_anvil, split_mirror, glass_focus, ember_heart, loomkeeper_seal
+  damage over time  healing   damage   1323 ->   1405 (1.06x)   health a second  12.5 ->   12.5   echo_chime

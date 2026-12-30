@@ -481,27 +481,27 @@ export const ENEMIES: EnemyDef[] = [
     boss: { rules: 'archivist' },
     attacks: [
       // Grimoire reads rotate in this order (Fire → Ice → Storm); damage during the windup can interrupt them.
-      { id: 'atk.school_fire', kind: 'volley', minRange: 0, maxRange: 22, telegraph: 1.3, active: 0.1, recovery: 0.9, cooldown: 2.5, damage: 11, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], grimoire: true,
+      { id: 'atk.school_fire', kind: 'volley', minRange: 0, maxRange: 22, telegraph: 1.3, active: 0.1, recovery: 0.75, cooldown: 2.5, damage: 14, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], grimoire: true,
         projectile: { speed: 9, radius: 0.32, count: 7, spreadDeg: 11, life: 2.6, color: 0xff8a3a, element: 'fire' } },
-      { id: 'atk.school_ice', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 1.3, active: 0.1, recovery: 1.0, cooldown: 2.5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], grimoire: true,
+      { id: 'atk.school_ice', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 1.3, active: 0.1, recovery: 0.8, cooldown: 2.5, damage: 13, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], grimoire: true,
         projectile: { speed: 5.5, radius: 0.38, count: 14, spreadDeg: 360, life: 4, color: 0x8fdcff, element: 'ice' } },
-      { id: 'atk.school_storm', kind: 'ruled', minRange: 0, maxRange: 22, telegraph: 1.3, active: 0.12, recovery: 1.3, cooldown: 2.5, damage: 16, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], grimoire: true, strikeElement: 'lightning' },
-      { id: 'atk.paper_hands', kind: 'swipe', minRange: 0, maxRange: 3.6, telegraph: 0.7, active: 0.15, recovery: 0.9, cooldown: 2.8, damage: 18, radius: 3.8, arcDeg: 140, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true, knockback: 13 },
+      { id: 'atk.school_storm', kind: 'ruled', minRange: 0, maxRange: 22, telegraph: 1.3, active: 0.12, recovery: 1.05, cooldown: 2.5, damage: 19, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], grimoire: true, strikeElement: 'lightning' },
+      { id: 'atk.paper_hands', kind: 'swipe', minRange: 0, maxRange: 3.6, telegraph: 0.7, active: 0.15, recovery: 0.9, cooldown: 2.8, damage: 21, radius: 3.8, arcDeg: 140, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true, knockback: 13 },
       // A quill stroke along the way the player is running: turning aside is the answer.
-      { id: 'atk.correction', kind: 'correction', minRange: 3, maxRange: 18, telegraph: 0.9, active: 0.2, recovery: 0.8, cooldown: 7, damage: 16, radius: 12, width: 1.8, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3] },
+      { id: 'atk.correction', kind: 'correction', minRange: 3, maxRange: 18, telegraph: 0.9, active: 0.2, recovery: 0.7, cooldown: 7, damage: 20, radius: 12, width: 1.8, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3] },
       // The page as wide as the room, over it and back; the active time lasts as long as it does (sim/library.ts).
-      { id: 'atk.page_turn', kind: 'pageTurn', minRange: 0, maxRange: 22, telegraph: 1.6, active: 0.5, recovery: 1.6, cooldown: 18, damage: 20, radius: 0, arcDeg: 0, token: 'none', weight: 6, phases: [3], exposesCore: true },
+      { id: 'atk.page_turn', kind: 'pageTurn', minRange: 0, maxRange: 22, telegraph: 1.6, active: 0.5, recovery: 1.6, cooldown: 18, damage: 24, radius: 0, arcDeg: 0, token: 'none', weight: 6, phases: [3], exposesCore: true },
       // Phase 2+: one copy of the player's most-used delivery (fixed damage and rate: the shape is copied, not the numbers).
-      { id: 'atk.mimic_bolts', kind: 'volley', minRange: 2, maxRange: 18, telegraph: 0.75, active: 0.1, recovery: 0.7, cooldown: 3.5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'projectile',
+      { id: 'atk.mimic_bolts', kind: 'volley', minRange: 2, maxRange: 18, telegraph: 0.75, active: 0.1, recovery: 0.7, cooldown: 3.5, damage: 13, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'projectile',
         projectile: { speed: 11, radius: 0.3, count: 5, spreadDeg: 9, life: 2.2, color: 0x9fd8ff, element: 'arcane' } },
-      { id: 'atk.mimic_beam', kind: 'beamSweep', minRange: 0, maxRange: 11, telegraph: 0.9, active: 1.2, recovery: 0.9, cooldown: 5, damage: 14, radius: 11, arcDeg: 100, token: 'none', weight: 3, phases: [2, 3], mimic: 'beam', strikeElement: 'arcane' },
-      { id: 'atk.mimic_burst', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 4.5, damage: 15, radius: 2.4, arcDeg: 0, token: 'none', weight: 3, repeats: 3, phases: [2, 3], mimic: 'explosion', strikeElement: 'arcane' },
-      { id: 'atk.mimic_field', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 1.1, active: 0.12, recovery: 0.9, cooldown: 4.5, damage: 18, radius: 3.4, arcDeg: 0, token: 'none', weight: 3, repeats: 1, phases: [2, 3], mimic: 'area', strikeElement: 'arcane' },
+      { id: 'atk.mimic_beam', kind: 'beamSweep', minRange: 0, maxRange: 11, telegraph: 0.9, active: 1.2, recovery: 0.9, cooldown: 5, damage: 17, radius: 11, arcDeg: 100, token: 'none', weight: 3, phases: [2, 3], mimic: 'beam', strikeElement: 'arcane' },
+      { id: 'atk.mimic_burst', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.12, recovery: 0.9, cooldown: 4.5, damage: 18, radius: 2.4, arcDeg: 0, token: 'none', weight: 3, repeats: 3, phases: [2, 3], mimic: 'explosion', strikeElement: 'arcane' },
+      { id: 'atk.mimic_field', kind: 'rootSlam', minRange: 0, maxRange: 22, telegraph: 1.1, active: 0.12, recovery: 0.9, cooldown: 4.5, damage: 20, radius: 3.4, arcDeg: 0, token: 'none', weight: 3, repeats: 1, phases: [2, 3], mimic: 'area', strikeElement: 'arcane' },
       { id: 'atk.mimic_swarm', kind: 'summon', minRange: 0, maxRange: 22, telegraph: 1.0, active: 0.1, recovery: 0.9, cooldown: 10, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'summon', summonId: 'enemy.paper_bird', summonCount: 4, summonCap: 6 },
-      { id: 'atk.mimic_glyphs', kind: 'glyph', minRange: 0, maxRange: 18, telegraph: 0.8, active: 0.1, recovery: 0.9, cooldown: 6, damage: 15, radius: 1.6, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'trap', glyphs: 4, strikeElement: 'lightning' },
-      { id: 'atk.mimic_orbit', kind: 'spiral', minRange: 0, maxRange: 22, telegraph: 0.9, active: 2.2, recovery: 1.0, cooldown: 7, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'orbital',
+      { id: 'atk.mimic_glyphs', kind: 'glyph', minRange: 0, maxRange: 18, telegraph: 0.8, active: 0.1, recovery: 0.9, cooldown: 6, damage: 18, radius: 1.6, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'trap', glyphs: 4, strikeElement: 'lightning' },
+      { id: 'atk.mimic_orbit', kind: 'spiral', minRange: 0, maxRange: 22, telegraph: 0.9, active: 2.2, recovery: 1.0, cooldown: 7, damage: 12, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'orbital',
         projectile: { speed: 6, radius: 0.32, count: 3, spreadDeg: 120, life: 4, color: 0x9fd8ff, element: 'arcane' } },
-      { id: 'atk.mimic_chain', kind: 'volley', minRange: 2, maxRange: 18, telegraph: 0.7, active: 0.1, recovery: 0.7, cooldown: 3, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'chain',
+      { id: 'atk.mimic_chain', kind: 'volley', minRange: 2, maxRange: 18, telegraph: 0.7, active: 0.1, recovery: 0.7, cooldown: 3, damage: 12, radius: 0, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], mimic: 'chain',
         projectile: { speed: 14, radius: 0.26, count: 3, spreadDeg: 6, life: 1.6, color: 0xbfe8ff, element: 'lightning' } },
     ],
   },
@@ -550,18 +550,18 @@ export const ENEMIES: EnemyDef[] = [
     boss: { rules: 'unraveler' },
     attacks: [
       // Cuts leave a chasm along their line for `riftLife` s (BOSS_RULES.unraveler).
-      { id: 'atk.unravel_cut', kind: 'cut', minRange: 0, maxRange: 18, telegraph: 0.9, active: 0.15, recovery: 0.7, cooldown: 3.2, damage: 18, radius: 16, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], riftLife: 6 },
+      { id: 'atk.unravel_cut', kind: 'cut', minRange: 0, maxRange: 18, telegraph: 0.9, active: 0.15, recovery: 0.6, cooldown: 3.2, damage: 22, radius: 16, arcDeg: 0, token: 'none', weight: 3, phases: [1, 2, 3], riftLife: 6 },
       // The blades open: the central pin is exposed for the recovery.
-      { id: 'atk.shear', kind: 'swipe', minRange: 0, maxRange: 3.6, telegraph: 0.8, active: 0.15, recovery: 1.1, cooldown: 3, damage: 20, radius: 3.8, arcDeg: 130, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true },
-      { id: 'atk.needle_ring', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.1, recovery: 0.8, cooldown: 4.5, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3],
+      { id: 'atk.shear', kind: 'swipe', minRange: 0, maxRange: 3.6, telegraph: 0.8, active: 0.15, recovery: 1.1, cooldown: 3, damage: 24, radius: 3.8, arcDeg: 130, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true },
+      { id: 'atk.needle_ring', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.1, recovery: 0.65, cooldown: 4.5, damage: 14, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3],
         projectile: { speed: 5, radius: 0.3, count: 12, spreadDeg: 360, life: 4.2, color: 0xd8c8ff } },
-      { id: 'atk.twin_cut', kind: 'cut', minRange: 0, maxRange: 18, telegraph: 0.75, active: 0.15, recovery: 0.35, cooldown: 5, damage: 16, radius: 16, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], riftLife: 6, chain: 2, finalRecovery: 0.9 },
+      { id: 'atk.twin_cut', kind: 'cut', minRange: 0, maxRange: 18, telegraph: 0.75, active: 0.15, recovery: 0.35, cooldown: 5, damage: 20, radius: 16, arcDeg: 0, token: 'none', weight: 3, phases: [2, 3], riftLife: 6, chain: 2, finalRecovery: 0.9 },
       // Into one open seam and out of another beside the player: the shears for those who keep away, and then the pin.
-      { id: 'atk.passage', kind: 'seam', minRange: 0, maxRange: 30, telegraph: 1.3, active: 0.15, recovery: 1.3, cooldown: 9, damage: 20, radius: 3.8, arcDeg: 130, token: 'none', weight: 4, phases: [2, 3], exposesCore: true },
+      { id: 'atk.passage', kind: 'seam', minRange: 0, maxRange: 30, telegraph: 1.3, active: 0.15, recovery: 1.1, cooldown: 9, damage: 24, radius: 3.8, arcDeg: 130, token: 'none', weight: 4, phases: [2, 3], exposesCore: true },
       // The ground under the player, cut round and dropped; the active time is how long it hangs.
-      { id: 'atk.patch', kind: 'patch', minRange: 0, maxRange: 30, telegraph: 1.0, active: 1.6, recovery: 0.9, cooldown: 14, damage: 18, radius: 0, arcDeg: 0, token: 'none', weight: 4, phases: [2, 3] },
+      { id: 'atk.patch', kind: 'patch', minRange: 0, maxRange: 30, telegraph: 1.0, active: 1.6, recovery: 0.75, cooldown: 14, damage: 22, radius: 0, arcDeg: 0, token: 'none', weight: 4, phases: [2, 3] },
       // Every open cut pulled shut at once.
-      { id: 'atk.stitch', kind: 'stitch', minRange: 0, maxRange: 30, telegraph: 1.3, active: 0.15, recovery: 1.2, cooldown: 9, damage: 18, radius: 0, arcDeg: 0, token: 'none', weight: 9, phases: [3], exposesCore: true },
+      { id: 'atk.stitch', kind: 'stitch', minRange: 0, maxRange: 30, telegraph: 1.3, active: 0.15, recovery: 1.2, cooldown: 9, damage: 22, radius: 0, arcDeg: 0, token: 'none', weight: 9, phases: [3], exposesCore: true },
       // Phase 3: cuts the Loom slot the player marks (BOSS_RULES.unraveler.sever); no damage.
       { id: 'atk.sever', kind: 'sever', minRange: 0, maxRange: 30, telegraph: 2.5, active: 0.1, recovery: 0.6, cooldown: 16, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 4, phases: [3] },
     ],
@@ -570,7 +570,7 @@ export const ENEMIES: EnemyDef[] = [
   {
     // The Hollow Sovereign's Crown: the boss. It takes damage only while its Mantle is open (BOSS_RULES.sovereign).
     id: 'enemy.sovereign', name: 'The Hollow Crown', archetype: 'boss', shape: 'sovereignCrown',
-    hp: 4200, speed: 2.6, radius: 0.9, height: 3.4, poise: 400, armor: 0, resist: { arcane: 0.25, shadow: 0.25 },
+    hp: 3400, speed: 2.6, radius: 0.9, height: 3.4, poise: 400, armor: 0, resist: { arcane: 0.25, shadow: 0.25 },
     cost: 0, gold: 220, color: 0x2a1e2c, accent: 0xb8ffc8, flying: true, preferredRange: [6, 10], knockbackResist: 1,
     boss: { rules: 'sovereign', title: 'The Hollow Sovereign', titleId: 'boss.hollow_sovereign', pair: 'enemy.sovereign_mantle' },
     attacks: [

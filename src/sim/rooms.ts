@@ -248,7 +248,7 @@ export class RoomDirector {
       case 'relic': {
         const choices = w.run.rollRelicChoices(3);
         if (choices.length) this.addInteractable('relicChoice', room, spot.x, spot.y, { choices });
-        else w.dropGold(spot.x, spot.y, ECONOMY.relicPrice * 0.5);
+        else w.dropGold(spot.x, spot.y, ECONOMY.relicPrice.uncommon * 0.5);
         break;
       }
       case 'chest':
@@ -339,17 +339,17 @@ export class RoomDirector {
         const offsets = [-3, -1.5, 0, 1.5, 3];
         const items: Array<{ kind: InteractableKind; itemId: string | null; price: number }> = sigils.map((id) => ({ kind: 'shopSigil' as const, itemId: id, price: w.run.sigilPrice(id) }));
         const relic = w.run.rollRelicChoices(1)[0];
-        if (relic) items.push({ kind: 'shopRelic', itemId: relic, price: ECONOMY.relicPrice });
-        items.push({ kind: 'shopHeal', itemId: null, price: ECONOMY.healPrice });
+        if (relic) items.push({ kind: 'shopRelic', itemId: relic, price: w.run.relicPrice(relic) });
+        items.push({ kind: 'shopHeal', itemId: null, price: w.run.price(ECONOMY.healPrice) });
         items.forEach((item, i) => {
           const s = this.freeSpotNear(cx + offsets[i % offsets.length], cy + (i >= offsets.length ? 1.5 : 0));
           this.addInteractable(item.kind, room, s.x, s.y, { itemId: item.itemId, price: item.price });
         });
         const loom = this.freeSpotNear(cx, cy - 2.2);
-        this.addInteractable('fusionLoom', room, loom.x, loom.y, { price: ECONOMY.fusionPrice });
+        this.addInteractable('fusionLoom', room, loom.x, loom.y, { price: w.run.price(ECONOMY.fusionPrice) });
         const [piece] = this.findIn('shop');
         const g = this.freeSpotNear(cx, cy + 1.8);
-        this.addInteractable('shopGear', room, g.x, g.y, { gear: [piece], price: gearPrice(piece) });
+        this.addInteractable('shopGear', room, g.x, g.y, { gear: [piece], price: w.run.price(gearPrice(piece)) });
         break;
       }
       default:
@@ -519,7 +519,7 @@ export class RoomDirector {
     it.choices = w.run.rollRelicChoices(3);
     if (it.choices.length === 0) {
       it.used = true;
-      w.dropGold(it.x, it.y, ECONOMY.relicPrice * 0.5);
+      w.dropGold(it.x, it.y, ECONOMY.relicPrice.uncommon * 0.5);
       return true;
     }
     this.answering = { it, at: w.time + ROOMS.shrineAnswer };
@@ -904,7 +904,7 @@ export class RoomDirector {
         this.addInteractable('relicChoice', room, r.x, r.y, { choices: bossRelics });
       }
       const loom = this.freeSpotNear(cx + 2.4, cy);
-      this.addInteractable('fusionLoom', room, loom.x, loom.y, { price: ECONOMY.fusionPrice });
+      this.addInteractable('fusionLoom', room, loom.x, loom.y, { price: w.run.price(ECONOMY.fusionPrice) });
       this.dropGear(cx, cy + 2.4, room.index, this.findIn('boss'));
     });
   }

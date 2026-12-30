@@ -1,0 +1,10 @@
+  hard luck: prison_heart stood after 12, wearing bellwether_staff:rare arcanist_mantle:uncommon void_treads:legendary ember_locket:uncommon harvest_ring:epic
+  hard luck: prison_heart fell after 9, wearing marginalia:rare iron_brow:uncommon guardian_plate:common hunter_boots:uncommon harvest_ring:epic
+char.brann: 12 profiles from nothing, each portal until it falls (12 tries at most), buying nothing and wearing what is found; then two Traversals.   61 min of fighting each
+  forgotten_forest    tries  1.50  first try  58 %  never 0  lost  0.84  boss  108 s   on arrival: 0.0 pieces worn,  0.0 upgrades
+  abyssal_catacombs   tries  1.33  first try  75 %  never 0  lost  0.87  boss   91 s   on arrival: 1.9 pieces worn,  0.0 upgrades
+  crimson_citadel     tries  1.25  first try  75 %  never 0  lost  0.73  boss   80 s   on arrival: 3.8 pieces worn,  0.0 upgrades
+  arcane_ruins        tries  1.00  first try 100 %  never 0  lost  0.64  boss   62 s   on arrival: 4.8 pieces worn,  0.0 upgrades
+  void_dimension      tries  1.00  first try 100 %  never 0  lost  0.45  boss   73 s   on arrival: 5.0 pieces worn,  0.0 upgrades
+  prison_heart        tries  2.92  first try  67 %  never 1  lost  1.15  boss  136 s   on arrival: 5.4 pieces worn,  0.0 upgrades
+  Traversal: won  83 %, floors 5.58; health lost by floor 0.25 0.55 0.70 0.38 0.31 0.99; boss seconds 43 66 75 58 63 122

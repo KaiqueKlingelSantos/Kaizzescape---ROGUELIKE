@@ -10,7 +10,7 @@ export const forest = BIOMES.find((b) => b.id === 'biome.forgotten_forest')!;
 export const DT = 1 / 60;
 
 /** A run plan of one Forest floor: the floor's exit portal wins the run (single-floor tests). */
-export const SINGLE_FOREST: FloorPlan[] = [{ biomeId: 'biome.forgotten_forest', kind: 'floor' }];
+export const SINGLE_FOREST: FloorPlan[] = [{ biomeId: 'biome.forgotten_forest', kind: 'floor', tier: 0 }];
 
 /**
  * One Forest floor as a whole run (its exit portal is the victory). Multi-floor behaviour, including the

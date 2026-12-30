@@ -1,6 +1,6 @@
 # KAIZZESCAPE — Implementation Status
 
-As of 2026-12-25. Status words are defined in `QUALITY_GATES.md` §1.
+As of 2026-12-30. Status words are defined in `QUALITY_GATES.md` §1.
 
 | Phase | Item | Status | Evidence or what is missing |
 |---|---|---|---|
@@ -50,3 +50,4 @@ As of 2026-12-25. Status words are defined in `QUALITY_GATES.md` §1.
 | 8 | Commercial preparation | NÃO INICIADA | `RELEASE_READINESS.md` |
 | 7 | The 10/10 transformation, phase 1: whole-game audit, scores, roadmap | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/quality-transformation/`; 62 problems, 1 critical (onboarding); owner's review |
 | 3 | Combat visual overhaul: audit, art direction, pilot (Rune Burst, raw and fire) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/combat-overhaul/`; waits for the owner's approval before the other spells; no real GPU, nobody has heard the sounds |
+| 5 | Whole-game balance pass | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/balance/`; `tests/balance.test.ts`; simulation only, needs people playing |

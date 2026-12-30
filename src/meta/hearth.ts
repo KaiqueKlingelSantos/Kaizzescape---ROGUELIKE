@@ -1,6 +1,7 @@
 import { BIOME_BY_ID } from '../data/biomes';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { EXPEDITION, HEARTH_UPGRADE_BY_ID, HEARTH_UPGRADES, SEAM_BY_BIOME, SEAMS, TRAVERSAL, type HearthUpgrade } from '../data/hearth';
+import { floorKindOf } from '../data/runPlan';
 import { applyModifiers, type StatKey, type StatModifier } from '../data/relics';
 import type { Profile } from '../save/save';
 import type { RunKit } from '../sim/run';
@@ -170,7 +171,12 @@ function withSupplies(profile: Profile, kit: RunKit, traversal: boolean): RunKit
 export function expeditionKit(profile: Profile, biomeId: string): RunKit {
   const seam = SEAM_BY_BIOME.get(biomeId);
   if (!seam) throw new Error(`No seam leads to ${biomeId}`);
-  return withSupplies(profile, catchUpKit(seam.tier), false);
+  const kit = catchUpKit(seam.tier), { noRooms } = EXPEDITION.kit;
+  if (floorKindOf(biomeId) === 'heart') {
+    kit.sigilChoices += noRooms.sigilChoices;
+    kit.relicChoices += noRooms.relicChoices;
+  }
+  return withSupplies(profile, kit, false);
 }
 
 /** What the Traversal starts with: no catch-up, only supplies that add options (spec §4.4). */

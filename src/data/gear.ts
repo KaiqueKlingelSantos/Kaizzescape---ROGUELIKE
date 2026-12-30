@@ -150,7 +150,7 @@ export const VIRTUE_RULES = {
   storeMax: 60,
   /** What is let out, for each point kept: the hero's foes have far more health than the hero. */
   storeForce: 2,
-  /** Most health strikes give back per second, before healing bonuses. */
+  /** Most health that damage of any kind gives back per second, before healing bonuses. */
   stealPerSecond: 12,
   storeRadius: 2.6,
   rhythmMax: 8,
