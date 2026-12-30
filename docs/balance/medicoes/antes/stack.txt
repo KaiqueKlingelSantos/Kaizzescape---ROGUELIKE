@@ -1,0 +1,9 @@
+eight relics chosen one by one for the most of one thing, over the late gear of a build; damage to six and health a second
+  lifesteal         damage    damage    460 ->   1963 (4.27x)   health a second  39.2 ->  134.3   hungering_crown, ashen_vow, star_anvil, glass_focus, prism_core, stormglass_lens, hoard_scale, weaver_thimble
+  lifesteal         healing   damage    460 ->   1789 (3.89x)   health a second  39.2 ->  229.4   crimson_grail, hungering_crown, star_anvil, ashen_vow, glass_focus, leech_fang, prism_core, stormglass_lens
+  magic damage      damage    damage    572 ->   2309 (4.04x)   health a second   0.0 ->    0.0   hungering_crown, star_anvil, glass_focus, ember_heart, ashen_vow, echo_chime, echo_choir, pilgrim_censer
+  magic damage      healing   damage    572 ->   1670 (2.92x)   health a second   0.0 ->   93.6   crimson_grail, leech_fang, hungering_crown, star_anvil, ember_heart, ashen_vow, echo_chime, echo_choir
+  high critical     damage    damage    319 ->   1272 (3.99x)   health a second   0.0 ->    0.0   hungering_crown, star_anvil, glass_focus, ashen_vow, bleeding_quill, hoard_scale, swift_weave, stormglass_lens
+  high critical     healing   damage    319 ->   1229 (3.85x)   health a second   0.0 ->   73.7   crimson_grail, leech_fang, hungering_crown, star_anvil, glass_focus, ashen_vow, stormglass_lens, loomkeeper_seal
+  damage over time  damage    damage   1323 ->   4544 (3.43x)   health a second  29.5 ->  101.0   prism_core, hungering_crown, star_anvil, glass_focus, ashen_vow, ember_heart, echo_choir, swift_weave
+  damage over time  healing   damage   1323 ->   4330 (3.27x)   health a second  29.5 ->  366.3   crimson_grail, leech_fang, hungering_crown, star_anvil, glass_focus, ashen_vow, prism_core, ember_heart

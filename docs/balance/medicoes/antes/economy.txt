@@ -1,0 +1,11 @@
+after the first clear of each seam: 996 Echoes in 15 min
+sinks 1960 · paid 2015 after 17 expeditions (17 clears), 48 min of play
+replay biome.arcane_ruins: 90 Echoes, 174 s (6 runs)
+replay biome.void_dimension: 96 Echoes, 183 s (5 runs)
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  11:37:46
+   Duration  5.39s (tests 94%, transform 3%, import 2%)
+real	0m5.915s
+user	0m7.456s
+sys	0m0.404s

@@ -1,0 +1,45 @@
+stage: damage a second to one and to six, health back a second, then 30 fights with that world's boss (from full health, robot slipping 0.25): won, seconds, health lost and healed (bars)
+high critical
+  early       54   262    0.0    100 %    46 s  lost  0.43  healed  0.01
+  middle      96   230    0.0    100 %    37 s  lost  0.14  healed  0.01
+  late       309   536    0.0    100 %    25 s  lost  0.03  healed  0.01
+attack speed
+  early       54   262    0.0    100 %    46 s  lost  0.43  healed  0.01
+  middle      99   238    0.0     90 %    39 s  lost  0.33  healed  0.03
+  late       199   355    0.1    100 %    37 s  lost  0.08  healed  0.03
+magic damage
+  early       24    24    0.0      0 %    69 s  lost  1.08  healed  0.02
+  middle      88   294    0.0     67 %    54 s  lost  0.75  healed  0.02
+  late       457  1352    0.0    100 %    14 s  lost  0.04  healed  0.01
+crowd control
+  early       19    19    0.0      0 %    94 s  lost  1.07  healed  0.01
+  middle     103   561    0.0    100 %    45 s  lost  0.16  healed  0.01
+  late       102   515    0.0    100 %    66 s  lost  0.10  healed  0.00
+damage over time
+  early       35    35    0.0      0 %    91 s  lost  1.06  healed  0.00
+  middle     152   725    0.0     97 %    49 s  lost  0.56  healed  0.18
+  late       405  2066   34.6    100 %    21 s  lost  0.03  healed  0.02
+lifesteal
+  early       72   309   13.1      0 %    89 s  lost  0.86  healed  0.31
+  middle     218   225   23.7     97 %    49 s  lost  0.38  healed  1.78
+  late       374   589   83.8    100 %    22 s  lost  0.01  healed  0.01
+survival
+  early       87   392    0.0     77 %    87 s  lost  0.85  healed  0.01
+  middle     111   566    0.0     80 %   148 s  lost  0.73  healed  0.04
+  late       169   854   34.2    100 %    37 s  lost  0.02  healed  0.02
+elemental explosions
+  early       51   264    0.0     67 %    57 s  lost  0.82  healed  0.01
+  middle     128   626    0.0    100 %    54 s  lost  0.24  healed  0.09
+  late       260  1244    0.0    100 %    21 s  lost  0.00  healed  0.00
+element combinations
+  early       41    66    0.0     60 %    80 s  lost  0.81  healed  0.00
+  middle      66   217    0.0     77 %    70 s  lost  0.63  healed  0.01
+  late       180  1149    0.0    100 %    28 s  lost  0.04  healed  0.00
+heavy weapons
+  early       87   392    0.0     77 %    87 s  lost  0.85  healed  0.01
+  middle      84   488    0.0    100 %    43 s  lost  0.25  healed  0.01
+  late       264  1289    0.0    100 %    21 s  lost  0.01  healed  0.00
+long range
+  early       40   120    0.0      7 %    96 s  lost  1.06  healed  0.02
+  middle      50   105    0.0     27 %   101 s  lost  1.02  healed  0.05
+  late        83   228    0.0    100 %    43 s  lost  0.03  healed  0.00

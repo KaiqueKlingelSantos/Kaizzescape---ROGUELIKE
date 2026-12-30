@@ -1,0 +1,8 @@
+char.kaizz: 10 profiles from nothing, each portal until it falls (12 tries at most), buying the cheapest and wearing what is found; then two Traversals.   34 min of fighting each
+  forgotten_forest    tries  1.00  first try 100 %  lost  0.47  boss   57 s   on arrival: 0.0 pieces worn,  0.0 upgrades
+  abyssal_catacombs   tries  1.00  first try 100 %  lost  0.62  boss   62 s   on arrival: 1.4 pieces worn,  7.0 upgrades
+  crimson_citadel     tries  1.10  first try  90 %  lost  0.58  boss   55 s   on arrival: 3.2 pieces worn, 11.1 upgrades
+  arcane_ruins        tries  1.00  first try 100 %  lost  0.24  boss   34 s   on arrival: 4.4 pieces worn, 15.2 upgrades
+  void_dimension      tries  1.00  first try 100 %  lost  0.15  boss   39 s   on arrival: 4.7 pieces worn, 19.2 upgrades
+  prison_heart        tries  1.00  first try 100 %  lost  0.27  boss   49 s   on arrival: 5.1 pieces worn, 22.4 upgrades
+  Traversal: won 100 %, floors 6.00; health lost by floor 0.13 0.34 0.28 0.18 0.16 0.14; boss seconds 25 33 36 26 30 38

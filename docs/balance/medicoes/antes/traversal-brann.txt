@@ -1,0 +1,22 @@
+char.brann, 30 Traversals each. Floors cleared (of 6), victories, minutes, gold earned and left, relics, where it fell
+  nothing bought     floors 4.00  won  60 %   13.1 min  gold  2174/ 1396  relics  4.6  forgotten_forest:boss 6, abyssal_catacombs:boss 3, crimson_citadel:boss 2, prison_heart:boss 1
+      forgotten_forest    reached  30   225 s  lost  0.71 (boss 0.59)  boss   95 s
+      abyssal_catacombs   reached  24   206 s  lost  0.78 (boss 0.60)  boss   79 s
+      crimson_citadel     reached  21   197 s  lost  0.61 (boss 0.44)  boss   72 s
+      arcane_ruins        reached  19   166 s  lost  0.23 (boss 0.06)  boss   47 s
+      void_dimension      reached  19   158 s  lost  0.21 (boss 0.04)  boss   49 s
+      prison_heart        reached  19    87 s  lost  0.33 (boss 0.33)  boss   84 s
+  the usual          floors 5.33  won  87 %   13.8 min  gold  3215/ 2294  relics  5.9  abyssal_catacombs:boss 2, forgotten_forest:boss 1, crimson_citadel:boss 1
+      forgotten_forest    reached  30   189 s  lost  0.46 (boss 0.39)  boss   75 s
+      abyssal_catacombs   reached  29   180 s  lost  0.51 (boss 0.40)  boss   65 s
+      crimson_citadel     reached  27   164 s  lost  0.38 (boss 0.27)  boss   56 s
+      arcane_ruins        reached  26   148 s  lost  0.18 (boss 0.03)  boss   40 s
+      void_dimension      reached  26   138 s  lost  0.14 (boss 0.02)  boss   41 s
+      prison_heart        reached  26    81 s  lost  0.29 (boss 0.29)  boss   78 s
+  everything bought  floors 6.00  won 100 %   14.9 min  gold  3712/ 2673  relics  6.8  
+      forgotten_forest    reached  30   198 s  lost  0.48 (boss 0.39)  boss   79 s
+      abyssal_catacombs   reached  30   182 s  lost  0.44 (boss 0.35)  boss   68 s
+      crimson_citadel     reached  30   158 s  lost  0.32 (boss 0.21)  boss   52 s
+      arcane_ruins        reached  30   153 s  lost  0.26 (boss 0.07)  boss   42 s
+      void_dimension      reached  30   140 s  lost  0.16 (boss 0.03)  boss   41 s
+      prison_heart        reached  30    66 s  lost  0.22 (boss 0.22)  boss   63 s

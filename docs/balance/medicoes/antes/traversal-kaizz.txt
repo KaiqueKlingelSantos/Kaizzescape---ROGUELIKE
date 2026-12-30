@@ -1,0 +1,22 @@
+char.kaizz, 30 Traversals each. Floors cleared (of 6), victories, minutes, gold earned and left, relics, where it fell
+  nothing bought     floors 4.27  won  67 %   10.2 min  gold  2262/ 1457  relics  4.8  abyssal_catacombs:boss 6, forgotten_forest:boss 3, crimson_citadel:boss 1
+      forgotten_forest    reached  30   161 s  lost  0.61 (boss 0.52)  boss   53 s
+      abyssal_catacombs   reached  27   161 s  lost  0.78 (boss 0.61)  boss   54 s
+      crimson_citadel     reached  21   148 s  lost  0.69 (boss 0.44)  boss   54 s
+      arcane_ruins        reached  20   127 s  lost  0.32 (boss 0.13)  boss   34 s
+      void_dimension      reached  20   128 s  lost  0.28 (boss 0.11)  boss   41 s
+      prison_heart        reached  20    51 s  lost  0.28 (boss 0.28)  boss   48 s
+  the usual          floors 6.00  won 100 %   11.5 min  gold  3558/ 2576  relics  6.2  
+      forgotten_forest    reached  30   136 s  lost  0.29 (boss 0.22)  boss   39 s
+      abyssal_catacombs   reached  30   148 s  lost  0.43 (boss 0.33)  boss   49 s
+      crimson_citadel     reached  30   131 s  lost  0.31 (boss 0.20)  boss   42 s
+      arcane_ruins        reached  30   119 s  lost  0.23 (boss 0.05)  boss   31 s
+      void_dimension      reached  30   114 s  lost  0.21 (boss 0.04)  boss   32 s
+      prison_heart        reached  30    45 s  lost  0.14 (boss 0.14)  boss   43 s
+  everything bought  floors 6.00  won 100 %   11.5 min  gold  3464/ 2464  relics  6.2  
+      forgotten_forest    reached  30   137 s  lost  0.28 (boss 0.19)  boss   39 s
+      abyssal_catacombs   reached  30   145 s  lost  0.38 (boss 0.28)  boss   48 s
+      crimson_citadel     reached  30   128 s  lost  0.31 (boss 0.19)  boss   39 s
+      arcane_ruins        reached  30   120 s  lost  0.17 (boss 0.02)  boss   30 s
+      void_dimension      reached  30   115 s  lost  0.19 (boss 0.04)  boss   33 s
+      prison_heart        reached  30    46 s  lost  0.16 (boss 0.16)  boss   43 s
