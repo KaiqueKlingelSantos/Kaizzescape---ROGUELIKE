@@ -49,6 +49,11 @@ const CONFIGS = [
   { id: '1280x800-ui80', w: 1280, h: 800, scale: 0.8, locale: 'en-US' },
 ].filter((c) => !ONLY || ONLY.has(c.id));
 
+/** Pieces for the equipment screens: every slot, every rarity, the longest texts. */
+const piece = (uid, def, rarity, rolls = [], temper = 0) => ({ uid, def: `gear.${def}`, rarity, temper, rolls: rolls.map((a, i) => ({ affix: `affix.${a}`, q: 0.4 + i * 0.4 })) });
+const WORN = [piece('a.1', 'sanguine_edge', 'legendary', ['might', 'edge']), piece('a.2', 'iron_brow', 'rare', ['guard']), piece('a.3', 'colossus_cage', 'legendary', ['health', 'ward']), piece('a.4', 'quick_wraps', 'epic', ['edge', 'ruin'], 2), piece('a.5', 'last_breath', 'legendary', ['mend', 'shuttle']), piece('a.6', 'duelist_band', 'uncommon', ['weave'])];
+const PACK = [piece('a.7', 'toll_pike', 'common'), piece('a.8', 'storm_codex', 'legendary', ['weave', 'lightning']), piece('a.9', 'arcanist_mantle', 'epic', ['mana', 'ward']), piece('a.10', 'root_greaves', 'rare', ['guard']), piece('a.11', 'needle_pair', 'uncommon', ['edge']), piece('a.12', 'convergence', 'legendary', ['potency', 'fire'])];
+
 async function waitForServer(url, ms = 30000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -58,7 +63,7 @@ async function waitForServer(url, ms = 30000) {
   return false;
 }
 
-const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
+const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock', '--outDir', path.resolve(root, arg('dist', 'dist'))], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
 let serverErr = '';
 server.stderr.on('data', (d) => { serverErr += d; });
 const cleanup = () => { try { server.kill(); } catch { /* gone */ } };
@@ -244,6 +249,19 @@ async function runConfig(browser, cfg) {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(500);
   }
+  // The arsenal: pieces brought home, some worn, one chosen.
+  if (!SCREENS || SCREENS.has('arsenal') || SCREENS.has('arsenal-piece')) {
+    await page.evaluate((items) => window.__kzs.patchProfile({ arsenal: { items, filings: 40, serial: 20, loadouts: { 'char.kaizz': { weapon: 'a.1', head: 'a.2', body: 'a.3', hands: 'a.4', neck: 'a.5', ring: 'a.6' } } } }), [...WORN, ...PACK]);
+    await page.keyboard.press('Tab');
+    await page.waitForSelector('.wardrobe');
+    await page.waitForTimeout(700);
+    await shot(page, cfg, 'arsenal');
+    await page.click('.gear-pack [data-uid="a.9"]');
+    await shot(page, cfg, 'arsenal-piece');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
   await useStation(page, 'station.hall', '.char-card');
   await shot(page, cfg, 'chars');
   await page.keyboard.press('Escape');
@@ -280,6 +298,27 @@ async function runConfig(browser, cfg) {
     await page.waitForSelector('.choice-card');
     await page.waitForTimeout(700);
     await shot(page, cfg, name);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  for (const [name, offer] of [['find', { kind: 'gearDrop', gear: [PACK[1]] }], ['find-boss', { kind: 'gearDrop', gear: [PACK[2], PACK[5]] }], ['find-shop', { kind: 'shopGear', gear: [PACK[0]], price: 9999 }]]) {
+    if (SCREENS && !SCREENS.has(name)) continue;
+    await page.evaluate((o) => window.__kzs.debugLoot({ offer: o }), offer);
+    await page.waitForSelector('.gear-find');
+    await page.waitForTimeout(700);
+    await shot(page, cfg, name);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  if (!SCREENS || SCREENS.has('gear')) {
+    await page.evaluate((gear) => window.__kzs.debugLoot({ gear }), PACK);
+    await stage(page, 'open', 'loom');
+    await page.waitForTimeout(500);
+    await page.keyboard.press('KeyE');
+    await page.click('.tabs .tab:nth-child(2)');
+    await page.waitForSelector('.wardrobe');
+    await page.focus('.gear-pack .gear-chip');
+    await shot(page, cfg, 'gear');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(500);
   }

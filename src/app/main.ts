@@ -52,6 +52,8 @@ import { CharacterSelect, ChoiceScreen, loomPadHint, MainMenu, PauseScreen, Resu
 import { PathScreen } from '../ui/path';
 import { echoQuote, EventScreen } from '../ui/events';
 import { FusionScreen } from '../ui/fusion';
+import type { GearItem } from '../sim/gearItems';
+import { GearFindScreen } from '../ui/gearFind';
 import { seamKitText, SeamScreen, VendorScreen } from '../ui/hearthScreens';
 import { chapterOf } from '../narrative/chapters';
 import { briefBook, markRead, opensBook, pendingReveals } from '../narrative/progress';
@@ -750,6 +752,15 @@ class App implements UiContext {
       this.openModal(screen);
       return;
     }
+    if (it.kind === 'gearDrop' || it.kind === 'shopGear') {
+      const screen: GearFindScreen = new GearFindScreen(it, s.world.run, (uid, wear) => {
+        const done = it.kind === 'shopGear' ? rooms.buyGear(it.id, wear) : rooms.takeGear(it.id, uid, wear);
+        if (!done) { this.audio.ui('error'); return; }
+        this.closeModal(screen);
+      }, () => this.closeModal(screen));
+      this.openModal(screen);
+      return;
+    }
     if (it.kind === 'sigilChoice' || it.kind === 'relicChoice' || (it.kind === 'shrine' && it.paid && !it.used)) {
       const screen = new ChoiceScreen(it, s.world.run, (pick) => {
         if (rooms.choose(it.id, pick)) this.audio.ui('confirm');
@@ -757,6 +768,12 @@ class App implements UiContext {
       }, () => this.closeModal(screen));
       this.openModal(screen);
     }
+  }
+
+  private openArsenal(): void {
+    const screen: VendorScreen = new VendorScreen(this, 'forge', this.session!.world.run.character.id, () => this.closeModal(screen), 'arsenal');
+    this.audio.ui('open');
+    this.openModal(screen);
   }
 
   /** A Hearth station's screen (spec D8, D9, §4). */
@@ -926,7 +943,10 @@ class App implements UiContext {
       // A rewoven Loom restarts from its first cast.
       if (screen.modified) { s.world.ps.castIndex = 0; this.saveRunFactsHint(); }
       this.closeModal(screen);
-    }, () => loomPadHint(this));
+    }, () => loomPadHint(this), {
+      wear: (it) => s.world.rooms.wear(it), takeOff: (slot) => s.world.rooms.takeOff(slot),
+      locked: () => (s.world.rooms.fighting ? t('gear.fighting') : null),
+    });
     this.openModal(screen);
   }
 
@@ -1023,6 +1043,7 @@ class App implements UiContext {
     inp.castHeld = this.input.held('cast');
     inp.castPressed = this.input.consume('cast');
     inp.strikePressed = this.input.consume('strike');
+    inp.strikeHeld = this.input.held('strike');
     inp.dashPressed = this.input.consume('dash');
     inp.interactPressed = this.input.consume('interact');
     // Any action press skips the boss card and camera pull (art bible §8.2); the press still acts.
@@ -1045,7 +1066,9 @@ class App implements UiContext {
     const top = this.stack.top;
     if (this.session.world.hub) {
       // The Hearth has no Loom or map: the build belongs to an expedition (spec D2) and the Hearth is one room.
-      inp.consume('loom'); inp.consume('map');
+      // What outlives an expedition does belong here: the Loom's key opens the arsenal.
+      inp.consume('map');
+      if (inp.consume('loom') && !top) this.openArsenal();
     }
     if (inp.consume('loom')) {
       if (top instanceof LoomScreen) top.onBack();
@@ -1294,14 +1317,18 @@ class App implements UiContext {
    * Debug (?debug=1): grants sigils, relics and fusion catalysts and places a Fusion Loom beside the
    * player, so the fusion flow and its screen can be checked in the real build without playing to a shop.
    */
-  debugLoot(o: { sigils?: string[]; relics?: string[]; catalysts?: number; open?: boolean; offer?: { kind: 'sigilChoice' | 'relicChoice' | 'pathKnot'; choices: string[] } }): boolean {
+  debugLoot(o: { sigils?: string[]; relics?: string[]; catalysts?: number; gold?: number; open?: boolean; gear?: GearItem[]; offer?: { kind: 'sigilChoice' | 'relicChoice' | 'pathKnot'; choices: string[] } | { kind: 'gearDrop' | 'shopGear'; choices?: undefined; gear: GearItem[]; price?: number } }): boolean {
     const s = this.session;
     if (!s || s.demo) return false;
     const w = s.world;
     for (const id of o.sigils ?? []) w.run.addSigil(id);
     for (const id of o.relics ?? []) w.run.addRelic(id);
     w.run.fusionCatalysts += o.catalysts ?? 0;
-    const it: Interactable = { id: w.nextId(), kind: o.offer?.kind ?? 'fusionLoom', x: w.player.x + 1.4, y: w.player.y, room: w.floor.startRoom, used: false, price: o.offer ? 0 : ECONOMY.fusionPrice, itemId: null, choices: o.offer?.choices ?? [], paid: false };
+    w.run.gold += o.gold ?? 0;
+    for (const g of o.gear ?? []) w.run.findGear(g);
+    if (o.gear && !o.offer) return true;
+    const pieces = o.offer && 'gear' in o.offer ? o.offer : null;
+    const it: Interactable = { id: w.nextId(), kind: o.offer?.kind ?? 'fusionLoom', x: w.player.x + 1.4, y: w.player.y, room: w.floor.startRoom, used: false, price: o.offer ? pieces?.price ?? 0 : ECONOMY.fusionPrice, itemId: null, choices: o.offer?.choices ?? [], paid: false, ...(pieces ? { gear: pieces.gear } : {}) };
     w.interactables.push(it);
     if (o.open ?? true) this.onInteract(it);
     return true;

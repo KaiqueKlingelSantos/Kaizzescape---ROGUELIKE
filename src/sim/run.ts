@@ -4,13 +4,16 @@ import { EXPLORE_DEFAULT } from '../data/exploration';
 import { EXPEDITION } from '../data/hearth';
 import { getBoon, type BoonDef } from '../data/props';
 import { activeRunPlan, floorSeed, type FloorPlan } from '../data/runPlan';
-import { applyModifiers, relicCategory, relicModifiers, RELICS, type PlayerStats, type RelicCategory, type StatModifier } from '../data/relics';
+import { relicCategory, RELICS, type PlayerStats, type RelicCategory, type StatModifier } from '../data/relics';
+import { getGear, type GearSlot, type GearSource, type StrikeForm, type Virtues } from '../data/gear';
 import { LOOT_SIGILS, RARITIES, getSigil, type Rarity, type SigilDef } from '../data/sigils';
 import { getPath, onPath, pathsOf } from '../data/sigilPaths';
 import { availableFusions, fusionOf, type FusionRecipe } from '../data/fusions';
 import { Rng, streamFor } from '../core/rng';
 import { compileLoom, type CompileResult } from '../magic/compiler';
 import { RUN_COUNTS, type SavedRun } from '../save/openRun';
+import { finalStats } from './attributes';
+import { itemsIn, rollGear, strikeOf, virtuesOf, type GearItem, type WornGear } from './gearItems';
 
 /**
  * What a run starts with beyond the hero's own kit (spec HUB_AND_PROGRESSION D4b, §4.2–§4.3): an expedition's
@@ -30,7 +33,7 @@ export interface RunKit {
 
 /**
  * State of one run (resets on death). Owns inventory (sigil bag), Loom slots, relics and gold.
- * Meta progression (Sanctum) feeds in through `metaModifiers` and `unlockedSigils`.
+ * Meta progression (Sanctum) feeds in through `permanent` and `unlockedSigils`.
  */
 export class RunState {
   readonly character: CharacterDef;
@@ -90,15 +93,26 @@ export class RunState {
   readonly paths = new Map<string, string>();
   /** The run as the current floor began, kept by `worldForRun`: what "Continue" goes back to. */
   floorStart: SavedRun | null = null;
+  /** What the hero wears, by slot, and the pieces carried along (sim/gearItems.ts). */
+  worn: WornGear = {};
+  gearPack: GearItem[] = [];
+  /** Pieces found on this run: they join the arsenal when it ends, however it ends. */
+  readonly gearFound: string[] = [];
+  /** Finds roll on their own dice, so sigils, relics and gold fall as they always did. */
+  readonly gearRng: Rng;
   compiled: CompileResult;
+  /** The rules awake in what is worn, and how the hero strikes with it. */
+  virtues!: Virtues;
+  strike!: StrikeForm;
   private stats: PlayerStats;
   private readonly unlocked: Set<string>;
+  private gearSerial = 0;
 
   /** The floors this run visits (implemented biomes only). */
   readonly plan: FloorPlan[];
 
   constructor(
-    readonly seed: number, characterId: string, private readonly metaModifiers: StatModifier[], unlockedSigils: string[], startGold = 0,
+    readonly seed: number, characterId: string, readonly permanent: readonly StatModifier[], unlockedSigils: string[], startGold = 0,
     plan: FloorPlan[] = activeRunPlan(),
   ) {
     if (plan.length === 0) throw new Error('A run needs at least one implemented floor');
@@ -107,6 +121,7 @@ export class RunState {
     if (!character) throw new Error(`Unknown character ${characterId}`);
     this.character = character;
     this.lootRng = streamFor(seed, 'loot');
+    this.gearRng = streamFor(seed, 'gear');
     this.bag = [...character.startBag];
     this.loom = [...character.startLoom];
     while (this.loom.length < character.loomSlots) this.loom.push(null);
@@ -126,6 +141,7 @@ export class RunState {
       seed: this.seed, character: this.character.id, plan: this.plan.map((f) => ({ ...f })), rng: this.lootRng.getState(),
       explore: this.explore, riftOpen: this.riftOpen, gold: this.gold, bag: [...this.bag], loom: [...this.loom], relics: [...this.relics],
       paths: [...this.paths.values()], fusionsMade: [...this.fusionsMade], bossesDefeated: [...this.bossesDefeated], eventsSeen: [...this.eventsSeen],
+      gear: { worn: { ...this.worn }, pack: [...this.gearPack], found: [...this.gearFound], rng: this.gearRng.getState(), serial: this.gearSerial },
       startSigils: this.startChoices.sigil, startRelics: this.startChoices.relic, carryHp: this.carryHp,
       counts: Object.fromEntries(RUN_COUNTS.map((k) => [k, this[k]])) as SavedRun['counts'],
     };
@@ -144,6 +160,11 @@ export class RunState {
     this.carryHp = s.carryHp;
     this.startChoices.sigil = s.startSigils;
     this.startChoices.relic = s.startRelics;
+    this.worn = { ...s.gear.worn };
+    this.gearPack = [...s.gear.pack];
+    this.gearFound.splice(0, this.gearFound.length, ...s.gear.found);
+    if (s.gear.rng) this.gearRng.setState(s.gear.rng);
+    this.gearSerial = s.gear.serial;
     this.paths.clear();
     for (const id of s.paths) this.paths.set(getPath(id).sigil, id);
     for (const [list, saved] of [[this.fusionsMade, s.fusionsMade], [this.bossesDefeated, s.bossesDefeated], [this.eventsSeen, s.eventsSeen]] as const) list.splice(0, list.length, ...saved);
@@ -240,15 +261,49 @@ export class RunState {
   }
 
   recomputeStats(): PlayerStats {
-    const mods = [...this.metaModifiers, ...relicModifiers(this.relics)];
-    for (const b of this.boons) mods.push(...b.def.modifiers);
-    const s = applyModifiers(this.character.stats, mods);
-    // Drawbacks never break the hero: keep one dash, some health and a positive speed.
-    s.dashCharges = Math.max(1, s.dashCharges);
-    s.maxHp = Math.max(10, s.maxHp);
-    s.moveSpeed = Math.max(1, s.moveSpeed);
-    this.stats = s;
+    this.virtues = virtuesOf(itemsIn(this.worn));
+    this.strike = strikeOf(this.worn, this.virtues);
+    this.stats = finalStats(this);
     return this.stats;
+  }
+
+  /** A piece from `source` at the current difficulty. It belongs to nobody until `findGear`. */
+  rollGearFrom(source: GearSource, without: readonly string[] = []): GearItem {
+    return rollGear(this.gearRng, source, this.difficultyIndex, `run.${++this.gearSerial}`, without);
+  }
+
+  /** Takes a found piece along. */
+  findGear(item: GearItem): void {
+    this.gearPack.push(item);
+    this.gearFound.push(item.uid);
+  }
+
+  /** What the hero sets out in (the loadout chosen in the Hearth). */
+  dress(worn: WornGear): void {
+    this.worn = { ...worn };
+    this.recomputeStats();
+  }
+
+  /** Puts a piece on; the one it replaces goes to the pack. */
+  equip(item: GearItem): boolean {
+    const slot = getGear(item.def).slot;
+    const old = this.worn[slot];
+    if (old === item) return false;
+    const at = this.gearPack.indexOf(item);
+    if (at >= 0) this.gearPack.splice(at, 1);
+    if (old) this.gearPack.push(old);
+    this.worn = { ...this.worn, [slot]: item };
+    this.recomputeStats();
+    return true;
+  }
+
+  unequip(slot: GearSlot): void {
+    const old = this.worn[slot];
+    if (!old) return;
+    this.gearPack.push(old);
+    const { [slot]: _off, ...rest } = this.worn;
+    this.worn = rest;
+    this.recomputeStats();
   }
 
   /** Starts a boon, or restarts its time when it is already running (it never stacks). */

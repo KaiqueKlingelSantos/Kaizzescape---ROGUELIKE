@@ -14,8 +14,10 @@ import { Tile } from '../world/tilemap';
 import { cancelTelegraphs, releaseToken, setCooldown } from './enemyAI';
 import { clearGlyphs } from './arena';
 import { gatherGold, updatePickups } from './pickups';
-import { getSigil, type Rarity } from '../data/sigils';
+import { getSigil, RARITIES, type Rarity } from '../data/sigils';
 import { getRelic } from '../data/relics';
+import { GEAR_LOOT, getGear, type GearSlot, type GearSource } from '../data/gear';
+import { gearPrice, type GearItem } from './gearItems';
 import { TEAM_ENEMY, type Actor, type Interactable, type InteractableKind, type SimEvents } from './types';
 import type { SimInput, World } from './world';
 import { length } from '../core/math';
@@ -53,7 +55,7 @@ function waveBoss(room: Room): EnemyDef | null {
 const introOf = bossTitleOf;
 
 /** An opened chest whose lid is still coming up. */
-interface Spill { it: Interactable; wait: number; loot: Pick<SimEvents['loot'], 'kind' | 'id' | 'amount'> | null; purse: number }
+interface Spill { it: Interactable; wait: number; loot: Pick<SimEvents['loot'], 'kind' | 'id' | 'amount'> | null; purse: number; gear: GearItem[] }
 
 export class RoomDirector {
   readonly state: RoomRuntime[];
@@ -219,6 +221,7 @@ export class RoomDirector {
     this.state[room.index].phase = 'cleared';
     this.setDoors(room, Tile.DoorOpen);
     w.run.roomsCleared++;
+    w.gear.onFightWon();
     w.events.emit('roomCleared', { room: room.index, reward: room.reward });
     this.grantClearReward(room);
     if (++this.fightsCleared === ROOMS.pathKnotAfter) {
@@ -344,6 +347,9 @@ export class RoomDirector {
         });
         const loom = this.freeSpotNear(cx, cy - 2.2);
         this.addInteractable('fusionLoom', room, loom.x, loom.y, { price: ECONOMY.fusionPrice });
+        const [piece] = this.findIn('shop');
+        const g = this.freeSpotNear(cx, cy + 1.8);
+        this.addInteractable('shopGear', room, g.x, g.y, { gear: [piece], price: gearPrice(piece) });
         break;
       }
       default:
@@ -447,6 +453,11 @@ export class RoomDirector {
       case 'shopRelic':
       case 'shopHeal':
         this.buy(it);
+        break;
+      case 'gearDrop':
+      case 'shopGear':
+        // The presentation layer compares it with what is worn and calls takeGear() / buyGear().
+        w.events.emit('interact', { interactable: it });
         break;
       case 'pathKnot':
         // The presentation layer opens the path screen and calls choosePath().
@@ -579,7 +590,7 @@ export class RoomDirector {
     it.used = true;
     w.events.emit('interact', { interactable: it });
     const reward = w.run.rollChestReward(secret);
-    const out: Spill = { it, wait: ROOMS.chestOpening, loot: null, purse: 0 };
+    const out: Spill = { it, wait: ROOMS.chestOpening, loot: null, purse: 0, gear: this.findIn(secret ? 'hiddenChest' : 'chest') };
     let tier: Rarity = 'uncommon';
     switch (reward) {
       case 'sigil': {
@@ -621,10 +632,85 @@ export class RoomDirector {
     w.events.emit('chestOpen', { id: it.id, x: it.x, y: it.y, tier, secret, delay: ROOMS.chestOpening });
   }
 
+  // ------------------------------------------------------------------ weapons and equipment
+  /** What a source gives this time: nothing, a piece, or a choice of them. */
+  private findIn(source: GearSource): GearItem[] {
+    const { run } = this.world;
+    const { chance, count } = GEAR_LOOT[source];
+    if (run.gearRng.next() >= chance) return [];
+    const out: GearItem[] = [];
+    while (out.length < count) out.push(run.rollGearFrom(source, out.map((g) => g.def)));
+    return out;
+  }
+
+  /** Lays pieces on the floor: one may be taken. */
+  dropGear(x: number, y: number, room: number, gear: GearItem[]): void {
+    const s = this.freeSpotNear(x, y);
+    this.addInteractable('gearDrop', this.world.floor.rooms[room], s.x, s.y, { gear });
+    const best = Math.max(...gear.map((g) => RARITIES.indexOf(g.rarity)));
+    this.world.events.emit('gearDropped', { x: s.x, y: s.y, rarity: RARITIES[best] });
+  }
+
+  onEliteKilled(a: Actor): void {
+    const found = this.findIn('elite');
+    if (found.length) this.dropGear(a.x, a.y, a.roomIndex >= 0 ? a.roomIndex : Math.max(0, this.current), found);
+  }
+
+  /** Takes one of the pieces lying at `id` along; the others are gone. Put on at once only outside a fight. */
+  takeGear(id: number, uid: string, wear: boolean): boolean {
+    const it = this.interactableById(id);
+    const item = it?.kind === 'gearDrop' && !it.used ? it.gear!.find((g) => g.uid === uid) : undefined;
+    if (!it || !item) return false;
+    this.pickGear(it, item, wear);
+    return true;
+  }
+
+  /** Buys the shop's piece. */
+  buyGear(id: number, wear: boolean): boolean {
+    const w = this.world;
+    const it = this.interactableById(id);
+    if (!it || it.kind !== 'shopGear' || it.used) return false;
+    if (!w.run.spend(it.price)) {
+      w.events.emit('purchaseFailed', { id, reason: 'gold' });
+      return false;
+    }
+    this.pickGear(it, it.gear![0], wear);
+    return true;
+  }
+
+  private pickGear(it: Interactable, item: GearItem, wear: boolean): void {
+    it.used = true;
+    this.world.run.findGear(item);
+    const worn = wear && this.wear(item);
+    this.world.events.emit('gearTaken', { item, worn, x: it.x, y: it.y });
+  }
+
+  /** Puts on a piece from the pack. Not while a fight is on: a change of armour is a decision, not a reflex. */
+  wear(item: GearItem): boolean {
+    if (this.fighting || !this.world.run.equip(item)) return false;
+    this.world.events.emit('gearChanged', { slot: getGear(item.def).slot });
+    return true;
+  }
+
+  takeOff(slot: GearSlot): boolean {
+    if (this.fighting || !this.world.run.worn[slot]) return false;
+    this.world.run.unequip(slot);
+    this.world.events.emit('gearChanged', { slot });
+    return true;
+  }
+
   /** Leaving the floor: gold still lying on it, or under a lid on its way up, comes along. */
   private takeAlong(): void {
     const w = this.world;
-    for (const s of this.spills.splice(0)) for (const n of [s.purse, ROOMS.chestGold]) w.dropGold(s.it.x, s.it.y, n * w.stats.goldMul);
+    for (const s of this.spills.splice(0)) {
+      for (const n of [s.purse, ROOMS.chestGold]) w.dropGold(s.it.x, s.it.y, n * w.stats.goldMul);
+      for (const g of s.gear) w.run.findGear(g);
+    }
+    // Of a choice nobody made, the better piece comes.
+    for (const it of w.interactables) if (it.kind === 'gearDrop' && !it.used) {
+      it.used = true;
+      w.run.findGear(it.gear!.reduce((a, b) => (RARITIES.indexOf(b.rarity) > RARITIES.indexOf(a.rarity) ? b : a)));
+    }
     gatherGold(w);
   }
 
@@ -638,6 +724,7 @@ export class RoomDirector {
       if (s.purse) w.dropGold(x, y, s.purse * w.stats.goldMul);
       if (s.loot) w.events.emit('loot', { ...s.loot, x, y, from: 'chest' });
       w.dropGold(x, y, ROOMS.chestGold * w.stats.goldMul);
+      if (s.gear.length) this.dropGear(x, y + 1.4, s.it.room, s.gear);
     }
   }
 
@@ -818,6 +905,7 @@ export class RoomDirector {
       }
       const loom = this.freeSpotNear(cx + 2.4, cy);
       this.addInteractable('fusionLoom', room, loom.x, loom.y, { price: ECONOMY.fusionPrice });
+      this.dropGear(cx, cy + 2.4, room.index, this.findIn('boss'));
     });
   }
 }

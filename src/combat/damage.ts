@@ -3,6 +3,7 @@ import { COMBAT, FEEL } from '../data/balance';
 import type { World } from '../sim/world';
 import { length } from '../core/math';
 import { onPlayerHitEnemy } from '../sim/traits';
+import { takenShare } from '../sim/attributes';
 import { harvestVenom, rootInThorns } from '../sim/synergies';
 import { crownGuarded, onArchivistHit, onHemoraHit } from '../sim/bossRules';
 import { parries, unbroken } from '../sim/duel';
@@ -69,7 +70,8 @@ function blockedByGuard(target: Actor, p: DamagePacket): boolean {
   return inFront(target, p.sourceX, p.sourceY, guard.arcDeg);
 }
 
-function controlScale(a: Actor): number {
+/** How long control lasts on a foe: less on elites, little on bosses. */
+export function controlScale(a: Actor): number {
   if (a.def?.archetype === 'boss') return 0.4;
   return a.elite ? 0.7 : 1;
 }
@@ -237,7 +239,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   let crit = false;
   if (p.flags & DMG_GUARANTEED_CRIT) crit = true;
   else if (!(p.flags & (DMG_NO_CRIT | DMG_DOT))) {
-    const chance = p.critChance + (hasStatus(target, 'exposed') ? 0.25 : 0);
+    const chance = p.critChance + (hasStatus(target, 'exposed') ? 0.25 : 0) + (fromPlayer ? world.gear.critAgainst(target) : 0);
     crit = world.rngCombat.next() < chance;
   }
 
@@ -253,7 +255,8 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   if (hasStatus(target, 'vulnerable')) taken += 0.4;
   if (fromPlayer && (hasStatus(target, 'chilled') || hasStatus(target, 'frozen'))) taken += world.stats.chilledBonus;
   if (target.coreExposed > 0) taken += 0.6;
-  if (target === world.player) taken *= world.stats.damageTakenMul;
+  if (fromPlayer) taken *= world.gear.damageMul(p);
+  if (target === world.player) taken *= takenShare(world.stats, p.elements.length > 0, world.gear.bracedMul());
   const luck = (crit ? p.critMul : 1) * taken;
   let amount = p.amount * luck * resistMul * (1 - target.armor);
   if (target.team === TEAM_PLAYER) amount = Math.round(amount);
@@ -303,7 +306,10 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   if (target.team === TEAM_PLAYER) world.onPlayerDamaged(amount, !!(p.flags & DMG_DOT));
   if (crit && fromPlayer) world.requestHitStop(FEEL.hitStopCrit);
 
-  if (fromPlayer && target.team !== TEAM_PLAYER) onPlayerHitEnemy(world, target, amount, p);
+  if (fromPlayer && target.team !== TEAM_PLAYER) {
+    onPlayerHitEnemy(world, target, amount, p);
+    world.gear.onHit(amount, crit, p);
+  }
 
   if (fromPlayer) {
     world.run.damageDealt += amount;

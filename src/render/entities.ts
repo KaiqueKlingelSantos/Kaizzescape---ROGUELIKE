@@ -30,6 +30,7 @@ import { buildProp, type ModelRig } from './models';
 import { GAITS, HOVERS } from '../data/gait';
 import { approach, follow60 } from './gait';
 import { HeroAnimator } from './heroAnimator';
+import { buildGearDrop, carried, sculptGear } from './gearModels';
 import { instantiateEcho, instantiateHero, type HeroRig, type HeroTemplate } from './heroAssets';
 import { buildHero } from './heroes';
 import { buildActorModel } from './actorModels';
@@ -402,6 +403,8 @@ export class EntityView {
       rigs.push(r);
     }
     for (const kind of ['exitPortal', 'sigilChoice', 'fusionLoom']) rigs.push(buildProp(kind, 0xffffff));
+    sculptGear();
+    rigs.push(buildGearDrop([{ def: 'gear.ashwood_crook' }], null));
     // Enemy health bars: created hidden, so the visible-only compile would miss their program. The sample
     // owns its geometry and borrows the shared bar materials. Samples are disposed only when the floor ends,
     // together with the view (`WorldView.dispose`), which releases those bar materials anyway.
@@ -426,6 +429,36 @@ export class EntityView {
     this.strikePending = true;
   }
   private strikePending = false;
+
+  /** The weapon the hero carries, on the bone its class rests on; put away while a strike has it out (worldView.ts). */
+  weaponAway = false;
+  private carriedMesh: THREE.Mesh | null = null;
+  private carriedDef: string | null = null;
+  private carriedBy: ActorView | null = null;
+  private carry(def: string | null, playerId: number): void {
+    const v = this.actors.get(playerId) ?? null;
+    if (def !== this.carriedDef || v !== this.carriedBy) {
+      this.dropCarried();
+      this.carriedDef = def;
+      this.carriedBy = v;
+      if (def && v) {
+        const c = carried(def);
+        // The simple stand-in body (its file has not loaded) has no such bone: it goes without.
+        const bone = v.rig.root.getObjectByName(c.socket);
+        this.carriedMesh = c.mesh;
+        bone?.add(c.mesh);
+      }
+    }
+    if (this.carriedMesh) this.carriedMesh.visible = !this.weaponAway;
+  }
+
+  private dropCarried(): void {
+    if (!this.carriedMesh) return;
+    this.carriedMesh.removeFromParent();
+    this.carriedMesh.geometry.dispose();
+    (this.carriedMesh.material as THREE.Material).dispose();
+    this.carriedMesh = null;
+  }
 
   /**
    * A blow lands: the body is thrown the way it came from, by its strength and the body's weight (looks only). A held
@@ -566,6 +599,7 @@ export class EntityView {
     }
     this.pips.end();
     // Hearth stations are dressed by render/hearthView.ts (forge, stall, veils...): no pedestal or rays for them.
+    this.carry(world.run.worn.weapon?.def ?? null, world.player.id);
     for (const it of world.interactables) if (standsAlone(it) && !this.props.has(it.id)) this.createProp(it);
     for (const p of this.props.values()) this.animateProp(p, dt);
     // Player readability: ground ring, aim reticle, warm light.
@@ -901,6 +935,8 @@ export class EntityView {
 
   private propColor(it: Interactable): number {
     switch (it.kind) {
+      case 'gearDrop':
+      case 'shopGear': return RARITY_HEX[rewardTier(it)!];
       case 'feature': return EVENT_LIGHT[getEvent(it.itemId!).presentation as EventPlace | 'shrine'];
       case 'sigilChoice': {
         const best = it.choices.reduce((m, id) => Math.max(m, RARITIES.indexOf(getSigil(id).rarity)), 0);
@@ -924,7 +960,7 @@ export class EntityView {
 
   private createProp(it: Interactable): void {
     const color = this.propColor(it);
-    const rig = it.kind === 'trace' ? buildTrace(it.itemId!) : isShrine(it) ? buildShrine(shrineLook(this.biome).form) : it.kind === 'feature' ? buildEventPlace(getEvent(it.itemId!).presentation as EventPlace, color) : it.kind === 'chest' ? buildChest(chestLook(this.biome).form, this.hidden(it)) : buildProp(it.kind, color);
+    const rig = it.kind === 'trace' ? buildTrace(it.itemId!) : isShrine(it) ? buildShrine(shrineLook(this.biome).form) : it.kind === 'feature' ? buildEventPlace(getEvent(it.itemId!).presentation as EventPlace, color) : it.kind === 'chest' ? buildChest(chestLook(this.biome).form, this.hidden(it)) : it.gear ? buildGearDrop(it.gear, it.kind === 'shopGear' ? buildProp(it.kind, color) : null) : buildProp(it.kind, color);
     rig.root.position.set(it.x, 0, it.y);
     rig.root.rotation.y = Math.PI / 4;
     this.group.add(rig.root);
@@ -981,7 +1017,8 @@ export class EntityView {
     }
     if (rig.parts.float) {
       rig.parts.float.position.y = (p.it.kind === 'exitPortal' ? 1.3 : 1.0) + Math.sin(this.time * 2 + p.it.id) * 0.08;
-      rig.parts.float.rotation.y = this.time * 1.5;
+      // Gear has a front worth seeing: it sways before the camera instead of turning its back.
+      rig.parts.float.rotation.y = p.it.gear ? Math.sin(this.time * 1.1 + p.it.id) * 0.5 : this.time * 1.5;
       rig.parts.float.visible = !used || p.it.kind === 'exitPortal';
     }
     if (p.it.answer && !p.settled) {
@@ -1037,6 +1074,8 @@ export class EntityView {
   }
 
   clear(): void {
+    this.dropCarried();
+    this.carriedDef = this.carriedBy = null;
     for (const v of [...this.actors.values()]) this.remove(v);
     for (const p of this.props.values()) {
       this.group.remove(p.rig.root);
@@ -1092,6 +1131,9 @@ export function rewardTier(it: Interactable): Rarity | null {
     }
     case 'shopRelic':
       return it.itemId ? getRelic(it.itemId).rarity : null;
+    case 'gearDrop':
+    case 'shopGear':
+      return RARITIES[it.gear!.reduce((m, g) => Math.max(m, RARITIES.indexOf(g.rarity)), 0)];
     // Not the chest: what it holds is unknown until it opens, so no light may promise a rarity.
     default:
       return null;

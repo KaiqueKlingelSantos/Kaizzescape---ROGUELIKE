@@ -6,6 +6,8 @@ import type { FloorPlan } from '../data/runPlan';
 import { SIGIL_PATHS } from '../data/sigilPaths';
 import { knownNote } from '../data/traces';
 import { SIGIL_BY_ID } from '../data/sigils';
+import { GEAR_SLOTS, getGear } from '../data/gear';
+import { savedGear, type GearItem, type WornGear } from '../sim/gearItems';
 
 /**
  * A journey that was left before it ended (UX-2). It lives inside the profile, so that being paid and being closed are
@@ -42,6 +44,8 @@ export interface SavedRun {
   fusionsMade: string[];
   bossesDefeated: string[];
   eventsSeen: string[];
+  /** What was worn, carried and found. `rng` is null for a journey left before there was any gear. */
+  gear: { worn: WornGear; pack: GearItem[]; found: string[]; rng: [number, number, number, number] | null; serial: number };
   startSigils: number;
   startRelics: number;
   carryHp: number | null;
@@ -73,6 +77,25 @@ const num = (v: unknown, def = 0): number => (typeof v === 'number' && Number.is
 const count = (v: unknown): number => Math.max(0, num(v));
 const ids = (v: unknown, known: (id: string) => boolean): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && known(x)) : []);
 
+function savedRunGear(v: unknown): SavedRun['gear'] {
+  const d = obj(v);
+  const seen = new Set<string>();
+  const once = (x: unknown): GearItem | null => {
+    const it = savedGear(x);
+    if (!it || seen.has(it.uid)) return null;
+    seen.add(it.uid);
+    return it;
+  };
+  const worn: WornGear = {};
+  for (const slot of GEAR_SLOTS) {
+    const it = once(obj(d.worn)[slot]);
+    if (it && getGear(it.def).slot === slot) worn[slot] = it;
+  }
+  const pack = (Array.isArray(d.pack) ? d.pack : []).flatMap((x) => once(x) ?? []);
+  const rng = Array.isArray(d.rng) && d.rng.length === 4 ? (d.rng.map((x) => num(x) >>> 0) as [number, number, number, number]) : null;
+  return { worn, pack, found: ids(d.found, (id) => seen.has(id)), rng, serial: Math.floor(count(d.serial)) };
+}
+
 function savedRun(v: unknown): SavedRun | null {
   const d = obj(v);
   const plan = (Array.isArray(d.plan) ? d.plan : []) as FloorPlan[];
@@ -90,6 +113,7 @@ function savedRun(v: unknown): SavedRun | null {
     bag: ids(d.bag, sigil), loom: d.loom.map((x) => (typeof x === 'string' && sigil(x) ? x : null)), relics: ids(d.relics, (id) => RELIC_IDS.has(id)),
     paths: ids(d.paths, (id) => PATH_IDS.has(id)), fusionsMade: ids(d.fusionsMade, sigil),
     bossesDefeated: ids(d.bossesDefeated, (id) => ENEMY_BY_ID.has(id)), eventsSeen: ids(d.eventsSeen, () => true),
+    gear: savedRunGear(d.gear),
     startSigils: count(d.startSigils), startRelics: count(d.startRelics), carryHp: typeof d.carryHp === 'number' && d.carryHp > 0 ? d.carryHp : null, counts,
   };
 }

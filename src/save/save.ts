@@ -7,6 +7,7 @@ import { QUALITY_PRESETS, type QualityPreset } from '../data/quality';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { ENEMY_BY_ID } from '../data/enemies';
 import { HEARTH_UPGRADE_BY_ID, SEAM_BY_BIOME } from '../data/hearth';
+import { emptyArsenal, sanitizeArsenal, type Arsenal } from '../meta/arsenal';
 import { chapterOf } from '../narrative/chapters';
 
 /**
@@ -16,7 +17,7 @@ import { chapterOf } from '../narrative/chapters';
  * back to the backup, then to a fresh profile, never crashing on corrupt data. Migrations run in order.
  */
 export { checksum };
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 const KEY = 'kaizzescape.profile';
 const BACKUP_KEY = 'kaizzescape.profile.bak';
 /** A save written by a newer version of the game, set aside before this version writes its own. */
@@ -91,6 +92,8 @@ export interface Profile {
   chronicles: ChroniclesSave;
   /** The journey left before its end, to continue or be paid for (save/openRun.ts); null when none is open. */
   openRun: OpenRun | null;
+  /** Weapons and equipment owned, and what each hero wears (meta/arsenal.ts). */
+  arsenal: Arsenal;
   /** What the hints have taught, by lesson id (data/lessons.ts). */
   lessons: string[];
   settings: Settings;
@@ -127,7 +130,7 @@ export function defaultProfile(language: Language = 'en'): Profile {
     echoes: 0, totalEchoes: 0, runs: 0, wins: 0, bestTime: 0, totalKills: 0, unlockedCharacters: ['char.kaizz'],
     constellation: [], discoveredSigils: [], discoveredRelics: [], achievements: [], history: [],
     biomesCleared: [], biomeBest: {}, seamsEntered: [], hearth: {}, lastCharacter: null,
-    chronicles: { read: [], seen: [], heroesRevealed: [], bosses: [], creatures: [], secrets: [], traces: [], heroRuns: {} }, openRun: null, lessons: [], settings: defaultSettings(language),
+    chronicles: { read: [], seen: [], heroesRevealed: [], bosses: [], creatures: [], secrets: [], traces: [], heroRuns: {} }, openRun: null, arsenal: emptyArsenal(), lessons: [], settings: defaultSettings(language),
   };
 }
 
@@ -191,6 +194,8 @@ const MIGRATIONS: Record<number, Migration> = {
     }
     return { ...d, chronicles: { read: [], seen: [], heroesRevealed: list(d.unlockedCharacters), bosses, creatures: [], secrets: [], traces: [], heroRuns } };
   },
+  // v5 had no weapons or equipment: heroes start with empty hands, exactly as they played.
+  5: (d) => ({ ...d, arsenal: { items: [], filings: 0, serial: 0, loadouts: {} } }),
 };
 
 /**
@@ -364,6 +369,7 @@ function sanitize(d: Record<string, unknown>): Profile {
     lastCharacter: typeof d.lastCharacter === 'string' && CHARACTER_BY_ID.has(d.lastCharacter) ? d.lastCharacter : null,
     chronicles: sanitizeChronicles(d.chronicles),
     openRun: sanitizeOpenRun(d.openRun),
+    arsenal: sanitizeArsenal(d.arsenal),
     // A player from before the hints has learned the game without them.
     lessons: Array.isArray(d.lessons) ? unique(strs(d.lessons, []).filter((id) => (LESSON_IDS as readonly string[]).includes(id))) : count(d.runs) > 0 ? [...LESSON_IDS] : [],
     settings: {

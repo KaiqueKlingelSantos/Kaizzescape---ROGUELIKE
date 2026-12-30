@@ -113,7 +113,7 @@ export class Stage {
     inp.aimX = p.x + (s.aimDx ?? 0);
     inp.aimY = p.y + (s.aimDy ?? 4);
     inp.castHeld = !!s.castHeld;
-    inp.strikePressed = !!s.strikePressed;
+    inp.strikePressed = inp.strikeHeld = !!s.strikePressed;
     inp.dashPressed = !!s.dashPressed;
     inp.interactPressed = false;
     return inp;

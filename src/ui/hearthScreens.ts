@@ -6,12 +6,14 @@ import { EXPEDITION, HEARTH_UPGRADES, SEAM_BY_BIOME, SEAMS, TRAVERSAL, type Hear
 import { buyUpgrade, expeditionKit, seamState, traversalKit, traversalOpen, upgradeCost, upgradeLevel, upgradePreview, type SeamState } from '../meta/hearth';
 import type { RunKit } from '../sim/run';
 import type { UiContext } from './context';
-import { clear, h, navButton, type Screen } from './dom';
+import type { UiNav } from '../input/input';
+import { clear, focusFirst, h, navButton, type Screen } from './dom';
 import { seamTargetName, upgradeLabel, upgradeValueText } from './hearthText';
 import { contentDescription, contentName, formatNumber, formatTime, t, type StringKey } from './i18n';
 import { keyArt } from './art';
 import { icon } from './icons';
 import { sigilChip } from './widgets';
+import { ArsenalPanel } from './arsenalScreen';
 
 /**
  * The Weavers' Hearth screens (spec `docs/specs/HUB_AND_PROGRESSION.md` §4, steps H4 and H5): the Forge and the
@@ -33,17 +35,19 @@ export class VendorScreen implements Screen {
   readonly root: HTMLElement;
   private readonly list = h('div', { class: 'vendor-list' });
   private readonly balance = h('div');
+  private readonly tabs = h('div', { class: 'tabs', role: 'tablist' });
+  private readonly panel: HTMLElement;
+  private arsenal: ArsenalPanel | null = null;
 
-  constructor(private readonly ctx: UiContext, private readonly vendor: HearthVendor, private readonly heroId: string, private readonly leave: () => void) {
+  constructor(private readonly ctx: UiContext, private readonly vendor: HearthVendor, private readonly heroId: string, private readonly leave: () => void, private tab: 'upgrades' | 'arsenal' = 'upgrades') {
     const forge = vendor === 'forge';
     const title = t(forge ? 'hearth.forgeTitle' : 'hearth.peddlerTitle');
     this.root = h('div', { class: 'center dim' },
-      h('div', { class: 'panel hearth-panel', role: 'dialog', 'aria-label': title },
+      this.panel = h('div', { class: 'panel hearth-panel', role: 'dialog', 'aria-label': title },
         h('div', { class: 'row hearth-head' },
           h('div', null, h('h2', { class: 'title-l', text: title }), h('p', { class: 'small muted', text: t(forge ? 'hearth.forgeLine' : 'hearth.peddlerLine') })),
-          h('div', { class: 'spacer' }), this.balance,
+          h('div', { class: 'spacer' }), forge ? this.tabs : null, this.balance,
         ),
-        forge ? h('p', { class: 'small muted', text: t('hearth.forHero', { hero: heroName(heroId) }) }) : null,
         this.list,
         h('div', { class: 'row end' }, navButton(t('common.close'), leave, 'btn ghost')),
       ),
@@ -52,13 +56,37 @@ export class VendorScreen implements Screen {
   }
 
   onBack(): void {
+    if (this.tab === 'arsenal' && this.arsenal?.back()) return;
     this.leave();
+  }
+
+  onNav(nav: UiNav): boolean {
+    if (this.vendor !== 'forge' || (nav !== 'tabPrev' && nav !== 'tabNext')) return false;
+    this.show(this.tab === 'arsenal' ? 'upgrades' : 'arsenal');
+    focusFirst(this.root);
+    return true;
+  }
+
+  private show(tab: 'upgrades' | 'arsenal'): void {
+    this.tab = tab;
+    this.ctx.sound('hover');
+    this.render();
   }
 
   private render(focusId?: string): void {
     clear(this.balance);
     this.balance.append(echoBalance(this.ctx.profile.echoes));
     clear(this.list);
+    clear(this.tabs);
+    for (const id of ['upgrades', 'arsenal'] as const) this.tabs.append(navButton(t(id === 'arsenal' ? 'arsenal.tab' : 'arsenal.upgrades'), () => { this.show(id); this.tabs.querySelector<HTMLElement>('.active')?.focus(); }, `tab${this.tab === id ? ' active' : ''}`, { role: 'tab', 'aria-selected': String(this.tab === id), 'data-tab': id }));
+    this.panel.classList.toggle('wide', this.tab === 'arsenal');
+    this.list.classList.toggle('open', this.tab === 'arsenal');
+    if (this.vendor === 'forge') this.list.append(h('p', { class: 'small muted vendor-hero', text: t(this.tab === 'arsenal' ? 'arsenal.for' : 'hearth.forHero', { hero: heroName(this.heroId) }) }));
+    if (this.tab === 'arsenal') {
+      this.arsenal ??= new ArsenalPanel(this.ctx, this.heroId);
+      this.list.append(this.arsenal.root);
+      return;
+    }
     const items = HEARTH_UPGRADES.filter((u) => u.vendor === this.vendor);
     items.forEach((u, i) => this.list.append(this.card(u, i === 0)));
     if (focusId) this.list.querySelector<HTMLElement>(`[data-upgrade="${focusId}"]`)?.focus({ preventScroll: true });

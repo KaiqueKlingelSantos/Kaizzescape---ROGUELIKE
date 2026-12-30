@@ -1,3 +1,5 @@
+import type { WeaponClass } from '../data/gear';
+import type { GearEventKind } from '../sim/gear';
 import type { DoorVoice } from '../data/doors';
 import type { SealVoice } from '../data/secrets';
 import type { MechanismVoice } from '../data/mechanisms';
@@ -416,10 +418,69 @@ export class AudioEngine {
     this.hiss(this.sfxBus, 0.22, { gain: 0.12, type: 'bandpass', freq: 600, endFreq: 3200, q: 2 });
   }
 
-  strike(hits: number): void {
+  /** One swing, in the voice of what the hero holds (null: loose thread). `strong`: the blade was ready. */
+  strike(hits: number, weapon: WeaponClass | null = null, strong = false): void {
     if (!this.allow('strike', 2, 0.05, 0.2)) return;
-    this.hiss(this.sfxBus, 0.14, { gain: 0.1, type: 'bandpass', freq: 2200, endFreq: 700, q: 3 });
-    if (hits > 0) this.tone(this.sfxBus, 140, 0.12, { wave: 'square', gain: 0.07, endFreq: 70, filter: 800 });
+    const b = this.sfxBus, n = 0.94 + Math.random() * 0.12;
+    switch (weapon) {
+      case null:
+        this.hiss(b, 0.14, { gain: 0.1, type: 'bandpass', freq: 2200, endFreq: 700, q: 3 });
+        if (hits > 0) this.tone(b, 140, 0.12, { wave: 'square', gain: 0.07, endFreq: 70, filter: 800 });
+        return;
+      case 'sword': // A broad blade through air; steel answers on the hit.
+        this.hiss(b, 0.2, { gain: 0.11, type: 'bandpass', freq: 1500 * n, endFreq: 420, q: 1.8 });
+        if (hits > 0) { this.tone(b, 170 * n, 0.14, { wave: 'triangle', gain: 0.12, endFreq: 74 }); this.tone(b, 1240 * n, 0.16, { wave: 'triangle', gain: 0.03, endFreq: 1100 }); }
+        break;
+      case 'dagger': // Two short snips.
+        for (const d of [0, 0.055]) this.hiss(b, 0.06, { gain: 0.08, type: 'highpass', freq: 3600 * n, endFreq: 2200, delay: d });
+        if (hits > 0) this.tone(b, 330 * n, 0.06, { wave: 'triangle', gain: 0.07, endFreq: 150 });
+        break;
+      case 'staff': // Wood hums, the air is pushed.
+        this.hiss(b, 0.26, { gain: 0.11, type: 'lowpass', freq: 900, endFreq: 180 });
+        this.tone(b, 196 * n, 0.24, { wave: 'sine', gain: 0.07, endFreq: 147 });
+        if (hits > 0) this.tone(b, 92, 0.16, { wave: 'triangle', gain: 0.13, endFreq: 48 });
+        break;
+      case 'grimoire': // Pages thrown open, then ink.
+        for (const [k, d] of [0, 0.035, 0.07].entries()) this.hiss(b, 0.05, { gain: 0.06, type: 'bandpass', freq: 2600 + k * 500, q: 1.4, delay: d });
+        if (hits > 0) this.tone(b, 587 * n, 0.2, { wave: 'sine', gain: 0.05, endFreq: 440 });
+        break;
+      case 'spear': // A thrust: rises, and stops short.
+        this.hiss(b, 0.12, { gain: 0.11, type: 'bandpass', freq: 700, endFreq: 2900 * n, q: 2.4 });
+        if (hits > 0) { this.tone(b, 240 * n, 0.09, { wave: 'square', gain: 0.06, endFreq: 92, filter: 1100 }); this.hiss(b, 0.05, { gain: 0.06, type: 'highpass', freq: 2400, delay: 0.02 }); }
+        break;
+    }
+    if (strong && hits > 0) this.tone(b, 784, 0.3, { wave: 'triangle', gain: 0.05, endFreq: 740 });
+  }
+
+  /** A piece put on or taken along: a buckle or a clasp, then its rarity (`worn` false: only cloth, into the pack). */
+  gear(rarityIndex: number, worn: boolean): void {
+    if (!this.allow('gear', 1, 0.08, 0.4)) return;
+    this.hiss(this.uiBus, 0.14, { gain: 0.06, type: 'bandpass', freq: 900, endFreq: 500, q: 1.2 });
+    if (!worn) return;
+    this.tone(this.uiBus, 1480, 0.05, { wave: 'square', gain: 0.03, filter: 3000, delay: 0.09 });
+    this.tone(this.uiBus, 220, 0.16, { wave: 'triangle', gain: 0.09, endFreq: 165, delay: 0.1 });
+    if (rarityIndex >= 2) this.tone(this.uiBus, 440 * Math.pow(2, [0, 0, 7, 11, 14][rarityIndex] / 12), 0.6, { wave: 'sine', gain: 0.035, attack: 0.04, delay: 0.16 });
+  }
+
+  /** A weapon's or a piece's own rule acts: quiet cues, below spells and warnings. */
+  gearMoment(kind: GearEventKind): void {
+    if (!this.allow(`gear-${kind}`, 1, 0.12, 0.4)) return;
+    const b = this.sfxBus;
+    switch (kind) {
+      case 'readied': this.tone(b, 1047, 0.12, { wave: 'triangle', gain: 0.03, endFreq: 1175 }); break;
+      case 'focused': this.tone(b, 392, 0.3, { wave: 'sine', gain: 0.045, endFreq: 588, attack: 0.05 }); break;
+      case 'cut': this.hiss(b, 0.1, { gain: 0.1, type: 'highpass', freq: 3000, endFreq: 1200 }); this.tone(b, 110, 0.2, { wave: 'triangle', gain: 0.1, endFreq: 60 }); break;
+      case 'pinned': this.tone(b, 130, 0.14, { wave: 'square', gain: 0.06, filter: 600, endFreq: 82 }); break;
+      case 'released': this.tone(b, 70, 0.5, { wave: 'sawtooth', gain: 0.12, filter: 420, endFreq: 38 }); this.hiss(b, 0.35, { gain: 0.12, type: 'lowpass', freq: 1400, endFreq: 160 }); break;
+      case 'riftOpen': this.tone(b, 98, 0.45, { wave: 'sine', gain: 0.1, endFreq: 46 }); break;
+      case 'riftClose': this.tone(b, 52, 0.35, { wave: 'sine', gain: 0.15, endFreq: 33 }); this.hiss(b, 0.16, { gain: 0.08, type: 'lowpass', freq: 700 }); break;
+      case 'voidCast': this.tone(b, 82, 0.5, { wave: 'sine', gain: 0.12, endFreq: 41 }); this.tone(b, 311, 0.4, { wave: 'sine', gain: 0.03, endFreq: 208 }); break;
+      case 'storm': this.hiss(b, 0.12, { gain: 0.11, type: 'highpass', freq: 4200, endFreq: 1600 }); this.tone(b, 62, 0.3, { wave: 'triangle', gain: 0.1, endFreq: 40, delay: 0.05 }); break;
+      case 'lastBreath': for (const [i, f] of [294, 440, 587].entries()) this.tone(b, f, 0.8, { wave: 'sine', gain: 0.06, attack: 0.05, delay: i * 0.07 }); break;
+      case 'tide': this.hiss(b, 0.5, { gain: 0.08, type: 'lowpass', freq: 400, endFreq: 1500, attack: 0.12 }); this.tone(b, 523, 0.35, { wave: 'sine', gain: 0.04, endFreq: 659 }); break;
+      case 'converged': this.tone(b, 659, 0.16, { wave: 'sine', gain: 0.03 }); this.tone(b, 988, 0.2, { wave: 'sine', gain: 0.022, delay: 0.05 }); break;
+      case 'reactionMana': this.tone(b, 880, 0.18, { wave: 'sine', gain: 0.03, endFreq: 1175 }); break;
+    }
   }
 
   pickup(kind: PickupKind, amount = 1): void {

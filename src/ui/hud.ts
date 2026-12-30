@@ -1,3 +1,4 @@
+import { gearName } from './gearText';
 import { BOSS_RULES, FEEL, PICKUPS, ROOMS } from '../data/balance';
 import { getBoon } from '../data/props';
 import { bossTitleOf, getEnemy } from '../data/enemies';
@@ -224,7 +225,7 @@ export class Hud {
   refreshHints(): void {
     clear(this.hints);
     const row = (action: 'loom' | 'map' | 'pause', key: StringKey) => h('div', { 'data-action': action }, kbd(this.input.glyph(action)), t(key));
-    this.hints.append(row('loom', 'hud.loomHint'), row('map', 'hud.mapHint'), row('pause', 'hud.pauseHint'));
+    this.hints.append(row('loom', this.world?.hub ? 'arsenal.tab' : 'hud.loomHint'), row('map', 'hud.mapHint'), row('pause', 'hud.pauseHint'));
     this.lastPromptText = '';
   }
 
@@ -232,8 +233,9 @@ export class Hud {
     this.unbind();
     this.world = world;
     // The Weavers' Hearth: no fight, no build, one room. CSS (#hud.hub) hides health, mana, gold, the minimap, the
-    // relics, the Loom bar and the Loom and map hints; the prompts, toasts and the pause hint stay.
+    // relics, the Loom bar and the map hint; the prompts, toasts and the hints for the arsenal and the pause stay.
     this.root.classList.toggle('hub', world.hub);
+    this.refreshHints();
     // The HUD is built before the saved language is applied, so its fixed words are written here.
     this.rechargeLabel.textContent = t('hud.recharging');
     STATUS_IDS.forEach((id, i) => { this.statusEls[i].textContent = t(`status.${id}` as StringKey); });
@@ -604,7 +606,7 @@ export class Hud {
     if (it.kind === 'mechanism') return t(`prompt.${it.itemId}` as StringKey);
     if (it.kind === 'feature') return eventText(it.itemId!).prompt;
     if (it.kind === 'trace') return tracePrompt(it.itemId!);
-    const name = it.itemId ? (it.kind === 'shopRelic' ? relicName(it.itemId) : it.kind === 'shopSigil' ? sigilName(it.itemId) : '') : '';
+    const name = it.itemId ? (it.kind === 'shopRelic' ? relicName(it.itemId) : it.kind === 'shopSigil' ? sigilName(it.itemId) : '') : it.kind === 'shopGear' ? gearName(it.gear![0].def) : '';
     return t(`prompt.${it.kind}` as StringKey, { name, price: it.price, hp: Math.round(world.player.maxHp * ROOMS.shrineHpCost) });
   }
 

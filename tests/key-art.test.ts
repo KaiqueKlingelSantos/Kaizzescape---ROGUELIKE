@@ -1,19 +1,22 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { GEAR } from '../src/data/gear';
 import { SEAMS } from '../src/data/hearth';
 import { RELICS } from '../src/data/relics';
 import { SIGILS } from '../src/data/sigils';
 import { BIOME_SCENES } from '../src/dev/biomeScenes';
 import { RELIC_SCENES } from '../src/dev/relicScenes';
-import { keyArtUrl, relicArtUrl, sigilArtUrl } from '../src/ui/art';
+import { gearArtUrl, keyArtUrl, relicArtUrl, sigilArtUrl } from '../src/ui/art';
 
 const kb = (url: string) => statSync(`public/${url}`).size / 1024;
 
 /** The Blender scenes of the sigils: id → the function that builds it, read from the scripts' own tables. */
-const sigilScenes = (): [string, string][] => ['deliveries', 'tools', 'elements', 'fusions'].flatMap((file) => {
-  const table = readFileSync(`art/blender/sigils/${file}.py`, 'utf8').split(/^SCENES = /m)[1];
-  return [...table.matchAll(/'([\w.]+)': \(?(\w+)/g)].map((m): [string, string] => [`sigil.${file === 'fusions' ? 'fusion.' : ''}${m[1]}`, `${file}.${m[2]}`]);
-});
+const scenesIn = (file: string): [string, string][] => {
+  const table = readFileSync(`art/blender/${file}.py`, 'utf8').split(/^SCENES = /m)[1];
+  return [...table.matchAll(/'([\w.]+)': \(?(\w+)/g)].map((m): [string, string] => [m[1], m[2]]);
+};
+const sigilScenes = (): [string, string][] => ['deliveries', 'tools', 'elements', 'fusions'].flatMap((file) =>
+  scenesIn(`sigils/${file}`).map(([id, make]): [string, string] => [`sigil.${file === 'fusions' ? 'fusion.' : ''}${id}`, `${file}.${make}`]));
 
 describe('Painted art', () => {
   it('every sigil has its own scene and a painting of at most 60 KB', () => {
@@ -23,6 +26,16 @@ describe('Painted art', () => {
     for (const s of SIGILS) {
       expect(existsSync(`public/${sigilArtUrl(s.id)}`), s.id).toBe(true);
       expect(kb(sigilArtUrl(s.id)), s.id).toBeLessThan(60);
+    }
+  });
+
+  it('every weapon and piece of equipment has its own scene and a painting of at most 60 KB', () => {
+    const scenes = ['weapons', 'worn'].flatMap((file) => scenesIn(`gear/${file}`));
+    expect(scenes.map(([id]) => `gear.${id}`).sort()).toEqual(GEAR.map((g) => g.id).sort());
+    expect(new Set(scenes.map(([, make]) => make)).size).toBe(GEAR.length);
+    for (const g of GEAR) {
+      expect(existsSync(`public/${gearArtUrl(g.id)}`), g.id).toBe(true);
+      expect(kb(gearArtUrl(g.id)), g.id).toBeLessThan(60);
     }
   });
 

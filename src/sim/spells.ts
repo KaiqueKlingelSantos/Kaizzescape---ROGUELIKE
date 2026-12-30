@@ -23,7 +23,7 @@ export function buildPacket(world: World, node: CastNode, scale: number): Damage
   for (const e of node.elements) elementBonus += stats.elementDamage[e] ?? 0;
   const base = node.delivery.stats!.damage;
   return makePacket({
-    amount: base * node.mods.damageMul * node.effects.damageMul * stats.damageMul * (1 + elementBonus) * scale,
+    amount: base * node.mods.damageMul * node.effects.damageMul * stats.damageMul * stats.spellMul * (1 + elementBonus) * scale,
     sourceTeam: TEAM_PLAYER,
     elements: node.elements,
     potency: (node.mods.conversion ? 2 : 1) * node.effects.potencyMul,
@@ -78,6 +78,7 @@ export function placementPoint(world: World, ox: number, oy: number, dirX: numbe
 export function spawnNode(world: World, node: CastNode, ox: number, oy: number, dirX: number, dirY: number, scale: number): void {
   const stats = node.delivery.stats!;
   const mods = node.mods;
+  const { virtues } = world.run;
   const copies = 1 + mods.extraCopies;
   const color = nodeColor(node);
   const packet = buildPacket(world, node, scale);
@@ -100,7 +101,7 @@ export function spawnNode(world: World, node: CastNode, ox: number, oy: number, 
           radius: stats.radius * shotScale(mods.areaMul),
           life: stats.lifetime * (mods.homing > 0 && !boomerang ? 1.6 : 1) * mods.lifetimeMul,
           // A boomerang passes through foes on both legs of its path.
-          pierce: boomerang ? Math.max(mods.pierce, 99) : mods.pierce, bounces: mods.bounces, homing: boomerang ? 0 : mods.homing,
+          pierce: boomerang ? Math.max(mods.pierce, 99) : mods.pierce + virtues.shotPierce, bounces: mods.bounces + virtues.shotBounce, homing: boomerang ? 0 : mods.homing,
           splits: mods.splits, detonate: mods.detonate, shape: stats.shape, color,
           pullRadius: node.effects.pullRadius + mods.pullRadius, bounceBurst: node.effects.bounceBurst, areaMul: mods.areaMul,
           boomerang, returning: false, wave: mods.wave, wavePhase: (i % copies) * 1.3,

@@ -4,12 +4,14 @@ import { getEnemy } from '../src/data/enemies';
 import { applyActorShader, createActorUniforms } from '../src/render/actorShader';
 import { buildEnemy } from '../src/render/models';
 import { buildProp } from '../src/render/interactables';
+import { buildGearDrop } from '../src/render/gearModels';
 import { propModel } from '../src/render/propView';
 import type { PropKindId } from '../src/data/props';
 
 /**
  * Model gallery (development only, never bundled): sculpted models under a biome's light, from the game's own camera
  * angle (`view=iso`) or a low hero angle (`view=low`). `?show=enemy.thornling,prop.forest.cocoon&biome=…&cell=2.4`.
+ * A weapon or a piece of equipment goes by its id, as it lies on the floor (`gear.turnkey_blade`).
  * Interactables are `item.<kind>` or `item.<kind>:<hex color>` (`item.chest`, `item.sigilChoice:c77dff`); `open=1` opens
  * the chest, `rot` turns objects (radians, on top of how they stand in play). Drawn once; `document.title` becomes "ready" and `window.__tris` lists the triangles per model.
  */
@@ -55,6 +57,9 @@ ids.forEach((id, i) => {
   if (id.startsWith('prop.')) {
     root = propModel(id as PropKindId);
     root.rotation.y = Number(q.get('rot') ?? 0);
+  } else if (id.startsWith('gear.')) {
+    root = buildGearDrop([{ def: id }], null).root;
+    root.rotation.y = yaw + Number(q.get('rot') ?? 0);
   } else if (id.startsWith('item.')) {
     const [kind, hex] = id.slice(5).split(':');
     const rig = buildProp(kind, hex ? parseInt(hex, 16) : ITEM_COLOR[kind] ?? 0xffd27a);

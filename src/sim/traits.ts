@@ -277,8 +277,8 @@ export function castAffordability(world: World, casts: readonly CompiledCast[], 
     const second = (first + 1) % casts.length;
     if (index === first || index === second) mana = (casts[first].mana + casts[second].mana) * t.costMul;
   }
-  const cost = mana * world.stats.manaCostMul;
-  if (ps.mana >= cost) return 'mana';
+  const cost = mana * world.stats.manaCostMul * (index === ps.castIndex % casts.length ? world.gear.costMul() : 1);
+  if (ps.mana >= cost || world.gear.tideCovers(cost - ps.mana)) return 'mana';
   return t.kind === 'bloodPrice' && world.player.hp - bloodFor(world, cost, t.hpPerMana) >= 1 ? 'blood' : 'no';
 }
 

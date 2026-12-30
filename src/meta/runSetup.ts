@@ -3,7 +3,10 @@ import { EXPEDITION, expeditionPlan, SEAM_BY_BIOME } from '../data/hearth';
 import type { FloorPlan } from '../data/runPlan';
 import type { Profile } from '../save/save';
 import type { OpenRun, SavedRun } from '../save/openRun';
+import { CHARACTER_BY_ID } from '../data/characters';
+import type { Build } from '../sim/attributes';
 import { RunState, type RunKit } from '../sim/run';
+import { bringHome, loadoutOf, type Homecoming } from './arsenal';
 import { completeExpedition, expeditionKit, hearthModifiers, seamOpen, traversalKit, type ExpeditionResult } from './hearth';
 import { applyRun, metaModifiers, metaUnlockedSigils, previousLoomOf, riftOpenFor, runEchoes, type RunFacts, type RunOutcome } from './progression';
 
@@ -19,7 +22,13 @@ function makeRun(profile: Profile, characterId: string, seed: number, kit: RunKi
   run.riftOpen = riftOpenFor(profile);
   run.previousLoom = previousLoomOf(profile);
   run.tracesKnown.push(...profile.chronicles.traces);
+  run.dress(loadoutOf(profile, characterId));
   return run;
+}
+
+/** A hero as they would set out now: for the Arsenal's numbers. */
+export function heroBuild(profile: Profile, characterId: string): Build {
+  return { character: CHARACTER_BY_ID.get(characterId)!, permanent: [...metaModifiers(profile), ...hearthModifiers(profile)], worn: loadoutOf(profile, characterId), relics: [], boons: [] };
 }
 
 /** The continuous run through every biome (spec D3). `plan` is for debug builds. */
@@ -59,6 +68,8 @@ export function settleOpenRun(profile: Profile): SettledRun | null {
 
 export interface SettledRun {
   outcome: RunOutcome;
+  /** What came home to the arsenal. */
+  gear: Homecoming;
   /** What the expedition opened and paid on top of the run's own Echoes; null for the Traversal. */
   expedition: (ExpeditionResult & {
     /** Echoes paid by every clear, by tier (`EXPEDITION.clearPerTier`). */
@@ -72,7 +83,8 @@ export function settleRun(profile: Profile, facts: RunFacts): SettledRun {
   const biomeId = facts.run.expeditionBiome;
   const outcome = applyRun(profile, facts);
   noteRun(profile, facts);
-  if (biomeId === null) return { outcome, expedition: null };
+  const gear = bringHome(profile, facts.run);
+  if (biomeId === null) return { outcome, gear, expedition: null };
   const seam = SEAM_BY_BIOME.get(biomeId);
   const paid = facts.victory && seam !== undefined && seamOpen(profile, biomeId);
   const tierEchoes = paid ? EXPEDITION.clearPerTier * seam.tier : 0;
@@ -80,5 +92,5 @@ export function settleRun(profile: Profile, facts: RunFacts): SettledRun {
   profile.echoes += tierEchoes;
   profile.totalEchoes += tierEchoes;
   profile.history[profile.history.length - 1].echoes += result.echoes + tierEchoes;
-  return { outcome, expedition: { ...result, tierEchoes } };
+  return { outcome, gear, expedition: { ...result, tierEchoes } };
 }

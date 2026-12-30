@@ -26,13 +26,17 @@ import { SEAL_LOW } from './secretSeal';
 import { GROUND_ANSWERS } from '../data/ground';
 import type { DamageNumbers } from '../ui/damageNumbers';
 import { contentName } from '../ui/i18n';
-import { EntityView, hexToCss, SCHOOL_GLOW, type DeathTier } from './entities';
+import { RARITIES, type Rarity } from '../data/sigils';
+import { EntityView, hexToCss, RARITY_HEX, SCHOOL_GLOW, type DeathTier } from './entities';
 import type { HeroTemplate } from './heroAssets';
 import type { ModelRig } from './models';
 import { BOLT } from '../data/boltVfx';
 import { BlastView, blowColor } from './blastView';
 import { BoltView } from './boltView';
 import { StrandView } from './strandView';
+import { GEAR_MOMENTS } from '../data/gearVfx';
+import type { GearEventKind } from '../sim/gear';
+import { StrikeView } from './strikeView';
 import { FieldView } from './fieldView';
 import { ThreatView } from './threatView';
 import { bossStageFor, type BossStage } from './bosses/bossStage';
@@ -112,6 +116,7 @@ export class WorldView {
   /** The player's shots, and the areas and traps on the floor. */
   readonly bolts: BoltView;
   readonly strands = new StrandView();
+  readonly strikes = new StrikeView();
   readonly fields: FieldView;
   readonly threats: ThreatView;
   /** What the player earns: things on the floor and prizes coming out of chests. */
@@ -161,7 +166,7 @@ export class WorldView {
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate, (x, y) => this.level.shown(x, y));
     r.setBiomeLook(this.look);
-    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.strikes.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) r.scene.add(this.hearth.group);
     const mechanism = world.rooms.mechanism.state;
     if (mechanism && this.level.surface) {
@@ -177,6 +182,7 @@ export class WorldView {
     this.telegraphs.beginPrewarm();
     this.bolts.beginPrewarm();
     this.strands.beginPrewarm();
+    this.strikes.beginPrewarm();
     this.blasts.beginPrewarm();
     this.threats.beginPrewarm();
     this.stage?.prewarm(true);
@@ -188,6 +194,7 @@ export class WorldView {
     this.telegraphs.endPrewarm();
     this.bolts.endPrewarm();
     this.strands.endPrewarm();
+    this.strikes.endPrewarm();
     this.blasts.endPrewarm();
     this.threats.endPrewarm();
     this.stage?.prewarm(false);
@@ -209,7 +216,7 @@ export class WorldView {
     this.telegraphs.colorblind = feel.colorblindTelegraphs;
     this.fx.lightScale = feel.reduceFlashing ? 0.4 : 1;
     this.level.reduceFlashing = feel.reduceFlashing;
-    this.blasts.reduceFlashing = this.bolts.reduceFlashing = this.strands.reduceFlashing = this.fields.reduceFlashing = feel.reduceFlashing;
+    this.blasts.reduceFlashing = this.bolts.reduceFlashing = this.strands.reduceFlashing = this.strikes.reduceFlashing = this.fields.reduceFlashing = feel.reduceFlashing;
     this.threats.reduceFlashing = this.threats.bursts.reduceFlashing = feel.reduceFlashing;
     this.entities.reduceFlashing = this.loot.reduceFlashing = feel.reduceFlashing;
     if (this.hearth) this.hearth.reduceFlashing = feel.reduceFlashing;
@@ -366,11 +373,11 @@ export class WorldView {
     }));
     s.push(ev.on('playerStrike', (st) => {
       this.entities.onStrike();
-      for (let i = 0; i < 9; i++) {
-        const a = st.angle + ((i / 8) - 0.5) * (2 * Math.PI / 3);
-        this.particles.emit(st.x + Math.cos(a) * 1.6, st.y + Math.sin(a) * 1.6, 0.9, Math.cos(a) * 3, Math.sin(a) * 3, 0, w.run.character.accent, 0.2, 0.3, 0.05, 0, 3, 2.2);
-      }
+      this.strikes.strike(st);
     }));
+    s.push(ev.on('gear', (e) => this.gearMoment(e.kind, e.x, e.y, e.value)));
+    s.push(ev.on('gearTaken', (e) => { if (!e.worn) this.gearOn(e.x, e.y, e.item.rarity); }));
+    s.push(ev.on('gearChanged', (e) => { const it = w.run.worn[e.slot]; if (it) this.gearOn(w.player.x, w.player.y, it.rarity); }));
     s.push(ev.on('hpPaid', (e) => this.numbers.spawn(e.x, e.y, e.amount, { color: '#ff4d6d', text: `−${Math.round(e.amount)}`, toPlayer: true })));
     s.push(ev.on('playerHurt', () => this.particles.burst(w.player.x, w.player.y, 1, 0xff3d5a, { count: 12, speed: 4, life: 0.35, size: 0.22, drag: 3 }, 2)));
     s.push(ev.on('heal', (h) => {
@@ -810,6 +817,9 @@ export class WorldView {
     this.stage?.update(dt, w);
     this.bolts.update(dt, w);
     this.strands.update(dt);
+    this.strikes.wield(w.run.worn.weapon?.def ?? null, w.run.character.accent);
+    this.strikes.update(dt, w.player.x, w.player.y);
+    this.entities.weaponAway = this.strikes.swinging;
     this.fields.update(dt, w);
     this.blasts.prepare(this.nextBlast(), dt);
     this.vfx.update(dt, w);
@@ -942,6 +952,23 @@ export class WorldView {
   private readonly wallHits = Array.from({ length: GUST_RULES.wallSpots }, () => ({ x: 0, y: 0 }));
 
   /** A blast, as the room feels it: what lies loose moves, and the walls it reaches shed dust. */
+  /** A moment of the weapon in hand or of a piece worn (data/gearVfx.ts): small, on the ground, never over a warning. */
+  private gearMoment(kind: GearEventKind, x: number, y: number, value: number): void {
+    const look = GEAR_MOMENTS[kind], P = this.particles;
+    if (look.ring) this.fx.shockwave(x, y, kind === 'released' || kind === 'riftClose' || kind === 'lastBreath' ? value : look.ring, look.color, false, false, false, look.hdr);
+    if (look.sign) this.fx.hexMark(x, y, look.sign === 'area' ? value : 0.9, look.color, look.hdr, look.life, 'glyph');
+    if (look.inward) P.ring(x, y, 0.25, look.sign === 'area' ? value : 1.3, look.color, look.motes, { out: -look.inward, up: 0.4, life: look.life, size: 0.14, drag: 0.4, tangent: 1.2 }, look.hdr);
+    else if (look.motes) P.ring(x, y, 0.4, 0.45, look.color, look.motes, { out: 1.1, up: 1.7, life: look.life, size: 0.14, drag: 1.4, tangent: 0.8 }, look.hdr);
+  }
+
+  /** A piece is put on or put in the pack: threads of its rarity close around the hero, more of them the rarer it is. */
+  private gearOn(x: number, y: number, rarity: Rarity): void {
+    const tier = RARITIES.indexOf(rarity), c = RARITY_HEX[rarity], P = this.particles;
+    P.ring(x, y, 0.15, 1.2, c, 10 + tier * 5, { out: -1.9, up: 1.6, life: 0.55, size: 0.13, drag: 0.6, tangent: 2.2 }, hdrFor(c, 1.6));
+    if (tier >= 2) this.fx.hexMark(x, y, 0.8 + tier * 0.12, c, 1.3, 0.5, 'glyph');
+    if (tier >= 4) this.fx.flashLight(x, y, c, 0.8);
+  }
+
   private blow(x: number, y: number, radius: number): void {
     if (!this.level.gusts.blow(x, y, radius)) return;
     const { dust } = doorLook(this.world.biome.id), n = wallSpots(this.world.map, x, y, radius, this.wallHits);
@@ -1010,7 +1037,7 @@ export class WorldView {
   detach(): void {
     for (const u of this.subs) u();
     this.subs.length = 0;
-    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.strikes.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) this.r.scene.remove(this.hearth.group);
     if (this.mechanism) this.r.scene.remove(this.mechanism.group);
   }
@@ -1038,6 +1065,7 @@ export class WorldView {
     this.stage?.dispose();
     this.bolts.dispose();
     this.strands.dispose();
+    this.strikes.dispose();
     this.fields.dispose();
     this.telegraphs.dispose();
     this.particles.dispose();

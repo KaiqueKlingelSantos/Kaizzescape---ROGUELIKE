@@ -53,6 +53,7 @@ const BASE: PlayerStats = {
   critChance: 0.05, critMul: 2, castDelayMul: 1, rechargeMul: 1, lifesteal: 0, potencyMul: 1,
   goldMul: 1, echoChance: 0, dashCharges: 2, dashDamage: 0, strikeDamage: 12, revives: 0, chilledBonus: 0,
   damageTakenMul: 1, healMul: 1, manaCostMul: 1,
+  strikeMul: 1, spellMul: 1, strikeSpeed: 1, defense: 0, resist: 0, hpRegen: 0,
 };
 
 export const CHARACTERS: CharacterDef[] = [

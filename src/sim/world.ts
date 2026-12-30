@@ -15,6 +15,7 @@ import { FlowField } from './flowField';
 import { createPlayerState, updatePlayer, type PlayerState } from './player';
 import { updateProjectiles } from './projectiles';
 import { createProps, updateProps, type Prop } from './props';
+import { GearRules } from './gear';
 import { createGround, updateGround, type Ground } from './ground';
 import { RoomDirector } from './rooms';
 import { createWeaveState, updateWeave, type WeaveState } from './synergies';
@@ -41,11 +42,13 @@ export interface SimInput {
   /** Cast went down this step: a tap shorter than the Loom's pause still fires (it is buffered like a dash). */
   castPressed: boolean;
   strikePressed: boolean;
+  /** Held: one strike after another, at the weapon's pace. */
+  strikeHeld: boolean;
   dashPressed: boolean;
   interactPressed: boolean;
 }
 
-export const EMPTY_INPUT: SimInput = { moveX: 0, moveY: 0, aimX: 0, aimY: 1, castHeld: false, castPressed: false, strikePressed: false, dashPressed: false, interactPressed: false };
+export const EMPTY_INPUT: SimInput = { moveX: 0, moveY: 0, aimX: 0, aimY: 1, castHeld: false, castPressed: false, strikePressed: false, strikeHeld: false, dashPressed: false, interactPressed: false };
 
 const PROJECTILE_POOL = COMBAT.globalProjectileCap;
 /** `input` without the Interact press (allocates only on that rare press). */
@@ -69,6 +72,8 @@ export class World {
   readonly traits: TraitState = createTraitState();
   /** Cooldowns and burning lines of the synergies (sim/synergies.ts). */
   readonly weave: WeaveState = createWeaveState();
+  /** The rules of the weapon and of what is worn (sim/gear.ts). */
+  readonly gear: GearRules = new GearRules(this);
   time = 0;
   tick = 0;
   readonly actors: Actor[] = [];
@@ -326,6 +331,7 @@ export class World {
     if (!dot) this.player.invuln = Math.max(this.player.invuln, FEEL.hurtInvuln);
     this.events.emit('playerHurt', { amount, hp: this.player.hp });
     this.events.emit('shake', { trauma: Math.min(0.5, 0.15 + amount / 60) });
+    this.gear.onHurt(amount, dot);
   }
 
   healPlayer(amount: number, silent = false): void {
@@ -411,6 +417,8 @@ export class World {
     if (a.elite) this.events.emit('spoils', { x: a.x, y: a.y, tier: 'elite', color: def.accent });
     if (this.rngCombat.next() < (a.elite ? 0.6 : 0.06)) this.dropPickup('heal', a.x, a.y, 12);
     onEnemyKilled(this, a);
+    this.gear.onKill(a);
+    if (a.elite) this.rooms.onEliteKilled(a);
     if (boss) this.rooms.onBossKilled(a);
   }
 
@@ -479,7 +487,10 @@ export class World {
     this.hash.clear();
     for (const a of this.actors) if (a.alive) this.hash.insert(a);
 
-    if (this.player.alive) updatePlayer(this, input, dt);
+    if (this.player.alive) {
+      this.gear.update(dt);
+      updatePlayer(this, input, dt);
+    }
     updateTraits(this, dt);
     updateWeave(this, dt);
     updateEnemies(this, dt);
@@ -537,6 +548,7 @@ export class World {
     c.castHeld = false;
     c.castPressed = false;
     c.strikePressed = false;
+    c.strikeHeld = false;
     return c;
   }
 

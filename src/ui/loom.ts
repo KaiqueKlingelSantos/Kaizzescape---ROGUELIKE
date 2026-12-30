@@ -6,11 +6,14 @@ import { getSynergy } from '../data/synergies';
 import { possibleReactions, synergiesWithinReach, synergySources } from '../magic/insight';
 import { castDelayOf, manaCostOf, type CompiledCast } from '../magic/compiler';
 import type { UiNav } from '../input/input';
+import type { GearSlot } from '../data/gear';
+import type { GearItem } from '../sim/gearItems';
 import type { RunState } from '../sim/run';
 import { clear, focusFirst, h, navButton, setTip, type Screen, type UiSound } from './dom';
 import { contentDescription, contentName, t, type StringKey } from './i18n';
 import { icon } from './icons';
 import { castSpans, castThreads, threadPlan } from './weave';
+import { Wardrobe } from './wardrobe';
 import { relicChip, relicDesc, relicName, setBonusText, setName, sigilChip, sigilName } from './widgets';
 
 /**
@@ -23,19 +26,33 @@ import { relicChip, relicDesc, relicName, setBonusText, setName, sigilChip, sigi
  */
 type Held = { from: 'bag'; index: number } | { from: 'slot'; index: number } | null;
 type Filter = 'all' | SigilKind;
+type Tab = 'loom' | 'gear' | 'relics';
+const TABS: ReadonlyArray<{ id: Tab; key: StringKey }> = [{ id: 'loom', key: 'loom.tabLoom' }, { id: 'gear', key: 'gear.tab' }, { id: 'relics', key: 'loom.tabRelics' }];
 const KIND_ORDER: SigilKind[] = ['delivery', 'multicast', 'modifier', 'element'];
+
+/** What the equipment tab may do to the run (`RoomDirector`): the screen holds no rules. */
+export interface GearCommands {
+  wear(it: GearItem): boolean;
+  takeOff(slot: GearSlot): boolean;
+  locked(): string | null;
+}
 
 export class LoomScreen implements Screen {
   readonly root: HTMLElement;
   private readonly body = h('div', { class: 'loom-body' });
   private readonly tabs = h('div', { class: 'tabs', role: 'tablist' });
-  private tab: 'loom' | 'relics' = 'loom';
+  private tab: Tab = 'loom';
+  private readonly wardrobe: Wardrobe | null;
   private held: Held = null;
   private filter: Filter = 'all';
   private changed = false;
   private dragging: Held = null;
 
-  constructor(private readonly run: RunState, private readonly sound: UiSound, private readonly close: () => void, private readonly padHint: () => string) {
+  constructor(private readonly run: RunState, private readonly sound: UiSound, private readonly close: () => void, private readonly padHint: () => string, gear: GearCommands | null = null) {
+    this.wardrobe = gear && new Wardrobe({
+      hero: run.character.id, build: () => run, loose: () => run.gearPack, wear: gear.wear, takeOff: gear.takeOff, locked: gear.locked,
+      emptyText: t('gear.packEmpty'), packTitle: t('gear.packTitle'),
+    }, sound);
     this.root = h('div', { class: 'loom-screen dim' },
       h('div', { class: 'panel loom-panel', role: 'dialog', 'aria-label': t('loom.title') },
         h('div', { class: 'loom-head' },
@@ -63,12 +80,14 @@ export class LoomScreen implements Screen {
       this.render();
       return;
     }
+    if (this.tab === 'gear' && this.wardrobe?.back()) return;
     this.close();
   }
 
   onNav(nav: UiNav): boolean {
     if (nav === 'tabPrev' || nav === 'tabNext') {
-      this.tab = this.tab === 'loom' ? 'relics' : 'loom';
+      const n = TABS.length;
+      this.tab = TABS[(TABS.findIndex((x) => x.id === this.tab) + (nav === 'tabNext' ? 1 : n - 1)) % n].id;
       this.held = null;
       this.sound('hover');
       this.render();
@@ -80,18 +99,17 @@ export class LoomScreen implements Screen {
 
   private renderTabs(): void {
     clear(this.tabs);
-    const mk = (id: 'loom' | 'relics', key: StringKey) => {
+    for (const { id, key } of TABS) {
       const b = navButton(t(key), () => { this.tab = id; this.held = null; this.render('.loom-head .tab.active'); }, `tab${this.tab === id ? ' active' : ''}`, { role: 'tab', 'aria-selected': String(this.tab === id) });
       this.tabs.append(b);
-    };
-    mk('loom', 'loom.tabLoom');
-    mk('relics', 'loom.tabRelics');
+    }
   }
 
   private render(focusSel?: string): void {
     this.renderTabs();
     clear(this.body);
     if (this.tab === 'loom') this.renderLoom();
+    else if (this.tab === 'gear' && this.wardrobe) this.body.append(this.wardrobe.root);
     else this.renderRelics();
     if (focusSel) {
       const el = this.root.querySelector<HTMLElement>(focusSel);

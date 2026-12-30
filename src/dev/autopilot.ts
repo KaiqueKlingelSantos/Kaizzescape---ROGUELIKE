@@ -43,6 +43,8 @@ export class Autopilot {
         if (sigil) world.rooms.choosePath(interactable.id, pathsOf(sigil)[0].id);
         else this.ignored.add(interactable.id);
       } else if (interactable.kind === 'sigilChoice' || interactable.kind === 'relicChoice') this.pendingChoice = interactable;
+      // Taken, never worn: it plays every portal with empty hands.
+      else if (interactable.gear && interactable.kind === 'gearDrop') world.rooms.takeGear(interactable.id, interactable.gear[0].uid, false);
     });
     this.weaveBag();
   }
@@ -57,7 +59,7 @@ export class Autopilot {
     inp.moveY = 0;
     inp.castHeld = false;
     inp.dashPressed = false;
-    inp.strikePressed = false;
+    inp.strikePressed = inp.strikeHeld = false;
     inp.interactPressed = false;
     if (!p.alive || w.victory) return inp;
     if (this.opts.godMode) p.invuln = Math.max(p.invuln, 0.5);

@@ -28,6 +28,17 @@ export interface PlayerStats {
   healMul: number;
   /** Multiplies the mana cost of every cast. */
   manaCostMul: number;
+  /** Multiplies the damage of the Weave strike alone, and of spells alone (`damageMul` covers both). */
+  strikeMul: number;
+  spellMul: number;
+  /** Strikes per second, against the weapon's own pace. */
+  strikeSpeed: number;
+  /** Blunts every blow: damage × 100 / (100 + defense). */
+  defense: number;
+  /** Part of elemental damage shrugged off. */
+  resist: number;
+  /** Health per second, while a fight is on. */
+  hpRegen: number;
 }
 
 export type StatKey = Exclude<keyof PlayerStats, 'elementDamage'>;

@@ -553,10 +553,13 @@ function pedestal(r: ModelRig, kind: string, color: number, glow: THREE.MeshStan
   track(r, painted, metal);
   const g = sculpted('pedestal', pedestalSet);
   const item = kind === 'shopHeal' ? 'heal' : kind === 'pathKnot' ? 'knot' : `${kind === 'relicChoice' || kind === 'shopRelic' ? 'relic' : 'sigil'}${color === LEGENDARY_LIGHT ? 'Crowned' : ''}`;
-  const float = mesh(g[item], glow, 0, 1.0, 0);
+  // The shop's piece of gear is its own thing (gearModels.ts): it brings its own `float`.
+  const float = kind === 'shopGear' ? null : mesh(g[item], glow, 0, 1.0, 0);
   const ember = mesh(g.ember, glow);
   ember.castShadow = false;
-  r.body.add(mesh(g.painted, painted), mesh(g.metal, metal), ember, float);
+  r.body.add(mesh(g.painted, painted), mesh(g.metal, metal), ember);
+  if (!float) return;
+  r.body.add(float);
   r.parts.float = float;
 }
 

@@ -347,7 +347,7 @@ export const BOONS: readonly BoonDef[] = [
   { id: 'boon.deep_thread', name: 'Deep Thread', description: 'Mana returns 35% faster.', duration: 20, modifiers: [{ stat: 'manaRegen', op: 'mul', value: 1.35 }] },
 ];
 
-const BOON_BY_ID = new Map(BOONS.map((b) => [b.id, b]));
+export const BOON_BY_ID = new Map(BOONS.map((b) => [b.id, b]));
 
 export function getBoon(id: string): BoonDef {
   const def = BOON_BY_ID.get(id);

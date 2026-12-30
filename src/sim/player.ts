@@ -1,11 +1,11 @@
 import { castDelayOf } from '../magic/compiler';
 import { ENEMY_RULES, FEEL, LOOM } from '../data/balance';
 import type { PlayerStats } from '../data/relics';
-import { applyDamage, isImmune, canAct, makePacket, speedFactor } from '../combat/damage';
+import { applyDamage, canAct, makePacket, speedFactor } from '../combat/damage';
 import { length, moveTowards } from '../core/math';
 import { Tile } from '../world/tilemap';
 import { moveActor, moveActorWith, roundCorners } from './motion';
-import { hitPropsArc, pushOffProps, shatterPropsAround } from './props';
+import { pushOffProps, shatterPropsAround } from './props';
 import { isCalm } from './ground';
 import { inBubble, inRootPatch, settleAfterDash } from './arena';
 import { spawnCast } from './spells';
@@ -65,7 +65,7 @@ export function updatePlayer(world: World, input: SimInput, dt: number): void {
   if (p.invuln > 0) p.invuln -= dt;
   if (p.flash > 0) p.flash -= dt;
   if (ps.noManaCooldown > 0) ps.noManaCooldown -= dt;
-  ps.mana = Math.min(stats.maxMana, ps.mana + stats.manaRegen * dt);
+  ps.mana = Math.min(stats.maxMana, ps.mana + stats.manaRegen * world.gear.regenMul() * dt);
 
   if (ps.dashCharges < stats.dashCharges) {
     ps.dashRechargeTimer += dt;
@@ -104,7 +104,7 @@ export function updatePlayer(world: World, input: SimInput, dt: number): void {
   }
 
   ps.strikeCooldown -= dt;
-  if (ps.bufferStrike > 0 && ps.strikeCooldown <= 0 && canAct(p) && ps.dashTime <= 0) {
+  if ((ps.bufferStrike > 0 || input.strikeHeld) && ps.strikeCooldown <= 0 && canAct(p) && ps.dashTime <= 0) {
     ps.bufferStrike = 0;
     weaveStrike(world);
   }
@@ -133,7 +133,8 @@ function updateMovement(world: World, input: SimInput, onHazard: boolean, dt: nu
   const len = length(mx, my);
   if (len > 1) { mx /= len; my /= len; }
   const slowed = world.bubbles.length > 0 && inBubble(world, p.x, p.y);
-  const speed = world.stats.moveSpeed * speedFactor(p) * (onHazard ? 1 - world.biome.hazard.slow : 1) * (slowed ? ENEMY_RULES.bubble.moveMul : 1);
+  const free = speedFactor(p) * (onHazard ? 1 - world.biome.hazard.slow : 1) * (slowed ? ENEMY_RULES.bubble.moveMul : 1);
+  const speed = world.stats.moveSpeed * world.gear.steadied(free) * world.gear.speedMul();
   const tvx = mx * speed;
   const tvy = my * speed;
   const accel = (len > 0.01 ? world.stats.moveSpeed / FEEL.accelTime : world.stats.moveSpeed / FEEL.decelTime) * dt;
@@ -165,6 +166,7 @@ function startDash(world: World, input: SimInput): void {
   p.invuln = Math.max(p.invuln, FEEL.dashInvuln);
   world.events.emit('playerDash', { x: p.x, y: p.y, dirX: ps.dashDirX, dirY: ps.dashDirY });
   onDashStart(world);
+  world.gear.onDashStart();
 }
 
 function updateDash(world: World, dt: number): void {
@@ -196,29 +198,10 @@ function updateDash(world: World, dt: number): void {
 
 function weaveStrike(world: World): void {
   const p = world.player;
-  const ps = world.ps;
-  ps.strikeCooldown = FEEL.strikeCooldown;
-  const half = (FEEL.strikeArcDeg * Math.PI) / 360;
-  let hits = 0;
-  for (const e of world.queryTeam(TEAM_ENEMY, p.x, p.y, FEEL.strikeReach)) {
-    const ang = Math.atan2(e.y - p.y, e.x - p.x);
-    let d = Math.abs(ang - p.facing) % (Math.PI * 2);
-    if (d > Math.PI) d = Math.PI * 2 - d;
-    if (d > half + Math.atan2(e.radius, Math.max(0.5, length(e.x - p.x, e.y - p.y)))) continue;
-    const immune = isImmune(world, e); // read first: the hit itself can start a phase change
-    applyDamage(world, e, makePacket({
-      amount: world.stats.strikeDamage * world.stats.damageMul, sourceTeam: TEAM_PLAYER, critChance: world.stats.critChance,
-      critMul: world.stats.critMul, sourceX: p.x, sourceY: p.y, knockback: FEEL.strikeKnockback,
-    }));
-    if (!immune) hits++;
-  }
-  // Objects give no strike mana: only a fight does.
-  hitPropsArc(world, p.x, p.y, FEEL.strikeReach, p.facing, half, world.stats.strikeDamage * world.stats.damageMul);
-  if (hits > 0) ps.mana = Math.min(world.stats.maxMana, ps.mana + FEEL.strikeManaPerHit * hits);
+  const hits = world.gear.strike();
   onStrike(world, hits);
   // Environmental interaction: strikes crack secret walls.
   world.rooms.tryRevealSecret(p.x + Math.cos(p.facing) * 1.2, p.y + Math.sin(p.facing) * 1.2, 1.4);
-  world.events.emit('playerStrike', { x: p.x, y: p.y, angle: p.facing, hits });
 }
 
 function tryCast(world: World): void {
@@ -230,8 +213,9 @@ function tryCast(world: World): void {
   // Traits may change what fires (Ilunë fuses two casts) and how a shortfall is paid (Vessa pays in HP).
   const plan = planCast(world, casts, ps.castIndex, world.stats);
   const cast = plan.cast;
-  const manaCost = plan.manaCost;
-  if (ps.mana >= manaCost) ps.mana -= manaCost;
+  const manaCost = plan.manaCost * world.gear.costMul();
+  const held = ps.mana;
+  if (ps.mana >= manaCost || world.gear.callTide(manaCost - ps.mana)) ps.mana -= manaCost;
   else if (!payShortfall(world, manaCost)) {
     if (ps.noManaCooldown <= 0) {
       world.events.emit('noMana', { needed: manaCost });
@@ -252,7 +236,7 @@ function tryCast(world: World): void {
   const oy = p.y + ps.aimDirY * 0.6;
   // Delivery use on this floor, per cast node (the Archivist copies the most used one).
   for (const n of cast.nodes) world.deliveryUse[n.kind]++;
-  const scale = beginCast(world, plan);
+  const scale = beginCast(world, plan) * world.gear.beginCast(cast, held);
   spawnCast(world, cast, ox, oy, ps.aimDirX, ps.aimDirY, scale);
   endCast(world);
   if (world.stats.echoChance > 0 && world.rngCombat.next() < world.stats.echoChance) {
@@ -262,12 +246,13 @@ function tryCast(world: World): void {
     x: ox, y: oy, dirX: ps.aimDirX, dirY: ps.aimDirY,
     kinds: cast.nodes.map((n) => n.kind), elements: [...new Set(cast.nodes.flatMap((n) => n.elements))], mana: manaCost,
   });
-  ps.castCooldown = castDelayOf(cast, world.stats);
+  ps.castCooldown = castDelayOf(cast, world.stats) / world.gear.tempo();
   ps.castIndex += plan.consumed;
   if (ps.castIndex >= casts.length) {
     ps.castIndex = 0;
     ps.rechargeTotal = adjustRecharge(world, (LOOM.baseRecharge + 0.03 * world.run.loom.filter(Boolean).length) * world.stats.rechargeMul);
     ps.recharge = ps.rechargeTotal;
+    world.gear.onRecharge();
     world.events.emit('loomRecharge', { duration: ps.recharge });
   }
 }

@@ -6,6 +6,9 @@ import type { AttackDef, AttackKind, EnemyDef } from '../data/enemies';
 import type { PropKindId, PropRewardType } from '../data/props';
 import type { DeliveryKind, Rarity, VisualShape } from '../data/sigils';
 import type { RewardType } from '../world/dungeon';
+import type { GearSlot, WeaponClass } from '../data/gear';
+import type { GearEventKind } from './gear';
+import type { GearItem } from './gearItems';
 
 export const TEAM_PLAYER = 0;
 export const TEAM_ENEMY = 1;
@@ -539,7 +542,7 @@ export interface GroundStrike {
 /** `feature`: an event or a root gate (sim/explore.ts); `itemId` is its id in data/events.ts. */
 /** `trace`: something left along the way (sim/traces.ts); `itemId` is its id in data/traces.ts. */
 /** `station`: a Weavers' Hearth station (spec H3); `itemId` is its `HearthStationDef` id, and it is never used up. */
-export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal' | 'fusionLoom' | 'pathKnot' | 'station' | 'feature' | 'mechanism' | 'trace';
+export type InteractableKind = 'sigilChoice' | 'relicChoice' | 'chest' | 'shopSigil' | 'shopRelic' | 'shopHeal' | 'shrine' | 'exitPortal' | 'fusionLoom' | 'pathKnot' | 'station' | 'feature' | 'mechanism' | 'trace' | 'gearDrop' | 'shopGear';
 
 export interface Interactable {
   id: number;
@@ -555,6 +558,8 @@ export interface Interactable {
   choices: string[];
   /** Shrine: the HP offering has been made. */
   paid: boolean;
+  /** Weapons or equipment offered: one may be taken. */
+  gear?: GearItem[];
   /** Event: the option the hero took. */
   answer?: string;
 }
@@ -651,7 +656,16 @@ export interface SimEvents {
    * `mirror` (phase 3: a copy of the player's dash), `hesitate` (the still moment after a dash).
    */
   echo: { actorId: number; kind: 'repertoire' | 'cast' | 'dash' | 'mirror' | 'hesitate'; x: number; y: number; dirX: number; dirY: number; phase: number; delivery: DeliveryKind | null; element: ElementId | null };
-  playerStrike: { x: number; y: number; angle: number; hits: number };
+  /** The Weave strike, with the shape it covered: an arc, or a line when `width` is above 0. `strong`: a readied blade. */
+  playerStrike: { x: number; y: number; angle: number; hits: number; weapon: WeaponClass | null; reach: number; arcDeg: number; width: number; strong: boolean };
+  /** A weapon or a piece lies on the floor, waiting to be looked at. */
+  gearDropped: { x: number; y: number; rarity: Rarity };
+  /** A piece was taken along (`worn`: and put on). */
+  gearTaken: { item: GearItem; worn: boolean; x: number; y: number };
+  /** What the hero wears has changed. */
+  gearChanged: { slot: GearSlot };
+  /** A weapon's or a piece's rule did something worth showing (sim/gear.ts). */
+  gear: { kind: GearEventKind; x: number; y: number; value: number };
   playerDeath: { revived: boolean };
   telegraph: TelegraphShape;
   telegraphCancel: { id: number };

@@ -41,6 +41,7 @@ const sameGroup = (a: QueuedReaction, b: QueuedReaction): boolean => a.kind === 
 function resolveGroup(world: World, r: ReactionDef, team: number): void {
   world.run.reactions += group.length;
   onReaction(world, r.requires, group, team);
+  world.gear.onReaction(team);
   for (let i = 0; i < group.length; i++) world.events.emit('reaction', { x: group[i].x, y: group[i].y, id: r.id, name: r.name, color: r.color, radius: r.radius, lead: i === 0 });
   world.requestHitStop(FEEL.hitStopReaction);
   world.events.emit('shake', { trauma: 0.18 });

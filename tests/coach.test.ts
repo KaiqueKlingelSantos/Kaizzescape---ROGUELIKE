@@ -17,6 +17,7 @@ function setup(learned: string[] = [], world = makeWorld(5)) {
   const run = (seconds: number) => { for (let i = 0; i < seconds / DT; i++) coach.update(DT); };
   return { coach, learned, world, run, saves: () => saves };
 }
+const SWING = { weapon: null, reach: 2.3, arcDeg: 120, width: 0, strong: false };
 const at = (c: Coach) => c.current?.id ?? null;
 
 describe('the coach', () => {
@@ -70,9 +71,9 @@ describe('the coach', () => {
     foe.y = world.player.y;
     run(COACH.gap + 0.1);
     expect(at(coach)).toBe('strike');
-    world.events.emit('playerStrike', { x: 0, y: 0, angle: 0, hits: 0 });
+    world.events.emit('playerStrike', { x: 0, y: 0, angle: 0, hits: 0, ...SWING });
     expect(learned).not.toContain('strike');
-    world.events.emit('playerStrike', { x: 0, y: 0, angle: 0, hits: 1 });
+    world.events.emit('playerStrike', { x: 0, y: 0, angle: 0, hits: 1, ...SWING });
     expect(learned).toContain('strike');
   });
 

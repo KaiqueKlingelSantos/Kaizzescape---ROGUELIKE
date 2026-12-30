@@ -9,6 +9,8 @@ import { buildShrine } from '../src/render/shrines';
 import { buildTrace } from '../src/render/traces';
 import { buildProp } from '../src/render/interactables';
 import { buildEnemy, ENEMY_OUTLINE } from '../src/render/models';
+import { GEAR } from '../src/data/gear';
+import { buildGearDrop } from '../src/render/gearModels';
 import { shardRing } from '../src/render/softLight';
 import { ParticleSystem } from '../src/render/particles';
 import { TelegraphView } from '../src/render/telegraphs';
@@ -34,6 +36,7 @@ beforeAll(() => {
   for (const kind of ['chest', 'relicChoice', 'fusionLoom'] as const) buildProp(kind, 0xffffff);
   buildShrine('roots');
   for (const t of TRACES) buildTrace(t.id);
+  buildGearDrop(GEAR.map((g) => ({ def: g.id })), null);
   const { shape, color, accent } = getEnemy('enemy.thornling');
   buildEnemy(shape, color, accent);
 });
@@ -72,13 +75,15 @@ const materialsOf = (root: THREE.Object3D): THREE.Material[] => {
   return [...out];
 };
 
+const gearDrop = (id: number, x: number, y: number): Interactable => ({ ...chest(id, x, y), kind: 'gearDrop', gear: [{ uid: 't.1', def: 'gear.toll_pike', rarity: 'rare', temper: 0, rolls: [] }] });
 const chest = (id: number, x: number, y: number): Interactable => ({ id, kind: 'chest', x, y, room: 0, used: false, price: 0, itemId: null, choices: [], paid: false });
 
 describe('render layers release their GPU resources (KZS-032)', () => {
   it('EntityView: props, actor rigs, elite auras, the player ring and the shared parts', () => {
     const world = makeWorld(77);
     readyEnemy(world, 'enemy.thornling', 3, 0).elite = true;
-    world.interactables.push(chest(9001, world.player.x + 2, world.player.y), { ...chest(9002, world.player.x - 2, world.player.y), kind: 'relicChoice', choices: ['relic.ember_heart'] });
+    world.interactables.push(chest(9001, world.player.x + 2, world.player.y), { ...chest(9002, world.player.x - 2, world.player.y), kind: 'relicChoice', choices: ['relic.ember_heart'] }, gearDrop(9003, world.player.x, world.player.y + 2));
+    world.run.worn.weapon = { uid: 't.2', def: 'gear.turnkey_blade', rarity: 'common', temper: 0, rolls: [] };
     const particles = new ParticleSystem(256);
     const view = new EntityView(particles, new THREE.PerspectiveCamera(), world.run.character.id, world.run.character.accent);
     view.update(1 / 60, world);

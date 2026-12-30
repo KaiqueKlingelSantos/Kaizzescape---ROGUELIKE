@@ -1,4 +1,6 @@
 import type { ShrineForm } from '../data/shrines';
+import { gearName } from './gearText';
+import { gearChip, gearFacts } from './wardrobe';
 import { CHARACTERS, type CharacterDef } from '../data/characters';
 import { QUALITY_PRESETS } from '../data/quality';
 import { getRelic } from '../data/relics';
@@ -13,7 +15,7 @@ import type { Language, Settings } from '../save/save';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { BIOME_BY_ID } from '../data/biomes';
 import { ENEMY_BY_ID } from '../data/enemies';
-import { clear, confirmDialog, focusFirst, focusQuietly, h, navButton, type Screen } from './dom';
+import { clear, confirmDialog, focusFirst, focusQuietly, h, navButton, setTip, type Screen } from './dom';
 import { contentDescription, contentName, contentTitle, formatNumber, formatTime, t, type StringKey } from './i18n';
 import { keyArt } from './art';
 import { heroIcon, icon } from './icons';
@@ -464,7 +466,7 @@ export class ResultScreen implements Screen {
   readonly root: HTMLElement;
 
   /** `hearth` returns to the Hearth; `again` starts the same destination with the same hero. */
-  constructor(ctx: UiContext, run: RunState, victory: boolean, { outcome, expedition }: SettledRun, hearth: () => void, again: () => void) {
+  constructor(ctx: UiContext, run: RunState, victory: boolean, { outcome, gear, expedition }: SettledRun, hearth: () => void, again: () => void) {
     const stat = (key: StringKey, value: string, i: number) => h('div', { class: 'result-stat', style: { animationDelay: `calc(var(--normal) + var(--stagger) * ${i})` } }, h('b', { text: value }), h('span', { text: t(key) }));
     const total = outcome.echoes + outcome.achievementEchoes + (expedition ? expedition.echoes + expedition.tierEchoes : 0);
     const extras: string[] = [];
@@ -483,6 +485,11 @@ export class ResultScreen implements Screen {
       ? h('div', { class: 'col', style: { alignItems: 'center' } }, h('div', { class: 'section-title', text: t('result.unlocks') }),
         ...outcome.newCharacters.map((id) => h('b', { class: 'title-m', text: contentName(id, CHARACTER_BY_ID.get(id)?.name ?? id) })))
       : null;
+    const home = gear.found.length
+      ? h('div', { class: 'col result-gear', style: { alignItems: 'center' } }, h('div', { class: 'section-title', text: t('result.gear') }),
+        h('div', { class: 'row wrap' }, ...gear.found.map((g) => { const c = gearChip(g, 'mini', 'div', { tabindex: 0, 'data-nav': true, 'aria-label': gearName(g.def) }); setTip(c, () => h('div', null, ...gearFacts(g))); return c; })),
+        gear.scrapped.length ? h('p', { class: 'small muted', text: t('result.gearScrap', { n: gear.scrapped.length }) }) : null)
+      : null;
     this.root = h('div', { class: 'result-screen' },
       keyArt(run.floorPlan.biomeId, victory ? 'victory' : 'defeat'),
       h('div', { class: 'panel result-panel' },
@@ -499,6 +506,7 @@ export class ResultScreen implements Screen {
           h('div', { class: 'echo-total' }, icon('echoes', 'icon lg'), `+${total} ${t('common.echoes')}`),
           extras.length ? h('p', { class: 'small muted', text: extras.join(' · ') }) : null,
           expedition?.newBest ? h('p', { class: 'small good' }, icon('star'), ` ${t('result.newBest')}`) : null,
+          home,
           opened,
           achievements,
           unlocks,
