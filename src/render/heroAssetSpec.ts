@@ -15,12 +15,16 @@ export interface Glb {
   bin: Uint8Array | null;
 }
 
+export interface Size { width: number; height: number }
+
 export interface HeroAssetStats {
   fileBytes: number;
   triangles: { lod0: number; lod1: number };
   bones: number;
   materials: string[];
-  palette: { width: number; height: number } | null;
+  palette: Size | null;
+  /** The three pictures of a sculpted hero; null for a palette hero. */
+  surface: { color: Size | null; relief: Size | null; matter: Size | null } | null;
   /** Clip name → duration in seconds. */
   clips: Record<string, number>;
   faceShapes: string[];
@@ -95,6 +99,49 @@ function pngSize(bin: Uint8Array | null, json: Json, image: Json): { width: numb
   return { width: v.getUint32(16, false), height: v.getUint32(20, false) };
 }
 
+/** Size of an embedded WebP (lossy, lossless or extended), or null. */
+function webpSize(bin: Uint8Array | null, json: Json, image: Json): Size | null {
+  const bv = json.bufferViews?.[image.bufferView];
+  if (!bin || !bv || (bv.byteLength ?? 0) < 30) return null;
+  const at = bin.byteOffset + (bv.byteOffset ?? 0);
+  const v = new DataView(bin.buffer, at, bv.byteLength);
+  const tag = (o: number) => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3));
+  if (tag(0) !== 'RIFF' || tag(8) !== 'WEBP') return null;
+  const kind = tag(12);
+  if (kind === 'VP8 ') return { width: v.getUint16(26, true) & 0x3fff, height: v.getUint16(28, true) & 0x3fff };
+  if (kind === 'VP8L') {
+    const b = v.getUint32(21, true);
+    return { width: (b & 0x3fff) + 1, height: ((b >> 14) & 0x3fff) + 1 };
+  }
+  const u24 = (o: number) => v.getUint8(o) | (v.getUint8(o + 1) << 8) | (v.getUint8(o + 2) << 16);
+  return kind === 'VP8X' ? { width: u24(24) + 1, height: u24(27) + 1 } : null;
+}
+
+/** A sculpted hero's pictures, read through the body material (never by their order in the file). */
+function sculptedSurface(json: Json, bin: Uint8Array | null, entry: HeroAssetEntry, errors: string[]): NonNullable<HeroAssetStats['surface']> {
+  const body = `${entry.hero}_body`;
+  const m = (json.materials ?? []).find((x: Json) => x.name === body);
+  const pbr = m?.pbrMetallicRoughness;
+  const big = entry.budget.maxTextureSize ?? 0;
+  const read = (what: string, ref: Json | undefined, limit: number): Size | null => {
+    const texture = json.textures?.[ref?.index];
+    const image = json.images?.[texture?.extensions?.EXT_texture_webp?.source ?? texture?.source];
+    if (!image) {
+      errors.push(`${body} has no ${what} picture`);
+      return null;
+    }
+    const size = pngSize(bin, json, image) ?? webpSize(bin, json, image);
+    if (!size) errors.push(`the ${what} picture is not an embedded PNG or WebP`);
+    else if (Math.max(size.width, size.height) > limit) errors.push(`${what} picture is ${size.width}×${size.height}, budget ${limit}`);
+    return size;
+  };
+  return {
+    color: read('color', pbr?.baseColorTexture, big),
+    relief: read('relief', m?.normalTexture, big),
+    matter: read('matter', pbr?.metallicRoughnessTexture, entry.budget.maxMatterSize ?? 0),
+  };
+}
+
 /** Validates one hero file against its entry. Never throws. */
 export function validateHeroAsset(entry: HeroAssetEntry, bytes: Uint8Array): HeroAssetReport {
   let glb: Glb;
@@ -155,10 +202,11 @@ export function validateHeroAsset(entry: HeroAssetEntry, bytes: Uint8Array): Her
   for (const name of expected) if (!materials.includes(name)) errors.push(`missing material ${name}`);
   for (const name of materials) if (!expected.includes(name)) errors.push(`unexpected material ${name}`);
 
-  // Palette.
+  // Pictures: a sculpted surface, or a palette.
   const images: Json[] = json.images ?? [];
-  let palette: { width: number; height: number } | null = null;
-  if (images.length === 0) errors.push('missing palette image');
+  let palette: Size | null = null;
+  const surface = entry.surface === 'sculpted' ? sculptedSurface(json, bin, entry, errors) : null;
+  if (surface) { /* checked above */ } else if (images.length === 0) errors.push('missing palette image');
   else {
     palette = pngSize(bin, json, images[0]);
     if (!palette) errors.push('the palette image is not an embedded PNG');
@@ -209,6 +257,6 @@ export function validateHeroAsset(entry: HeroAssetEntry, bytes: Uint8Array): Her
   return {
     ok: errors.length === 0,
     errors,
-    stats: { fileBytes: bytes.length, triangles: tris, bones, materials, palette, clips, faceShapes },
+    stats: { fileBytes: bytes.length, triangles: tris, bones, materials, palette, surface, clips, faceShapes },
   };
 }

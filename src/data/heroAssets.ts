@@ -58,6 +58,9 @@ export interface HeroAssetBudget {
   maxBones: number;
   maxMaterials: number;
   maxPaletteSize: number;
+  /** Longest side of a sculpted hero's color and relief pictures, and of its matter picture (default: none allowed). */
+  maxTextureSize?: number;
+  maxMatterSize?: number;
   maxFileBytes: number;
 }
 
@@ -70,6 +73,11 @@ export interface HeroAssetEntry {
   /** Height of the model's top (health bar anchor), meters before the actor scale. */
   top: number;
   budget: HeroAssetBudget;
+  /**
+   * `'sculpted'` (docs/hero-overhaul/DIRECAO_ARTISTICA.md): the body wears three pictures baked from a sculpture
+   * (color, relief, and matter = shade, roughness, metal). Without it, a palette of flat cells.
+   */
+  surface?: 'sculpted';
   /**
    * `'face'` (default): LOD0 carries the face shapes. `'veil'`: a faceless hero (pipeline doc §13.2); LOD0 carries
    * no shapes, and the clip's expression sets the glow of the `<hero>_eyes` material (the veil) instead.
@@ -133,6 +141,18 @@ export const HERO_ASSET_BUDGET: HeroAssetBudget = {
   maxFileBytes: 1_500_000,
 };
 
+/** A sculpted hero: the close-up model is seen by one hero at a time; the model of play stays near the old close-up. */
+export const SCULPTED_HERO_BUDGET: HeroAssetBudget = {
+  lod0Triangles: 34_000,
+  lod1Triangles: 12_000,
+  maxBones: 64,
+  maxMaterials: 3,
+  maxPaletteSize: 0,
+  maxTextureSize: 1024,
+  maxMatterSize: 512,
+  maxFileBytes: 3_000_000,
+};
+
 export const HERO_ASSETS = {
   /** Seconds a run start waits for a hero file before it uses the procedural model for that run. */
   loadTimeout: 4,
@@ -146,9 +166,15 @@ export const HERO_ASSETS = {
   eyesCast: 1.1,
   /** Body material roughness (the palette carries the color). */
   bodyRoughness: 0.78,
+  /**
+   * A sculpted hero's body. The scene has no surroundings to reflect, so full metal would turn black: `metalness` scales
+   * what the picture says. `rim`: its share of the drawn edge light (`ACTOR_LOOK.rim`), which a painted surface needs less: hardly
+   * any in a portrait, more in play, where it lifts the figure off a dark floor.
+   */
+  sculpted: { metalness: 0.45, relief: 1.0, shade: 0.7, rim: { close: 0.1, play: 0.45 }, accentIntensity: 1.7 },
   entries: [
     {
-      characterId: 'char.kaizz', hero: 'kaizz', url: 'models/heroes/kaizz.glb', top: 2.0, budget: HERO_ASSET_BUDGET,
+      characterId: 'char.kaizz', hero: 'kaizz', url: 'models/heroes/kaizz.glb', top: 2.0, budget: SCULPTED_HERO_BUDGET, surface: 'sculpted',
       // Roster §2.1: three-quarter bust, face lit from below by the forearm threads (the select pose raises them).
       portrait: { url: 'portraits/kaizz.png', face: [0.47, 0.39, 0.46], clip: 'select', t: 0.6, expression: 'expr_determined', weight: 0.4, yaw: 20,
         center: 1.6, height: 0.95, lightSocket: 'socket_hand_L' },

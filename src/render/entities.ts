@@ -31,7 +31,7 @@ import { GAITS, HOVERS } from '../data/gait';
 import { approach, follow60 } from './gait';
 import { HeroAnimator } from './heroAnimator';
 import { buildGearDrop, carried, sculptGear } from './gearModels';
-import { instantiateEcho, instantiateHero, type HeroRig, type HeroTemplate } from './heroAssets';
+import { heroRim, instantiateEcho, instantiateHero, type HeroRig, type HeroTemplate } from './heroAssets';
 import { buildHero } from './heroes';
 import { buildActorModel } from './actorModels';
 import type { ParticleSystem } from './particles';
@@ -301,7 +301,7 @@ export class EntityView {
     rig.root.scale.setScalar(scale);
     const rim = ACTOR_LOOK.rim;
     const uniforms = isPlayer
-      ? createActorUniforms(this.playerAccent, rim.playerStrength)
+      ? createActorUniforms(this.playerAccent, heroRim(rig))
       : createActorUniforms(a.elite ? rim.eliteColor : rim.enemyColor, rim.enemyStrength);
     uniforms.uKzsDissolveColor.value.setHex(a.elite ? ROLE_COLORS.spawnPortalElite : ROLE_COLORS.spawnPortal);
     for (const m of rig.materials) applyActorShader(m, uniforms);

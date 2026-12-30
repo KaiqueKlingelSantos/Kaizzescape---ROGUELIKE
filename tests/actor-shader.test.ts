@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ACTOR_LOOK, BIOME_LOOK, ENVIRONMENT, hueSat, PULSES, STATUS_OVERLAY, VALUE_BANDS } from '../src/data/artDirection';
 import { STATUS_IDS } from '../src/data/elements';
-import { applyActorShader, createActorUniforms, DIFFUSE_TARGET, RAMP_TARGET } from '../src/render/actorShader';
+import { applyActorShader, createActorUniforms, DIFFUSE_TARGET, LIGHT_REACH_TARGET, RAMP_TARGET } from '../src/render/actorShader';
 import { applyWind, buildDecalAtlas, decalMaterial } from '../src/render/envShaders';
 
 type FakeShader = { uniforms: Record<string, { value: unknown }>; vertexShader: string; fragmentShader: string };
@@ -43,6 +43,38 @@ describe('actor master shader (Phase 3)', () => {
     const m2 = new THREE.MeshStandardMaterial();
     applyActorShader(m2, createActorUniforms(0xffffff, 1));
     expect(m2.customProgramCacheKey()).toBe(m.customProgramCacheKey());
+  });
+
+  it('a body with painted relief is lit by a near lamp as if it hung further off, so its own light never burns it white', () => {
+    const chunk = THREE.ShaderChunk.lights_pars_begin;
+    expect(chunk.indexOf(LIGHT_REACH_TARGET)).toBeGreaterThan(chunk.indexOf('void getPointLightInfo'));
+    expect(chunk.indexOf(LIGHT_REACH_TARGET)).toBeLessThan(chunk.indexOf('void getSpotLightInfo'));
+    const m = new THREE.MeshStandardMaterial();
+    applyActorShader(m, createActorUniforms(0xffffff, 1));
+    const f = compileWith(m, physical()).fragmentShader;
+    expect(f).toMatch(/float lightDistance = length\( lVector \);\s*#ifdef USE_NORMALMAP\s*lightDistance = max\( lightDistance, [\d.]+ \);\s*#endif/);
+    // The light over the hero's head falls on the hero no harder than on the floor at the hero's feet.
+    const L = ACTOR_LOOK.playerLight;
+    expect(ACTOR_LOOK.nearestLight).toBeGreaterThanOrEqual(L.height);
+    expect(ACTOR_LOOK.nearestLight).toBeLessThan(L.distance / 2);
+  });
+
+  it('a hit flashes a body with painted relief through its own colors, so its forms survive', () => {
+    const m = new THREE.MeshStandardMaterial();
+    applyActorShader(m, createActorUniforms(0xffffff, 1));
+    const f = compileWith(m, physical()).fragmentShader;
+    expect(f).toMatch(/#elif defined\( USE_NORMALMAP \)\s*#define KZS_PAINTED\s*vec3 kzsOwn = diffuseColor\.rgb;/);
+  });
+
+  it('lights the edge of a body with painted relief in its own color, so cloth seen edge-on stays cloth', () => {
+    const m = new THREE.MeshStandardMaterial();
+    applyActorShader(m, createActorUniforms(0xffffff, 1));
+    const f = compileWith(m, physical()).fragmentShader;
+    expect(f).toMatch(/kzsEdge \*= mix\( vec3\( 1\.0 \), kzsOwn \* [\d.]+, [\d.]+ \);/);
+    expect(f).toContain('totalEmissiveRadiance += kzsEdge * ( uKzsRimStrength * kzsFres );');
+    // Part of the light keeps the hero's color: the darkest cloth still parts from a dark floor.
+    expect(ACTOR_LOOK.rim.ownColor).toBeGreaterThan(0.3);
+    expect(ACTOR_LOOK.rim.ownColor).toBeLessThan(0.9);
   });
 
   it('ramp keeps a lifted shadow band and stays a blend with the physical term', () => {

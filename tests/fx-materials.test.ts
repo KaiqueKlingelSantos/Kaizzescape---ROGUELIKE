@@ -72,7 +72,8 @@ describe('hit flash on painted creatures', () => {
     const f = compile(m, THREE.ShaderLib.physical).fragmentShader;
     expect(f).toContain('#ifdef USE_COLOR');
     // `vColor` is a vec4 in some variants.
-    expect(f).toContain('clamp( vColor.rgb *');
+    expect(f).toMatch(/#ifdef USE_COLOR\s*#define KZS_PAINTED\s*vec3 kzsOwn = vColor\.rgb;/);
+    expect(f).toContain('clamp( kzsOwn *');
     expect(f).toContain('totalEmissiveRadiance *= kzsTone');
     expect(ACTOR_LOOK.hitFlash.bossScale).toBeLessThan(1);
   });

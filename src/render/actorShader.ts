@@ -53,6 +53,8 @@ const D = ACTOR_LOOK.dissolve;
  * white blobs (KZS-030).
  */
 export const RAMP_TARGET = 'vec3 irradiance = dotNL * directLight.color;';
+/** Where three.js measures how far a light is; the first place is the point light's. */
+export const LIGHT_REACH_TARGET = 'float lightDistance = length( lVector );';
 export const DIFFUSE_TARGET = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );';
 
 const FRAG_PARS = /* glsl */ `
@@ -96,12 +98,26 @@ const EMISSIVE_ADD = /* glsl */ `
   // (glows, older models) keeps the full light.
   float kzsPaint = 1.0;
   #ifdef USE_COLOR
-    vec3 kzsTone = clamp( vColor.rgb * ${f(ACTOR_LOOK.paintedFlash)}, 0.12, 1.2 );
+    #define KZS_PAINTED
+    vec3 kzsOwn = vColor.rgb;
+  #elif defined( USE_NORMALMAP )
+    #define KZS_PAINTED
+    vec3 kzsOwn = diffuseColor.rgb;
+  #endif
+  #ifdef KZS_PAINTED
+    vec3 kzsTone = clamp( kzsOwn * ${f(ACTOR_LOOK.paintedFlash)}, 0.12, 1.2 );
     kzsPaint = max( kzsTone.r, max( kzsTone.g, kzsTone.b ) );
     totalEmissiveRadiance *= kzsTone;
   #endif
-  float kzsFres = smoothstep( ${f(ACTOR_LOOK.rim.start)}, 1.0, 1.0 - saturate( dot( normal, kzsView ) ) );
-  totalEmissiveRadiance += uKzsRimColor * ( uKzsRimStrength * kzsFres );
+  // The edge follows the form, never the painted relief on it: otherwise every fold and thread would glow.
+  float kzsFres = smoothstep( ${f(ACTOR_LOOK.rim.start)}, 1.0, 1.0 - saturate( dot( nonPerturbedNormal, kzsView ) ) );
+  vec3 kzsEdge = uKzsRimColor;
+  #ifdef USE_NORMALMAP
+    // Painted cloth hangs edge-on over whole panels: only its very outline, and in the cloth's own color.
+    kzsFres *= kzsFres * kzsFres;
+    kzsEdge *= mix( vec3( 1.0 ), kzsOwn * ${f(ACTOR_LOOK.rim.ownGain)}, ${f(ACTOR_LOOK.rim.ownColor)} );
+  #endif
+  totalEmissiveRadiance += kzsEdge * ( uKzsRimStrength * kzsFres );
   if ( uKzsStatusAmount > 0.0 ) {
     float kzsBand = step( 0.62, fract( vKzsWorld.y * ${f(S.patternScale * 0.5)} + ( vKzsWorld.x + vKzsWorld.z ) * 0.35 - uKzsTime * uKzsStatusSpeed ) );
     totalEmissiveRadiance += uKzsStatusColor * uKzsStatusAmount * ( ${f(S.rimStrength)} * kzsFres + ( ${f(S.bodyTint)} + ${f(S.bandStrength)} * kzsBand ) * kzsPaint );
@@ -132,9 +148,11 @@ export function applyActorShader(m: THREE.MeshStandardMaterial, u: ActorUniforms
       .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${DISSOLVE_CLIP}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${EMISSIVE_ADD}`)
+      .replace('#include <lights_pars_begin>', THREE.ShaderChunk.lights_pars_begin.replace(LIGHT_REACH_TARGET,
+        `${LIGHT_REACH_TARGET}\n#ifdef USE_NORMALMAP\n\t\tlightDistance = max( lightDistance, ${f(ACTOR_LOOK.nearestLight)} );\n#endif`))
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment
         .replace(RAMP_TARGET, `${RAMP_TARGET}\n\tvec3 kzsRampIrradiance = kzsRamp( dotNL ) * directLight.color;`)
         .replace(DIFFUSE_TARGET, 'reflectedLight.directDiffuse += kzsRampIrradiance * diffuseBRDF * ( 1.0 - F );'));
   };
-  m.customProgramCacheKey = () => 'kzs-actor-1';
+  m.customProgramCacheKey = () => 'kzs-actor-5';
 }

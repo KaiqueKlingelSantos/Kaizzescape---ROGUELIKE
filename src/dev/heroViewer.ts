@@ -7,7 +7,7 @@ import { applyActorShader, createActorUniforms } from '../render/actorShader';
 import { buildHero } from '../render/heroes';
 import { additiveClip, veilIntensity, veilTarget } from '../render/heroAnimator';
 import { parseHeroTemplate } from '../render/heroAssetParse';
-import { instantiateHero, setBlink, setFaceShape } from '../render/heroAssets';
+import { heroRim, instantiateHero, setBlink, setFaceShape } from '../render/heroAssets';
 import { GameRenderer } from '../render/renderer';
 
 /**
@@ -81,7 +81,7 @@ async function main(): Promise<void> {
       root = rig.root;
     } else {
       const rig = instantiateHero(template, it.lod, hero.accent);
-      const u = createActorUniforms(hero.accent, ACTOR_LOOK.rim.playerStrength);
+      const u = createActorUniforms(hero.accent, heroRim(rig));
       for (const m of rig.materials) applyActorShader(m, u);
       if (q.has('dissolve')) {
         u.uKzsDissolve.value = Number(q.get('dissolve'));

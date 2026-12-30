@@ -16,6 +16,18 @@ export async function parseHeroTemplate(entry: HeroAssetEntry, data: ArrayBuffer
     const mat = m.material as THREE.MeshStandardMaterial;
     if (!palette && mat.map) palette = mat.map;
   });
+  if (entry.surface === 'sculpted') {
+    const maps: { relief: THREE.Texture | null; matter: THREE.Texture | null } = { relief: null, matter: null };
+    gltf.scene.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (!mat?.map) return;
+      maps.relief ??= mat.normalMap;
+      maps.matter ??= mat.roughnessMap;
+    });
+    // Painted pictures shrink through their smaller copies; seen aslant they keep their detail.
+    for (const t of [palette, maps.relief, maps.matter] as (THREE.Texture | null)[]) if (t) t.anisotropy = 4;
+    return { entry, scene: gltf.scene, clips: gltf.animations, palette, relief: maps.relief, matter: maps.matter };
+  }
   if (palette) {
     const p = palette as THREE.Texture;
     // Cells are flat colors with a margin: linear filtering without mipmaps never bleeds between cells.

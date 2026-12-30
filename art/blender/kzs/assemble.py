@@ -79,3 +79,51 @@ def assemble(name: str, pieces: list[Piece], materials: list, rig_ob, segs: dict
 
     tris = sum(len(f) - 2 for f in faces)
     return ob, {'triangles': tris, 'vertices': len(verts), 'pieces': len(pieces), 'shape_keys': key_names}
+
+
+def assemble_parts(name: str, parts: list, lod: int, k: float, size: int, materials: list, rig_ob, segs: dict) -> tuple[bpy.types.Object, dict]:
+    """A sculpted hero's model (`kzs/part.py`): the same skinned object, its texture corners those the baker painted (`k` texels a metre)."""
+    from . import bake
+    verts, faces, face_mat, uvs, ranges, keyed = [], [], [], [], [], []
+    for p in parts:
+        m = p.lods[lod]
+        if m is None:
+            continue
+        start = len(verts)
+        vs = [Vector(tuple(float(c) for c in v)) for v in m.v]
+        verts.extend(vs)
+        for f, u in zip(m.f, m.uv):
+            faces.append(tuple(start + int(i) for i in f))
+            face_mat.append(p.slot)
+            uvs.append([(0.5, 0.5)] * len(f) if p.slot else [(c[0] / size, 1 - c[1] / size) for c in bake.texel(p, k, u)])
+        ranges.append((start, len(vs), vs, p.weights, p.adjacent))
+        if m.keys:
+            keyed.append((start, m.keys))
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(v) for v in verts], [], faces)
+    if me.validate(clean_customdata=False) or len(me.polygons) != len(faces):
+        raise ValueError(f'{name}: invalid geometry')
+    for mat in materials:
+        me.materials.append(mat)
+    layer = me.uv_layers.new(name='UVMap').data
+    for poly, mat, uv in zip(me.polygons, face_mat, uvs):
+        poly.material_index = mat
+        poly.use_smooth = True
+        for li, c in zip(poly.loop_indices, uv):
+            layer[li].uv = c
+    me.update()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    weights.apply(ob, ranges, segs)
+    ob.parent = rig_ob
+    ob.modifiers.new('Armature', 'ARMATURE').object = rig_ob
+    names = [k_ for _, keys in keyed for k_ in keys]
+    if names:
+        ob.shape_key_add(name='Basis', from_mix=False)
+        for n in dict.fromkeys(names):
+            sk = ob.shape_key_add(name=n, from_mix=False)
+            sk.value = 0.0
+            for start, keys in keyed:
+                for i, v in enumerate(keys.get(n, ())):
+                    sk.data[start + i].co = v
+    return ob, {'triangles': sum(len(f) - 2 for f in faces), 'vertices': len(verts), 'pieces': len(ranges), 'shape_keys': list(dict.fromkeys(names))}

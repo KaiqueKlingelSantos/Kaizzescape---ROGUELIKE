@@ -107,7 +107,7 @@ describe('how they look', () => {
       const way = Math.min(d(a, b) + d(b, c), d(b, a) + d(a, c), d(a, c) + d(c, b));
       expect(way / slow).toBeLessThan(forest.def.amount / 2);
     }
-  });
+  }, 20_000); // four hundred floors to build: about 5 s on a slow machine
 });
 
 describe('what they do', () => {

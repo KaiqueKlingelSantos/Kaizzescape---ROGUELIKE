@@ -1,11 +1,10 @@
 import * as THREE from 'three';
-import { ACTOR_LOOK } from '../data/artDirection';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { EXPRESSIONS, HERO_ASSETS, HERO_PORTRAIT } from '../data/heroAssets';
 import { applyActorShader, createActorUniforms } from '../render/actorShader';
 import { veilIntensity, veilTarget } from '../render/heroAnimator';
 import { parseHeroTemplate } from '../render/heroAssetParse';
-import { instantiateHero, setFaceShape } from '../render/heroAssets';
+import { heroRim, instantiateHero, setFaceShape } from '../render/heroAssets';
 
 /**
  * Dev-only portrait renderer (served by `npm run dev` at /portrait.html, not part of the build), driven by
@@ -53,7 +52,7 @@ async function render(characterId: string): Promise<void> {
   if (!res.ok) throw new Error(`fetch ${entry.url}: ${res.status}`);
   const template = await parseHeroTemplate(entry, await res.arrayBuffer());
   const rig = instantiateHero(template, 0, hero.accent);
-  const uniforms = createActorUniforms(hero.accent, ACTOR_LOOK.rim.playerStrength);
+  const uniforms = createActorUniforms(hero.accent, heroRim(rig));
   for (const m of rig.materials) applyActorShader(m, uniforms);
   setFaceShape(rig, spec.expression, spec.weight);
   // A veiled hero has no face: the expression sets the veil's glow instead (pipeline doc §13.2).

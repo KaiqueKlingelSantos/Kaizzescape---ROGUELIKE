@@ -14,7 +14,12 @@ export async function realHeroTemplate(hero: string): Promise<HeroTemplate> {
   delete json.textures;
   delete json.samplers;
   for (const m of json.materials ?? []) {
-    if (m.pbrMetallicRoughness) delete m.pbrMetallicRoughness.baseColorTexture;
+    if (m.pbrMetallicRoughness) {
+      delete m.pbrMetallicRoughness.baseColorTexture;
+      delete m.pbrMetallicRoughness.metallicRoughnessTexture;
+    }
+    delete m.normalTexture;
+    delete m.occlusionTexture;
     delete m.emissiveTexture;
   }
   let text = Buffer.from(JSON.stringify(json), 'utf8');

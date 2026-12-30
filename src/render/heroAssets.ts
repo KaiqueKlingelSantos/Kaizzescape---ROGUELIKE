@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { ACTOR_LOOK } from '../data/artDirection';
 import { HERO_ASSETS, type HeroAssetEntry } from '../data/heroAssets';
 import { glowMat, std, track, type ModelRig } from './models';
 import { outlineShell } from './sculpt';
@@ -14,7 +15,11 @@ export interface HeroTemplate {
   entry: HeroAssetEntry;
   scene: THREE.Group;
   clips: THREE.AnimationClip[];
+  /** The body's color: a palette of flat cells, or a sculpted hero's painted picture. */
   palette: THREE.Texture | null;
+  /** A sculpted hero's relief (normals) and matter (R shade, G roughness, B metal). */
+  relief?: THREE.Texture | null;
+  matter?: THREE.Texture | null;
 }
 
 /** A skinned hero instance: the procedural rig contract plus what the animator drives. */
@@ -27,7 +32,17 @@ export interface HeroRig extends ModelRig {
   eyes: THREE.MeshStandardMaterial | null;
   /** A faceless hero (entry `face: 'veil'`): the expressions drive the eye material's glow instead of a face. */
   veil?: boolean;
+  /** The body wears painted relief and matter. */
+  sculpted?: boolean;
+  /** The model for close views (LOD0), not the one of play. */
+  close?: boolean;
   clips: THREE.AnimationClip[];
+}
+
+/** The drawn edge light of a hero (`ACTOR_LOOK.rim`): a painted surface takes a share of it. */
+export function heroRim(rig: ModelRig): number {
+  const hero = rig as Partial<HeroRig>;
+  return ACTOR_LOOK.rim.playerStrength * (hero.sculpted ? HERO_ASSETS.sculpted.rim[hero.close ? 'close' : 'play'] : 1);
 }
 
 /** Releases the template's geometry, palette and loader materials (never while an instance is alive). */
@@ -39,6 +54,8 @@ export function disposeHeroTemplate(t: HeroTemplate): void {
     (m.material as THREE.Material).dispose();
   });
   t.palette?.dispose();
+  t.relief?.dispose();
+  t.matter?.dispose();
   edges.get(t)?.dispose();
   edges.delete(t);
 }
@@ -57,8 +74,16 @@ export function instantiateHero(t: HeroTemplate, lod: 0 | 1, accent: number): He
     skinned: [], face: null, eyes: null, clips: t.clips, veil: t.entry.face === 'veil',
   };
   const A = HERO_ASSETS;
-  const body = std(0xffffff, { map: t.palette, roughness: A.bodyRoughness, flatShading: false });
-  const glow = glowMat(accent, A.accentIntensity);
+  const S = A.sculpted;
+  r.sculpted = !!t.relief;
+  r.close = lod === 0;
+  const body = std(0xffffff, r.sculpted
+    ? {
+        map: t.palette, normalMap: t.relief, roughnessMap: t.matter, metalnessMap: t.matter, aoMap: t.matter, aoMapIntensity: S.shade,
+        normalScale: new THREE.Vector2(S.relief, S.relief), roughness: 1, metalness: S.metalness, flatShading: false,
+      }
+    : { map: t.palette, roughness: A.bodyRoughness, flatShading: false });
+  const glow = glowMat(accent, r.sculpted ? S.accentIntensity : A.accentIntensity);
   glow.flatShading = false;
   const eyes = std(new THREE.Color(accent).multiplyScalar(0.3).getHex(), {
     emissive: new THREE.Color(accent), emissiveIntensity: A.eyesRest, roughness: 0.3, flatShading: false,

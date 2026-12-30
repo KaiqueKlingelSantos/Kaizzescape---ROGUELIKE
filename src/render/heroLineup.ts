@@ -4,7 +4,7 @@ import { CHARACTERS, CHARACTER_BY_ID } from '../data/characters';
 import { applyActorShader, createActorUniforms } from './actorShader';
 import { disposeRig, disposeTree } from './dispose';
 import { HeroAnimator } from './heroAnimator';
-import { instantiateHero, type HeroTemplate } from './heroAssets';
+import { heroRim, instantiateHero, type HeroTemplate } from './heroAssets';
 import { buildHero } from './heroes';
 import type { IsoCamera } from './isoCamera';
 import { ENEMY_OUTLINE, type ModelRig } from './models';
@@ -282,7 +282,7 @@ export class HeroLineupView {
     const rig = authored ?? buildHero(id);
     if (statue) this.petrify(rig);
     else {
-      const u = createActorUniforms(accent, ACTOR_LOOK.rim.playerStrength);
+      const u = createActorUniforms(accent, heroRim(rig));
       for (const m of rig.materials) applyActorShader(m, u);
     }
     // Each pedestal blinks and flourishes on its own sequence.

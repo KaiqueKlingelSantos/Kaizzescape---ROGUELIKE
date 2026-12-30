@@ -21,7 +21,9 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 
 import bpy  # noqa: E402
 
-from kzs import anim, assemble, palette, rig  # noqa: E402
+from kzs import anim, assemble, bake, palette, rig  # noqa: E402
+
+TEXTURE = 1024   # side of a sculpted hero's color and relief pictures; matter takes half
 
 
 def material(name: str, color: tuple, emission: tuple | None = None, image=None) -> bpy.types.Material:
@@ -40,6 +42,23 @@ def material(name: str, color: tuple, emission: tuple | None = None, image=None)
     if emission is not None:
         bsdf.inputs['Emission Color'].default_value = (*emission, 1.0)
         bsdf.inputs['Emission Strength'].default_value = 1.0
+    return m
+
+
+def sculpted_material(name: str, color, relief, matter) -> bpy.types.Material:
+    """The body of a sculpted hero: color, relief, and matter (G roughness, B metal; R, the shade, travels in the same picture)."""
+    m = material(name, (1, 1, 1), image=color)
+    nt = m.node_tree
+    bsdf = nt.nodes.get('Principled BSDF')
+    rel, nm = nt.nodes.new('ShaderNodeTexImage'), nt.nodes.new('ShaderNodeNormalMap')
+    rel.image = relief
+    nt.links.new(rel.outputs['Color'], nm.inputs['Color'])
+    nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
+    mat, sep = nt.nodes.new('ShaderNodeTexImage'), nt.nodes.new('ShaderNodeSeparateColor')
+    mat.image = matter
+    nt.links.new(mat.outputs['Color'], sep.inputs['Color'])
+    nt.links.new(sep.outputs['Green'], bsdf.inputs['Roughness'])
+    nt.links.new(sep.outputs['Blue'], bsdf.inputs['Metallic'])
     return m
 
 
@@ -124,14 +143,15 @@ def sole_check(rig_ob, lod_ob, clip_names: list[str]) -> dict:
     return out
 
 
-def export_gltf(path: str) -> None:
+def export_gltf(path: str, painted: bool = False) -> None:
     bpy.ops.export_scene.gltf(
         filepath=path, export_format='GLB', use_selection=False, export_yup=True, export_apply=False,
         export_texcoords=True, export_normals=True, export_tangents=False,
-        export_materials='EXPORT', export_image_format='AUTO',
+        export_materials='EXPORT', export_image_format='WEBP' if painted else 'AUTO', export_image_quality=90,
         export_cameras=False, export_lights=False, export_extras=False,
         export_skins=True, export_all_influences=False, export_def_bones=False,
-        export_morph=True, export_morph_normal=True, export_try_sparse_sk=True,
+        # A sculpted face is lit by its relief: the change of its normals is not seen, and weighs 0.6 MB.
+        export_morph=True, export_morph_normal=not painted, export_try_sparse_sk=True,
         export_animations=True, export_animation_mode='ACTIONS', export_force_sampling=True, export_frame_step=1,
         export_optimize_animation_size=True, export_anim_single_armature=True, export_reset_pose_bones=True,
         export_rest_position_armature=True,
@@ -145,13 +165,21 @@ def build(hero_name: str, out: str, blend: str | None) -> dict:
     scene.frame_start = 0
     hero = importlib.import_module('heroes.' + hero_name)
 
-    img = palette.make_image(f'{hero.NAME}_palette', hero.PALETTE)
+    sculpted = hasattr(hero, 'sculpture')
+    J = rig.joints(hero.PROPORTIONS)
+    if sculpted:
+        parts = hero.sculpture(J)
+        texels = bake.pack(parts, TEXTURE)
+        color, relief, matter = bake.bake(parts, TEXTURE, TEXTURE // 2, say=lambda s: None)
+        body = sculpted_material(f'{hero.NAME}_body', bake.image(f'{hero.NAME}_color', color, True), bake.image(f'{hero.NAME}_relief', relief, False),
+                                 bake.image(f'{hero.NAME}_matter', matter, False))
+    else:
+        body = material(f'{hero.NAME}_body', (1, 1, 1), image=palette.make_image(f'{hero.NAME}_palette', hero.PALETTE))
     mats = [
-        material(f'{hero.NAME}_body', (1, 1, 1), image=img),
+        body,
         material(f'{hero.NAME}_accent', (0, 0, 0), emission=lin(hero.ACCENT)),
         material(f'{hero.NAME}_eyes', (0, 0, 0), emission=lin(hero.ACCENT)),
     ]
-    J = rig.joints(hero.PROPORTIONS)
     specs = rig.bone_specs(J)
     rig_ob = rig.build_armature(f'{hero.NAME}_rig', specs)
     segs = rig.segments(specs)
@@ -159,7 +187,10 @@ def build(hero_name: str, out: str, blend: str | None) -> dict:
     report: dict = {'hero': hero.NAME, 'bones': len(specs), 'deform_bones': len(segs), 'lods': {}}
     lods = []
     for lod in (0, 1):
-        ob, rep = assemble.assemble(f'{hero.NAME}_lod{lod}', hero.pieces(lod), mats, rig_ob, segs)
+        if sculpted:
+            ob, rep = assemble.assemble_parts(f'{hero.NAME}_lod{lod}', parts, lod, texels, TEXTURE, mats, rig_ob, segs)
+        else:
+            ob, rep = assemble.assemble(f'{hero.NAME}_lod{lod}', hero.pieces(lod), mats, rig_ob, segs)
         report['lods'][f'lod{lod}'] = rep
         lods.append(ob)
 
@@ -177,7 +208,7 @@ def build(hero_name: str, out: str, blend: str | None) -> dict:
     report['sole_check_min_z'] = sole_check(rig_ob, lods[1], checked)
 
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    export_gltf(out)
+    export_gltf(out, sculpted)
     data = open(out, 'rb').read()
     report['file_bytes'] = len(data)
     report['sha256'] = hashlib.sha256(data).hexdigest()

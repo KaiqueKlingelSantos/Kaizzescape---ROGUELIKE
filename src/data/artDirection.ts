@@ -779,7 +779,8 @@ export function seamVeilColor(target: string): Hex {
 export const ACTOR_LOOK = {
   /** Fresnel rim on every actor (player uses its accent, enemies a cool neutral), added as emission. */
   /** `start`: rim begins where the surface turns this far from the view (1 − N·V); only grazing faces glow. */
-  rim: { enemyColor: 0xa9c4ff, start: 0.5, enemyStrength: 0.55, playerStrength: 0.9, eliteColor: 0xffd27a },
+  /** `ownColor`: how far the edge of a body with painted relief takes that body's own color (raised by `ownGain`: cloth is darker than light). */
+  rim: { enemyColor: 0xa9c4ff, start: 0.5, enemyStrength: 0.55, playerStrength: 0.9, eliteColor: 0xffd27a, ownColor: 0.75, ownGain: 1.6 },
   /**
    * Stylized light ramp mixed into the direct diffuse term: a soft two-band step keeps flat-shaded
    * low-poly forms graphic, and the shadow band floor lifts the dark side so silhouettes never sink.
@@ -796,6 +797,8 @@ export const ACTOR_LOOK = {
   contactShadow: { opacity: 0.42, scale: 1.2 },
   /** Hero proportions: the player reads one notch bigger than a same-radius enemy. */
   playerScale: 1.08,
+  /** Bodies with painted relief are lit by a point light as if it were at least this far (m): the hero's own light hangs just over the head. */
+  nearestLight: 2.4,
   /**
    * The warm point light that follows the player (readability, art bible §6). It hangs `height` m up, or
    * `headClearance` m over a taller hero's head (an authored model), its intensity raised by (h / height)² so the

@@ -311,3 +311,20 @@ The overlays (`cast`, `strike`, `hit`) are additive, so the post pass reads each
 | S10 | **Done.** `node e2e/renderstats.mjs --check --hero char.ilune`: 12 scenes within budget, every scene measured the authored Ilunë (Low 23–88 draws, High 48–148 against 180/195/280/280). Select with every hero unlocked (1920×1080): Low 34, Medium 47, High 71, Ultra 71 draws (default profile: 47, 60, 126, 126). `PERFORMANCE_REPORT.md` §7.25. |
 
 The owner's quality review (Stage 4 style) of each hero is not part of these criteria and has not happened yet for Brann, Vessa, Orin, Sefa or Ilunë.
+
+## 14. Sculpted heroes (hero overhaul, `docs/hero-overhaul/`)
+
+Kaizz's body is no longer a set of palette-colored pieces. Sections 4–6, 8 and 10–12 still hold (same skeleton, clips, sockets, face shapes, LOD names, fallback); this section replaces §7 and §9 for a hero whose entry in `src/data/heroAssets.ts` says `surface: 'sculpted'`. The other five keep the palette pipeline until the prototype is approved.
+
+| Step | File | What it does |
+|---|---|---|
+| Volumes | `art/blender/kzs/clay.py` | Distance fields in numpy (balls, limbs, boxes that melt into each other), turned into a mesh with surface nets. |
+| Head | `kzs/head.py` | A head built from measures (skull, brow, cheekbones, jaw, nose, lips, lids, ears), and the seven face shapes as movements of the same measures. |
+| Parts | `kzs/part.py` | Each part has a light mesh for the game and a `truth` function: position, slope, color, roughness and metal of the sculpture behind it. Cloth is a surface with folds, tears, mends and stitches written as numbers. Faces that would point inwards are turned over, or stop the build. |
+| Baking | `kzs/bake.py` | Writes `truth` into three pictures over the light mesh: color, relief (1024²) and shade/roughness/metal (512²). Shade is counted with rays against the whole hero. |
+| The hero | `heroes/sculpt/kaizz.py` | Only this hero's shapes, cloth and paint. |
+| Preview | `kzs/look.py` | A quick Cycles picture of a part, for work only. |
+
+Ceilings (`SCULPTED_HERO_BUDGET`): LOD0 34,000 triangles, LOD1 12,000, 3 MB, three materials. Measured on Kaizz: 33,811 / 10,289 triangles, 2,807,412 bytes, 3 draw calls. The pictures take about 12.6 MB of video memory with their mipmaps (computed from their sizes, not measured on a GPU).
+
+In the engine: the scene has no surroundings to reflect, so painted metal is scaled down (`HERO_ASSETS.sculpted.metalness`); the drawn edge light takes a share, small in close views and larger in play (`sculpted.rim`); a hero's own light hangs 0.35 m above the head, so the actor shader never treats a light as nearer than `ACTOR_LOOK.nearestLight` on these bodies; the hit flash goes through the paint instead of replacing it.

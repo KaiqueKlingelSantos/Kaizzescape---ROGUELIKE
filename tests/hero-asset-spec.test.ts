@@ -11,6 +11,9 @@ import { readGlb, validateHeroAsset } from '../src/render/heroAssetSpec';
 const entry = HERO_ASSETS.entries.find((e) => e.hero === 'kaizz')!;
 const load = (e: HeroAssetEntry) => new Uint8Array(readFileSync(new URL(`../public/${e.url}`, import.meta.url)));
 const file = load(entry);
+/** A hero still colored by a palette of flat cells (Kaizz is sculpted: its surface is painted). */
+const flat = HERO_ASSETS.entries.find((e) => e.hero === 'brann')!;
+const flatFile = load(flat);
 
 /** Re-encodes a GLB after editing its JSON (the binary chunk is kept as is). Test-only. */
 type Json = Record<string, any>;
@@ -58,9 +61,17 @@ describe('hero asset validator — committed files', () => {
     expect(s.triangles.lod1).toBeLessThanOrEqual(entry.budget.lod1Triangles);
     expect(s.bones).toBeLessThanOrEqual(entry.budget.maxBones);
     expect(s.materials).toEqual(['kaizz_body', 'kaizz_accent', 'kaizz_eyes']);
-    expect(s.palette).toEqual({ width: 256, height: 256 });
     expect([...s.faceShapes].sort()).toEqual([...FACE_SHAPES].sort());
     for (const c of HERO_CLIPS) expect(s.clips[c.name]).toBeCloseTo(c.length, 1);
+  });
+
+  it('reads the pictures: one palette of a flat hero; color, relief and surface of a sculpted one', () => {
+    const f = validateHeroAsset(flat, flatFile).stats!;
+    expect(f.palette).toEqual({ width: 256, height: 256 });
+    expect(f.surface).toBeNull();
+    const s = validateHeroAsset(entry, file).stats!;
+    expect(entry.surface).toBe('sculpted');
+    expect(s.surface).toEqual({ color: { width: 1024, height: 1024 }, relief: { width: 1024, height: 1024 }, matter: { width: 512, height: 512 } });
   });
 
   it('reads the container: JSON and binary chunks', () => {
@@ -137,7 +148,7 @@ describe('hero asset validator — broken files', () => {
     expect(errorsOf(file, budget({ lod0Triangles: 1000 }))).toMatch(/kaizz_lod0 has \d+ triangles, budget 1000/);
     expect(errorsOf(file, budget({ lod1Triangles: 1000 }))).toMatch(/kaizz_lod1 has \d+ triangles, budget 1000/);
     expect(errorsOf(file, budget({ maxBones: 10 }))).toMatch(/\d+ bones, budget 10/);
-    expect(errorsOf(file, budget({ maxPaletteSize: 128 }))).toMatch(/palette is 256×256, budget 128/);
+    expect(errorsOf(flatFile, { ...flat, budget: { ...flat.budget, maxPaletteSize: 128 } })).toMatch(/palette is 256×256, budget 128/);
     expect(errorsOf(file, budget({ maxFileBytes: 1000 }))).toMatch(/file is \d+ bytes, budget 1000/);
   });
 
@@ -149,7 +160,15 @@ describe('hero asset validator — broken files', () => {
   });
 
   it('requires the palette image', () => {
-    expect(errorsOf(rewrite(file, (j) => { delete j.images; delete j.textures; }))).toMatch(/missing palette image/);
+    expect(errorsOf(rewrite(flatFile, (j) => { delete j.images; delete j.textures; }), flat)).toMatch(/missing palette image/);
+  });
+
+  it('a sculpted hero needs its three pictures, each within its size', () => {
+    const body = (j: Json) => j.materials.find((m: Json) => m.name === 'kaizz_body');
+    expect(errorsOf(rewrite(file, (j) => { delete body(j).normalTexture; }))).toMatch(/kaizz_body has no relief picture/);
+    expect(errorsOf(rewrite(file, (j) => { delete body(j).pbrMetallicRoughness.metallicRoughnessTexture; }))).toMatch(/kaizz_body has no matter picture/);
+    expect(errorsOf(rewrite(file, (j) => { delete body(j).pbrMetallicRoughness.baseColorTexture; }))).toMatch(/kaizz_body has no color picture/);
+    expect(errorsOf(file, budget({ maxTextureSize: 512 }))).toMatch(/color picture is 1024×1024, budget 512/);
   });
 
   it('checks the face shapes: all present on LOD0, resting at zero, none on LOD1', () => {
