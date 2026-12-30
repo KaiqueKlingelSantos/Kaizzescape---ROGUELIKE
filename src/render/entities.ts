@@ -44,6 +44,8 @@ import { poseMorvane } from './bosses/morvaneStage';
 import { poseThornveil } from './bosses/thornveilPose';
 import { disposeRig, disposeTree } from './dispose';
 import { HeroWeapon } from './heroWeapon';
+import { Clothes } from './clothes';
+import { dress, type WornModels } from './wornGear';
 
 /** Thornveil's cage halves swing this far open (rad); the stag's lantern stays dim this long after an interrupt (s). */
 const CAGE_OPEN = 1.05;
@@ -147,6 +149,8 @@ interface ActorView {
    * recoil skip it (animation guidelines §5).
    */
   animator: HeroAnimator | null;
+  /** What the hero wears, on the hero who fights. */
+  clothes: Clothes | null;
   /** Your Echo's body in its blows, and the state it was in on the last frame. */
   poser: BossPoser | null;
   lastAct: string;
@@ -253,10 +257,11 @@ export class EntityView {
 
   /**
    * `heroTemplate`: the player hero's authored file, when it has loaded (render/heroAssetLoader.ts); the player is
-   * then a skinned LOD1 instance with an animator, else the procedural hero.
+   * then a skinned LOD1 instance with an animator, else the procedural hero. `clothes`: that hero's worn pieces, once loaded.
    */
   constructor(private readonly particles: ParticleSystem, private readonly camera: THREE.Camera, private readonly heroId: string, playerAccent: number,
-    private readonly heroTemplate: HeroTemplate | null = null, private readonly shown: (x: number, y: number) => boolean = () => true) {
+    private readonly heroTemplate: HeroTemplate | null = null, private readonly shown: (x: number, y: number) => boolean = () => true,
+    private readonly clothes: () => WornModels | null = () => null) {
     this.shadowGeo.rotateX(-Math.PI / 2);
     const ringGeo = new THREE.RingGeometry(0.5, 0.6, 40);
     ringGeo.rotateX(-Math.PI / 2);
@@ -337,12 +342,14 @@ export class EntityView {
     }
     const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, grown: 0.3, lamps: 3, lampLight: new Float32Array(3), tollSide: 1, gearSpeed: 0.6, cage: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, deathHold: 0, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
       accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, blowX: 0, blowY: 0, blow: 0, blowT: 99, blowColor: 0xffffff, dazed: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
+      clothes: null,
       animator: authored ? new HeroAnimator(authored, a.id, { gait: GAITS[this.heroTemplate!.entry.hero], hover: HOVERS[this.heroTemplate!.entry.hero] }) : null,
       poser: authored && echo ? new BossPoser(ECHO_POSES) : null, lastAct: '',
       motion: gait ? new CreatureMotion(gait, rig, a.def!.speed, a.id, CREATURE_FALLS[a.def!.shape]) : null };
     if (isPlayer && v.animator && authored) {
       v.animator.weapon = HeroWeapon.of(authored.root, authored.body);
       if (v.animator.weapon) this.group.add(v.animator.weapon.group);
+      v.clothes = new Clothes(authored, uniforms);
     }
     this.actors.set(a.id, v);
     return v;
@@ -388,7 +395,7 @@ export class EntityView {
   shaderSamples(): ModelRig[] {
     const rim = ACTOR_LOOK.rim;
     // The player's program: the skinned hero when its file has loaded (skinning is part of the program key).
-    const rigs: ModelRig[] = [this.heroBody({ def: null }) ?? buildHero(this.heroId)];
+    const hero = this.heroBody({ def: null }), rigs: ModelRig[] = [hero ?? buildHero(this.heroId)];
     // A creature with legs is skinned: a program of its own, so the sample gets its bones too.
     for (const e of ENEMIES) {
       const r = (e.shape === 'echo' ? this.heroBody({ def: e }) : null) ?? buildActorModel(e, this.heroId), g = gaitOf(e);
@@ -399,6 +406,9 @@ export class EntityView {
       const u = createActorUniforms(rim.enemyColor, rim.enemyStrength);
       for (const m of r.materials) applyActorShader(m, u);
     }
+    // Clothes have a program of their own.
+    const worn = hero && this.clothes();
+    if (worn) dress(hero, worn, [{ def: [...worn.models.keys()][0], rarity: 'common' }], createActorUniforms(rim.enemyColor, rim.enemyStrength));
     rigs.push(buildChest('coffer', true));
     rigs.push(buildShrine('roots'));
     // Hidden writing and echoes draw with programs of their own, and only show once someone is near.
@@ -567,6 +577,7 @@ export class EntityView {
       if (!this.actors.has(a.id) && a.alive) this.create(a, world);
     }
     this.carry(world.run.worn.weapon?.def ?? null, world.player.id, world.hub);
+    this.actors.get(world.player.id)?.clothes?.update(dt, world.run.worn, this.clothes());
     if (this.castPending || this.strikePending) {
       const pv = this.actors.get(world.player.id);
       if (pv && this.castPending) {

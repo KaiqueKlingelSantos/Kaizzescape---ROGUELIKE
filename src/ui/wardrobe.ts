@@ -1,9 +1,11 @@
+import { HERO_FIGURE } from '../data/artDirection';
 import { HERO_ASSET_BY_CHARACTER } from '../data/heroAssets';
 import { GEAR_SLOTS, getGear, VIRTUE_RULES, type GearSlot } from '../data/gear';
 import { RARITIES } from '../data/sigils';
 import type { Build } from '../sim/attributes';
 import { gearLines, virtueAwake, type GearItem, type WornGear } from '../sim/gearItems';
 import { addArt } from './art';
+import type { HeroPortrayal } from './context';
 import { clear, h, navButton, setTip, type UiSound } from './dom';
 import { compareGear, gearLore, gearMove, gearName, gearVirtue, lineText, partText, sheetRows, statName, statValue, type ShownStat } from './gearText';
 import { t } from './i18n';
@@ -71,6 +73,8 @@ export function gearChange(build: Build, it: GearItem): HTMLElement {
 // ------------------------------------------------------------------ the wardrobe
 export interface WardrobeHost {
   hero: string;
+  /** The hero in 3D; without it, or while it is null, the painted portrait stands in. */
+  figure?(canvas: HTMLCanvasElement): HeroPortrayal | null;
   build(): Build;
   /** Pieces at hand and not worn, oldest first. */
   loose(): GearItem[];
@@ -91,14 +95,17 @@ const ACTION = '.gear-acts [data-nav]';
 
 type Sort = 'new' | 'rarity' | 'slot';
 const SORTS: readonly Sort[] = ['new', 'rarity', 'slot'];
-/** Where each thing sits around the hero (percent of the figure). */
-const PLACE: Readonly<Record<GearSlot, readonly [number, number]>> = {
-  head: [50, 9], neck: [86, 24], weapon: [13, 38], body: [87, 52], hands: [13, 68], ring: [87, 80], feet: [50, 92],
+/** Where each thing sits beside the hero, and where on the hero its thread is tied (percent of the figure). */
+const PLACE: Readonly<Record<GearSlot, readonly [number, number, number, number]>> = {
+  head: [12, 9, 46, 14], weapon: [12, 33, 40, 50], hands: [12, 57, 41, 50], feet: [12, 81, 46, 88], neck: [88, 9, 52, 24], body: [88, 33, 55, 35], ring: [88, 57, 60, 40],
 };
 
 export class Wardrobe {
   readonly root = h('div', { class: 'wardrobe' });
   private readonly figure = h('div', { class: 'figure' });
+  private readonly canvas = h('canvas', { class: 'figure-live', 'aria-hidden': 'true' }) as HTMLCanvasElement;
+  private readonly trying = h('div', { class: 'figure-trying small', 'aria-live': 'polite' });
+  private portrayal: HeroPortrayal | null = null;
   private readonly card = h('div', { class: 'gear-card' });
   private readonly pack = h('div', { class: 'gear-pack' });
   private readonly sheet = h('div', { class: 'gear-sheet' });
@@ -109,6 +116,8 @@ export class Wardrobe {
   private pinned = false;
 
   constructor(private readonly host: WardrobeHost, private readonly sound: UiSound) {
+    this.portrayal = host.figure?.(this.canvas) ?? null;
+    this.letTurn();
     this.root.append(this.figure, h('div', { class: 'gear-side' }, this.pack, this.card), this.sheet);
     this.render();
   }
@@ -163,13 +172,14 @@ export class Wardrobe {
     threads.setAttribute('class', 'figure-threads');
     threads.setAttribute('aria-hidden', 'true');
     for (const slot of GEAR_SLOTS) {
-      const [x, y] = PLACE[slot];
+      const [x, y, atX, atY] = PLACE[slot];
       const line = document.createElementNS(ns, 'path');
-      line.setAttribute('d', `M50 50 Q${(50 + x) / 2} ${y} ${x} ${y}`);
+      line.setAttribute('d', `M${atX} ${atY} Q${(atX + x) / 2} ${y} ${x} ${y}`);
       line.setAttribute('class', worn[slot] ? 'tied' : '');
       threads.append(line);
     }
-    this.figure.append(h('div', { class: 'figure-hero', style: url ? { backgroundImage: `url("${import.meta.env.BASE_URL}${url}")` } : undefined }), threads);
+    this.figure.append(h('div', { class: 'figure-hero', style: url ? { backgroundImage: `url("${import.meta.env.BASE_URL}${url}")` } : undefined }), this.canvas, threads, this.trying);
+    if (this.portrayal) this.figure.append(navButton(icon('turn'), () => this.portrayal?.turn(HERO_FIGURE.quarter), 'figure-turn', { 'aria-label': t('gear.turn'), title: t('gear.turn') }));
     for (const slot of GEAR_SLOTS) {
       const it = worn[slot];
       const [x, y] = PLACE[slot];
@@ -219,6 +229,7 @@ export class Wardrobe {
   private renderCard(): void {
     clear(this.card);
     const found = this.find(this.shown);
+    this.portray(found);
     this.card.classList.toggle('pinned', this.pinned && !!found);
     if (!found) {
       this.pinned = false;
@@ -242,6 +253,25 @@ export class Wardrobe {
         worn ? h('div', { class: 'small muted', text: t('gear.worn') }) : gearChange(this.host.build(), it),
         this.pinned ? h('div', { class: 'gear-acts' }, main, ...(this.host.actions?.(it, worn, again) ?? [])) : null),
     );
+  }
+
+  /** The hero as worn, with the piece on the card tried on. */
+  private portray(found: { it: GearItem; worn: boolean } | null): void {
+    const worn = this.host.build().worn, on = found && !found.worn ? found.it : null;
+    this.portrayal?.wear(on ? { ...worn, [getGear(on.def).slot]: on } : worn);
+    this.trying.textContent = on && this.portrayal ? t('gear.trying', { name: gearName(on.def) }) : '';
+  }
+
+  /** The hero turns under the hand. */
+  private letTurn(): void {
+    let from: number | null = null;
+    this.canvas.addEventListener('pointerdown', (e) => { from = e.clientX; this.canvas.setPointerCapture(e.pointerId); });
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (from === null) return;
+      this.portrayal?.turn((e.clientX - from) * HERO_FIGURE.drag, true);
+      from = e.clientX;
+    });
+    for (const end of ['pointerup', 'pointercancel'] as const) this.canvas.addEventListener(end, () => { from = null; });
   }
 
   private renderSheet(): void {

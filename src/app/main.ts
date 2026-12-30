@@ -20,8 +20,8 @@ import { Stage } from '../dev/stage';
 import { cloneBindings, InputManager } from '../input/input';
 import { PAD_AIM, padAim } from '../input/padAim';
 import { enterSeam, seamOpen, traversalOpen } from '../meta/hearth';
-import { characterUnlocked, metaModifiers, metaUnlockedSigils } from '../meta/progression';
-import { makeExpeditionRun, makeTraversalRun, resumeRun, settleOpenRun, settleRun } from '../meta/runSetup';
+import { characterUnlocked } from '../meta/progression';
+import { dressAtHome, makeExpeditionRun, makeHearthRun, makeTraversalRun, resumeRun, settleOpenRun, settleRun } from '../meta/runSetup';
 import type { SavedNotes } from '../save/openRun';
 import { NoticeScreen } from '../ui/notice';
 import { Coach } from './coach';
@@ -29,9 +29,12 @@ import { FaultWatch } from './faults';
 import { desktopBridge } from '../platform/desktop';
 import { NullPlatform, type PlatformServices } from '../platform/platform';
 import { HERO_ASSET_BY_CHARACTER, HERO_ASSETS } from '../data/heroAssets';
-import { HEARTH_PLAN, HEARTH_STATION_BY_ID, TRAVERSAL } from '../data/hearth';
+import { HEARTH_STATION_BY_ID, TRAVERSAL } from '../data/hearth';
 import { RELICS } from '../data/relics';
 import { browserDelay, browserFetchBytes, HeroAssetLoader, heroAssetMode } from '../render/heroAssetLoader';
+import { HeroFigure } from '../render/heroFigure';
+import { WornLoader } from '../render/wornLoader';
+import { forgetWorn, paintWorn, wornUnder } from '../render/wornGear';
 import { GEAR_FILE, parseGearFile } from '../render/gearFile';
 import { gearAuthored, useGearFile } from '../render/gearModels';
 import { HeroLineupView } from '../render/heroLineup';
@@ -67,7 +70,7 @@ import { startPassage, type Passage } from '../ui/chronicles/passage';
 import { HeroRevealScreen } from '../ui/chronicles/reveal';
 import { seamTargetName } from '../ui/hearthText';
 import { SanctumScreen, type SanctumTab } from '../ui/sanctum';
-import type { UiContext } from '../ui/context';
+import type { HeroPortrayal, UiContext } from '../ui/context';
 import { uiRootPx } from '../ui/scale';
 import { HEARTH_LOOK, UI_TOKENS } from '../data/artDirection';
 import { AudioBinder } from './audioBinder';
@@ -188,6 +191,8 @@ class App implements UiContext {
       .catch((e) => { if (DEBUG) console.warn(`gear file not used: ${e instanceof Error ? e.message : String(e)}`); });
     return this.gearFile;
   }
+  /** What the hero can wear, cut to that hero (render/wornGear.ts): asked for with the hero who sets out. */
+  private readonly clothes = new WornLoader({ baseUrl: import.meta.env.BASE_URL, fetchBytes: browserFetchBytes, paint: paintWorn, forget: forgetWorn, warn: DEBUG ? (m) => console.warn(m) : () => {} });
   /** Only the latest run start goes ahead (a second click while a hero file loads replaces the first). */
   private runStartToken = 0;
   /** The picture between a chronicle's last page and the floor it opens on, while it covers the window. */
@@ -232,7 +237,7 @@ class App implements UiContext {
     setHudVisible: (v) => this.hud.setVisible(v),
     startRun: (id) => { this.coach.quiet = !params.has('lessons'); return this.startRun(id); },
     startHearth: (id) => { this.coach.quiet = !params.has('lessons'); return this.startHearth(id); },
-    loadHero: (id) => Promise.all([this.heroAssets.request(id), this.requestGear()]).then(([t]) => t !== null),
+    loadHero: (id) => Promise.all([this.heroAssets.request(id), this.requestGear(), this.clothes.request(id)]).then(([t]) => t !== null),
     openScreen: (name) => { if (name === 'loom') this.openLoom(); else if (name === 'map') this.openMap(); else this.openPause(); },
     setQuality: (q) => { this.profile.settings.quality = q; this.applySettings(); },
     setUiScale: (k) => { this.profile.settings.uiScale = k; this.applySettings(); },
@@ -331,6 +336,8 @@ class App implements UiContext {
   saveProfile(): void {
     if (!this.saves.save(this.profile) && !this.showElsewhere()) this.hud.toast(t('toast.saveFailed', { err: this.saves.lastError ?? '?' }), 'warn');
     playtest?.progress(this.profile);
+    // The arsenal is worked in the Hearth: the hero there follows it piece by piece.
+    if (this.session?.world.hub) dressAtHome(this.session.world.run, this.profile);
   }
 
   applySettings(): void {
@@ -407,8 +414,8 @@ class App implements UiContext {
   /** Calls `begin` once the hero's authored file is ready, waiting at most `HERO_ASSETS.loadTimeout` s. */
   private whenHeroReady(characterId: string, begin: () => void): Promise<void> {
     const token = ++this.runStartToken;
-    const gear = this.requestGear();
-    if (gearAuthored() && (!HERO_ASSET_BY_CHARACTER.has(characterId) || this.heroAssets.get(characterId))) {
+    const gear = Promise.all([this.requestGear(), this.clothes.request(characterId)]);
+    if (gearAuthored() && (!HERO_ASSET_BY_CHARACTER.has(characterId) || (this.heroAssets.get(characterId) && this.clothes.get(characterId)))) {
       begin();
       return Promise.resolve();
     }
@@ -507,7 +514,7 @@ class App implements UiContext {
   }
 
   private beginHearth(characterId: string, atStation?: string): void {
-    const run = new RunState(runSeed(), characterId, metaModifiers(this.profile), metaUnlockedSigils(this.profile), 0, HEARTH_PLAN);
+    const run = makeHearthRun(this.profile, characterId, runSeed());
     this.rememberHero(characterId);
     this.stack.clear();
     const world = worldForRun(run);
@@ -630,7 +637,7 @@ class App implements UiContext {
   private showMenuBackdrop(characterId: string): void {
     if (this.session?.demo && this.session.world.run.character.id === characterId) return;
     // Spec H3 / D14: the menu's live backdrop is the Hearth, so its stations and seams show from boot.
-    const run = new RunState(20271, characterId, [], [], 0, HEARTH_PLAN);
+    const run = makeHearthRun(this.profile, characterId, 20271);
     this.backdropStill = prefersReducedMotion();
     this.backdropStart = this.time;
     this.beginSession(run, true);
@@ -650,13 +657,15 @@ class App implements UiContext {
     previous?.detach();
     const world = next?.world ?? worldForRun(run);
     world.hitStopEnabled = this.profile.settings.hitStop;
-    const view = new WorldView(this.renderer, world, this.numbers, this.feel(), this.heroAssets.get(run.character.id));
+    const view = new WorldView(this.renderer, world, this.numbers, this.feel(), this.heroAssets.get(run.character.id), () => this.clothes.get(run.character.id));
     // The previous view, already out of the scene, is released only now (KZS-032): the new view's prewarm has
     // taken the shader programs both share, so three.js keeps them instead of deleting and recompiling them.
     previous?.dispose();
     // Leaving the hero select: the lineup goes once the new view holds the shared programs, like a view.
     this.lineup?.dispose();
     this.lineup = null;
+    void this.clothes.request(run.character.id); // the menu's hero sets the scene before anyone set out
+    this.clothes.keepOnly(run.character.id);
     this.renderer.iso.setZoom(demo && world.hub ? HEARTH_LOOK.backdrop.zoom : 1);
     const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, floorTimer: -1, ended: false, unsubs: [], floorNotes: null };
     view.hearth?.showSeams((target) => (target === TRAVERSAL.id ? traversalOpen(this.profile) : seamOpen(this.profile, target)));
@@ -769,7 +778,7 @@ class App implements UiContext {
         const done = it.kind === 'shopGear' ? rooms.buyGear(it.id, wear) : rooms.takeGear(it.id, uid, wear);
         if (!done) { this.audio.ui('error'); return; }
         this.closeModal(screen);
-      }, () => this.closeModal(screen));
+      }, () => this.closeModal(screen), (canvas) => this.figure(s.world.run.character.id, canvas));
       this.openModal(screen);
       return;
     }
@@ -780,6 +789,25 @@ class App implements UiContext {
       }, () => this.closeModal(screen));
       this.openModal(screen);
     }
+  }
+
+  /** The hero of an equipment screen (`HeroFigure`), one at a time. */
+  private portrayed: HeroFigure | null = null;
+  figure(hero: string, canvas: HTMLCanvasElement): HeroPortrayal | null {
+    const template = this.heroAssets.get(hero);
+    if (!template) return null;
+    void this.clothes.request(hero);
+    this.portrayed?.dispose();
+    return (this.portrayed = new HeroFigure(this.renderer, template, CHARACTER_BY_ID.get(hero)!.accent, canvas, () => this.clothes.get(hero),
+      { still: prefersReducedMotion(), reduceFlashing: this.profile.settings.reduceFlashing }));
+  }
+
+  /** Draws the figure while its screen is up, and lets go of it with the last screen. */
+  private drawFigure(dt: number): void {
+    const f = this.portrayed;
+    if (!f) return;
+    if (f.canvas.isConnected) f.draw(dt);
+    else if (this.stack.size === 0) { f.dispose(); this.portrayed = null; }
   }
 
   private openArsenal(): void {
@@ -958,6 +986,7 @@ class App implements UiContext {
     }, () => loomPadHint(this), {
       wear: (it) => s.world.rooms.wear(it), takeOff: (slot) => s.world.rooms.takeOff(slot),
       locked: () => (s.world.rooms.fighting ? t('gear.fighting') : null),
+      figure: (canvas) => this.figure(s.world.run.character.id, canvas),
     });
     this.openModal(screen);
   }
@@ -1271,7 +1300,7 @@ class App implements UiContext {
     this.hud.updateToasts(s && !s.demo && this.stage?.frozen ? 0 : rawDt);
     this.numbers.update(s && !s.demo && this.stage?.frozen ? 0 : rawDt, this.renderer.iso, window.innerWidth, window.innerHeight);
     this.stack.update(rawDt);
-    if (!held && !this.videoLost) this.renderer.render();
+    if (!held && !this.videoLost) { this.drawFigure(rawDt); this.renderer.render(); }
     this.redraw = false;
     this.perf?.frame(wallDt);
   }
@@ -1317,6 +1346,11 @@ class App implements UiContext {
   }
 
   /** Debug (?debug=1): scene objects using a given program (hash from renderStats().programKeys). */
+  /** Debug: what the hero in the world and the figure on the equipment screen have on. */
+  dressed(): { world: ReturnType<typeof wornUnder>; figure: ReturnType<typeof wornUnder> } {
+    return { world: wornUnder(this.renderer.scene), figure: this.portrayed ? wornUnder(this.portrayed.scene) : [] };
+  }
+
   programOwners(hash: string): string[] {
     return this.renderer.programOwners(hash);
   }
@@ -1433,7 +1467,7 @@ function boot(): void {
     return;
   }
   if (DEBUG) {
-    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET, triangles: { ...TRIANGLE_BUDGET } }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: (boss?: boolean) => app.debugClear(boss), profile: () => structuredClone(app.profile), patchProfile: (patch: Partial<Profile>) => { Object.assign(app.profile, structuredClone(patch)); }, relicIds: () => RELICS.map((r) => r.id), save: () => app.saveProfile(), breakWorld: () => app.debugBreak(), world: () => app.debugWorld() };
+    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET, triangles: { ...TRIANGLE_BUDGET } }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), dressed: () => app.dressed(), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: (boss?: boolean) => app.debugClear(boss), profile: () => structuredClone(app.profile), patchProfile: (patch: Partial<Profile>) => { Object.assign(app.profile, structuredClone(patch)); }, relicIds: () => RELICS.map((r) => r.id), save: () => app.saveProfile(), breakWorld: () => app.debugBreak(), world: () => app.debugWorld() };
   }
   if (loading) {
     loading.classList.add('hide');

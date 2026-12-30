@@ -11,6 +11,7 @@ import type { GearItem } from '../sim/gearItems';
 import type { RunState } from '../sim/run';
 import { clear, focusFirst, h, navButton, setTip, type Screen, type UiSound } from './dom';
 import { contentDescription, contentName, t, type StringKey } from './i18n';
+import type { HeroPortrayal } from './context';
 import { icon } from './icons';
 import { castSpans, castThreads, threadPlan } from './weave';
 import { Wardrobe } from './wardrobe';
@@ -35,6 +36,7 @@ export interface GearCommands {
   wear(it: GearItem): boolean;
   takeOff(slot: GearSlot): boolean;
   locked(): string | null;
+  figure(canvas: HTMLCanvasElement): HeroPortrayal | null;
 }
 
 export class LoomScreen implements Screen {
@@ -50,7 +52,7 @@ export class LoomScreen implements Screen {
 
   constructor(private readonly run: RunState, private readonly sound: UiSound, private readonly close: () => void, private readonly padHint: () => string, gear: GearCommands | null = null) {
     this.wardrobe = gear && new Wardrobe({
-      hero: run.character.id, build: () => run, loose: () => run.gearPack, wear: gear.wear, takeOff: gear.takeOff, locked: gear.locked,
+      hero: run.character.id, build: () => run, loose: () => run.gearPack, wear: gear.wear, takeOff: gear.takeOff, locked: gear.locked, figure: gear.figure,
       emptyText: t('gear.packEmpty'), packTitle: t('gear.packTitle'),
     }, sound);
     this.root = h('div', { class: 'loom-screen dim' },

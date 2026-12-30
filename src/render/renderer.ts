@@ -212,6 +212,28 @@ export class GameRenderer {
   }
 
   /**
+   * Draws a small scene into a canvas of the interface (the hero on the equipment screens): on this very canvas, just before the frame
+   * that covers it, then copied. As large as fits and at most twice the size shown, which smooths its edges.
+   */
+  still(scene: THREE.Scene, camera: THREE.Camera, out: HTMLCanvasElement, exposure: number): void {
+    const r = this.renderer, gl = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(out.clientWidth * dpr)), h = Math.max(1, Math.round(out.clientHeight * dpr));
+    if (out.width !== w || out.height !== h) { out.width = w; out.height = h; }
+    const k = Math.min(2, gl.width / w, gl.height / h), W = Math.floor(w * k), H = Math.floor(h * k), ratio = r.getPixelRatio(), was = r.toneMappingExposure;
+    r.setRenderTarget(null);
+    r.setViewport(0, 0, W / ratio, H / ratio);
+    r.setScissor(0, 0, W / ratio, H / ratio);
+    r.setScissorTest(true);
+    r.toneMappingExposure = exposure;
+    r.render(scene, camera);
+    r.toneMappingExposure = was;
+    r.setScissorTest(false);
+    r.setViewport(0, 0, this.width, this.height);
+    out.getContext('2d')!.drawImage(gl, 0, gl.height - H, W, H, 0, 0, w, h);
+    this.pins.keep(r.info.programs);
+  }
+
+  /**
    * Compiles every shader the floor can need before play starts (art bible §6, performance skill:
    * no first-use hitch). Compiles the live scene, plus off-scene samples (every enemy model, props)
    * against this scene's lights and fog. The samples must stay alive while the floor is played:

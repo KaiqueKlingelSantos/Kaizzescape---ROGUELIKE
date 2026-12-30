@@ -29,6 +29,7 @@ import { contentName } from '../ui/i18n';
 import { RARITIES, type Rarity } from '../data/sigils';
 import { EntityView, hexToCss, RARITY_HEX, SCHOOL_GLOW, type DeathTier } from './entities';
 import type { HeroTemplate } from './heroAssets';
+import type { WornModels } from './wornGear';
 import type { ModelRig } from './models';
 import { BOLT } from '../data/boltVfx';
 import { BlastView, blowColor } from './blastView';
@@ -143,9 +144,9 @@ export class WorldView {
   private readonly bossFrame = new BossFraming();
   private lockedRoom = -1;
 
-  /** `heroTemplate`: the run hero's authored file once loaded (render/heroAssetLoader.ts), else the procedural hero. */
+  /** `heroTemplate`: the run hero's authored file once loaded (render/heroAssetLoader.ts), else the procedural hero. `clothes`: that hero's worn pieces, once loaded. */
   constructor(private readonly r: GameRenderer, readonly world: World, private readonly numbers: DamageNumbers, feel: FeelSettings,
-    heroTemplate: HeroTemplate | null = null) {
+    heroTemplate: HeroTemplate | null = null, clothes: () => WornModels | null = () => null) {
     const q = r.currentSettings.quality;
     this.particles = new ParticleSystem(VFX.particleCap[q]);
     this.particles.density = VFX.density[q];
@@ -165,7 +166,7 @@ export class WorldView {
     this.props = new PropView(world, this.particles);
     this.hearth = world.hub ? new HearthView(world.floor, { surface: this.level.surface, fine: q !== 'low' }) : null;
     const ch = world.run.character;
-    this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate, (x, y) => this.level.shown(x, y));
+    this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate, (x, y) => this.level.shown(x, y), clothes);
     r.setBiomeLook(this.look);
     r.scene.add(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.strikes.mesh, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) r.scene.add(this.hearth.group);

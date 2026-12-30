@@ -1,7 +1,15 @@
 import type { InputManager } from '../input/input';
 import type { DesktopWindow } from '../platform/desktop';
 import type { Profile } from '../save/save';
+import type { WornGear } from '../sim/gearItems';
 import type { ScreenStack, UiSound } from './dom';
+
+/** The hero as shown on an equipment screen. */
+export interface HeroPortrayal {
+  wear(worn: WornGear): void;
+  /** Turns the hero (rad); `now`: with the hand that drags. */
+  turn(by: number, now?: boolean): void;
+}
 
 /** Services the UI screens need from the application (implemented by the composition root). */
 export interface UiContext {
@@ -10,6 +18,8 @@ export interface UiContext {
   readonly stack: ScreenStack;
   readonly sound: UiSound;
   readonly version: string;
+  /** The hero in 3D for an equipment screen, drawn into `canvas` while it is on the page; null while the hero's file has not loaded. */
+  figure(hero: string, canvas: HTMLCanvasElement): HeroPortrayal | null;
   /** Persists the profile (settings, unlocks). */
   saveProfile(): void;
   /** Re-applies profile.settings to renderer, audio, input, language and UI scale. */

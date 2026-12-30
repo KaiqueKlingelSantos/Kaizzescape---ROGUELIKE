@@ -17,24 +17,27 @@ Heróis: arquivos glTF feitos por script no Blender, esqueleto comum (mais ossos
 triângulos em jogo. Tomadas existentes: mãos, cabeça, costas, cintura. Equipar é **manual** e continua assim.
 
 ## 2. Solução
-1. **Modelo = pintura.** As cenas que pintam os ícones são modelos completos. Elas passam a gerar também o modelo do jogo: malha
-   reduzida, cor e sombra de contato gravadas nos vértices. Cada peça fica com a própria silhueta, igual à do ícone.
-2. **Peças vestidas sob medida.** Para cada herói, a base da peça é tirada da superfície do próprio corpo (com os mesmos pesos do
-   esqueleto) e afastada alguns milímetros; os ornamentos vão por cima, presos ao osso certo. A peça acompanha todas as animações e
-   respeita cada corpo, inclusive o manto da Ilunë e o chapéu do Orin.
-3. **Uma malha só.** Ao equipar, as peças vestidas são unidas numa malha com o esqueleto do herói: uma chamada de desenho, sem custo
-   por quadro. A troca é imediata, com uma varredura curta de luz de 0,35 s.
-4. **Raridade no corpo.** Comum: material puro. Incomum: friso. Raro: friso de metal nobre e pedra. Épico: fio mágico discreto.
-   Lendário: silhueta própria. Lê-se sem brilho.
-5. **Inventário** mostra o herói real vestido, e a peça escolhida antes de confirmar.
+1. **Modelo = pintura.** As cenas que pintam os ícones são modelos completos. Elas geram também o modelo do jogo que fica no chão, nas
+   costas e na mão. Cada peça tem a própria silhueta, igual à do ícone.
+2. **Peças vestidas sob medida.** Para cada herói, a peça é esculpida sobre o próprio corpo, com o mesmo processo dos heróis: forma
+   alta, relevo gravado numa malha leve, cor, brilho e metal pintados. Os pesos vêm da pele que está embaixo, então a peça acompanha
+   todas as animações. O que ela cobre deixa de ser desenhado: o que não existe não atravessa.
+3. **Uma malha só.** O que está vestido é unido numa malha com o esqueleto do herói: uma chamada de desenho, sem custo por quadro. A
+   troca é imediata, com uma luz que sobe pela peça em 0,45 s.
+4. **Raridade no corpo.** Comum: ferro escuro. Incomum: friso de bronze. Raro: friso de prata e pedras. Épico: friso lilás com brilho
+   discreto. Lendário: silhueta própria e metal próprio. Lê-se sem brilho.
+5. **Inventário** mostra o herói real, vestido, com a arma na mão e com a peça escolhida antes de confirmar. Dá para girá-lo com o
+   mouse, com o teclado ou com o controle.
 
 ## 3. Pontos de ancoragem
-`head`, `chest`, `hand_L/R`, `forearm_L/R`, `upperarm_L/R`, `hips`, `shin_L/R`, `foot_L/R`, `socket_back`, `socket_hip`: todos já
-existem no esqueleto.
+`head`, `chest`, `hand_L/R`, `forearm_L/R`, `upperarm_L/R`, `pelvis`, `shin_L/R`, `foot_L/R`, `socket_back`, `socket_hip`: todos já
+existem no esqueleto. O amuleto tem um encaixe para o peito nu e um para cada armadura.
 
 ## 4. Orçamento
-Modelo no mundo: até 1 800 triângulos. Peça vestida: até 900. Conjunto vestido: até 4 500. Arquivos: até 1,6 MB para o mundo e 1 MB por herói,
-carregados com o herói. Sem o arquivo, ficam as formas atuais (mesma regra dos heróis).
+Modelo no mundo: até 1 800 triângulos. Peça vestida: até 2 100. Conjunto vestido: até 7 200. Arquivo de roupas: até 1,3 MB por herói,
+com três imagens comuns às 18 peças (1024, 1024 e 512 pixels). O primeiro projeto previa 900 e 4 500; os heróis esculpidos do pedido V
+subiram o padrão, e peças mais simples que o corpo ficavam com cara de protótipo. Só as roupas do herói da partida ficam na memória.
+Sem o arquivo, o herói joga com a própria roupa.
 
 ## 5. Aceite
-Os dez critérios do pedido, com capturas dos seis heróis vestidos, parados, correndo, golpeando e caídos.
+Os dez critérios do pedido, com capturas dos seis heróis vestidos, parados, correndo, golpeando e caídos. Resultado: `VISUAL_RELATORIO.md`.

@@ -25,6 +25,7 @@ export class ArsenalPanel {
     };
     this.wardrobe = new Wardrobe({
       hero,
+      figure: (canvas) => ctx.figure(hero, canvas),
       build: () => heroBuild(p, hero),
       loose: () => { const worn = new Set(Object.values(loadoutOf(p, hero)).map((g) => g?.uid)); return p.arsenal.items.filter((g) => !worn.has(g.uid)); },
       wear: (it) => saved(setWorn(p, hero, it.uid)),

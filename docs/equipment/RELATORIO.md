@@ -1,7 +1,7 @@
 # Armas, equipamentos e maestria: relatório final das etapas R e U
 
-30/12/2026. Junta os pedidos "COMPLETE WEAPON & EQUIPMENT SYSTEM" (R) e "WEAPON MASTERY SYSTEM" (U). O que falta do pedido de arte
-(peças **vestidas** no corpo) espera os corpos novos dos heróis e não está aqui. Os papéis de estúdio foram cumpridos em etapas;
+30/12/2026. Junta os pedidos "COMPLETE WEAPON & EQUIPMENT SYSTEM" (R) e "WEAPON MASTERY SYSTEM" (U). As peças **vestidas** no corpo
+vieram depois e têm relatório próprio (`VISUAL_RELATORIO.md`). Os papéis de estúdio foram cumpridos em etapas;
 **nenhum agente paralelo foi executado**.
 
 ## 1. Diagnóstico inicial

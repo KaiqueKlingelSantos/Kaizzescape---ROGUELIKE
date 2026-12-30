@@ -27,6 +27,7 @@ const P: Record<string, string> = {
   velocity: 'M4 6 L10 12 L4 18 M11 6 L17 12 L11 18 M18 6 L22 12 L18 18',
   expansion: 'M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15 M9 9 L15 15 M15 9 L9 15',
   echo: 'M12 9 A3 3 0 1 1 11.99 9 Z M12 5.5 A6.5 6.5 0 0 1 18.5 12 M12 18.5 A6.5 6.5 0 0 1 5.5 12 M12 2 A10 10 0 0 1 22 12 M12 22 A10 10 0 0 1 2 12',
+  turn: 'M4 9 C6 5 18 5 20 9 M20 9 V4 M20 9 H15 M20 15 C18 19 6 19 4 15 M4 15 V20 M4 15 H9',
   conversion: 'M4 8 H17 L13 4 M20 16 H7 L11 20',
   damage: 'M12 3 L12 21 M6 9 L12 3 L18 9 M7 15 L12 10 L17 15',
   // content expansion C2: deliveries

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AFFIXES, GEAR_ECONOMY, getGear } from '../src/data/gear';
 import { bringHome, dismantle, dismantleGain, inArsenal, loadoutOf, reweave, reweaveCost, setWorn, temper, temperCost, undress } from '../src/meta/arsenal';
-import { makeExpeditionRun, makeTraversalRun, resumeRun, settleOpenRun, settleRun } from '../src/meta/runSetup';
+import { makeExpeditionRun, dressAtHome, makeHearthRun, makeTraversalRun, resumeRun, settleOpenRun, settleRun } from '../src/meta/runSetup';
 import { defaultProfile, MemoryStore, SaveStore, type Profile } from '../src/save/save';
 import { checksum } from '../src/save/envelope';
 import type { GearItem } from '../src/sim/gearItems';
@@ -19,6 +19,20 @@ const facts = (run: RunState, victory = false) => ({ run, victory, secretsFound:
 const notes = { secretsFound: 0, flawlessRooms: 0, shrinesAccepted: 0, maxGold: 0, loomFilled: false, creatures: [], bosses: [], secretBiomes: [], traces: [] };
 
 describe('the arsenal', () => {
+  it('shows in the Hearth what the hero will set out in, and follows a change made there', () => {
+    const p = owned('gear.turnkey_blade', 'gear.iron_brow');
+    setWorn(p, 'char.kaizz', 'a.1');
+    const run = makeHearthRun(p, 'char.kaizz', 1);
+    expect(run.worn).toEqual(loadoutOf(p, 'char.kaizz'));
+    expect(run.plan).toEqual([{ biomeId: 'biome.hearth', kind: 'hub' }]);
+    setWorn(p, 'char.kaizz', 'a.2');
+    dressAtHome(run, p);
+    expect(run.worn.head?.uid).toBe('a.2');
+    const same = run.worn;
+    dressAtHome(run, p);
+    expect(run.worn, 'nothing changed: the same clothes').toBe(same);
+  });
+
   it('dresses each hero in what was chosen for them, from one shared store', () => {
     const p = owned('gear.turnkey_blade', 'gear.iron_brow');
     expect(setWorn(p, 'char.kaizz', 'a.1')).toBe(true);

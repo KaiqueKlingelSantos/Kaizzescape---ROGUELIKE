@@ -1,5 +1,6 @@
 import { noteRun } from '../narrative/progress';
-import { EXPEDITION, expeditionPlan, SEAM_BY_BIOME } from '../data/hearth';
+import { GEAR_SLOTS } from '../data/gear';
+import { EXPEDITION, expeditionPlan, HEARTH_PLAN, SEAM_BY_BIOME } from '../data/hearth';
 import type { FloorPlan } from '../data/runPlan';
 import type { Profile } from '../save/save';
 import type { OpenRun, SavedRun } from '../save/openRun';
@@ -34,6 +35,19 @@ export function heroBuild(profile: Profile, characterId: string): Build {
 /** The continuous run through every biome (spec D3). `plan` is for debug builds. */
 export function makeTraversalRun(profile: Profile, characterId: string, seed: number, plan?: FloorPlan[]): RunState {
   return makeRun(profile, characterId, seed, traversalKit(profile), plan);
+}
+
+/** The hero at home in the Hearth, dressed as they would set out. The Forge and the Peddler count only once they do. */
+export function makeHearthRun(profile: Profile, characterId: string, seed: number): RunState {
+  const run = new RunState(seed, characterId, metaModifiers(profile), metaUnlockedSigils(profile), 0, HEARTH_PLAN);
+  dressAtHome(run, profile);
+  return run;
+}
+
+/** After the arsenal may have changed: the hero at home wears what it says. Another object only when a piece is another one. */
+export function dressAtHome(run: RunState, profile: Profile): void {
+  const next = loadoutOf(profile, run.character.id);
+  if (GEAR_SLOTS.some((s) => next[s] !== run.worn[s])) run.dress(next);
 }
 
 /** One biome floor at its tier (spec D1, D4), with the tier's catch-up kit and every supply. */

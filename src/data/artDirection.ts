@@ -719,6 +719,12 @@ export const SELECT_STAGE_LOOK: BiomeLook = {
   moods: { explore: NEUTRAL_MOOD, combat: NEUTRAL_MOOD, cleared: NEUTRAL_MOOD, boss: NEUTRAL_MOOD, bossPhase3: NEUTRAL_MOOD },
 };
 
+/**
+ * The hero on the equipment screens (render/heroFigure.ts): height shown and looked at (shares of the hero's), tilt of the camera and
+ * turn of the hero (rad), one push of the turn button, where the lights stand, how much stronger the back light is, the ground behind.
+ */
+export const HERO_FIGURE = { tall: 1.12, middle: 0.47, pitch: 0.16, yaw: 0.42, quarter: Math.PI / 2, drag: 0.012, turnRate: 9, key: [-3, 5, 6], back: [3.5, 4, -5], rim: 1.5, ground: 0x14121c } as const;
+
 // ------------------------------------------------------------------ the Weavers' Hearth (spec H3b)
 /**
  * The seams' gates (docs/visual-overhaul/HUB_REDESIGN.md §2), by target. `color`: the gate's light, its window's rim

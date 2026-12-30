@@ -2,6 +2,15 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-30 — Equipment seen on the hero (request T)
+
+- Eighteen worn pieces, sculpted and painted with the heroes' pipeline and cut to each of the six bodies: hood, helm and lens; plate, mantle and cage; gloves, boots, amulets, rings. Rarity changes trim, stones and, at the top, the shape.
+- One file per hero (about 1.2 MB). Everything worn is one mesh on the hero's own skeleton, and the body it covers is no longer drawn.
+- A find on the floor is tried on by the hero beside the card before it is taken.
+- **Bugs found on the way.** In the Hearth the hero did not wear what the arsenal said; a raised arm opened a gap under the pauldron.
+- **Gates.** Typecheck clean; unit suite green (four time limits failed while games shared the CPU, the same files passed alone, 98/98); bench 12/12; web and playtest builds; `worn.mjs` 110/110 on the six heroes; browser battery 27/27, the autopilot included.
+- Report and before/after: `docs/equipment/VISUAL_RELATORIO.md`. Nobody has played it, nor heard its sounds; not measured on a real graphics card.
+
 ## 2026-12-30 — Six sculpted heroes (request V, expansion)
 
 - Brann, Vessa, Orin, Sefa and Ilunë are sculpted like Kaizz: human faces, layered cloth, metal, leather, gems, and a relief baked into light models. Kaizz's face was redone the same way.

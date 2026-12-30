@@ -1,6 +1,7 @@
 import type { GearEventKind } from '../sim/gear';
 import type { WeaponClass } from './gear';
 import type { BlowShape } from './movesets';
+import type { Rarity } from './sigils';
 
 /** How weapons and equipment look at work (docs/equipment/PROJETO.md §10). Looks only: reach and angles come from the strike. */
 export const STRIKE_VFX = {
@@ -85,3 +86,22 @@ export const GEAR_MOMENTS: Readonly<Record<GearEventKind, Moment>> = {
   gathered: { color: 0xfff0c4, hdr: 1.5, life: 0.3, motes: 6 },
   reactionMana: { color: 0x6fb4ff, hdr: 1.4, life: 0.45, motes: 8, inward: 2.2 },
 };
+
+/**
+ * What is worn, on the body of the hero (render/wornGear.ts). Triangles of a piece and of a full set, bytes of a hero's file; how the
+ * matter takes light; and the metal of a piece by its rarity, so a rare thing is known without a halo. A legendary keeps its own.
+ */
+export const WORN_LOOK = {
+  budget: { piece: 2100, set: 7200, bytes: 1300 * 1024 },
+  /** Light of what glows in a piece; how light the rarity's metal is painted (`art/blender/gear/dress.py`, TRIM_LIGHT). */
+  light: 1.9, trimLight: 0.44,
+  /** The light that climbs a piece as it is put on: seconds, strength, half width and height it goes to (metres). */
+  sweep: { time: 0.45, light: 1.1, width: 0.16, height: 2.3 },
+  trim: {
+    common: { color: 0x6a6e76, glow: 0 },
+    uncommon: { color: 0xb07a3c, glow: 0 },
+    rare: { color: 0xc9dcf2, glow: 0.08 },
+    epic: { color: 0xc79bff, glow: 0.45 },
+    legendary: null,
+  } satisfies Record<Rarity, { color: number; glow: number } | null> as Record<Rarity, { color: number; glow: number } | null>,
+} as const;

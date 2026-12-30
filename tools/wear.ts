@@ -5,15 +5,18 @@ import { HERO_ASSETS } from '../src/data/heroAssets';
 import { applyActorShader, createActorUniforms } from '../src/render/actorShader';
 import { parseHeroTemplate } from '../src/render/heroAssetParse';
 import { heroRim, instantiateHero, setBlink, setFaceShape } from '../src/render/heroAssets';
+import { dress, paintWorn, parseWornFile, wornFile, type WornPiece } from '../src/render/wornGear';
 
 /**
  * Dev-only hero viewer: one hero in the light of a floor, `?hero=kaizz`; several
- * figures side by side with `yaws=0,45,180` (degrees from facing the camera), `clip=run&t=0.3` for a pose, `faces=blink,expr_hurt` a face each, `src=/other.glb` for another file of the hero, `view=iso|front`, `at=1&tall=2.2` for the height looked at and shown, `shape=1` for black figures on white. `document.title` becomes "ready".
+ * figures side by side with `yaws=0,45,180` (degrees from facing the camera), `clip=run&t=0.3` for a pose, `faces=blink,expr_hurt` a face each, `src=/other.glb` for another file of the hero, `view=iso|front`, `at=1&tall=2.2` for the height looked at and shown, `shape=1` for black figures on white, `gear=iron_brow:rare+quick_wraps,…` what each figure wears. `document.title` becomes "ready".
  */
 const q = new URLSearchParams(location.search);
 const hero = CHARACTER_BY_ID.get(`char.${q.get('hero') ?? 'kaizz'}`)!;
 const entry = HERO_ASSETS.entries.find((e) => e.characterId === hero.id)!;
 const bytes = async (url: string) => (await fetch(url)).arrayBuffer();
+const gear = (q.get('gear') ?? '').split(',').filter(Boolean).map((s) => s.split(/[+ ]/).map((p): WornPiece => { const [def, rarity] = p.split(':'); return { def: `gear.${def}`, rarity: (rarity ?? 'common') as WornPiece['rarity'] }; }));
+const worn = gear.length ? await paintWorn(parseWornFile(new Uint8Array(await bytes(`/${wornFile(q.get('hero') ?? 'kaizz')}`)))) : null;
 const template = await parseHeroTemplate(entry, await bytes(q.get('src') ?? `/${entry.url}`));
 const look = biomeLook(q.get('biome') ?? 'biome.forgotten_forest');
 const front = q.get('view') === 'front';
@@ -47,6 +50,7 @@ for (let i = 0; i < count; i++) {
   const rig = instantiateHero(template, q.get('lod') === '0' ? 0 : 1, hero.accent);
   const u = createActorUniforms(hero.accent, heroRim(rig));
   for (const m of rig.materials) applyActorShader(m, u);
+  if (worn) dress(rig, worn, gear[i % gear.length], u);
   rig.root.rotation.y = yaw + THREE.MathUtils.degToRad(yaws[i % yaws.length]);
   rig.root.position.addScaledVector(right, (i - (count - 1) / 2) * gap);
   scene.add(rig.root);

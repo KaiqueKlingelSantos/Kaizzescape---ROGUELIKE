@@ -191,6 +191,48 @@ def _spread(a, x, y, size, n):
     return s[y, x] / np.maximum(w[y, x], 1e-9)
 
 
+def painted(p, k, size, tree, shade_every=4):
+    """A part's texels: which, its paint, how open each is to light, and the slope over the light model as a picture keeps it."""
+    ix, P, N, T, B = _raster(p, k, p.lods[0], size)
+    N = _unit(N)
+    x, y = ix % size, ix // size
+    d = p.truth(P, N, back(p, k, np.stack([x, y], 1) + 0.5))
+    nor = d['nor']
+    bad = (nor * N).sum(1) < 0.15                                              # the far side of something thin: keep the light mesh's own
+    nor = np.where(bad[:, None], N, nor)
+    T = _unit(T - N * (T * N).sum(1, keepdims=True))
+    B = _unit(B - N * (B * N).sum(1, keepdims=True))
+    # Light: every few texels, spread over the gap.
+    cell = (y // shade_every) * size + x // shade_every
+    _, first, inv = np.unique(cell, return_index=True, return_inverse=True)
+    ao = _spread(shade(tree, P[first], _unit(nor[first] + N[first]))[inv], x, y, size, shade_every)
+    ao = np.maximum(ao, d.get('least', 0.0))
+    return ix, d, ao, np.stack([(nor * T).sum(1), -(nor * B).sum(1), (nor * N).sum(1)], 1) * 0.5 + 0.5
+
+
+def shaded(p, col, ao):
+    """The shade is painted too: warm and deep in the hollows, never plain black."""
+    open_ = 1 - (1 - ao ** 0.8) * p.soak
+    return np.clip(np.asarray(col, float) * (0.42 + 0.58 * open_)[:, None] * (1 + (1 - open_)[:, None] * np.array([0.10, -0.02, -0.02])), 0, 1)
+
+
+def settled(color, others, full, size):
+    """The pictures ready to keep, first row on top: color in sRGB, and the empty ground in its neighbours' paint, for the smaller copies."""
+    shape = lambda a, c=3: a.reshape(size, size, c)
+    color = shape(np.where(color <= 0.0031308, color * 12.92, 1.055 * np.maximum(color, 1e-9) ** (1 / 2.4) - 0.055))
+    others, full = [shape(a) for a in others], full.reshape(size, size)
+    for _ in range(6):
+        grow = np.zeros_like(full)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            s = np.roll(full, (dy, dx), (0, 1)) & ~full & ~grow
+            for a in (color, *others):
+                a[s] = np.roll(a, (dy, dx), (0, 1))[s]
+            grow |= s
+        full = full | grow
+    color[~full] = color[full].mean(0)
+    return color, *others
+
+
 def bake(parts, size=1024, small=512, shade_every=4, say=print):
     """Returns (color, relief, surface) as arrays of size x size x 3 (color in sRGB 0..1), first row on top."""
     k = pack(parts, size)
@@ -211,43 +253,14 @@ def bake(parts, size=1024, small=512, shade_every=4, say=print):
         if p.slot or (p.share and p.share in seen):
             continue
         seen.add(p.share)
-        ix, P, N, T, B = _raster(p, k, p.lods[0], size)
-        N = _unit(N)
-        t = np.stack([ix % size, ix // size], 1) + 0.5
-        d = p.truth(P, N, back(p, k, t))
-        nor = d['nor']
-        bad = (nor * N).sum(1) < 0.15                                          # the far side of something thin: keep the light mesh's own
-        nor = np.where(bad[:, None], N, nor)
-        T = _unit(T - N * (T * N).sum(1, keepdims=True))
-        B = _unit(B - N * (B * N).sum(1, keepdims=True))
-        # Light: every few texels, spread over the gap.
-        x, y = ix % size, ix // size
-        cell = (y // shade_every) * size + x // shade_every
-        cells, first, inv = np.unique(cell, return_index=True, return_inverse=True)
-        ao = _spread(shade(tree, P[first], _unit(nor[first] + N[first]))[inv], x, y, size, shade_every)
-        ao = np.maximum(ao, d.get('least', 0.0))
-        d['col'] = np.asarray(d['col'], float)
+        ix, d, ao, slope = painted(p, k, size, tree, shade_every)
         ones = np.ones(len(ix))
-        open_ = 1 - (1 - ao ** 0.8) * p.soak
-        # The shade is painted too: warm and deep in the hollows, never plain black.
-        c = d['col'] * (0.42 + 0.58 * open_)[:, None] * (1 + (1 - open_)[:, None] * np.array([0.10, -0.02, -0.02]))
-        color[ix] = np.clip(c, 0, 1)
-        relief[ix] = np.stack([(nor * T).sum(1), -(nor * B).sum(1), (nor * N).sum(1)], 1) * 0.5 + 0.5
+        color[ix] = shaded(p, d['col'], ao)
+        relief[ix] = slope
         surf[ix] = np.stack([ao, np.broadcast_to(d['rough'], ones.shape), np.broadcast_to(d.get('metal', 0.0), ones.shape)], 1)
         full[ix] = True
         say(f'  {p.name}: {len(ix)} texels')
-    shape = lambda a, c=3: a.reshape(size, size, c)
-    color = np.where(color <= 0.0031308, color * 12.92, 1.055 * np.maximum(color, 1e-9) ** (1 / 2.4) - 0.055)
-    color, relief, surf, full = shape(color), shape(relief), shape(surf), full.reshape(size, size)
-    for _ in range(6):                                                         # the empty ground takes its neighbours' color, for the smaller copies
-        grow = np.zeros_like(full)
-        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
-            s = np.roll(full, (dy, dx), (0, 1)) & ~full & ~grow
-            for a in (color, relief, surf):
-                a[s] = np.roll(a, (dy, dx), (0, 1))[s]
-            grow |= s
-        full = full | grow
-    color[~full] = color[full].mean(0)
+    color, relief, surf = settled(color, [relief, surf], full, size)
     q = size // small
     surf = surf.reshape(small, q, small, q, 3).mean((1, 3))
     return color, relief, surf

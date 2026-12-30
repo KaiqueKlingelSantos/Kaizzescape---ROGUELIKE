@@ -1,5 +1,5 @@
 // A hero in the real game (docs/hero-overhaul): at rest, running, dodging, casting, striking, hurt and beaten, in every world.
-// Usage: npm run build && node e2e/hero-tour.mjs --out <folder> [--hero kaizz] [--biomes forgotten_forest,…] [--shots rest,run,…] [--weapon turnkey_blade|none] [--dist folder] [--port n] [--preset medium] [--zoom 2]
+// Usage: npm run build && node e2e/hero-tour.mjs --out <folder> [--hero kaizz] [--biomes forgotten_forest,…] [--shots rest,run,…] [--weapon turnkey_blade|none] [--wear iron_brow:epic,smith_grips] [--dist folder] [--port n] [--preset medium] [--zoom 2]
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -13,6 +13,7 @@ const OUT = path.resolve(arg('out', path.join(root, 'e2e', 'artifacts', 'hero'))
 const PORT = Number(arg('port', '4198'));
 const HERO = arg('hero', 'kaizz');
 const WEAPON = arg('weapon', 'none');
+const WEAR = arg('wear', '').split(',').filter(Boolean).map((p) => p.split(':'));
 const BIOMES = arg('biomes', 'forgotten_forest,abyssal_catacombs,crimson_citadel,arcane_ruins,void_dimension,prison_heart').split(',');
 const SHOTS = arg('shots', 'rest,run,dash,cast,strike,hurt,death').split(',');
 mkdirSync(OUT, { recursive: true });
@@ -41,8 +42,9 @@ const ACTS = {
   cast: async () => { await stage('script', { aimDx: 3, aimDy: 0.4, castHeld: true }); await stage('seconds', 0.5); },
   strike: async () => { await stage('script', { aimDx: 3, aimDy: 0, strikePressed: true }); await stage('step', 1); await stage('script', { aimDx: 3, aimDy: 0 }); await stage('step', 9); },
   // A real foe does it, so that the blow is the game's own.
-  hurt: async () => { await stage('setGod', false); await stage('spawn', 'enemy.thornling', 1.3, 0.3); await untilHurt(false); await stage('step', 4); },
-  death: async () => { await untilHurt(true); await stage('seconds', 1.5); },
+  hurt: async () => { await stage('setGod', false); await stage('spawn', 'enemy.thornling', -1.3, -1.3); await untilHurt(false); await stage('step', 4); },
+  // The stage stops with the run: the fall itself is played by the game's own clock, before the results come up.
+  death: async () => { await untilHurt(true); await stage('freeze', false); await page.waitForTimeout(1300); await stage('freeze', true); },
 };
 
 for (const biome of BIOMES) {
@@ -56,6 +58,7 @@ for (const biome of BIOMES) {
   await stage('setGod', true);
   await stage('zoom', Number(arg('zoom', '2')));
   if (WEAPON !== 'none') await page.evaluate((def) => { const r = window.__kzs.world().run, it = { uid: 't.1', def: `gear.${def}`, rarity: 'rare', temper: 0, rolls: [] }; r.findGear(it); r.equip(it); }, WEAPON);
+  for (const [i, [def, rarity]] of WEAR.entries()) await page.evaluate((it) => { const r = window.__kzs.world().run; r.findGear(it); r.equip(it); }, { uid: `t.w${i}`, def: `gear.${def}`, rarity: rarity ?? 'common', temper: 0, rolls: [] });
   await stage('seconds', 1);
   for (const shot of SHOTS) {
     await ACTS[shot]();

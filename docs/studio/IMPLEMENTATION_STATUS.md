@@ -52,3 +52,4 @@ As of 2026-12-30. Status words are defined in `QUALITY_GATES.md` §1.
 | 3 | Combat visual overhaul: audit, art direction, pilot (Rune Burst, raw and fire) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/combat-overhaul/`; waits for the owner's approval before the other spells; no real GPU, nobody has heard the sounds |
 | 5 | Whole-game balance pass | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/balance/`; `tests/balance.test.ts`; simulation only, needs people playing |
 | 5 | Six sculpted heroes | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/hero-overhaul/EXPANSAO.md`; `tests/hero-asset-spec.test.ts`; Kaizz and Vessa approved by the owner |
+| 5 | Worn equipment seen on the hero | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/equipment/VISUAL_RELATORIO.md`; `tests/worn-gear.test.ts`, `tests/worn-play.test.ts`, `e2e/worn.mjs` |

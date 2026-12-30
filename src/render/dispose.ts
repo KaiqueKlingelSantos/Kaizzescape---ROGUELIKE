@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import type { HeroRig } from './heroAssets';
 import { ENEMY_OUTLINE } from './models';
+import { undress } from './wornGear';
 
 /**
  * GPU release helpers (KZS-032). Every floor builds a new world view; whatever its layers created must be
@@ -39,6 +41,7 @@ export function disposeTree(root: THREE.Object3D, keep: ReadonlySet<THREE.Materi
  */
 export function disposeRig(rig: { root: THREE.Object3D; materials: readonly THREE.Material[]; skinned?: readonly THREE.SkinnedMesh[]; outlines?: readonly THREE.Mesh[]; parts?: Record<string, THREE.Object3D> }): void {
   if (rig.skinned) {
+    undress(rig as HeroRig);
     // An authored hero instance (render/heroAssets.ts): its geometry and palette belong to the shared template,
     // which outlives every instance; the instance owns its materials and its skeleton (and the bone texture).
     for (const s of new Set(rig.skinned.map((m) => m.skeleton))) s.dispose();
