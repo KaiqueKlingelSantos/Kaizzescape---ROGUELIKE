@@ -161,8 +161,12 @@ void head( vec2 q ) {
   float t = uTime, r = length( q ), n;
   if ( matter == THREAD ) {
     float d = length( vec2( q.x / 1.25, q.y ) );
-    float wind = 0.5 + 0.5 * sin( ( q.x * 1.3 + q.y * q.y * 0.9 ) * 7.0 - t * 16.0 ), cross_ = 0.5 + 0.5 * sin( ( q.x * 0.6 - q.y ) * 8.0 + t * 9.0 );
-    lay( paint( 0.25 + 0.35 * wind + 0.25 * cross_ - 0.25 * d + 0.2 * smoothstep( 0.6, 0.0, length( q - vec2( 0.4, 0.3 ) ) ) ), smoothstep( 1.0, 0.93, d ), 0.9 );
+    // A ball of thread: strands wound one way over strands wound the other.
+    float bulge = sqrt( max( 0.0, 1.0 - d * d ) ), over = q.x * 0.55 + q.y * 0.8 + 0.35 * bulge, under = q.x * 0.75 - q.y * 0.6 + 0.35 * bulge;
+    float top = step( 0.0, sin( ( q.x * 0.8 - q.y * 0.55 ) * 3.0 + vSeed - t * 5.0 ) );
+    float strand = abs( fract( mix( under, over, top ) * 3.2 - t * 1.6 ) - 0.5 ) * 2.0;
+    float lit = 0.17 + 0.1 * smoothstep( 1.0, 0.25, strand ) + 0.05 * top - 0.09 * d * d + 0.42 * smoothstep( 0.55, 0.0, length( q - vec2( 0.4, 0.4 ) ) );
+    lay( paint( mix( 0.1, lit, smoothstep( 1.0, 0.7, strand ) ) ), smoothstep( 1.0, 0.93, d ), 0.9 );
   } else if ( matter == FLAME ) {
     n = noise( vec3( q.x * 1.6 + t * 8.0, q.y * 2.2, t * 2.0 ) );
     float d = length( vec2( q.x > 0.0 ? q.x : q.x * 0.6, q.y ) ) + ( n - 0.5 ) * 0.35;

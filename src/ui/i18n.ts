@@ -55,15 +55,17 @@ const EN = {
   'slot.ring': 'Ring',
   'weapon.sword': 'Sword',
   'weapon.dagger': 'Daggers',
+  'weapon.axe': 'Axe',
   'weapon.staff': 'Staff',
   'weapon.grimoire': 'Grimoire',
   'weapon.spear': 'Spear',
   'weapon.none': 'Bare weave',
-  'weapon.sword.rule': 'A cast readies the blade: the next strike deals 50% more.',
-  'weapon.dagger.rule': 'Hits in a row on one foe raise your critical chance, up to 25%.',
-  'weapon.staff.rule': 'A strike that lands makes your next cast 15% stronger.',
-  'weapon.grimoire.rule': 'An elemental reaction gives back 5 mana.',
-  'weapon.spear.rule': 'Strikes in a line, through everyone. The tip deals 35% more.',
+  'weapon.sword.rule': 'Three cuts, wide and even. Hold for a full turn. A cast readies the blade: the next strike deals 50% more.',
+  'weapon.dagger.rule': 'Quick stabs, up close. Hold to rush through foes. Hits in a row on one foe raise your critical chance, up to 25%.',
+  'weapon.axe.rule': 'Slow, wide, heavy. Hold for a blow that throws everyone back: no hit breaks it. 25% more to foes off balance or held.',
+  'weapon.staff.rule': 'Lets go bolts of your last element, then a pulse. Hold for an orb that bursts (14 mana). What lands makes your next cast 15% stronger.',
+  'weapon.grimoire.rule': 'Writes runes on foes from afar, then reads them: each one bursts. Hold to write a circle (12 mana). A reaction gives back 5 mana.',
+  'weapon.spear.rule': 'Thrusts in a line, through everyone. Hold to reach much farther. The tip deals 35% more.',
   'gear.found': 'Something to wear',
   'gear.foundBoss': 'It left two behind. Take one.',
   'gear.forSale': 'For sale',
@@ -721,15 +723,17 @@ const PT: Record<StringKey, string> = {
   'slot.ring': 'Anel',
   'weapon.sword': 'Espada',
   'weapon.dagger': 'Adagas',
+  'weapon.axe': 'Machado',
   'weapon.staff': 'Cajado',
   'weapon.grimoire': 'Grimório',
   'weapon.spear': 'Lança',
   'weapon.none': 'Trama nua',
-  'weapon.sword.rule': 'Lançar prepara a lâmina: o próximo golpe causa 50% mais.',
-  'weapon.dagger.rule': 'Acertos seguidos no mesmo inimigo aumentam sua chance crítica, até 25%.',
-  'weapon.staff.rule': 'Um golpe que acerta deixa seu próximo lançamento 15% mais forte.',
-  'weapon.grimoire.rule': 'Uma reação elemental devolve 5 de mana.',
-  'weapon.spear.rule': 'Golpeia em linha, através de todos. A ponta causa 35% mais.',
+  'weapon.sword.rule': 'Três cortes largos e firmes. Segure para um giro completo. Lançar prepara a lâmina: o próximo golpe causa 50% mais.',
+  'weapon.dagger.rule': 'Estocadas rápidas, bem de perto. Segure para investir através dos inimigos. Acertos seguidos no mesmo inimigo aumentam sua chance crítica, até 25%.',
+  'weapon.axe.rule': 'Lento, largo, pesado. Segure para um golpe que afasta todos: nenhum dano o interrompe. 25% mais em inimigos desequilibrados ou presos.',
+  'weapon.staff.rule': 'Solta raios do seu último elemento e depois um pulso. Segure para um orbe que explode (14 de mana). Acertar deixa seu próximo lançamento 15% mais forte.',
+  'weapon.grimoire.rule': 'Escreve runas nos inimigos à distância e depois as lê: cada uma explode. Segure para escrever um círculo (12 de mana). Uma reação devolve 5 de mana.',
+  'weapon.spear.rule': 'Estoca em linha, através de todos. Segure para alcançar muito mais longe. A ponta causa 35% mais.',
   'gear.found': 'Algo para vestir',
   'gear.foundBoss': 'Ficaram dois. Leve um.',
   'gear.forSale': 'À venda',
@@ -1384,6 +1388,11 @@ export function contentTitle(id: string, fallback: string): string {
 /** Localized description or lore of a content id. */
 export function contentDescription(id: string, fallback: string): string {
   return current === 'pt' ? CONTENT_PT[id]?.description ?? fallback : fallback;
+}
+
+/** What a named weapon changes in the blows of its kind. */
+export function contentMove(id: string, fallback: string): string {
+  return current === 'pt' ? CONTENT_PT[id]?.move ?? fallback : fallback;
 }
 
 /** Exposed for tests. */

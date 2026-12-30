@@ -1,5 +1,5 @@
 // Weapons and equipment at work (docs/equipment): each class striking, how the weapon is carried, and what lies on the floor.
-// Usage: npm run build && node e2e/gear-tour.mjs --out <folder> [--only strikes,carried,ground] [--weapons turnkey_blade,…] [--hero kaizz] [--dist folder] [--port n] [--reduce]
+// Usage: npm run build && node e2e/gear-tour.mjs --out <folder> [--only strikes,carried,ground] [--weapons turnkey_blade,…] [--hero kaizz] [--dist folder] [--port n] [--reduce] [--zoom 2] [--alone] [--blows 0,1,2,3,h] [--draft] [--dpr 2]
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -11,10 +11,10 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); r
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.resolve(arg('out', path.join(root, 'e2e', 'artifacts', 'gear')));
 const PORT = Number(arg('port', '4197'));
+const BLOWS = arg('blows', '0,1,2,3,h').split(',');
 const ONLY = arg('only', 'strikes,carried,ground').split(',');
 const HERO = arg('hero', 'kaizz');
-const WEAPONS = arg('weapons', 'none,turnkey_blade,needle_pair,ashwood_crook,copyist_ledger,toll_pike').split(',');
-const AT = [0, 2, 4, 7, 11];
+const WEAPONS = arg('weapons', 'turnkey_blade,needle_pair,woodward_axe,toll_pike,ashwood_crook,copyist_ledger').split(',');
 const PIECES = arg('pieces', '') ? arg('pieces', '').split(',').map((p) => p.split(':')) : [['turnkey_blade', 'common'], ['needle_pair', 'uncommon'], ['void_catalyst', 'legendary'], ['storm_codex', 'legendary'], ['heron_lance', 'rare'], ['iron_brow', 'common'], ['colossus_cage', 'legendary'], ['harvest_hands', 'legendary'], ['hunter_boots', 'uncommon'], ['ember_locket', 'rare'], ['convergence', 'legendary'], ['arcanist_mantle', 'epic']];
 mkdirSync(OUT, { recursive: true });
 
@@ -24,7 +24,9 @@ for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${PORT}
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const errors = [];
 
-const page = await browser.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 2 });
+// `--draft`: small and quick, for looking at poses while working on them.
+const DRAFT = process.argv.includes('--draft');
+const page = await browser.newPage(DRAFT ? { viewport: { width: 480, height: 408 }, deviceScaleFactor: 1 } : { viewport: { width: 960, height: 540 }, deviceScaleFactor: Number(arg('dpr', '2')) });
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(e.message));
 const stage = (fn, ...a) => page.evaluate(([f, args]) => window.__kzs.stage[f](...args), [fn, a]);
@@ -50,7 +52,11 @@ let held = 0;
 const hold = (def) => page.evaluate((it) => { const r = window.__kzs.world().run; if (it) { r.findGear(it); r.equip(it); } else if (r.worn.weapon) r.unequip('weapon'); }, def === 'none' ? null : item(def, 'rare', 100 + held++));
 
 if (ONLY.includes('carried')) {
+  // Weapons are put away in the Hearth.
   await open();
+  await stage('hearth', `char.${HERO}`);
+  await stage('quality', arg('preset', 'medium'));
+  await stage('hud', false);
   await stage('zoom', 4);
   for (const id of WEAPONS) {
     await hold(id);
@@ -63,20 +69,45 @@ if (ONLY.includes('carried')) {
 }
 if (ONLY.includes('strikes')) {
   await open();
-  for (const [dx, dy] of [[1.6, 0], [1.7, 1], [3, -0.2]]) await stage('spawn', 'enemy.thornling', dx, dy);
+  await stage('zoom', Number(arg('zoom', '2')));
+  if (DRAFT) await stage('hud', false);
+  if (!process.argv.includes('--alone')) for (const [dx, dy] of [[1.6, 0], [1.7, 1], [3, -0.2]]) await stage('spawn', 'enemy.thornling', dx, dy);
   await stage('seconds', 1.2);
   await stage('dummies', 1e6);
-  await page.evaluate(() => { window.__hit = 0; window.__kzs.world().events.on('playerStrike', () => { window.__hit++; }); });
+  const aim = { aimDx: Number(arg('dx', '3')), aimDy: Number(arg('dy', '0')) };
+  // Foes go back to where they stood, so that every blow finds the same ones.
+  await page.evaluate(() => { const w = window.__kzs.world(); window.__spots = w.actors.map((a) => [a, a.x, a.y]); });
   for (const id of WEAPONS) {
-    await stage('script', { aimDx: 3, aimDy: 0 });
+    await stage('script', aim);
     await hold(id);
     await stage('seconds', 0.7);
-    await stage('script', { strikePressed: true, aimDx: 3, aimDy: 0 });
-    await page.evaluate(() => { const n0 = window.__hit + 1; for (let n = 0; window.__hit < n0 && n < 200; n++) window.__kzs.stage.step(1); });
-    for (const [i, at] of AT.entries()) {
-      await stage('step', at - (AT[i - 1] ?? 0));
-      await still(`strike-${id}-${i}`, { x: 330, y: 110, width: 400, height: 260 });
+    const n = await page.evaluate(() => window.__kzs.world().run.moves?.combo.length ?? 0);
+    for (let blow = 0; blow <= n; blow++) {
+      const heavy = blow === n;
+      // A blow left out is still struck, so that the sequence goes on.
+      const seen = BLOWS.includes(heavy ? 'h' : String(blow));
+      await page.evaluate(() => { for (const [a, x, y] of window.__spots) Object.assign(a, { x, y, kx: 0, ky: 0 }); });
+      await stage('script', { ...aim, strikePressed: true, strikeHeld: heavy });
+      await stage('step', 1);
+      await stage('script', { ...aim, strikeHeld: heavy });
+      // Frame by frame to a place in the blow; a gathered one is let go when it is full.
+      for (const [i, [phase, part]] of [...(heavy ? [['gather', 0.95]] : [['wind', 0.6]]), ['active', 0.3], ['active', 0.8], ['recover', 0.35]].entries()) {
+        await page.evaluate(([phase, part, heavy]) => {
+          const { stage, world } = window.__kzs, s = world().swing;
+          const order = ['gather', 'wind', 'active', 'recover', 'idle'];
+          for (let k = 0; k < 240; k++) {
+            if (s.phase === phase && (phase === 'gather' ? s.gathered : s.part) >= part) break;
+            // A blow goes by in a few frames: past the place is near enough.
+            if (phase !== 'gather' && order.indexOf(s.phase) > order.indexOf(phase)) break;
+            stage.step(1);
+          }
+        }, [phase, part, heavy]);
+        if (heavy && phase === 'gather') await stage('script', aim);
+        if (seen) await still(`strike-${id}-${heavy ? 'h' : blow}-${i}`, DRAFT ? undefined : { x: 280, y: 60, width: 400, height: 340 });
+      }
+      await page.evaluate(() => { const { stage, world } = window.__kzs; for (let k = 0; k < 60 && world().swing.phase !== 'idle'; k++) stage.step(1); });
     }
+    await stage('seconds', 0.8);
   }
 }
 if (ONLY.includes('ground')) {

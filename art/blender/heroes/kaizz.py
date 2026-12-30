@@ -39,6 +39,11 @@ PROPORTIONS = rig.Proportions(
         ('cowl_tail_03', (0, 0.30, 1.29), (0, 0.32, 1.06), 'cowl_tail_02', (0, 0, 1)),
     ],
 )
+# The shuttle has a bone of its own at the grip, so that the game can put it away while the hand holds a weapon.
+_J = rig.joints(PROPORTIONS)
+_GRIP = (_J['wrist_R'] + Vector((-_J.arm_dir.x, _J.arm_dir.y, _J.arm_dir.z)) * (PROPORTIONS.palm * 0.55)
+         + Vector((-_J.palm_normal.x, _J.palm_normal.y, _J.palm_normal.z)) * 0.035)
+PROPORTIONS.extras.append(('shuttle', tuple(_GRIP), tuple(_GRIP + FRONT * 0.30), 'hand_R', (0, 0, 1)))
 
 # Head shape (shared by the head, the face pieces and the cowl).
 HEAD_C = Vector((0, -0.005, 1.718))
@@ -595,13 +600,13 @@ def shuttle(J: rig.Joints, lod: int) -> list[Piece]:
     pts = [a + s * t for t in (0.03, 0.08, 0.17, 0.27, 0.35, 0.39)]
     radii = [(0.011, 0.009), (0.02, 0.016), (0.027, 0.021), (0.027, 0.021), (0.02, 0.016), (0.011, 0.009)]
     segs = 10 if lod == 0 else 6
-    out = [mesh.loft('shuttle', pts, radii, WOOD, segs=segs, hint=tuple(d), weights='hand_R')]
+    out = [mesh.loft('shuttle', pts, radii, WOOD, segs=segs, hint=tuple(d), weights='shuttle')]
     for p0, p1 in ((a + s * 0.035, a), (a + s * 0.385, a + s * (back + ahead))):
         out.append(mesh.loft('shuttle_tip', [p0, p0.lerp(p1, 0.6), p1], [(0.011, 0.009), (0.006, 0.005), (0.0012, 0.0012)], BRASS,
-                             segs=segs, hint=tuple(d), weights='hand_R'))
+                             segs=segs, hint=tuple(d), weights='shuttle'))
     bob = grip + s * 0.11
     out.append(mesh.ellipsoid('bobbin', bob, (0.031, 0.06, 0.031), 0, segs=12 if lod == 0 else 8, rings=7 if lod == 0 else 5,
-                              mat=MAT_ACCENT, weights='hand_R'))
+                              mat=MAT_ACCENT, weights='shuttle'))
     return out
 
 

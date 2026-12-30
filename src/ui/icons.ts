@@ -71,6 +71,7 @@ const P: Record<string, string> = {
   heart: 'M12 20 C5 15 3 12 3 8.5 A4.5 4.5 0 0 1 12 6 A4.5 4.5 0 0 1 21 8.5 C21 12 19 15 12 20 Z',
   mana: 'M12 3 L18 12 L12 21 L6 12 Z',
   // Weapons and equipment: the sign under each picture, and on an empty place.
+  'gear.axe': 'M5 21 L14 8 L15.5 9 L6.5 22 Z M12 4 C16 2 21 4 22 9 C19 8 17 9 16 12 L11.5 8.5 Z',
   'gear.sword': 'M19 3 L10 12 L8 15 L9 16 L12 14 L21 5 L21 3 Z M6 13 L11 18 M8 16 L4 20',
   'gear.dagger': 'M4 4 L11 11 M4 4 L6 9 L10 13 M8 14 L12 10 M11 13 L14 16 M20 4 L13 11 M20 4 L18 9 L14 13 M16 14 L12 10 M13 13 L10 16',
   'gear.staff': 'M12 9 V21 M8 5 A4 4 0 1 0 16 5 M12 3 A2 2 0 1 0 12 7 A2 2 0 1 0 12 3',

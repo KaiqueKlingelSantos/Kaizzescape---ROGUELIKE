@@ -52,6 +52,8 @@ export interface ScriptedInput {
   aimDy?: number;
   castHeld?: boolean;
   strikePressed?: boolean;
+  /** Keeps the button down: a gathered blow. Without it a press is held as long as it is scripted. */
+  strikeHeld?: boolean;
   dashPressed?: boolean;
 }
 
@@ -113,7 +115,8 @@ export class Stage {
     inp.aimX = p.x + (s.aimDx ?? 0);
     inp.aimY = p.y + (s.aimDy ?? 4);
     inp.castHeld = !!s.castHeld;
-    inp.strikePressed = inp.strikeHeld = !!s.strikePressed;
+    inp.strikePressed = !!s.strikePressed;
+    inp.strikeHeld = s.strikeHeld ?? inp.strikePressed;
     inp.dashPressed = !!s.dashPressed;
     inp.interactPressed = false;
     return inp;

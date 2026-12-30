@@ -56,6 +56,9 @@ export class HeroHover {
     this.floater.kick(this.spec.kick[what]);
   }
 
+  /** One who floats has no feet to set. */
+  guard(): void {}
+
   /** The pendulum also swings under a clip that has the body: it is what she comes back to. */
   step(dt: number, own: boolean): void {
     this.floater.update(dt, this.root.position.x, this.root.position.z, this.root.rotation.y);

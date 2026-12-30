@@ -3,7 +3,8 @@ import { applyDamage, makePacket } from '../src/combat/damage';
 import { processReactions } from '../src/combat/reactions';
 import { FEEL } from '../src/data/balance';
 import { STATUS_INDEX } from '../src/data/elements';
-import { GEAR, getGear, LEAST_TAKEN, VIRTUE_RULES, WEAPON_FORMS, WEAPON_RULES } from '../src/data/gear';
+import { GEAR, getGear, LEAST_TAKEN, VIRTUE_RULES, WEAPON_RULES } from '../src/data/gear';
+import { MOVESETS } from '../src/data/movesets';
 import { castAffordability } from '../src/sim/traits';
 import { DMG_DOT, DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, TEAM_ENEMY, TEAM_PLAYER, type Actor } from '../src/sim/types';
 import type { SimInput, World } from '../src/sim/world';
@@ -32,11 +33,14 @@ function dummy(w: World, dx = 1.5, dy = 0): Actor {
   return a;
 }
 const toward = (a: { x: number; y: number }): Partial<SimInput> => ({ aimX: a.x, aimY: a.y });
+/** The first blow of the sequence, from the press until it is over. */
 function strike(w: World, a: Actor): Hit[] {
-  const ev = record(w, ['hit']);
+  const ev = record(w, ['hit', 'playerStrike']);
   w.ps.strikeCooldown = 0;
+  w.swing.cancel();
   const at = w.actors.map((e) => [e, e.x, e.y] as const);
   step(w, 1, { ...toward(a), strikePressed: true });
+  for (let i = 0; i < 90 && ev.playerStrike.length === 0; i++) step(w, 1, toward(a));
   for (const [e, x, y] of at) Object.assign(e, { x, y, kx: 0, ky: 0 }); // they stand where they were put
   return (ev.hit as Hit[]).filter((h) => !h.toPlayer);
 }
@@ -59,21 +63,18 @@ describe('the strike', () => {
     expect(ev.playerStrike[0]).toMatchObject({ hits: 1, weapon: null, reach: FEEL.strikeReach, arcDeg: FEEL.strikeArcDeg, width: 0 });
   });
 
-  it('keeps its pace while the key is held', () => {
-    for (const [gear, n] of [[[], 3], [['gear.moth_knives'], 5]] as const) {
-      const w = armed(...gear);
-      const ev = record(w, ['playerStrike']);
-      const ticks = Math.floor(1 / DT);
-      step(w, ticks, { strikeHeld: true });
-      expect(ev.playerStrike.length).toBeGreaterThanOrEqual(n);
-      expect(ev.playerStrike.length).toBeLessThanOrEqual(n + 1);
-    }
+  it('of bare hands keeps its pace while the key is held', () => {
+    const w = armed();
+    const ev = record(w, ['playerStrike']);
+    step(w, Math.floor(1 / DT), { strikeHeld: true });
+    expect(ev.playerStrike.length).toBeGreaterThanOrEqual(3);
+    expect(ev.playerStrike.length).toBeLessThanOrEqual(4);
   });
 
   it('reaches as far as each weapon says, and no farther', () => {
-    for (const id of ['gear.turnkey_blade', 'gear.needle_pair', 'gear.ashwood_crook', 'gear.marginalia', 'gear.heron_lance']) {
+    for (const id of ['gear.turnkey_blade', 'gear.needle_pair', 'gear.woodward_axe', 'gear.heron_lance']) {
       const w = armed(id);
-      const { reach } = w.run.strike;
+      const { reach } = w.run.moves!.combo[0];
       const a = dummy(w);
       const put = (d: number) => { a.x = w.player.x; a.y = w.player.y + d; };
       put(reach + a.radius - 0.1);
@@ -195,10 +196,11 @@ const checks: Record<string, () => void> = {
     expect(w.player.hp - hp).toBeCloseTo(h.amount * 0.08 * w.stats.healMul, 4);
     // However many foes it hits, a second of striking heals no more than the ceiling.
     for (let i = 0; i < 6; i++) dummy(w, 1.2, i * 0.1).status.time[S.cursed] = 99;
-    w.run.strike.damage = 500;
+    w.stats.strikeMul = 500;
     w.player.hp = 5;
+    const from = w.time;
     for (let i = 0; i < 5; i++) strike(w, w.actors[1]);
-    expect(w.player.hp - 5).toBeLessThanOrEqual(VIRTUE_RULES.stealPerSecond * w.stats.healMul + 0.1);
+    expect(w.player.hp - 5).toBeLessThanOrEqual(VIRTUE_RULES.stealPerSecond * (1 + w.time - from) * w.stats.healMul + 0.1);
   },
   strikeWounded: () => {
     const w = armed('gear.sanguine_edge');
@@ -289,13 +291,42 @@ const checks: Record<string, () => void> = {
     expect(ev.chainArc).toHaveLength(3);
     expect(foes.map((f) => f.status.time[S.shocked] > 0)).toEqual([true, true, true, false]);
   },
-  strikeReach: () => expect(armed('gear.toll_pike').run.strike.reach).toBeCloseTo(WEAPON_FORMS.spear.reach + 0.6),
+  strikeReach: () => expect(armed('gear.toll_pike').run.strike.reach).toBeCloseTo(MOVESETS.spear.combo[0].reach + 0.6),
+  gather: () => {
+    const w = armed('gear.woodward_axe');
+    dummy(w, 1.2, 0.5); dummy(w, 1.2, -0.5);
+    const got = strike(w, dummy(w, 1.4)).map((h) => h.amount).sort((a, b) => a - b);
+    expect(got[1] / got[0]).toBeCloseTo(1.08);
+    expect(got[2] / got[0]).toBeCloseTo(1.16);
+  },
+  heavyRush: () => {
+    const after = (hp: number) => {
+      const w = armed('gear.toll_cleaver');
+      const a = dummy(w), aim = { aimX: w.player.x + 5, aimY: w.player.y, strikeHeld: true };
+      const swings = record(w, ['playerSwing']).playerSwing as { heavy: boolean }[];
+      step(w, 1, { ...aim, strikePressed: true });
+      while (w.swing.phase !== 'gather') step(w, 1, aim);
+      a.hp = hp; a.x = w.player.x + 1.4;
+      while (!swings.some((s) => s.heavy)) step(w, 1, aim);
+      while (w.swing.phase !== 'gather') step(w, 1, aim);
+      return w.swing.gathered;
+    };
+    expect(after(1)).toBeCloseTo(0.6, 1);
+    expect(after(1e6)).toBeLessThan(0.05);
+  },
+  verdict: () => {
+    const w = armed('gear.last_verdict');
+    const a = dummy(w);
+    const plain = strike(w, a)[0].amount;
+    a.hp = a.maxHp * 0.2;
+    expect(strike(w, a)[0].amount).toBeCloseTo(plain * 1.5);
+  },
   crowdDash: () => {
     const w = armed('gear.heron_lance');
     w.ps.dashCharges = 0;
     const line = [dummy(w, 0, 1), dummy(w, 0, 2)];
     strike(w, line[0]);
-    expect(w.ps.dashRechargeTimer).toBeLessThan(0.1);
+    expect(w.ps.dashRechargeTimer).toBeLessThan(0.2);
     dummy(w, 0, 3);
     strike(w, line[0]);
     expect(w.ps.dashRechargeTimer).toBeGreaterThan(FEEL.dashRecharge * 0.34);

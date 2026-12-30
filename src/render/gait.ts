@@ -1,4 +1,5 @@
 import type { GaitSpec, Kick } from '../data/gait';
+import type { Stance } from '../data/swingPoses';
 
 /**
  * The rules of a biped's feet (docs/character-movement/PROTOTYPE_SPEC.md): a foot that carries weight stays where it
@@ -66,6 +67,9 @@ interface Step extends Foot {
   p: number;
 }
 
+/** A set body gives this much of what it otherwise would to a change of speed, and steps this much faster. */
+const BRACED = 0.35, READY = 0.6;
+
 export interface RestFoot { readonly x: number; readonly z: number; readonly yaw: number }
 
 export interface Pelvis {
@@ -87,6 +91,9 @@ export class Stepper {
   readonly pelvis: Pelvis = { x: 0, y: 0, z: 0, yaw: 0, roll: 0 };
   /** Place in the cycle: the left foot lands at 0, the right one at 0.5. */
   phase = 0;
+  /** Set while the hero fights with a weapon; how much lower it takes the hips now. */
+  guard: Stance | null = null;
+  private sink = 0;
   /** Feet put down so far. */
   steps = 0;
   /** 0 walking or standing … 1 running (the share of the run's arms and torso). */
@@ -168,8 +175,8 @@ export class Stepper {
   private spotX = 0;
   private spotZ = 0;
   /** A foot's place under a body that faces `yaw`, its width scaled. */
-  private restSpot(i: number, width: number, yaw: number): void {
-    const r = this.rest[i], c = Math.cos(yaw), s = Math.sin(yaw), rx = r.x * width, rz = r.z * width;
+  private restSpot(i: number, width: number, yaw: number, set: Stance | null = null): void {
+    const r = this.rest[i], c = Math.cos(yaw), s = Math.sin(yaw), rx = r.x * width * (set ? set.wide : 1), rz = r.z * width + (set ? (i === set.lead ? set.long : -0.75 * set.long) : 0);
     this.spotX = this.x + rx * c + rz * s;
     this.spotZ = this.z - rx * s + rz * c;
   }
@@ -189,7 +196,9 @@ export class Stepper {
     this.vx += (dx / dt - this.vx) * k;
     this.vz += (dz / dt - this.vz) * k;
     this.speed = Math.hypot(this.vx, this.vz);
-    this.swing(dt, this.vx - pvx, this.vz - pvz);
+    const give = this.guard ? BRACED : 1;
+    this.swing(dt, (this.vx - pvx) * give, (this.vz - pvz) * give);
+    this.sink += ((this.guard && !this.moving ? this.guard.sink : 0) - this.sink) * approach(16, dt);
     const was = this.moving;
     this.moving = was ? this.speed > this.spec.stop : this.speed > this.spec.start;
     this.still = this.moving ? 0 : this.still + dt;
@@ -284,7 +293,7 @@ export class Stepper {
   /** Whether a standing foot is out of its place: near enough is stricter once the feet are on their way. */
   private wants(i: number): boolean {
     const f = this.feet[i], S = this.spec.settle;
-    this.restSpot(i, 1, this.yaw);
+    this.restSpot(i, 1, this.yaw, this.guard);
     const twist = Math.abs(wrapAngle(this.yaw + this.rest[i].yaw - f.yaw));
     const off = Math.hypot(f.x - this.spotX, f.z - this.spotZ);
     return this.settling ? off > S.near || twist > 0.12 : twist > S.twist || off > 0.16;
@@ -303,8 +312,8 @@ export class Stepper {
       if (this.wants(1 - i) && Math.hypot(other.x - this.spotX, other.z - this.spotZ) > mine + 0.02) return;
       this.lift(f, 0);
     }
-    f.p = Math.min(1, f.p + dt / S.time);
-    this.restSpot(i, 1, this.yaw);
+    f.p = Math.min(1, f.p + dt / (S.time * (this.guard ? READY : 1)));
+    this.restSpot(i, 1, this.yaw, this.guard);
     // The rest of the way is covered by the same moment of landing, wherever the foot was.
     const e = f.p * f.p * (3 - 2 * f.p);
     f.x = lerp(f.fromX, this.spotX, e);
@@ -374,7 +383,7 @@ export class Stepper {
     const facing = this.yaw + P.yaw;
     P.x = this.sx + Math.cos(facing) * lateral;
     P.z = this.sz - Math.sin(facing) * lateral;
-    P.y = bob + this.dip + H.rise * this.run - Math.abs(mood) * 0.006 * calm;
+    P.y = bob + this.dip - this.sink + H.rise * this.run - Math.abs(mood) * 0.006 * calm;
     P.roll = -(over * H.roll + mood * H.roll * 0.9 * calm);
     // Now and then a look to one side.
     const n = Math.sin(t * 0.53) + Math.sin(t * 0.871 + 1.3) + Math.sin(t * 1.31 + 4);

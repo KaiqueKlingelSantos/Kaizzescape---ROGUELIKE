@@ -34,7 +34,8 @@ import { BOLT } from '../data/boltVfx';
 import { BlastView, blowColor } from './blastView';
 import { BoltView } from './boltView';
 import { StrandView } from './strandView';
-import { GEAR_MOMENTS } from '../data/gearVfx';
+import { getGear } from '../data/gear';
+import { GEAR_MOMENTS, IMPACT_MORE, RUNE_COLOR, STRIKE_IMPACTS } from '../data/gearVfx';
 import type { GearEventKind } from '../sim/gear';
 import { StrikeView } from './strikeView';
 import { FieldView } from './fieldView';
@@ -166,7 +167,7 @@ export class WorldView {
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate, (x, y) => this.level.shown(x, y));
     r.setBiomeLook(this.look);
-    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.strikes.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.strikes.mesh, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) r.scene.add(this.hearth.group);
     const mechanism = world.rooms.mechanism.state;
     if (mechanism && this.level.surface) {
@@ -371,10 +372,15 @@ export class WorldView {
       this.blow(d.x, d.y, 1.2);
       this.particles.burst(d.x, d.y, 0.8, w.run.character.accent, { count: 18, speed: 2, life: 0.35, size: 0.3, drag: 3 }, 2);
     }));
-    s.push(ev.on('playerStrike', (st) => {
+    s.push(ev.on('playerSwing', (e) => {
       this.entities.onStrike();
-      this.strikes.strike(st);
+      const it = w.run.worn.weapon;
+      this.strikes.swing(e, e.element ? inkOf(e.element) : it ? getGear(it.def).color : w.run.character.accent);
+      if (e.weapon === 'axe' && e.shape === 'ring') this.slam(e.x + Math.cos(e.angle) * e.ahead, e.y + Math.sin(e.angle) * e.ahead, e.reach, e.heavy);
     }));
+    s.push(ev.on('strikeHit', (e) => this.strikeMet(e)));
+    s.push(ev.on('blowBurst', (e) => this.blowBurst(e)));
+    s.push(ev.on('swingBroken', (e) => this.particles.ring(e.x, e.y, 0.9, 0.3, 0xc9c2d6, 8, { out: 2.6, up: 0.6, life: 0.3, size: 0.12, drag: 3 }, 1)));
     s.push(ev.on('gear', (e) => this.gearMoment(e.kind, e.x, e.y, e.value)));
     s.push(ev.on('gearTaken', (e) => { if (!e.worn) this.gearOn(e.x, e.y, e.item.rarity); }));
     s.push(ev.on('gearChanged', (e) => { const it = w.run.worn[e.slot]; if (it) this.gearOn(w.player.x, w.player.y, it.rarity); }));
@@ -817,9 +823,7 @@ export class WorldView {
     this.stage?.update(dt, w);
     this.bolts.update(dt, w);
     this.strands.update(dt);
-    this.strikes.wield(w.run.worn.weapon?.def ?? null, w.run.character.accent);
     this.strikes.update(dt, w.player.x, w.player.y);
-    this.entities.weaponAway = this.strikes.swinging;
     this.fields.update(dt, w);
     this.blasts.prepare(this.nextBlast(), dt);
     this.vfx.update(dt, w);
@@ -953,6 +957,47 @@ export class WorldView {
 
   /** A blast, as the room feels it: what lies loose moves, and the walls it reaches shed dust. */
   /** A moment of the weapon in hand or of a piece worn (data/gearVfx.ts): small, on the ground, never over a warning. */
+  /** Bits thrown where a weapon met a foe: each kind in its own way (data/gearVfx.ts). */
+  private strikeMet(e: SimEvents['strikeHit']): void {
+    if (!e.weapon) return;
+    const I = STRIKE_IMPACTS[e.weapon], P = this.particles, it = this.world.run.worn.weapon;
+    const color = e.element ? inkOf(e.element) : it ? getGear(it.def).color : 0xffffff, hdr = I.hdr > 1 ? hdrFor(color, I.hdr) : I.hdr;
+    const n = Math.max(1, Math.round(I.count * (e.heavy ? IMPACT_MORE.heavy : e.ender ? IMPACT_MORE.ender : 1) * P.density));
+    for (let i = 0; i < n; i++) {
+      const way = e.angle + (I.across ? (i & 1 ? 1 : -1) * Math.PI / 2 : 0) + (Math.random() - 0.5) * 2 * I.spread, v = I.speed * (0.5 + Math.random() * 0.7);
+      P.emit(e.x - Math.cos(e.angle) * e.body * 0.6, e.y - Math.sin(e.angle) * e.body * 0.6, 0.7 + Math.random() * 0.4, Math.cos(way) * v, Math.sin(way) * v, I.fall > 6 ? 2 + Math.random() * 2.5 : Math.random() * 0.8,
+        color, I.life * (0.7 + Math.random() * 0.6), I.size, 0.02, I.fall, 2.5, hdr, I.hdr > 1 ? undefined : SHAPE.shard);
+    }
+  }
+
+  /** The axe comes down on the ground: the floor's own dust and stone jump. */
+  private slam(x: number, y: number, reach: number, heavy: boolean): void {
+    const { dust } = doorLook(this.world.biome.id), n = heavy ? 9 : 6;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.5, d = reach * (0.25 + 0.5 * Math.random());
+      this.crumble(x + Math.cos(a) * d, y + Math.sin(a) * d, 0.25, dust, 2);
+    }
+    this.blow(x, y, reach);
+    this.feedback(heavy ? 'axeHeavy' : 'axeSlam', 0, 0);
+  }
+
+  /** What a weapon let go bursts, or a circle is written that will. */
+  private blowBurst(e: SimEvents['blowBurst']): void {
+    const w = this.world, it = w.run.worn.weapon, color = e.element ? inkOf(e.element) : it ? getGear(it.def).color : RUNE_COLOR, hdr = hdrFor(color, 1.5);
+    if (e.kind === 'written') {
+      this.fx.hexMark(e.x, e.y, e.radius, color, hdr, w.run.moves?.heavy.delay ?? 0.45, 'glyph');
+      this.particles.ring(e.x, e.y, 0.1, e.radius, color, 14, { out: -2, up: 0.5, life: 0.4, size: 0.12, drag: 0.4, tangent: 1.6 }, hdr);
+      return;
+    }
+    if (e.kind === 'wave') {
+      this.fx.shockwave(e.x, e.y, e.radius, color, false, false, false, 1.2);
+      this.slam(e.x, e.y, e.radius, true);
+      return;
+    }
+    if (!this.blasts.burst(w, e.x, e.y, e.radius, e.element)) this.fx.shockwave(e.x, e.y, e.radius, color, false, false, false, hdr);
+    if (e.kind === 'read') this.particles.ring(e.x, e.y, 0.9, 0.3, color, 7, { out: 1.6, up: 2.2, life: 0.45, size: 0.15, drag: 1.6, tangent: 1.4 }, hdr);
+  }
+
   private gearMoment(kind: GearEventKind, x: number, y: number, value: number): void {
     const look = GEAR_MOMENTS[kind], P = this.particles;
     if (look.ring) this.fx.shockwave(x, y, kind === 'released' || kind === 'riftClose' || kind === 'lastBreath' ? value : look.ring, look.color, false, false, false, look.hdr);
@@ -1037,7 +1082,7 @@ export class WorldView {
   detach(): void {
     for (const u of this.subs) u();
     this.subs.length = 0;
-    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.strikes.group, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.strikes.mesh, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
     if (this.hearth) this.r.scene.remove(this.hearth.group);
     if (this.mechanism) this.r.scene.remove(this.mechanism.group);
   }

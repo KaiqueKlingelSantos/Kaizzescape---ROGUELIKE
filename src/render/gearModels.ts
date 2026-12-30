@@ -31,6 +31,23 @@ function grip(from: number, to: number, r: number): THREE.BufferGeometry[] {
 
 type Maker = (main: SurfacePaint, glow: number) => THREE.BufferGeometry[];
 
+const knife: Maker = (m, g) => [
+  piece(put(plate(0.62, [0.045, 0.06, 0.045, 0.003], 0.035, { cols: 2 }), [0, 0.08, 0]), surface(m), g),
+  piece(put(limb([[-0.09, 0, 0], [0, -0.02, 0], [0.09, 0, 0]], [0.012, 0.025, 0.012], { sides: 4, rings: 4 }), [0, 0.07, 0]), surface(GOLD)),
+  piece(put(limb([[0, -0.15, 0], [0, 0.05, 0]], [0.026, 0.022], { sides: 6, rings: 2 }), [0, 0, 0]), surface(DARK)),
+  piece(put(blob([0.03, 0.03, 0.03], { detail: 1, lump: 0.05 }), [0, -0.16, 0]), surface(GOLD), g),
+];
+/** Two covers and two leaves of pages about a spine that runs along +y; the writing faces +z. */
+const openBook: Maker = (m, g) => [
+  ...[-1, 1].flatMap((s) => [
+    piece(put(block(0.36, 0.5, 0.035, { chamfer: 0.01, wear: 0.005, seed: s + 2 }), [s * 0.19, 0, 0.03], [0, -s * 0.28, 0]), surface(m)),
+    piece(put(block(0.32, 0.45, 0.05, { chamfer: 0.012, wear: 0 }), [s * 0.17, 0.025, 0.068], [0, -s * 0.24, 0]), surface(PAPER), 0.3),
+    ...[0.1, 0.17, 0.24, 0.31, 0.38].map((y, i) => piece(put(block(0.2 - 0.03 * ((i * 7 + s) & 3), 0.014, 0.006, { chamfer: 0, wear: 0 }), [s * 0.17, y, 0.1], [0, -s * 0.24, 0]), 0x4a3340)),
+    piece(put(block(0.07, 0.07, 0.05, { chamfer: 0.01, wear: 0 }), [s * 0.34, 0.44, 0.075], [0, -s * 0.28, 0]), surface(GOLD), g),
+  ]),
+  piece(limb([[0, -0.01, 0], [0, 0.51, 0]], [0.035, 0.035], { sides: 6, rings: 1 }), surface(m), g),
+];
+
 const WEAPONS: Record<WeaponClass, Maker> = {
   sword: (m, g) => [
     piece(put(plate(1.12, [0.075, 0.085, 0.08, 0.072, 0.05, 0.004], 0.045, { cols: 2 }), [0, 0.14, 0]), surface(m), g),
@@ -43,6 +60,15 @@ const WEAPONS: Record<WeaponClass, Maker> = {
     piece(put(limb([[-0.09, 0, 0], [0, -0.02, 0], [0.09, 0, 0]], [0.012, 0.025, 0.012], { sides: 4, rings: 4 }), [s * 0.1, 0.07, s * 0.03], [0, 0, -s * 0.2]), surface(GOLD)),
     piece(put(limb([[0, -0.17, 0], [0, 0.05, 0]], [0.026, 0.022], { sides: 6, rings: 2 }), [s * 0.1, 0.02, s * 0.03], [0, 0, -s * 0.2]), surface(DARK)),
   ]),
+  axe: (m, g) => [
+    piece(limb([[0, -0.62, 0], [0.012, 0, 0], [0, 0.78, 0]], [0.026, 0.03, 0.036], { sides: 6, rings: 6, knots: 0.06, seed: 9 }), surface(WOOD)),
+    // The blade hangs to one side of the shaft, wide at its edge; a short beak answers it on the other.
+    piece(put(plate(0.36, [0.1, 0.12, 0.19, 0.27, 0.3, 0.27], 0.07, { cols: 3 }), [0.02, 0.6, 0], [0, 0, -Math.PI / 2]), surface(m), g),
+    piece(put(plate(0.2, [0.07, 0.05, 0.004], 0.06, { cols: 2 }), [-0.02, 0.6, 0], [0, 0, Math.PI / 2]), surface(m), g),
+    piece(put(turned([[0.045, -0.13], [0.06, -0.06], [0.06, 0.06], [0.045, 0.13], [0.02, 0.2]], 7), [0, 0.6, 0]), surface(GOLD)),
+    ...grip(-0.5, -0.24, 0.032),
+    piece(put(blob([0.045, 0.04, 0.045], { detail: 1, lump: 0.05 }), [0, -0.64, 0]), surface(GOLD), g),
+  ],
   staff: (m, g) => [
     piece(limb([[0, -0.75, 0], [0.015, -0.2, 0], [-0.012, 0.3, 0], [0, 0.7, 0]], [0.026, 0.032, 0.034, 0.042], { sides: 6, rings: 10, knots: 0.12, seed: 4 }), surface(WOOD)),
     ...[-1, 1].map((s) => piece(limb([[0, 0.66, 0], [s * 0.16, 0.78, 0], [s * 0.18, 0.98, 0], [s * 0.05, 1.12, 0]], [0.036, 0.034, 0.026, 0.006], { sides: 5, rings: 8 }), surface(WOOD))),
@@ -121,9 +147,21 @@ export function gearGeometry(id: string): THREE.BufferGeometry {
   return sculpted(id, (): Pieces => ({ all: join(def.weapon ? WEAPONS[def.weapon](main, glow) : WORN[def.slot as Exclude<GearSlot, 'weapon'>](main, glow)) })).all;
 }
 
+/** The form in the hand: one knife of a pair, a book lying open; the others as they are. Held at the origin, along +y. */
+export function handGeometry(id: string): THREE.BufferGeometry {
+  const def = getGear(id);
+  if (def.weapon !== 'dagger' && def.weapon !== 'grimoire') return gearGeometry(id);
+  const main: SurfacePaint = { base: def.color, mottle: deeper(def.color, 0.45), mottleSize: 7, edge: 0.55 };
+  const glow = def.legendary ? 0.16 : 0;
+  return sculpted(`${id}/hand`, (): Pieces => ({ all: join(def.weapon === 'dagger' ? knife(main, glow) : openBook(main, glow)) })).all;
+}
+
 /** Sculpts every form while a floor loads, so no first find pays for it in the middle of play. */
 export function sculptGear(): void {
-  for (const g of GEAR) gearGeometry(g.id).dispose();
+  for (const g of GEAR) {
+    gearGeometry(g.id).dispose();
+    if (g.weapon) handGeometry(g.id).dispose();
+  }
 }
 
 export const gearMaterial = (): THREE.MeshStandardMaterial => metalMat(0.35);

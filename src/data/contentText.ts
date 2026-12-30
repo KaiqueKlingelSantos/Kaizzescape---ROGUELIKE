@@ -8,6 +8,8 @@ export interface ContentText {
   name: string;
   title?: string;
   description?: string;
+  /** Named weapons: what they change in the blows of their kind. */
+  move?: string;
 }
 
 export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
@@ -24,19 +26,22 @@ export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   // Weapons and equipment: the name, where it comes from (`title`) and its rule
   'gear.turnkey_blade': { name: 'Lâmina do Carcereiro', title: 'Cortada das grades de uma cela de onde ninguém jamais saiu.', description: 'Um inimigo abatido por golpe volta a preparar a lâmina na hora.' },
   'gear.selvage_saber': { name: 'Sabre de Ourela', title: 'A barra de um estandarte, dobrada até ganhar fio.', description: 'Um golpe preparado carrega o elemento da sua última magia.' },
-  'gear.sanguine_edge': { name: 'Lâmina Sanguínea', title: 'Foi forjada seca. Nunca mais esteve.', description: 'Os golpes curam 8% do dano que causam e causam 40% mais enquanto você está abaixo de metade da vida.' },
+  'gear.sanguine_edge': { name: 'Lâmina Sanguínea', title: 'Foi forjada seca. Nunca mais esteve.', description: 'Os golpes curam 8% do dano que causam e causam 40% mais enquanto você está abaixo de metade da vida.', move: 'O terceiro corte dá a volta inteira em torno de você.' },
   'gear.needle_pair': { name: 'Par de Agulhas', title: 'Duas agulhas do mesmo Tear. Ainda tentam se encontrar.', description: 'Um golpe crítico devolve mais 4 de mana.' },
   'gear.moth_knives': { name: 'Facas de Mariposa', title: 'Tão finas que a luz da lamparina as atravessa, e quase todo o resto também.', description: 'O primeiro golpe até 1,5 s depois de uma esquiva é sempre crítico.' },
-  'gear.threadcutters': { name: 'Os Corta-Fios', title: 'Tudo pende de alguma coisa. Estas foram feitas para achá-la.', description: 'Cada quinto acerto seguido no mesmo inimigo corta o fio dele: dano triplo e uma ferida aberta.' },
+  'gear.threadcutters': { name: 'Os Corta-Fios', title: 'Tudo pende de alguma coisa. Estas foram feitas para achá-la.', description: 'Cada quinto acerto seguido no mesmo inimigo corta o fio dele: dano triplo e uma ferida aberta.', move: 'A sequência ganha um quarto golpe: três cortes de uma vez.' },
+  'gear.woodward_axe': { name: 'Machado do Mateiro', title: 'Pediu licença a cada árvore. A última disse não.', description: 'Cada inimigo a mais sob o mesmo golpe soma 8% a ele, até 40%.' },
+  'gear.toll_cleaver': { name: 'Cutelo do Pedágio', title: 'Para quem chegava sem moeda, e para quem discutia.', description: 'Um inimigo derrubado por um golpe carregado devolve 60% da carga do próximo.' },
+  'gear.last_verdict': { name: 'O Último Veredito', title: 'Caiu uma vez sobre esta terra, e a terra nunca mais ficou plana.', description: 'Seus golpes causam 50% mais a inimigos abaixo de um quarto da vida.', move: 'Um golpe com carga completa solta uma segunda onda, mais larga.' },
   'gear.ashwood_crook': { name: 'Cajado de Freixo', title: 'Quem pastoreava se apoiou nele, numa floresta que já esqueceu as ovelhas.', description: 'Seus projéteis atravessam mais um inimigo.' },
   'gear.bellwether_staff': { name: 'Bordão do Guia', title: 'O sino dele não tem badalo. Mesmo assim as coisas se viram para ele.', description: 'Seus projéteis ricocheteiam mais uma vez nas paredes.' },
-  'gear.void_catalyst': { name: 'Catalisador do Vazio', title: 'Um buraco com cabo. Segure pelo cabo.', description: 'Cada quarta magia causa 40% mais e arrasta os inimigos para onde você mira.' },
+  'gear.void_catalyst': { name: 'Catalisador do Vazio', title: 'Um buraco com cabo. Segure pelo cabo.', description: 'Cada quarta magia causa 40% mais e arrasta os inimigos para onde você mira.', move: 'O orbe carregado é lento e puxa os inimigos por onde passa.' },
   'gear.copyist_ledger': { name: 'Livro-Caixa do Copista', title: 'Todas as dívidas do escritório, pagas em tinta.', description: 'A primeira magia depois que o Tear recarrega custa metade da mana.' },
   'gear.marginalia': { name: 'Marginália', title: 'O livro se perdeu. As margens eram a parte interessante.', description: 'Suas reações elementais causam 15% mais dano.' },
-  'gear.storm_codex': { name: 'Grimório da Tempestade', title: 'Abra dentro de casa e conte os segundos.', description: 'Cada terceira magia chama um raio sobre os três inimigos mais próximos.' },
+  'gear.storm_codex': { name: 'Grimório da Tempestade', title: 'Abra dentro de casa e conte os segundos.', description: 'Cada terceira magia chama um raio sobre os três inimigos mais próximos.', move: 'O círculo que você escreve chama raios sobre quem estiver nele.' },
   'gear.toll_pike': { name: 'Pique do Pedágio', title: 'Barrou uma ponte até a própria ponte desistir.', description: 'Seu golpe alcança 0,6 m a mais.' },
   'gear.heron_lance': { name: 'Lança da Garça', title: 'Espera, numa perna só, pelo momento certo.', description: 'Um golpe que acerta três inimigos ou mais devolve um terço de uma esquiva.' },
-  'gear.looms_needle': { name: 'A Agulha do Tear', title: 'O primeiro furo do mundo foi feito com ela, de propósito.', description: 'Um inimigo atingido pela ponta fica preso no lugar. Cada inimigo, uma vez a cada 4 s.' },
+  'gear.looms_needle': { name: 'A Agulha do Tear', title: 'O primeiro furo do mundo foi feito com ela, de propósito.', description: 'Um inimigo atingido pela ponta fica preso no lugar. Cada inimigo, uma vez a cada 4 s.', move: 'A estocada carregada alcança 7,5 m e atravessa todos no caminho.' },
   'gear.vigil_hood': { name: 'Capuz da Vigília', title: 'Mandaram quem o usava ficar de vigia. Não se sabe até quando.', description: 'Abaixo de um quarto da sua mana, ela volta 50% mais rápido.' },
   'gear.iron_brow': { name: 'Fronte de Ferro', title: 'A viseira de um carcereiro, com os olhos limados para ver mais.', description: '+25% de chance de crítico contra inimigos com a vida cheia.' },
   'gear.archivists_eye': { name: 'Olho do Arquivista', title: 'Lê tudo o que você olha. E tem opiniões.', description: 'Um acerto crítico de magia adianta a próxima em 0,08 s, até cinco vezes por segundo.' },

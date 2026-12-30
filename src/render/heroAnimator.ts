@@ -5,6 +5,7 @@ import {
 import type { GaitSpec, HoverSpec } from '../data/gait';
 import { HeroHover } from './heroHover';
 import { HeroLegs } from './heroLegs';
+import type { HeroWeapon } from './heroWeapon';
 import { setBlink, setFaceShape, type HeroRig } from './heroAssets';
 
 /**
@@ -180,6 +181,8 @@ export interface HeroAnimState {
   /** Frozen heroes stop in place, like the procedural layer. */
   frozen: boolean;
   reduceFlashing: boolean;
+  /** Which way the weapon's blow goes (rotation about up); the body's own when left out. */
+  facing?: number;
 }
 
 const LENGTH = new Map(HERO_CLIPS.map((c) => [c.name, c.length]));
@@ -240,6 +243,8 @@ export class HeroAnimator {
   private readonly flourish: IntervalClock | null;
   /** The legs that follow the floor or hang in the air, or null while the clips have them. */
   readonly legs: HeroLegs | HeroHover | null;
+  /** The weapon in the hands (render/heroWeapon.ts), for the hero who fights. */
+  weapon: HeroWeapon | null = null;
   /** Share of the base layer per clip while the legs follow the floor (then idle and run are one mix by speed). */
   private readonly shares: Array<{ readonly clip: HeroBaseClip; readonly action: THREE.AnimationAction; share: number }> = [];
   /** Bound once: the face reads which overlays play without allocating a closure per frame. */
@@ -286,6 +291,10 @@ export class HeroAnimator {
 
   /** Starts an overlay on the next update (the event's frame): cast, strike or hit. */
   trigger(overlay: HeroOverlay): void {
+    if (overlay === 'strike' && this.weapon?.armed) {
+      this.legs?.kick(overlay); // the arms are on the weapon
+      return;
+    }
     const o = this.overlays.get(overlay);
     if (o) o.pending = true;
     if (this.legs && o) this.legs.kick(overlay);
@@ -327,6 +336,7 @@ export class HeroAnimator {
     const own = this.current === 'idle' || this.current === 'run';
     const rate = this.current === 'run' && !this.legs ? runRate(s.speed) : 1;
     if (this.legs) {
+      this.legs.guard(this.weapon?.stance ?? null);
       this.legs.step(step, own);
       this.shareBase(step, own);
     } else this.bases.get(this.current)?.setEffectiveTimeScale(rate);
@@ -358,9 +368,11 @@ export class HeroAnimator {
         o.t = -1;
       }
     }
+    this.weapon?.restore();
     this.legs?.restore();
     this.mixer.update(step);
     this.legs?.apply(own);
+    this.weapon?.apply(s.facing ?? this.rig.root.rotation.y, own);
 
     const length = LENGTH.get(this.current) ?? 1;
     if (this.oneShot && this.baseTime >= length && !A.holds.includes(this.oneShot)) this.oneShot = null;
@@ -440,6 +452,7 @@ export class HeroAnimator {
 
   /** Stops every action and releases the mixer's bindings for this instance (the clips stay shared). */
   dispose(): void {
+    this.weapon?.dispose();
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.rig.body);
   }

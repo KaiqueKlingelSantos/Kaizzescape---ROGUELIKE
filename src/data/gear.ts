@@ -1,4 +1,5 @@
 import type { ElementId } from './elements';
+import type { MoveChanges } from './movesets';
 import type { StatKey, StatModifier } from './relics';
 import type { Rarity } from './sigils';
 
@@ -10,32 +11,22 @@ import type { Rarity } from './sigils';
 export type GearSlot = 'weapon' | 'head' | 'body' | 'hands' | 'feet' | 'neck' | 'ring';
 export const GEAR_SLOTS: readonly GearSlot[] = ['weapon', 'head', 'body', 'hands', 'feet', 'neck', 'ring'];
 
-export type WeaponClass = 'sword' | 'dagger' | 'staff' | 'grimoire' | 'spear';
-export const WEAPON_CLASSES: readonly WeaponClass[] = ['sword', 'dagger', 'staff', 'grimoire', 'spear'];
+export type WeaponClass = 'sword' | 'dagger' | 'axe' | 'staff' | 'grimoire' | 'spear';
+export const WEAPON_CLASSES: readonly WeaponClass[] = ['sword', 'dagger', 'axe', 'spear', 'staff', 'grimoire'];
 
-/** How the Weave strike goes with a weapon in hand. Damage multiplies the hero's own strike damage. */
+/** A strike in numbers: the bare hand's, or what a weapon's sequence comes to (`sim/gearItems.ts` strikeOf). */
 export interface StrikeForm {
+  /** Share of the hero's strike damage, per blow. */
   damage: number;
   /** Seconds between two strikes. */
   cooldown: number;
   reach: number;
-  /** Width of the arc (degrees); a lance strikes along a line instead, `width` m to each side. */
   arcDeg: number;
-  width: number;
   knockback: number;
   /** Mana given back per foe struck. */
   mana: number;
   crit: number;
 }
-
-/** The five ways to strike. Without a weapon the hero strikes as in `FEEL` (balance.ts). */
-export const WEAPON_FORMS: Readonly<Record<WeaponClass, StrikeForm>> = {
-  sword: { damage: 1.25, cooldown: 0.38, reach: 2.5, arcDeg: 130, width: 0, knockback: 7, mana: 5, crit: 0 },
-  dagger: { damage: 0.62, cooldown: 0.2, reach: 1.9, arcDeg: 100, width: 0, knockback: 2, mana: 3, crit: 0.1 },
-  staff: { damage: 0.8, cooldown: 0.5, reach: 2.6, arcDeg: 100, width: 0, knockback: 12, mana: 6, crit: 0 },
-  grimoire: { damage: 0.5, cooldown: 0.42, reach: 3, arcDeg: 60, width: 0, knockback: 1, mana: 8, crit: 0 },
-  spear: { damage: 1.15, cooldown: 0.48, reach: 3.8, arcDeg: 0, width: 0.55, knockback: 4, mana: 4, crit: 0 },
-};
 
 /** The rule each kind of weapon plays by, whatever the piece. */
 export const WEAPON_RULES = {
@@ -43,8 +34,10 @@ export const WEAPON_RULES = {
   sword: { window: 2, bonus: 0.5 },
   /** Daggers: hits in a row on one foe, at most `window` s apart, each add critical chance to the next. */
   dagger: { window: 1.5, crit: 0.05, max: 5 },
-  /** Staff: a strike that lands makes the next cast within `window` s this much stronger. */
-  staff: { window: 3, bonus: 0.15 },
+  /** Axe: a foe already off its balance, frozen, stunned or rooted takes this much more. */
+  axe: { bonus: 0.25 },
+  /** Staff: a blow that lands makes the next cast within `window` s this much stronger; its blows carry the element of a cast of the last `channel` s. */
+  staff: { window: 3, bonus: 0.15, channel: 4 },
   /** Grimoire: an elemental reaction gives mana back, at most once per `pause` s. */
   grimoire: { mana: 5, pause: 0.5 },
   /** Spear: foes farther than `from` of its reach take this much more. */
@@ -82,6 +75,12 @@ export interface Virtues {
   strikeReach: number;
   /** Part of a dash given back by a strike that hits three foes or more. */
   crowdDash: number;
+  /** Each further foe under the same blow adds this much to it, up to five. */
+  gather: number;
+  /** A foe felled by a gathered blow gives back this part of the charge of the next. */
+  heavyRush: number;
+  /** Extra strike damage against foes low on health. */
+  verdict: number;
   /** Seconds a foe struck by the spear's tip is rooted. */
   pin: number;
   /** Faster mana while below a quarter of it. */
@@ -123,7 +122,7 @@ export interface Virtues {
 
 export const NO_VIRTUES: Readonly<Virtues> = {
   killReadies: 0, readiedElement: 0, strikeSteal: 0, strikeWounded: 0, critMana: 0, dashCrit: 0, cutThread: 0, shotPierce: 0, shotBounce: 0,
-  voidCast: 0, firstCastCut: 0, reactionDamage: 0, stormCast: 0, strikeReach: 0, crowdDash: 0, pin: 0, lowManaRegen: 0, openerCrit: 0, critHaste: 0,
+  voidCast: 0, firstCastCut: 0, reactionDamage: 0, stormCast: 0, strikeReach: 0, crowdDash: 0, gather: 0, heavyRush: 0, verdict: 0, pin: 0, lowManaRegen: 0, openerCrit: 0, critHaste: 0,
   braced: 0, fullMana: 0, storeHurt: 0, strikeWinds: 0, bigFoe: 0, rhythm: 0, killSpeed: 0, steady: 0, dashRift: 0, clearHeal: 0, emptyMana: 0,
   lastBreath: 0, killMana: 0, duel: 0, converge: 0,
 };
@@ -137,7 +136,12 @@ export const VIRTUE_RULES = {
   stormEvery: 3,
   stormFoes: 3,
   stormRange: 8,
+  /** Part of a circle's damage its lightning adds. */
+  stormShare: 0.4,
   crowd: 3,
+  gatherMax: 5,
+  /** What counts as low on health for the Verdict. */
+  verdictBelow: 0.25,
   pinPause: 4,
   lowMana: 0.25,
   fullMana: 0.8,
@@ -168,6 +172,10 @@ export interface GearDef {
   slot: GearSlot;
   /** Weapons only: how it strikes. */
   weapon?: WeaponClass;
+  /** Weapons only: what it changes in the blows of its kind. */
+  moves?: MoveChanges;
+  /** That change in words. */
+  moveText?: string;
   /** A line about where it comes from. */
   lore: string;
   /** What it is for, before its rarity: `mul` values are bonuses (0.1 = +10 %). */
@@ -192,36 +200,43 @@ export const GEAR: readonly GearDef[] = [
     main: [pct('strikeMul', 0.14)], toll: [pct('moveSpeed', -0.02)], virtue: { killReadies: 1 }, virtueText: 'A foe felled by a strike readies the blade again at once.' },
   { id: 'gear.selvage_saber', name: 'Selvage Saber', slot: 'weapon', weapon: 'sword', color: 0x8fb8c9, lore: 'The hem of a banner, folded until it held an edge.',
     main: [pct('strikeMul', 0.07), pct('spellMul', 0.05)], toll: [add('maxHp', -5)], virtue: { readiedElement: 1 }, virtueText: 'A readied strike carries the element of your last cast.' },
-  { id: 'gear.sanguine_edge', name: 'Sanguine Edge', slot: 'weapon', weapon: 'sword', legendary: true, color: 0xb8304a, lore: 'It was forged dry. It has never been dry since.',
-    main: [pct('strikeMul', 0.25)], toll: [add('maxHp', -20)], virtue: { strikeSteal: 0.08, strikeWounded: 0.4 }, virtueText: 'Strikes heal you for 8% of their damage, and deal 40% more while you are below half health.' },
+  { id: 'gear.sanguine_edge', name: 'Sanguine Edge', slot: 'weapon', weapon: 'sword', legendary: true, moves: { combo: { 2: { shape: 'ring', side: 1, arcDeg: 360, damage: 1.7, active: 0.16, reach: 2.6, lunge: 0 } } }, color: 0xb8304a, lore: 'It was forged dry. It has never been dry since.',
+    main: [pct('strikeMul', 0.25)], toll: [add('maxHp', -20)], virtue: { strikeSteal: 0.08, strikeWounded: 0.4 }, moveText: 'The third cut goes all the way round you.', virtueText: 'Strikes heal you for 8% of their damage, and deal 40% more while you are below half health.' },
   // ---- Daggers
   { id: 'gear.needle_pair', name: 'Needle Pair', slot: 'weapon', weapon: 'dagger', color: 0xd9d2bf, lore: 'Two needles of the same Loom. They still try to meet.',
     main: [add('critChance', 0.04)], toll: [add('defense', -4)], virtue: { critMana: 4 }, virtueText: 'A critical strike gives back 4 more mana.' },
   { id: 'gear.moth_knives', name: 'Moth Knives', slot: 'weapon', weapon: 'dagger', color: 0xb09a78, lore: 'So thin that lamplight goes through them, and so does nearly everything else.',
     main: [pct('strikeSpeed', 0.08)], toll: [add('maxHp', -6)], virtue: { dashCrit: 1.5 }, virtueText: 'The first strike within 1.5 s of a dash is always critical.' },
-  { id: 'gear.threadcutters', name: 'The Threadcutters', slot: 'weapon', weapon: 'dagger', legendary: true, color: 0x7fd6cf, lore: 'Everything hangs by something. These were made to find it.',
-    main: [pct('strikeSpeed', 0.12), add('critChance', 0.05)], toll: [pct('spellMul', -0.1)], virtue: { cutThread: 3 }, virtueText: 'Every fifth hit in a row on one foe cuts its thread: triple damage and an open wound.' },
+  { id: 'gear.threadcutters', name: 'The Threadcutters', slot: 'weapon', weapon: 'dagger', legendary: true, moves: { combo: { 2: { ender: false }, 3: { hits: 3, damage: 0.45, active: 0.18, recover: 0.2, lunge: 0.6, ender: true } } }, color: 0x7fd6cf, lore: 'Everything hangs by something. These were made to find it.',
+    main: [pct('strikeSpeed', 0.12), add('critChance', 0.05)], toll: [pct('spellMul', -0.1)], virtue: { cutThread: 3 }, moveText: 'The sequence has a fourth blow: three cuts at once.', virtueText: 'Every fifth hit in a row on one foe cuts its thread: triple damage and an open wound.' },
+  // ---- Axes
+  { id: 'gear.woodward_axe', name: "Woodward's Axe", slot: 'weapon', weapon: 'axe', color: 0x8c7a5e, lore: 'It asked every tree for leave. The last one said no.',
+    main: [pct('strikeMul', 0.12)], toll: [pct('moveSpeed', -0.03)], virtue: { gather: 0.08 }, virtueText: 'Each further foe under the same blow adds 8% to it, up to 40%.' },
+  { id: 'gear.toll_cleaver', name: 'Tollhouse Cleaver', slot: 'weapon', weapon: 'axe', color: 0x9b6f55, lore: 'For those who came without coin, and those who argued.',
+    main: [add('maxHp', 12), pct('strikeMul', 0.06)], toll: [pct('strikeSpeed', -0.04)], virtue: { heavyRush: 0.6 }, virtueText: 'A foe felled by a gathered blow gives back 60% of the charge of the next one.' },
+  { id: 'gear.last_verdict', name: 'The Last Verdict', slot: 'weapon', weapon: 'axe', legendary: true, moves: { heavy: { wave: { delay: 0.28, reach: 4.8, damage: 0.45 } } }, color: 0xc9843c, lore: 'It fell once on this land, and the land has not been level since.',
+    main: [pct('strikeMul', 0.22), add('maxHp', 10)], toll: [pct('strikeSpeed', -0.08)], virtue: { verdict: 0.5 }, moveText: 'A fully gathered blow sends out a second, wider wave.', virtueText: 'Your strikes deal 50% more to foes below a quarter of their health.' },
   // ---- Staves
   { id: 'gear.ashwood_crook', name: 'Ashwood Crook', slot: 'weapon', weapon: 'staff', color: 0xa07a52, lore: 'A shepherd leaned on it in a forest that has forgotten sheep.',
     main: [pct('spellMul', 0.08)], toll: [pct('strikeSpeed', -0.04)], virtue: { shotPierce: 1 }, virtueText: 'Your projectiles pass through one more foe.' },
   { id: 'gear.bellwether_staff', name: 'Bellwether Staff', slot: 'weapon', weapon: 'staff', color: 0xb7924f, lore: 'Its bell has no tongue. Things turn toward it all the same.',
     main: [pct('potencyMul', 0.12)], toll: [add('maxMana', -8)], virtue: { shotBounce: 1 }, virtueText: 'Your projectiles bounce once more off walls.' },
-  { id: 'gear.void_catalyst', name: 'Void Catalyst', slot: 'weapon', weapon: 'staff', legendary: true, color: 0x7a5fd0, lore: 'A hole with a handle. Hold it by the handle.',
-    main: [pct('spellMul', 0.12), add('maxMana', 15)], toll: [pct('manaRegen', -0.12)], virtue: { voidCast: 0.4 }, virtueText: 'Every fourth cast deals 40% more and drags foes toward where you aim.' },
+  { id: 'gear.void_catalyst', name: 'Void Catalyst', slot: 'weapon', weapon: 'staff', legendary: true, moves: { heavy: { shot: { pull: 3.2, speed: 6.5, life: 1.35 } } }, color: 0x7a5fd0, lore: 'A hole with a handle. Hold it by the handle.',
+    main: [pct('spellMul', 0.12), add('maxMana', 15)], toll: [pct('manaRegen', -0.12)], virtue: { voidCast: 0.4 }, moveText: 'The gathered orb is slow and draws foes in as it goes.', virtueText: 'Every fourth cast deals 40% more and drags foes toward where you aim.' },
   // ---- Grimoires
   { id: 'gear.copyist_ledger', name: "Copyist's Ledger", slot: 'weapon', weapon: 'grimoire', color: 0x9c7b56, lore: 'Every debt of the scriptorium, paid in ink.',
     main: [pct('manaRegen', 0.12)], toll: [pct('strikeMul', -0.06)], virtue: { firstCastCut: 0.5 }, virtueText: 'The first cast after the Loom recharges costs half its mana.' },
   { id: 'gear.marginalia', name: 'Marginalia', slot: 'weapon', weapon: 'grimoire', color: 0x7f9a6a, lore: 'The book is lost. Its margins turned out to be the interesting part.',
     main: [pct('manaCostMul', -0.06)], toll: [add('maxHp', -5)], virtue: { reactionDamage: 0.15 }, virtueText: 'Your elemental reactions deal 15% more damage.' },
-  { id: 'gear.storm_codex', name: 'Storm Codex', slot: 'weapon', weapon: 'grimoire', legendary: true, color: 0xd9c25a, lore: 'Open it indoors and count the seconds.',
-    main: [pct('manaRegen', 0.15), pct('manaCostMul', -0.06)], toll: [add('maxHp', -15)], virtue: { stormCast: 14 }, virtueText: 'Every third cast calls lightning on the three nearest foes.' },
+  { id: 'gear.storm_codex', name: 'Storm Codex', slot: 'weapon', weapon: 'grimoire', legendary: true, moves: { heavy: { storm: true, reach: 2.6 } }, color: 0xd9c25a, lore: 'Open it indoors and count the seconds.',
+    main: [pct('manaRegen', 0.15), pct('manaCostMul', -0.06)], toll: [add('maxHp', -15)], virtue: { stormCast: 14 }, moveText: 'The circle you write calls lightning down on whoever stands in it.', virtueText: 'Every third cast calls lightning on the three nearest foes.' },
   // ---- Spears
   { id: 'gear.toll_pike', name: 'Toll Pike', slot: 'weapon', weapon: 'spear', color: 0x9aa7ae, lore: 'Lowered across a bridge until the bridge itself gave up.',
     main: [pct('strikeMul', 0.12)], toll: [pct('strikeSpeed', -0.04)], virtue: { strikeReach: 0.6 }, virtueText: 'Your strike reaches 0.6 m farther.' },
   { id: 'gear.heron_lance', name: 'Heron Lance', slot: 'weapon', weapon: 'spear', color: 0xa9c0c6, lore: 'It waits, on one leg, for the right moment.',
     main: [pct('moveSpeed', 0.05)], toll: [add('defense', -4)], virtue: { crowdDash: 0.34 }, virtueText: 'A strike that hits three foes or more gives back a third of a dash.' },
-  { id: 'gear.looms_needle', name: "The Loom's Needle", slot: 'weapon', weapon: 'spear', legendary: true, color: 0x7fd8e8, lore: 'The first hole in the world was made with this, on purpose.',
-    main: [pct('strikeMul', 0.2), add('critChance', 0.04)], toll: [pct('moveSpeed', -0.05)], virtue: { pin: 0.9 }, virtueText: "A foe struck by the tip is pinned in place. Each foe, once every 4 s." },
+  { id: 'gear.looms_needle', name: "The Loom's Needle", slot: 'weapon', weapon: 'spear', legendary: true, moves: { heavy: { reach: 7.5, width: 0.75 } }, color: 0x7fd8e8, lore: 'The first hole in the world was made with this, on purpose.',
+    main: [pct('strikeMul', 0.2), add('critChance', 0.04)], toll: [pct('moveSpeed', -0.05)], virtue: { pin: 0.9 }, moveText: 'The gathered thrust reaches 7.5 m, through everyone in its way.', virtueText: "A foe struck by the tip is pinned in place. Each foe, once every 4 s." },
 
   // ---- Head
   { id: 'gear.vigil_hood', name: 'Hood of the Vigil', slot: 'head', color: 0x6f86a8, lore: 'Whoever wore it was told to stay awake. It is not known until when.',

@@ -148,6 +148,36 @@ describe('Stepper', () => {
     }
   });
 
+  it('takes a stance to fight: one foot forward, the hips lower, one step at a time, and gives it up after', () => {
+    const s = new Stepper(spec, REST, 1);
+    const run = (seconds: number) => { for (let i = 0; i < seconds * 60; i++) { s.update(1 / 60, 0, 0, 0); expect(s.feet[0].planted || s.feet[1].planted).toBe(true); } };
+    s.place(0, 0, 0);
+    run(0.5);
+    const high = s.pelvis.y;
+    s.guard = { lead: 0, long: 0.2, wide: 1.4, sink: 0.05 };
+    run(0.3);
+    expect(s.feet[0].z).toBeCloseTo(REST[0].z + 0.2, 2);
+    expect(s.feet[1].z).toBeLessThan(REST[1].z - 0.1);
+    expect(s.feet[0].x).toBeCloseTo(REST[0].x * 1.4, 2);
+    expect(s.pelvis.y).toBeLessThan(high - 0.04);
+    s.guard = null;
+    run(0.6);
+    s.feet.forEach((f, i) => expect(Math.hypot(f.x - REST[i].x, f.z - REST[i].z)).toBeLessThan(spec.settle.near + 0.01));
+    expect(s.pelvis.y).toBeGreaterThan(high - 0.015);
+  });
+
+  it('a hero set to fight stops from a lunge over their feet', () => {
+    const past = (guard: boolean) => {
+      const s = new Stepper(spec, REST, 1);
+      s.place(0, 0, 0);
+      if (guard) s.guard = { lead: 0, long: 0.2, wide: 1.4, sink: 0.05 };
+      let z = 0, most = 0;
+      for (let i = 0; i < 40; i++) { if (i < 7) z += 11 / 60; s.update(1 / 60, 0, z, 0); most = Math.max(most, Math.abs(s.pelvis.z)); }
+      return most;
+    };
+    expect(past(true)).toBeLessThan(past(false) * 0.6);
+  });
+
   it('starts over under the body after a teleport, and stops with the clock', () => {
     const s = walk([{ seconds: 1, vx: 0, vz: 6.4, yaw: 0 }], 60);
     s.update(1 / 60, 50, 50, 1);

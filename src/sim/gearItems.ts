@@ -1,9 +1,11 @@
 import type { Rng } from '../core/rng';
 import { FEEL } from '../data/balance';
 import {
-  AFFIX_BY_ID, AFFIXES, GEAR, GEAR_ECONOMY, GEAR_LOOT, GEAR_SLOTS, getGear, NO_VIRTUES, RARITY_POWER, WEAPON_FORMS, WEAPON_WEIGHT,
+  AFFIX_BY_ID, AFFIXES, GEAR, GEAR_ECONOMY, GEAR_LOOT, GEAR_SLOTS, getGear, NO_VIRTUES, RARITY_POWER, WEAPON_WEIGHT,
   type GearSlot, type GearSource, type StrikeForm, type Virtues,
 } from '../data/gear';
+import type { ElementId } from '../data/elements';
+import { comboRate, comboTime, movesetOf, type Blow, type Moveset } from '../data/movesets';
 import type { StatModifier } from '../data/relics';
 import { RARITIES, type Rarity } from '../data/sigils';
 
@@ -66,14 +68,36 @@ export function virtuesOf(items: readonly GearItem[]): Virtues {
 
 /** The strike of a hero with empty hands. */
 export const BARE_STRIKE: Readonly<StrikeForm> = {
-  damage: 1, cooldown: FEEL.strikeCooldown, reach: FEEL.strikeReach, arcDeg: FEEL.strikeArcDeg, width: 0,
+  damage: 1, cooldown: FEEL.strikeCooldown, reach: FEEL.strikeReach, arcDeg: FEEL.strikeArcDeg,
   knockback: FEEL.strikeKnockback, mana: FEEL.strikeManaPerHit, crit: 0,
 };
 
+/** The element rolled into a weapon (the stronger, had it two). */
+export function elementOf(it: GearItem | null | undefined): ElementId | null {
+  let best: ElementId | null = null, most = 0;
+  for (const { affix, q } of it?.rolls ?? []) {
+    const { stat } = AFFIX_BY_ID.get(affix)!;
+    if (stat.startsWith('element.') && q >= most) { best = stat.slice(8) as ElementId; most = q; }
+  }
+  return best;
+}
+
+/** The blows of the weapon in hand, with what its rule adds to their reach; null for bare hands. */
+export function movesOf(worn: WornGear, virtues: Virtues): Moveset | null {
+  const def = worn.weapon && getGear(worn.weapon.def);
+  if (!def?.weapon) return null;
+  const set = movesetOf(def.weapon, def.moves);
+  if (virtues.strikeReach === 0) return set;
+  const longer = (b: Blow): Blow => (b.shape === 'arc' || b.shape === 'line' || b.shape === 'ring' ? { ...b, reach: b.reach + virtues.strikeReach } : b);
+  return { ...set, combo: set.combo.map(longer), heavy: longer(set.heavy) };
+}
+
+/** What the strikes come to, for screens and for comparing: a sequence's damage, pace and reach per blow. */
 export function strikeOf(worn: WornGear, virtues: Virtues): StrikeForm {
-  const kind = worn.weapon && getGear(worn.weapon.def).weapon;
-  const form = kind ? WEAPON_FORMS[kind] : BARE_STRIKE;
-  return { ...form, reach: form.reach + virtues.strikeReach };
+  const set = movesOf(worn, virtues);
+  if (!set) return { ...BARE_STRIKE, reach: BARE_STRIKE.reach + virtues.strikeReach };
+  const n = set.combo.length, time = comboTime(set), [first] = set.combo;
+  return { ...BARE_STRIKE, damage: (comboRate(set) * time) / n, cooldown: time / n, reach: Math.max(...set.combo.map((b) => b.reach)), mana: first.mana, crit: first.crit, knockback: first.knockback };
 }
 
 // ---------------------------------------------------------------- finding

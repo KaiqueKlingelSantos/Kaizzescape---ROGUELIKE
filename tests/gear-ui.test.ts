@@ -4,7 +4,7 @@ import { CONTENT_PT } from '../src/data/contentText';
 import { GEAR, getGear } from '../src/data/gear';
 import { finalStats, strikeNumbers, type Build } from '../src/sim/attributes';
 import { strikeOf, virtuesOf, itemsIn, type GearItem, type WornGear } from '../src/sim/gearItems';
-import { compareGear, gearName, lineText, partText, sheetRows, STAT_VIEW, statValue } from '../src/ui/gearText';
+import { compareGear, gearMove, gearName, lineText, partText, sheetRows, STAT_VIEW, statValue } from '../src/ui/gearText';
 import { setLanguage } from '../src/ui/i18n';
 
 const piece = (def: string, o: Partial<GearItem> = {}): GearItem => ({ uid: def, def, rarity: getGear(def).legendary ? 'legendary' : 'rare', temper: 0, rolls: [], ...o });
@@ -51,6 +51,29 @@ describe('comparing a piece with what is worn', () => {
     // The same piece, better rolled, changes no rule.
     const same = compareGear(build(worn), piece('gear.void_treads', { uid: 'b' }));
     expect([same.gained, same.lost]).toEqual([[], []]);
+  });
+});
+
+describe('what a named weapon does with its blows', () => {
+  it('every weapon that changes its moves says so in both languages, and no other does', () => {
+    for (const g of GEAR) {
+      expect(Boolean(g.moveText), g.id).toBe(Boolean(g.moves));
+      expect(Boolean(CONTENT_PT[g.id]?.move), g.id).toBe(Boolean(g.moves));
+      if (!g.moves) continue;
+      expect(gearMove(g.id)).toBe(g.moveText);
+      setLanguage('pt');
+      expect(gearMove(g.id)).toBe(CONTENT_PT[g.id].move);
+      setLanguage('en');
+    }
+    expect(GEAR.filter((g) => g.legendary && g.weapon).every((g) => g.moves)).toBe(true);
+  });
+
+  it('the comparison counts it among what comes and goes', () => {
+    const axe = piece('gear.last_verdict'), sword = piece('gear.sanguine_edge');
+    const cmp = compareGear(build({ weapon: sword }), axe);
+    expect(cmp.gained).toContain(gearMove('gear.last_verdict'));
+    expect(cmp.lost).toContain(gearMove('gear.sanguine_edge'));
+    expect(compareGear(build({ weapon: axe }), piece('gear.last_verdict', { uid: 'other' })).gained).toEqual([]);
   });
 });
 

@@ -1,23 +1,23 @@
-import { applyDamage, applyStatus, canAct, controlScale, inflictStatus, isImmune, makePacket } from '../combat/damage';
+import { applyDamage, applyStatus, canAct, controlScale, hasStatus, inflictStatus, isImmune, makePacket } from '../combat/damage';
 import { length } from '../core/math';
 import { QueryBuffer } from '../core/spatialHash';
 import { FEEL } from '../data/balance';
 import type { ElementId } from '../data/elements';
 import { getGear, VIRTUE_RULES as R, WEAPON_RULES as W, type Virtues, type WeaponClass } from '../data/gear';
+import { BARE_BLOW, type Blow } from '../data/movesets';
 import type { CompiledCast } from '../magic/compiler';
-import { hasLineOfSight } from './motion';
 import { hitPropsArc } from './props';
 import { placementPoint } from './spells';
 import { DMG_DOT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC, TEAM_ENEMY, TEAM_PLAYER, type Actor, type DamagePacket } from './types';
+import type { Strength } from './swing';
 import type { World } from './world';
 
 /** Moments of a weapon or a piece worth showing (`value` is a count, amount or radius, per kind). */
 export type GearEventKind =
-  | 'readied' | 'released' | 'focused' | 'cut' | 'pinned' | 'riftOpen' | 'riftClose' | 'voidCast' | 'storm' | 'lastBreath' | 'tide' | 'converged' | 'reactionMana';
+  | 'readied' | 'released' | 'focused' | 'cut' | 'pinned' | 'riftOpen' | 'riftClose' | 'voidCast' | 'storm' | 'lastBreath' | 'tide' | 'converged' | 'reactionMana' | 'gathered';
 
-/** Foes near the hero, and foes under a strike (reused: no allocation per tick). */
+/** Foes near the hero (reused: no allocation per tick). */
 const near = new QueryBuffer<Actor>();
-const struck: Actor[] = [];
 const spot = { x: 0, y: 0 };
 
 /**
@@ -50,11 +50,13 @@ export class GearRules {
   /** The Loom has just recharged: the next cast is the first. */
   private fresh = false;
   private lastElement: ElementId | null = null;
+  /** Staff: seconds its blows still carry the element of the last cast. */
+  private channel = 0;
   private breathSpent = false;
   /** One foe near the hero (Duelist's Band). */
   private duelling = false;
-  /** The damage being dealt right now is the strike's own. */
-  private striking = false;
+  /** The blow whose damage is being dealt right now. */
+  private striking: Strength | null = null;
   /** Foes the tip has pinned, and when each may be pinned again. */
   private readonly pins = new Map<number, number>();
 
@@ -83,6 +85,7 @@ export class GearRules {
     const { v, world: w } = this;
     this.readied -= dt;
     this.focus -= dt;
+    this.channel -= dt;
     this.braced -= dt;
     this.dashEdge -= dt;
     this.haste -= dt;
@@ -126,89 +129,115 @@ export class GearRules {
   }
 
   // ---------------------------------------------------------------- the strike
-  /** One swing: everyone the weapon's shape covers. Returns how many were struck. */
-  strike(): number {
-    const { v, world: w } = this;
+  /** The strike of bare hands: everyone in the arc, at once. */
+  bareStrike(): void {
+    const { world: w } = this;
     const { player: p, ps, stats } = w;
     const form = w.run.strike;
-    const kind = this.weapon;
     ps.strikeCooldown = form.cooldown / stats.strikeSpeed / this.tempo();
-    this.aim();
-
-    const ready = kind === 'sword' && this.readied > 0;
-    const edge = this.dashEdge > 0;
-    let mul = stats.strikeDamage * form.damage * stats.damageMul * stats.strikeMul;
-    if (ready) mul *= 1 + W.sword.bonus;
-    if (v.strikeWounded > 0 && p.hp < p.maxHp * 0.5) mul *= 1 + v.strikeWounded;
-    const elements: ElementId[] = ready && v.readiedElement > 0 && this.lastElement ? [this.lastElement] : [];
-    const chance = edge ? 1 : stats.critChance + form.crit;
-
-    let hits = 0;
-    let mana = 0;
-    this.striking = true;
-    this.readied = ready ? 0 : this.readied;
-    for (const e of struck) {
-      if (!e.alive) continue;
-      const immune = isImmune(w, e); // read first: the hit itself can start a phase change
-      const tip = kind === 'spear' && length(e.x - p.x, e.y - p.y) > form.reach * W.spear.from;
-      const same = this.streakOn === e.id;
-      const cut = v.cutThread > 0 && same && (this.streak + 1) % R.cutEvery === 0;
-      applyDamage(w, e, makePacket({
-        amount: mul * (tip ? 1 + W.spear.bonus : 1) * (cut ? v.cutThread : 1) * (v.bigFoe > 0 && (e.elite || e.def?.archetype === 'boss') ? 1 + v.bigFoe : 1),
-        sourceTeam: TEAM_PLAYER, elements, critChance: same ? chance + this.streakCrit() : chance,
-        critMul: stats.critMul, sourceX: p.x, sourceY: p.y, knockback: form.knockback,
-      }));
-      if (immune) continue;
-      hits++;
-      mana += form.mana;
-      if (cut) {
-        applyStatus(w, e, 'blood', makePacket({ amount: mul * v.cutThread, sourceTeam: TEAM_PLAYER }), mul * v.cutThread);
-        this.emit('cut', e.x, e.y, v.cutThread);
-      }
-      if (tip && v.pin > 0 && e.alive) this.pin(e);
-      if (hits === 1) {
-        // A swing through a crowd counts once, on the first foe it meets.
-        this.streak = same && this.streakLeft > 0 ? this.streak + 1 : 1;
-        this.streakOn = e.id;
-        this.streakLeft = W.dagger.window;
-      }
-    }
-    this.striking = false;
-    // Objects give no strike mana: only a fight does.
-    hitPropsArc(w, p.x, p.y, form.reach, p.facing, form.width > 0 ? Math.atan2(form.width, form.reach * 0.5) : (form.arcDeg * Math.PI) / 360, mul);
-    if (hits > 0) {
-      this.giveMana(mana);
-      this.dashEdge = 0;
-      this.landed(hits);
-    } else if (ready) this.readied = W.sword.window; // struck nothing: still ready
-    w.events.emit('playerStrike', { x: p.x, y: p.y, angle: p.facing, hits, weapon: kind, reach: form.reach, arcDeg: form.arcDeg, width: form.width, strong: ready });
-    struck.length = 0;
-    return hits;
-  }
-
-  /** Fills `struck` with the foes the swing covers, nearest first for the long weapons that count on it. */
-  private aim(): void {
-    const { player: p } = this.world;
-    const form = this.world.run.strike;
+    const blow: Blow = { ...BARE_BLOW, reach: form.reach };
+    const s = this.open(blow, 1);
     const half = (form.arcDeg * Math.PI) / 360;
-    const armed = this.weapon !== null;
-    struck.length = 0;
-    for (const e of this.world.queryTeam(TEAM_ENEMY, p.x, p.y, form.reach)) {
+    let hits = 0;
+    for (const e of w.queryTeam(TEAM_ENEMY, p.x, p.y, form.reach)) {
       const dx = e.x - p.x;
       const dy = e.y - p.y;
-      if (form.width > 0) {
-        const along = dx * Math.cos(p.facing) + dy * Math.sin(p.facing);
-        const side = Math.abs(dy * Math.cos(p.facing) - dx * Math.sin(p.facing));
-        if (along < -e.radius * 0.5 || side > form.width + e.radius) continue;
-      } else {
-        let d = Math.abs(Math.atan2(dy, dx) - p.facing) % (Math.PI * 2);
-        if (d > Math.PI) d = Math.PI * 2 - d;
-        if (d > half + Math.atan2(e.radius, Math.max(0.5, length(dx, dy)))) continue;
-      }
-      if (armed && !hasLineOfSight(this.world.map, p.x, p.y, e.x, e.y)) continue;
-      struck.push(e);
+      let d = Math.abs(Math.atan2(dy, dx) - p.facing) % (Math.PI * 2);
+      if (d > Math.PI) d = Math.PI * 2 - d;
+      if (d <= half + Math.atan2(e.radius, Math.max(0.5, length(dx, dy))) && e.alive && this.strikeFoe(e, s, p.x, p.y, 1)) hits++;
     }
-    if (armed) struck.sort((a, b) => (a.x - p.x) ** 2 + (a.y - p.y) ** 2 - (b.x - p.x) ** 2 - (b.y - p.y) ** 2);
+    // Objects give no strike mana: only a fight does.
+    hitPropsArc(w, p.x, p.y, form.reach, p.facing, half, s.amount);
+    w.events.emit('playerSwing', {
+      x: p.x, y: p.y, angle: p.facing, weapon: null, shape: 'arc', reach: form.reach, arcDeg: form.arcDeg, width: 0, ahead: 0, side: 1, active: 0, step: 0,
+      ender: false, heavy: false, power: 1, strong: false, element: null,
+    });
+    w.swing.finish(s, hits);
+    // Environmental interaction: strikes crack secret walls.
+    w.rooms.tryRevealSecret(p.x + Math.cos(p.facing) * 1.2, p.y + Math.sin(p.facing) * 1.2, 1.4);
+  }
+
+  /** What a blow is worth as it starts to deal damage; a readied blade is spent on it. */
+  open(blow: Blow, power: number): Strength {
+    const { v, world: w } = this;
+    const { player: p, stats } = w;
+    const strong = this.weapon === 'sword' && this.readied > 0;
+    let amount = stats.strikeDamage * blow.damage * stats.damageMul * stats.strikeMul * power;
+    if (blow.magic) amount *= stats.spellMul;
+    if (strong) amount *= 1 + W.sword.bonus;
+    if (v.strikeWounded > 0 && p.hp < p.maxHp * 0.5) amount *= 1 + v.strikeWounded;
+    if (strong) this.readied = 0;
+    const element = strong && v.readiedElement > 0 && this.lastElement ? this.lastElement
+      : blow.ender && w.run.weaponElement ? w.run.weaponElement
+        : this.weapon === 'staff' && this.channel > 0 ? this.lastElement : null;
+    if (element) amount *= 1 + (stats.elementDamage[element] ?? 0);
+    return { amount, elements: element ? [element] : [], crit: this.dashEdge > 0 ? 1 : stats.critChance + blow.crit, strong, blow, met: 0 };
+  }
+
+  /** One foe under a blow, `times` its worth, from (x, y). False when it could not be hurt. */
+  strikeFoe(e: Actor, s: Strength, x: number, y: number, times: number): boolean {
+    const { v, world: w } = this;
+    const { player: p, stats } = w;
+    const { blow } = s;
+    const kind = this.weapon;
+    const immune = isImmune(w, e); // read first: the hit itself can start a phase change
+    const tip = kind === 'spear' && length(e.x - p.x, e.y - p.y) > blow.reach * W.spear.from;
+    const down = kind === 'axe' && (e.ai?.state === 'stagger' || !canAct(e) || hasStatus(e, 'rooted'));
+    const same = this.streakOn === e.id;
+    const cut = v.cutThread > 0 && same && (this.streak + 1) % R.cutEvery === 0;
+    const amount = s.amount * times * (tip ? 1 + W.spear.bonus : 1) * (down ? 1 + W.axe.bonus : 1) * (cut ? v.cutThread : 1)
+      * (v.gather > 0 ? 1 + v.gather * Math.min(R.gatherMax, s.met) : 1) * (v.verdict > 0 && e.hp < e.maxHp * R.verdictBelow ? 1 + v.verdict : 1) * (v.bigFoe > 0 && (e.elite || e.def?.archetype === 'boss') ? 1 + v.bigFoe : 1);
+    this.striking = s;
+    applyDamage(w, e, makePacket({
+      amount, sourceTeam: TEAM_PLAYER, elements: s.elements, critChance: same ? s.crit + this.streakCrit() : s.crit, critMul: stats.critMul,
+      sourceX: x, sourceY: y, knockback: blow.knockback, poise: blow.poise,
+    }));
+    this.striking = null;
+    if (immune) return false;
+    if (cut) {
+      applyStatus(w, e, 'blood', makePacket({ amount, sourceTeam: TEAM_PLAYER }), amount);
+      this.emit('cut', e.x, e.y, v.cutThread);
+    }
+    if (tip && v.pin > 0 && e.alive) this.pin(e);
+    if (s.met === 0) {
+      // A blow through a crowd counts once, on the first foe it meets.
+      this.streak = same && this.streakLeft > 0 ? this.streak + 1 : 1;
+      this.streakOn = e.id;
+      this.streakLeft = W.dagger.window;
+    }
+    s.met++;
+    w.events.emit('strikeHit', { x: e.x, y: e.y, angle: Math.atan2(e.y - y, e.x - x), weapon: kind, heavy: blow.charge > 0, ender: blow.ender, element: s.elements[0] ?? null, body: e.radius });
+    return true;
+  }
+
+  /** The blow is over and struck `hits` foes. */
+  closed(s: Strength, hits: number): void {
+    if (hits > 0) {
+      this.giveMana(s.blow.mana * hits);
+      this.dashEdge = 0;
+      this.landed(hits);
+    } else if (s.strong) this.readied = W.sword.window; // struck nothing: still ready
+  }
+
+  /** The weapon's charge is full. */
+  fullyGathered(): void {
+    this.emit('gathered', this.world.player.x, this.world.player.y, 1);
+  }
+
+  /** Lightning on whatever stands in a circle. */
+  strikeStorm(foes: readonly Actor[], x: number, y: number, amount: number): void {
+    const { stats } = this.world;
+    for (const e of foes) {
+      if (!e.alive) continue;
+      this.world.events.emit('chainArc', { points: [{ x, y }, { x: e.x, y: e.y }], elements: ['lightning'] });
+      applyDamage(this.world, e, makePacket({ amount: amount * R.stormShare * (1 + (stats.elementDamage.lightning ?? 0)), sourceTeam: TEAM_PLAYER, elements: ['lightning'], critChance: stats.critChance, critMul: stats.critMul, sourceX: x, sourceY: y }));
+    }
+  }
+
+  /** The weapon's own color, for what it lets go. */
+  color(): number {
+    const it = this.world.run.worn.weapon;
+    return it ? getGear(it.def).color : 0xffffff;
   }
 
   /** The swing found someone. */
@@ -288,7 +317,10 @@ export class GearRules {
         this.emit('converged', p.x, p.y, v.converge);
       }
     }
-    if (lead) this.lastElement = lead;
+    if (lead) {
+      this.lastElement = lead;
+      this.channel = W.staff.channel;
+    }
     if (this.weapon === 'sword') {
       if (this.readied <= 0) this.emit('readied', p.x, p.y, W.sword.bonus);
       this.readied = W.sword.window;
@@ -364,7 +396,7 @@ export class GearRules {
   }
 
   bracedMul(): number {
-    return this.v.braced > 0 && this.braced > 0 ? 1 - this.v.braced : 1;
+    return (this.v.braced > 0 && this.braced > 0 ? 1 - this.v.braced : 1) * this.world.swing.guard();
   }
 
   /** The hero hurt `e` for `amount`. */
@@ -409,6 +441,7 @@ export class GearRules {
     const { v } = this;
     if (v.killMana > 0) this.giveMana(v.killMana);
     if (v.killSpeed > 0) this.swift = R.killSpeedTime;
+    if (v.heavyRush > 0 && this.striking && this.striking.blow.charge > 0) this.world.swing.rush(v.heavyRush);
     if (v.killReadies > 0 && this.striking) {
       this.readied = W.sword.window;
       this.emit('readied', e.x, e.y, W.sword.bonus);

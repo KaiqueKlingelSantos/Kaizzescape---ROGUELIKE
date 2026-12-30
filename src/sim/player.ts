@@ -9,7 +9,7 @@ import { pushOffProps, shatterPropsAround } from './props';
 import { isCalm } from './ground';
 import { inBubble, inRootPatch, settleAfterDash } from './arena';
 import { spawnCast } from './spells';
-import { adjustRecharge, beginCast, dashContactReach, endCast, onDashContact, onDashStart, onDashTick, onStrike, payShortfall, planCast } from './traits';
+import { adjustRecharge, beginCast, dashContactReach, endCast, onDashContact, onDashStart, onDashTick, payShortfall, planCast } from './traits';
 import { DMG_DOT, DMG_NO_REACT, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER, type Actor } from './types';
 import { QueryBuffer } from '../core/spatialHash';
 import type { SimInput, World } from './world';
@@ -89,8 +89,11 @@ export function updatePlayer(world: World, input: SimInput, dt: number): void {
   p.facing = Math.atan2(ps.aimDirY, ps.aimDirX);
 
   ps.bufferDash = input.dashPressed ? FEEL.inputBuffer : ps.bufferDash - dt;
-  ps.bufferStrike = input.strikePressed ? FEEL.inputBuffer : ps.bufferStrike - dt;
-  ps.bufferCast = input.castPressed ? FEEL.inputBuffer : ps.bufferCast - dt;
+  // A press made during a blow is kept until the blow lets it through (sim/swing.ts).
+  const { swing } = world;
+  if (swing.holdsDash() && ps.bufferDash > 0) ps.bufferDash = FEEL.inputBuffer;
+  ps.bufferStrike = input.strikePressed || (ps.bufferStrike > 0 && swing.holdsStrike()) ? FEEL.inputBuffer : ps.bufferStrike - dt;
+  ps.bufferCast = input.castPressed || (ps.bufferCast > 0 && swing.holdsCast()) ? FEEL.inputBuffer : ps.bufferCast - dt;
 
   // Thornveil's root patches (phase 3) act as the biome hazard too.
   const under = Math.floor(p.y) * world.map.width + Math.floor(p.x);
@@ -99,19 +102,15 @@ export function updatePlayer(world: World, input: SimInput, dt: number): void {
 
   if (ps.dashTime > 0) updateDash(world, dt);
   else {
-    if (ps.bufferDash > 0 && ps.dashCharges > 0 && canAct(p)) startDash(world, input);
+    if (ps.bufferDash > 0 && ps.dashCharges > 0 && canAct(p) && !swing.holdsDash()) startDash(world, input);
     else updateMovement(world, input, onHazard, dt);
   }
 
-  ps.strikeCooldown -= dt;
-  if ((ps.bufferStrike > 0 || input.strikeHeld) && ps.strikeCooldown <= 0 && canAct(p) && ps.dashTime <= 0) {
-    ps.bufferStrike = 0;
-    weaveStrike(world);
-  }
+  swing.update(input, dt);
 
   ps.castCooldown -= dt;
   if (ps.recharge > 0) ps.recharge -= dt;
-  if ((input.castHeld || ps.bufferCast > 0) && ps.castCooldown <= 0 && ps.recharge <= 0 && canAct(p)) {
+  if ((input.castHeld || ps.bufferCast > 0) && ps.castCooldown <= 0 && ps.recharge <= 0 && canAct(p) && !swing.holdsCast()) {
     ps.bufferCast = 0; // one press, one cast (or one "no mana")
     tryCast(world);
   }
@@ -134,7 +133,7 @@ function updateMovement(world: World, input: SimInput, onHazard: boolean, dt: nu
   if (len > 1) { mx /= len; my /= len; }
   const slowed = world.bubbles.length > 0 && inBubble(world, p.x, p.y);
   const free = speedFactor(p) * (onHazard ? 1 - world.biome.hazard.slow : 1) * (slowed ? ENEMY_RULES.bubble.moveMul : 1);
-  const speed = world.stats.moveSpeed * world.gear.steadied(free) * world.gear.speedMul();
+  const speed = world.stats.moveSpeed * world.gear.steadied(free) * world.gear.speedMul() * world.swing.stepMul();
   const tvx = mx * speed;
   const tvy = my * speed;
   const accel = (len > 0.01 ? world.stats.moveSpeed / FEEL.accelTime : world.stats.moveSpeed / FEEL.decelTime) * dt;
@@ -167,6 +166,7 @@ function startDash(world: World, input: SimInput): void {
   world.events.emit('playerDash', { x: p.x, y: p.y, dirX: ps.dashDirX, dirY: ps.dashDirY });
   onDashStart(world);
   world.gear.onDashStart();
+  world.swing.onDash();
 }
 
 function updateDash(world: World, dt: number): void {
@@ -194,14 +194,6 @@ function updateDash(world: World, dt: number): void {
       applyDamage(world, e, makePacket({ amount: dashDamage * world.stats.damageMul, sourceTeam: TEAM_PLAYER, elements: ['nature'], sourceX: p.x, sourceY: p.y, knockback: 3 }));
     }
   }
-}
-
-function weaveStrike(world: World): void {
-  const p = world.player;
-  const hits = world.gear.strike();
-  onStrike(world, hits);
-  // Environmental interaction: strikes crack secret walls.
-  world.rooms.tryRevealSecret(p.x + Math.cos(p.facing) * 1.2, p.y + Math.sin(p.facing) * 1.2, 1.4);
 }
 
 function tryCast(world: World): void {

@@ -9,6 +9,7 @@ Versão 0.1 · 2026-12-24. **A fonte única é [`docs/ASSET_LICENSES.md`](../ASS
 | `models/heroes` | 6 `.glb` | Sim, um a um |
 | `portraits` | 6 `.png` | Sim, um a um |
 | `sigils` | 64 `.webp` | Sim |
+| `gear` | 36 `.webp` | Sim (30/12/2026) |
 | `relics` | 42 `.webp` | Sim |
 | `keyart` | 7 `.webp` | Sim |
 | `licenses` | 4 `.txt` | Sim; textos idênticos aos dos pacotes instalados |

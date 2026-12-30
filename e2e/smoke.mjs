@@ -292,7 +292,7 @@ async function autopilotRun(browser) {
   let maxEnemies = 0;
   let floorBanner = false;
   let maxFloor = 0;
-  while (Date.now() - t0 < 9 * 60 * 1000) {
+  while (Date.now() - t0 < (Number(process.env.E2E_AUTOPILOT_MINUTES) || 9) * 60 * 1000) { // a slow machine draws fewer frames, not another game
     s = await state();
     maxEnemies = Math.max(maxEnemies, s.enemies);
     if ((s.floor ?? 0) > maxFloor) {

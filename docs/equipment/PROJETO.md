@@ -1,6 +1,6 @@
 # Armas e equipamentos: projeto
 
-Escrito antes do código. Auditoria: `AUDITORIA.md`. Fonte dos números: `src/data/gear.ts`.
+Escrito antes do código e corrigido depois dele (30/12): o que mudou está marcado. Auditoria: `AUDITORIA.md`. Fonte dos números: `src/data/gear.ts`.
 
 ## 1. Quatro camadas que se completam
 | Camada | Pergunta que responde | Duração |
@@ -16,7 +16,9 @@ O Tear continua sendo o centro do combate. O golpe de hoje é a base de todas as
 O que se acha é do jogador, na vitória ou na derrota: volta para o **arsenal**, dividido entre os heróis. Cada herói lembra o que
 veste. Escolhe-se no Lar; na jornada também se troca pelo que foi achado. Arsenal cheio (60): o excedente vira limalha.
 
-## 3. Armas: cinco categorias, cinco jeitos de lutar
+## 3. Armas: seis categorias, seis jeitos de lutar
+A sequência de golpes e o golpe carregado de cada uma estão em `MAESTRIA_PROJETO.md`.
+
 | Categoria | Golpe | Regra da categoria |
 |---|---|---|
 | **Espada** | arco largo, forte, ritmo médio | Lançar uma magia **apronta** a lâmina: o próximo golpe em 2 s causa +50 %. Alternar é a graça |
@@ -24,9 +26,10 @@ veste. Escolhe-se no Lar; na jornada também se troca pelo que foi achado. Arsen
 | **Cajado** | lento, empurra longe | Golpe que acerta **concentra**: a próxima magia em 3 s causa +15 % |
 | **Grimório** | leque estreito, fraco, devolve mais mana | Cada reação elemental devolve 5 de mana |
 | **Lança** | linha de 3,8 m que atravessa todos | Quem está na ponta leva +35 %. Distância é tudo |
+| **Machado** *(pedido depois)* | lento, largo, o mais pesado | Junta força sem ser interrompido, com 20 % menos dano; +25 % em quem está desequilibrado ou preso |
 
-Sem sexta categoria: machado ou martelo repetiriam espada e cajado com números maiores.
-Segurar a tecla de golpe repete o golpe (adagas exigiriam cinco toques por segundo).
+O machado ficou de fora na primeira versão porque, sem golpes próprios, só repetiria a espada com números maiores. Com sequência,
+carga e regra próprias ele passou a ter função: apostar num golpe só. Segurar a tecla de golpe agora **junta força**; não repete.
 
 ## 4. Equipamento: seis espaços
 Cabeça (mana, crítico) · corpo (vida, defesa) · mãos (velocidade, força) · pés (movimento, esquiva) · amuleto (regeneração) ·
@@ -55,10 +58,10 @@ resistência elemental, regeneração de vida. Defesa com retorno decrescente: `
 | Tempo entre magias e recarga do Tear | nunca abaixo de 40 % do normal |
 | Custo de mana | nunca abaixo de 55 % |
 | Roubo de vida | 15 %; 12 de vida por segundo |
-| Defesa | 100 (metade do dano) |
+| Defesa | de −40 a 100 (metade do dano) |
 | Resistência elemental | 50 % |
 | Regeneração de vida | 3 por segundo, só durante uma luta |
-| Regeneração de mana | 110 por segundo |
+| Regeneração de mana | 140 por segundo |
 | Dano recebido (tudo junto) | nunca abaixo de 35 % |
 
 Os limites aparecem na tela quando são atingidos.
@@ -72,6 +75,8 @@ Os limites aparecem na tela quando são atingidos.
 | Chefe | sempre: escolha 1 de 2 | raro ou melhor; o chefe do último portal mostra mais lendários |
 | Mercador da jornada | 1 peça à venda | sorte da profundidade |
 | Inimigo comum | nunca | |
+
+Não se troca de peça no meio de uma luta. O que ficou no chão vai para o arsenal na saída do andar.
 
 Fluxo de acaso próprio (`gear`): sigilos, relíquias e ouro caem exatamente como antes. Cerca de 2 a 3 peças por expedição.
 
@@ -94,3 +99,7 @@ itens: loja permanente de itens ao acaso convidaria a comprar e recarregar em ve
 11. Tudo funciona com mouse, teclado e controle, em português e inglês.
 12. As cinco montagens de referência existem com itens reais, são medidas e nenhuma passa de 2× a mediana das outras.
 13. Nenhum portal exige um item: o piloto automático vence sem arsenal como antes.
+
+## 10. Aparência
+A arma aparece na mão durante a jornada e guardada nas costas ou na cintura no Lar (`MAESTRIA_PROJETO.md` §6). As peças vestidas e o
+modelo próprio de cada item estão em `VISUAL_PROJETO.md`.

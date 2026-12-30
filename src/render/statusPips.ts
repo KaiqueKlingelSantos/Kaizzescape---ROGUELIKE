@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { STATUS_OVERLAY } from '../data/artDirection';
+import { RUNE_COLOR } from '../data/gearVfx';
 import { ELEMENTS, STATUS_COLOR, STATUS_IDS, STATUS_INDEX, type StatusId } from '../data/elements';
 import type { StatusSet } from '../sim/types';
 import { iconPath } from '../ui/icons';
@@ -14,6 +15,8 @@ const GAP = 0.03;
 /** Atlas: 4 × 4 cells. */
 const GRID = 4;
 const CELL = 64;
+/** The last cell is the rune the grimoire writes. */
+const RUNE_CELL = GRID * GRID - 1;
 
 const BY_PRIORITY: readonly number[] = [...STATUS_IDS].sort((a, b) => STATUS_OVERLAY[b].priority - STATUS_OVERLAY[a].priority).map((id) => STATUS_INDEX[id]);
 const ICON: Record<StatusId, string> = {
@@ -34,7 +37,7 @@ function atlas(): THREE.Texture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = GRID * CELL;
   const g = canvas.getContext('2d')!;
-  STATUS_IDS.forEach((id, i) => {
+  const draw = (path: string, i: number): void => {
     g.save();
     g.translate((i % GRID) * CELL, Math.floor(i / GRID) * CELL);
     g.fillStyle = 'rgba(8, 7, 12, 0.88)';
@@ -47,9 +50,11 @@ function atlas(): THREE.Texture {
     g.strokeStyle = '#fff';
     g.lineWidth = 2.6;
     g.lineCap = g.lineJoin = 'round';
-    g.stroke(new Path2D(iconPath(ICON[id])));
+    g.stroke(new Path2D(path));
     g.restore();
-  });
+  };
+  STATUS_IDS.forEach((id, i) => draw(iconPath(ICON[id]), i));
+  draw('M12 3 L19 12 L12 21 L5 12 Z M12 7 V17 M8.5 12 H15.5', RUNE_CELL);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -63,6 +68,7 @@ export class StatusPips {
   private readonly pos = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
   private readonly scale = new THREE.Vector3(SIZE, SIZE, 1);
+  private readonly small = new THREE.Vector3(SIZE * 0.8, SIZE * 0.8, 1);
   private readonly color = new THREE.Color();
   private n = 0;
 
@@ -112,6 +118,17 @@ export class StatusPips {
       this.mesh.setMatrixAt(this.n, this.m.compose(this.pos, facing, this.scale));
       this.mesh.setColorAt(this.n, this.color.setHex(STATUS_COLOR[STATUS_IDS[id]]));
       this.cell.setXY(this.n++, id % GRID, Math.floor(id / GRID));
+    }
+  }
+
+  /** Runes written on a foe, in a row. */
+  runes(k: number, x: number, y: number, z: number, facing: THREE.Quaternion): void {
+    this.right.set(1, 0, 0).applyQuaternion(facing);
+    for (let i = 0; i < k && this.n < this.max; i++) {
+      this.pos.set(x, y, z).addScaledVector(this.right, (i - (k - 1) / 2) * (SIZE + GAP) * 0.8);
+      this.mesh.setMatrixAt(this.n, this.m.compose(this.pos, facing, this.small));
+      this.mesh.setColorAt(this.n, this.color.setHex(RUNE_COLOR));
+      this.cell.setXY(this.n++, RUNE_CELL % GRID, Math.floor(RUNE_CELL / GRID));
     }
   }
 

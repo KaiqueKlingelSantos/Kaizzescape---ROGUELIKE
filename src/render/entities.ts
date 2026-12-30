@@ -43,6 +43,7 @@ import { CreatureMotion, type MotionInput } from './creatureMotion';
 import { poseMorvane } from './bosses/morvaneStage';
 import { poseThornveil } from './bosses/thornveilPose';
 import { disposeRig, disposeTree } from './dispose';
+import { HeroWeapon } from './heroWeapon';
 
 /** Thornveil's cage halves swing this far open (rad); the stag's lantern stays dim this long after an interrupt (s). */
 const CAGE_OPEN = 1.05;
@@ -339,6 +340,10 @@ export class EntityView {
       animator: authored ? new HeroAnimator(authored, a.id, { gait: GAITS[this.heroTemplate!.entry.hero], hover: HOVERS[this.heroTemplate!.entry.hero] }) : null,
       poser: authored && echo ? new BossPoser(ECHO_POSES) : null, lastAct: '',
       motion: gait ? new CreatureMotion(gait, rig, a.def!.speed, a.id, CREATURE_FALLS[a.def!.shape]) : null };
+    if (isPlayer && v.animator && authored) {
+      v.animator.weapon = HeroWeapon.of(authored.root, authored.body);
+      if (v.animator.weapon) this.group.add(v.animator.weapon.group);
+    }
     this.actors.set(a.id, v);
     return v;
   }
@@ -423,6 +428,8 @@ export class EntityView {
     this.castPending = true;
   }
   private castPending = false;
+  /** Runes the grimoire has on foes (sim/swing.ts). */
+  private runesOn: World['swing']['marks'] = new Map();
 
   /** Called on the player's strike event: starts the strike overlay of an authored hero (the hit already happened). */
   onStrike(): void {
@@ -430,13 +437,14 @@ export class EntityView {
   }
   private strikePending = false;
 
-  /** The weapon the hero carries, on the bone its class rests on; put away while a strike has it out (worldView.ts). */
-  weaponAway = false;
+  /** The weapon as it rests on the hero, on the bone its class rests on: in the Hearth, where nobody has one in hand. */
   private carriedMesh: THREE.Mesh | null = null;
   private carriedDef: string | null = null;
   private carriedBy: ActorView | null = null;
-  private carry(def: string | null, playerId: number): void {
+  private carry(worn: string | null, playerId: number, away: boolean): void {
     const v = this.actors.get(playerId) ?? null;
+    v?.animator?.weapon?.wield(worn, away);
+    const def = away ? worn : null;
     if (def !== this.carriedDef || v !== this.carriedBy) {
       this.dropCarried();
       this.carriedDef = def;
@@ -449,7 +457,6 @@ export class EntityView {
         bone?.add(c.mesh);
       }
     }
-    if (this.carriedMesh) this.carriedMesh.visible = !this.weaponAway;
   }
 
   private dropCarried(): void {
@@ -559,17 +566,20 @@ export class EntityView {
     for (const a of world.actors) {
       if (!this.actors.has(a.id) && a.alive) this.create(a, world);
     }
+    this.carry(world.run.worn.weapon?.def ?? null, world.player.id, world.hub);
     if (this.castPending || this.strikePending) {
       const pv = this.actors.get(world.player.id);
       if (pv && this.castPending) {
         pv.castT = 0;
         pv.animator?.trigger('cast');
+        pv.animator?.weapon?.onCast();
       }
       if (pv && this.strikePending) pv.animator?.trigger('strike');
       this.castPending = false;
       this.strikePending = false;
     }
     this.pips.begin();
+    this.runesOn = world.swing.marks;
     for (const v of this.actors.values()) {
       const a = v.actor;
       const D = ACTOR_LOOK.dissolve;
@@ -599,7 +609,6 @@ export class EntityView {
     }
     this.pips.end();
     // Hearth stations are dressed by render/hearthView.ts (forge, stall, veils...): no pedestal or rays for them.
-    this.carry(world.run.worn.weapon?.def ?? null, world.player.id);
     for (const it of world.interactables) if (standsAlone(it) && !this.props.has(it.id)) this.createProp(it);
     for (const p of this.props.values()) this.animateProp(p, dt);
     // Player readability: ground ring, aim reticle, warm light.
@@ -644,11 +653,20 @@ export class EntityView {
     rig.root.position.set(a.x, rig.root.position.y, a.y);
     if (v.dying <= 0) rig.root.position.y = -passageDepth(a);
     // Facing: models are authored facing +z; sim facing is an angle in the x/y plane.
-    const targetYaw = Math.PI / 2 - a.facing;
+    // An armed hero turns with the blow while it lands, and all the way round in a spinning one.
+    const weapon = isPlayer && v.animator?.weapon?.armed ? v.animator.weapon : null, swing = weapon ? world.swing : null;
+    const landing = swing !== null && (swing.phase === 'active' || (swing.phase === 'recover' && swing.part < 0.4));
+    if (weapon) rig.root.rotation.y -= weapon.spin;
+    const targetYaw = Math.PI / 2 - (landing ? swing.angle : a.facing);
     let dy = targetYaw - rig.root.rotation.y;
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     const walk = v.motion, boss = walk?.poser ? (walk.gait as BossPresence) : null;
-    rig.root.rotation.y += dy * approach(boss && a.ai?.state === 'windup' ? boss.turn * boss.aim : walk ? walk.gait.turn : FACING_RATE, dt);
+    rig.root.rotation.y += dy * approach(boss && a.ai?.state === 'windup' ? boss.turn * boss.aim : walk ? walk.gait.turn : landing ? FACING_RATE * 2.5 : FACING_RATE, dt);
+    const facing = landing ? targetYaw : rig.root.rotation.y;
+    if (weapon) {
+      weapon.step(dt, a.alive ? swing : null);
+      rig.root.rotation.y += weapon.spin;
+    }
     const frozen = a.status.time[STATUS_INDEX.frozen] > 0;
     if (walk && v.dying <= 0) {
       const m = tmpMotion;
@@ -787,7 +805,7 @@ export class EntityView {
     }
     if (anim) {
       // Clip speed is per model meter: the root scale stretches the stride, so the rate reads the unscaled speed.
-      anim.update(dt, { speed: v.speed / ACTOR_LOOK.playerScale, alive: a.alive, dashing: isPlayer ? world.ps.dashTime > 0 : ai?.state === 'dash', frozen, reduceFlashing: this.reduceFlashing });
+      anim.update(dt, { speed: v.speed / ACTOR_LOOK.playerScale, alive: a.alive, dashing: isPlayer ? world.ps.dashTime > 0 : ai?.state === 'dash', frozen, reduceFlashing: this.reduceFlashing, facing });
     } else if (rig.parts.handL) {
       // Cast pose: the casting hand rises and reaches toward the aim; the other follows a little.
       const C = ANIMATION.cast;
@@ -929,6 +947,7 @@ export class EntityView {
         v.barFill.scale.x = 0.86 * k;
         v.barFill.position.x = -0.43 * (1 - k);
         this.pips.add(a.status, a.x, v.bar.position.y + 0.3, a.y, this.camera.quaternion);
+        this.pips.runes(this.runesOn.get(a.id)?.n ?? 0, a.x, v.bar.position.y + 0.68, a.y, this.camera.quaternion);
       }
     }
   }

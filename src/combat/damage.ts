@@ -319,7 +319,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
 
   // Poise / stagger and knockback.
   if (!(p.flags & DMG_DOT) && target.ai && target.def) {
-    if (!unbroken(target)) target.poise -= amount * (crit ? 1.5 : 1);
+    if (!unbroken(target)) target.poise -= amount * (crit ? 1.5 : 1) * (p.poise ?? 1);
     if (target.poise <= 0) world.staggerActor(target);
     const kb = p.knockback * (1 - target.def.knockbackResist);
     if (kb > 0) {

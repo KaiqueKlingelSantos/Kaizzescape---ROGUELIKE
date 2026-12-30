@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GaitSpec } from '../data/gait';
 import { Stepper, type Foot, type RestFoot } from './gait';
+import type { Stance } from '../data/swingPoses';
 import { HeroCloth } from './heroCloth';
 import { HipChain } from './heroHips';
 
@@ -120,6 +121,11 @@ export class HeroLegs {
   /** A cast, a strike or a hit goes through the hips, and the planted legs take it. */
   kick(what: 'cast' | 'strike' | 'hit'): void {
     this.stepper.kick(this.spec.kick[what]);
+  }
+
+  /** How the hero stands while they fight; null at ease. */
+  guard(stance: Stance | null): void {
+    this.stepper.guard = stance;
   }
 
   /** The upper body's share of the run clip. */

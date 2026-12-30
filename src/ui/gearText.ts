@@ -1,10 +1,10 @@
 import { ELEMENTS, type ElementId } from '../data/elements';
-import { getGear, WEAPON_FORMS } from '../data/gear';
+import { getGear } from '../data/gear';
 import { getRelic, RELIC_SET_BY_ID, type StatKey, type StatModifier } from '../data/relics';
 import { BOON_BY_ID } from '../data/props';
 import { attributeSheet, elementSheet, finalStats, strikeNumbers, type Build, type StatSource } from '../sim/attributes';
 import { itemsIn, strikeOf, virtueAwake, virtuesOf, type GearItem, type WornGear } from '../sim/gearItems';
-import { contentDescription, contentName, contentTitle, language, t, type StringKey } from './i18n';
+import { contentDescription, contentMove, contentName, contentTitle, language, t, type StringKey } from './i18n';
 
 /**
  * Weapons, equipment and attributes in words and numbers (docs/equipment/PROJETO.md §9). No DOM here: every number the
@@ -13,6 +13,8 @@ import { contentDescription, contentName, contentTitle, language, t, type String
 export const gearName = (id: string): string => contentName(id, getGear(id).name);
 export const gearLore = (id: string): string => contentTitle(id, getGear(id).lore);
 export const gearVirtue = (id: string): string => contentDescription(id, getGear(id).virtueText);
+/** What a named weapon changes in the way its kind strikes ('' for the others). */
+export const gearMove = (id: string): string => contentMove(id, getGear(id).moveText ?? '');
 
 /** Numbers of the strike itself: what the weapon and the bonuses behind it come to. */
 type StrikeStat = 'strikeHit' | 'strikeRate' | 'strikeReach';
@@ -139,9 +141,9 @@ export function compareGear(b: Build, item: GearItem): Comparison {
     if (Math.abs(x - y) < EPS) continue;
     rows.push({ stat, before: x, after: y, better: !isElement(stat) && VIEW.get(stat)?.less ? y < x : y > x });
   }
-  const rule = (it?: GearItem) => (it && virtueAwake(it) ? it.def : null);
-  const [now, then] = [rule(replaced), rule(item)];
-  return { rows, gained: then && then !== now ? [gearVirtue(then)] : [], lost: now && now !== then ? [gearVirtue(now)] : [], replaced };
+  const rules = (it?: GearItem) => (it ? [gearMove(it.def), virtueAwake(it) ? gearVirtue(it.def) : ''].filter(Boolean) : []);
+  const [now, then] = [rules(replaced), rules(item)];
+  return { rows, gained: then.filter((r) => !now.includes(r)), lost: now.filter((r) => !then.includes(r)), replaced };
 }
 
 // ------------------------------------------------------------------ the sheet
@@ -180,7 +182,7 @@ export function sheetRows(b: Build): SheetLine[] {
     const value = all.get(stat)!;
     if (stat === 'strikeHit' || stat === 'strikeRate' || stat === 'strikeReach') {
       const kind = b.worn.weapon && getGear(b.worn.weapon.def).weapon;
-      const form = kind ? WEAPON_FORMS[kind] : bare;
+      const form = kind ? strikeOf(b.worn, virtuesOf([])) : bare;
       const parts: SheetPart[] = [];
       if (stat === 'strikeHit') {
         const dmg = stats.get('strikeDamage')!;

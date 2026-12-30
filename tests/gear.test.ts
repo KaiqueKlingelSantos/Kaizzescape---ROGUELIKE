@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Rng } from '../src/core/rng';
 import { CONTENT_PT } from '../src/data/contentText';
 import { CHARACTERS } from '../src/data/characters';
-import { AFFIX_BY_ID, AFFIXES, GEAR, GEAR_LOOT, GEAR_SLOTS, LEAST_TAKEN, NO_VIRTUES, RARITY_POWER, STAT_LIMITS, WEAPON_CLASSES, WEAPON_FORMS, type GearSource } from '../src/data/gear';
+import { AFFIX_BY_ID, AFFIXES, GEAR, GEAR_LOOT, GEAR_SLOTS, LEAST_TAKEN, NO_VIRTUES, RARITY_POWER, STAT_LIMITS, WEAPON_CLASSES, type GearSource } from '../src/data/gear';
+import { comboTime, MOVESETS, type Moveset } from '../src/data/movesets';
 import { HEARTH_UPGRADES } from '../src/data/hearth';
 import { applyModifiers, RELICS, relicModifiers, type StatKey, type StatModifier } from '../src/data/relics';
 import { RARITIES } from '../src/data/sigils';
@@ -49,11 +50,10 @@ describe('gear catalog', () => {
     }
   });
 
-  it('strikes in five different ways', () => {
-    const forms = WEAPON_CLASSES.map((c) => WEAPON_FORMS[c]);
-    expect(new Set(forms.map((f) => f.cooldown)).size).toBe(5);
-    expect(new Set(forms.map((f) => f.reach)).size).toBe(5);
-    expect(forms.filter((f) => f.width > 0)).toHaveLength(1);
+  it('strikes in six different ways', () => {
+    const sets = WEAPON_CLASSES.map((c) => MOVESETS[c]);
+    const ways: ((m: Moveset) => string | number)[] = [(m) => comboTime(m).toFixed(2), (m) => m.combo[0].reach, (m) => m.combo.map((b) => b.shape + b.side + b.hits).join(), (m) => m.heavy.shape + m.heavy.reach];
+    for (const by of ways) expect(new Set(sets.map((m) => by(m))).size).toBe(sets.length);
   });
 });
 
@@ -223,10 +223,11 @@ describe('wearing it', () => {
     const r = run();
     const bare = r.strike;
     r.equip(item('gear.toll_pike', { rarity: 'rare' }));
-    expect(r.strike.width).toBeGreaterThan(0);
-    expect(r.strike.reach).toBeCloseTo(WEAPON_FORMS.spear.reach + 0.6);
+    expect(r.moves!.combo[0].shape).toBe('line');
+    expect(r.moves!.combo[0].reach).toBeCloseTo(MOVESETS.spear.combo[0].reach + 0.6);
     r.unequip('weapon');
     expect(r.strike).toEqual(bare);
+    expect(r.moves).toBeNull();
   });
 
   it('lists what is worn in slot order', () => {

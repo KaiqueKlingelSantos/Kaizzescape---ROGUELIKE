@@ -923,6 +923,9 @@ export const FEEDBACK = {
     bossKill: { trauma: 0.8, kick: 0.3, aberration: 1 },
     /** Trauma 0 here: the sim's `shake` event already scales it with the damage (0.15 + damage / 60, at most 0.5). */
     playerHurt: { trauma: 0, kick: 0.22, aberration: 0.3 },
+    /** The axe on the ground: at the end of its sequence, and gathered. */
+    axeSlam: { trauma: 0.14, kick: 0, aberration: 0 },
+    axeHeavy: { trauma: 0.28, kick: 0, aberration: 0 },
     bossPhase: { trauma: 0.7, kick: 0, aberration: 1 },
   },
   /** Camera kick: critically damped spring (out fast, back in about 0.3 s); the sum is clamped. */

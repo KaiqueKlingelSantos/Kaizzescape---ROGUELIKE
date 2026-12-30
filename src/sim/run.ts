@@ -13,7 +13,9 @@ import { Rng, streamFor } from '../core/rng';
 import { compileLoom, type CompileResult } from '../magic/compiler';
 import { RUN_COUNTS, type SavedRun } from '../save/openRun';
 import { finalStats } from './attributes';
-import { itemsIn, rollGear, strikeOf, virtuesOf, type GearItem, type WornGear } from './gearItems';
+import { itemsIn, rollGear, elementOf, movesOf, strikeOf, virtuesOf, type GearItem, type WornGear } from './gearItems';
+import type { Moveset } from '../data/movesets';
+import type { ElementId } from '../data/elements';
 
 /**
  * What a run starts with beyond the hero's own kit (spec HUB_AND_PROGRESSION D4b, §4.2–§4.3): an expedition's
@@ -104,6 +106,10 @@ export class RunState {
   /** The rules awake in what is worn, and how the hero strikes with it. */
   virtues!: Virtues;
   strike!: StrikeForm;
+  /** The blows of the weapon in hand, or null for bare hands. */
+  moves: Moveset | null = null;
+  /** The element rolled into the weapon, if any: the end of a sequence carries it. */
+  weaponElement: ElementId | null = null;
   private stats: PlayerStats;
   private readonly unlocked: Set<string>;
   private gearSerial = 0;
@@ -263,6 +269,8 @@ export class RunState {
   recomputeStats(): PlayerStats {
     this.virtues = virtuesOf(itemsIn(this.worn));
     this.strike = strikeOf(this.worn, this.virtues);
+    this.moves = movesOf(this.worn, this.virtues);
+    this.weaponElement = elementOf(this.worn.weapon);
     this.stats = finalStats(this);
     return this.stats;
   }

@@ -132,7 +132,8 @@ function stepProjectile(world: World, p: Projectile, dt: number): void {
       p.hitIds.push(target.id);
       p.packet.sourceX = p.x - p.vx * 0.05;
       p.packet.sourceY = p.y - p.vy * 0.05;
-      applyDamage(world, target, p.packet);
+      if (p.strike) world.swing.shotHit(target, p.strike, p.packet.sourceX, p.packet.sourceY);
+      else applyDamage(world, target, p.packet);
       if (p.pierce > 0) {
         p.pierce--;
         continue;
@@ -191,10 +192,12 @@ function onImpact(world: World, p: Projectile): void {
   world.events.emit('explosion', { x: p.x, y: p.y, radius: p.radius * 1.6, color: p.color, element: leadOf(p.packet.elements), element2: secondOf(p.packet.elements), enemy: p.team === TEAM_ENEMY, by: p.by });
   spawnSplits(world, p);
   if (p.detonate) scheduleDetonation(world, p.x, p.y, p.packet, p.color, p.areaMul);
+  if (p.strike) world.swing.shotEnd(p.strike, p.x, p.y);
 }
 
 function onExpire(world: World, p: Projectile): void {
   if (p.team === TEAM_ENEMY) return;
+  if (p.strike) world.swing.shotEnd(p.strike, p.x, p.y);
   spawnSplits(world, p);
   if (p.detonate) scheduleDetonation(world, p.x, p.y, p.packet, p.color, p.areaMul);
 }

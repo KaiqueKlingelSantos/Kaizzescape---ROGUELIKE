@@ -16,6 +16,7 @@ import { createPlayerState, updatePlayer, type PlayerState } from './player';
 import { updateProjectiles } from './projectiles';
 import { createProps, updateProps, type Prop } from './props';
 import { GearRules } from './gear';
+import { Swing } from './swing';
 import { createGround, updateGround, type Ground } from './ground';
 import { RoomDirector } from './rooms';
 import { createWeaveState, updateWeave, type WeaveState } from './synergies';
@@ -74,6 +75,8 @@ export class World {
   readonly weave: WeaveState = createWeaveState();
   /** The rules of the weapon and of what is worn (sim/gear.ts). */
   readonly gear: GearRules = new GearRules(this);
+  /** What the hero's weapon is doing (sim/swing.ts). */
+  readonly swing: Swing = new Swing(this);
   time = 0;
   tick = 0;
   readonly actors: Actor[] = [];
@@ -332,6 +335,7 @@ export class World {
     this.events.emit('playerHurt', { amount, hp: this.player.hp });
     this.events.emit('shake', { trauma: Math.min(0.5, 0.15 + amount / 60) });
     this.gear.onHurt(amount, dot);
+    if (!dot) this.swing.onHurt(amount);
   }
 
   healPlayer(amount: number, silent = false): void {
@@ -566,14 +570,14 @@ export class World {
 
 /** Scalar defaults applied when a pooled projectile is reused (packet and hitIds come from the spawner/pool). */
 const PROJECTILE_DEFAULTS: Readonly<Omit<Projectile, 'packet' | 'hitIds'>> = {
-  active: false, id: 0, team: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 0, radius: 0.2, life: 1, maxLife: 1, pierce: 0,
+  strike: null, active: false, id: 0, team: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 0, radius: 0.2, life: 1, maxLife: 1, pierce: 0,
   bounces: 0, homing: 0, homingTarget: 0, homingTimer: 0, splits: 0, generation: 0, detonate: false, shape: 'orb',
   color: 0xffffff, boss: false, tint: false, by: '', pullRadius: 0, bounceBurst: 0, areaMul: 1, boomerang: false, returning: false, wave: 0, wavePhase: 0, turn: 0,
 };
 
 function emptyProjectile(): Projectile {
   return {
-    active: false, id: 0, team: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 0, radius: 0.2, life: 1, maxLife: 1, pierce: 0,
+    strike: null, active: false, id: 0, team: 0, x: 0, y: 0, vx: 0, vy: 0, speed: 0, radius: 0.2, life: 1, maxLife: 1, pierce: 0,
     bounces: 0, homing: 0, homingTarget: 0, homingTimer: 0, splits: 0, generation: 0, detonate: false, shape: 'orb',
     color: 0xffffff, tint: false, by: '', boss: false, pullRadius: 0, bounceBurst: 0, areaMul: 1, boomerang: false, returning: false, wave: 0, wavePhase: 0, turn: 0,
     packet: { amount: 0, elements: [], potency: 1, critChance: 0, critMul: 2, sourceTeam: 0, sourceX: 0, sourceY: 0, knockback: 0, lifesteal: 0, chillBonus: 0, root: false, flags: 0, weave: null },

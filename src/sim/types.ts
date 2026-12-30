@@ -7,6 +7,8 @@ import type { PropKindId, PropRewardType } from '../data/props';
 import type { DeliveryKind, Rarity, VisualShape } from '../data/sigils';
 import type { RewardType } from '../world/dungeon';
 import type { GearSlot, WeaponClass } from '../data/gear';
+import type { BlowShape } from '../data/movesets';
+import type { Strength } from './swing';
 import type { GearEventKind } from './gear';
 import type { GearItem } from './gearItems';
 
@@ -366,6 +368,8 @@ export interface DamagePacket {
   chillBonus: number;
   root: boolean;
   flags: number;
+  /** Share of the damage that wears down balance (1 when left out). */
+  poise?: number;
   /** Synergies of the cast this damage comes from (null for everything else, so a synergy cannot set off another). */
   weave: Readonly<Required<SynergyEffects>> | null;
 }
@@ -433,6 +437,8 @@ export interface Projectile {
   turn: number;
   packet: DamagePacket;
   hitIds: number[];
+  /** Let go by the hero's weapon (sim/swing.ts): its hits follow the rules of a strike, not of a spell. */
+  strike: Strength | null;
 }
 
 export interface AreaZone {
@@ -658,6 +664,17 @@ export interface SimEvents {
   echo: { actorId: number; kind: 'repertoire' | 'cast' | 'dash' | 'mirror' | 'hesitate'; x: number; y: number; dirX: number; dirY: number; phase: number; delivery: DeliveryKind | null; element: ElementId | null };
   /** The Weave strike, with the shape it covered: an arc, or a line when `width` is above 0. `strong`: a readied blade. */
   playerStrike: { x: number; y: number; angle: number; hits: number; weapon: WeaponClass | null; reach: number; arcDeg: number; width: number; strong: boolean };
+  /** A blow begins to deal damage: what it covers, and for how long (`active` s; 0: at once). */
+  playerSwing: {
+    x: number; y: number; angle: number; weapon: WeaponClass | null; shape: BlowShape; reach: number; arcDeg: number; width: number; ahead: number;
+    side: -1 | 0 | 1; active: number; step: number; ender: boolean; heavy: boolean; power: number; strong: boolean; element: ElementId | null;
+  };
+  /** A foe was met by a blow, coming from `angle`. */
+  strikeHit: { x: number; y: number; angle: number; weapon: WeaponClass | null; heavy: boolean; ender: boolean; element: ElementId | null; body: number };
+  /** Something a weapon let go bursts, or (`written`) is laid down to burst. */
+  blowBurst: { x: number; y: number; radius: number; weapon: WeaponClass | null; kind: 'read' | 'written' | 'circle' | 'orb' | 'wave'; element: ElementId | null };
+  /** A strong hit broke what the hero was getting ready. */
+  swingBroken: { x: number; y: number };
   /** A weapon or a piece lies on the floor, waiting to be looked at. */
   gearDropped: { x: number; y: number; rarity: Rarity };
   /** A piece was taken along (`worn`: and put on). */

@@ -1,29 +1,58 @@
 import type { GearEventKind } from '../sim/gear';
 import type { WeaponClass } from './gear';
+import type { BlowShape } from './movesets';
 
 /** How weapons and equipment look at work (docs/equipment/PROJETO.md §10). Looks only: reach and angles come from the strike. */
 export const STRIKE_VFX = {
-  /** Strikes drawn at once; a fast pair of daggers never needs more. */
+  /** Marks drawn at once; a fast pair of daggers never needs more. */
   cap: 6,
-  /** Seconds the mark of a strike stays, and height (m) it is drawn at. */
-  life: 0.26, height: 0.72,
+  /** Seconds the mark takes to go once the blow is over, seconds the strike of bare hands takes to cross, and height (m) it is drawn at. */
+  life: 0.2, bare: 0.1, height: 0.92,
   /** Brightness of the edge: at rest, for a readied blade, and with Reduce flashing on. */
   hdr: { edge: 1.7, strong: 2.6, reduced: 1.05 },
-  /** Share of the life in which the weapon itself is seen going through. */
-  sweep: 0.62,
 } as const;
 
 /** Where a weapon rests on the hero: over the back or at the hip. Offsets in the socket's own space (m, rad). */
 export const CARRY: Readonly<Record<WeaponClass, { at: 'back' | 'hip'; pos: readonly [number, number, number]; rot: readonly [number, number, number]; scale: number }>> = {
-  sword: { at: 'back', pos: [0.2, 0.05, 0.3], rot: [-1.62, 0, -0.62], scale: 0.62 },
-  dagger: { at: 'hip', pos: [0.05, -0.1, -0.08], rot: [0.25, 0, 0.1], scale: 0.62 },
-  staff: { at: 'back', pos: [-0.07, 0.08, -0.1], rot: [1.5, 0, -0.5], scale: 0.7 },
-  grimoire: { at: 'hip', pos: [0.06, 0.02, -0.04], rot: [0, 1.4, 0.12], scale: 0.62 },
-  spear: { at: 'back', pos: [-0.09, 0.09, -0.22], rot: [1.5, 0, -0.48], scale: 0.72 },
+  sword: { at: 'back', pos: [-0.179, 0.06, 0.366], rot: [-1.571, 0, -0.521], scale: 0.95 },
+  dagger: { at: 'hip', pos: [0.03, -0.115, 0.007], rot: [-0.621, 1.571, 0], scale: 0.8 },
+  axe: { at: 'back', pos: [0.076, 0.06, -0.109], rot: [1.571, 3.142, -0.471], scale: 1.02 },
+  staff: { at: 'back', pos: [0.087, 0.05, -0.171], rot: [1.571, 0, 0.371], scale: 0.92 },
+  grimoire: { at: 'hip', pos: [0.05, 0.258, -0.079], rot: [3.021, -1.571, 0], scale: 0.6 },
+  spear: { at: 'back', pos: [0.099, 0.05, -0.239], rot: [1.571, 0, 0.321], scale: 1.05 },
 };
 
-/** Number each class has in the strike shader; 0 is the bare thread. */
-export const STRIKE_KIND: Readonly<Record<WeaponClass | 'bare', number>> = { bare: 0, sword: 1, dagger: 2, staff: 3, grimoire: 4, spear: 5 };
+/** Which look of the strike shader each shape of blow has, by weapon; what is let go has none. */
+export const STRIKE_KIND_BARE = 0;
+export const STRIKE_KIND: Readonly<Record<WeaponClass, Partial<Record<BlowShape, number>>>> = {
+  sword: { arc: 1, ring: 6 }, dagger: { arc: 2, line: 5 }, axe: { arc: 3, ring: 7 }, spear: { line: 4 }, staff: { ring: 8 }, grimoire: {},
+};
+
+/** What flies off a foe where a weapon meets it: how many, how fast (m/s), how wide they spread (rad), for how long, how big, how they fall. */
+export interface StrikeImpact {
+  count: number;
+  speed: number;
+  spread: number;
+  life: number;
+  size: number;
+  fall: number;
+  /** Across the way of the blow (a cut) instead of along it (a thrust). */
+  across: boolean;
+  /** Bits that glow, or matter that does not. */
+  hdr: number;
+}
+export const STRIKE_IMPACTS: Readonly<Record<WeaponClass, StrikeImpact>> = {
+  sword: { count: 6, speed: 6, spread: 0.35, life: 0.22, size: 0.13, fall: 4, across: true, hdr: 1.6 },
+  dagger: { count: 3, speed: 5, spread: 0.7, life: 0.16, size: 0.09, fall: 2, across: true, hdr: 1.8 },
+  axe: { count: 10, speed: 5, spread: 1.1, life: 0.42, size: 0.19, fall: 13, across: false, hdr: 0.8 },
+  spear: { count: 5, speed: 9, spread: 0.14, life: 0.18, size: 0.11, fall: 1, across: false, hdr: 1.7 },
+  staff: { count: 6, speed: 2.4, spread: 3.1, life: 0.4, size: 0.14, fall: -1, across: false, hdr: 1.5 },
+  grimoire: { count: 4, speed: 1.6, spread: 3.1, life: 0.5, size: 0.13, fall: -2, across: false, hdr: 1.4 },
+};
+/** A blow gathered first, or the last of a sequence, throws this many times more. */
+export const IMPACT_MORE = { heavy: 1.8, ender: 1.3 } as const;
+/** Written runes over a foe, and on the ground. */
+export const RUNE_COLOR = 0xd8b8ff;
 
 interface Moment {
   color: number;
@@ -53,5 +82,6 @@ export const GEAR_MOMENTS: Readonly<Record<GearEventKind, Moment>> = {
   lastBreath: { color: 0xfff0c4, hdr: 1.7, life: 0.8, motes: 30, ring: 3 },
   tide: { color: 0x4fc3ff, hdr: 1.5, life: 0.6, motes: 20, inward: 2.6 },
   converged: { color: 0xe6c8ff, hdr: 1.4, life: 0.35, motes: 8 },
+  gathered: { color: 0xfff0c4, hdr: 1.5, life: 0.3, motes: 6 },
   reactionMana: { color: 0x6fb4ff, hdr: 1.4, life: 0.45, motes: 8, inward: 2.2 },
 };

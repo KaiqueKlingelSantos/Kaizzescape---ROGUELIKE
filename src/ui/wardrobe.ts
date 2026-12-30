@@ -5,7 +5,7 @@ import type { Build } from '../sim/attributes';
 import { gearLines, virtueAwake, type GearItem, type WornGear } from '../sim/gearItems';
 import { addArt } from './art';
 import { clear, h, navButton, setTip, type UiSound } from './dom';
-import { compareGear, gearLore, gearName, gearVirtue, lineText, partText, sheetRows, statName, statValue, type ShownStat } from './gearText';
+import { compareGear, gearLore, gearMove, gearName, gearVirtue, lineText, partText, sheetRows, statName, statValue, type ShownStat } from './gearText';
 import { t } from './i18n';
 import { icon } from './icons';
 import { rarityClass } from './widgets';
@@ -44,6 +44,7 @@ export function gearFacts(it: GearItem, lineExtra?: (affix: number) => HTMLEleme
     h('span', { class: 'gear-kind' }, h('span', { class: `rlabel rl-${it.rarity}`, text: t(`rarity.${it.rarity}`) }), h('span', { class: 'small muted', text: kind }), it.temper > 0 ? h('span', { class: 'small', text: t('gear.temper', { n: it.temper }) }) : null),
     list,
     ...(def.weapon ? [h('p', { class: 'gear-rule small', text: t(`weapon.${def.weapon}.rule`) })] : []),
+    ...(def.moveText ? [h('p', { class: 'gear-rule virtue small', text: gearMove(it.def) })] : []),
     h('p', { class: `gear-rule virtue small${awake ? '' : ' asleep'}` }, gearVirtue(it.def), awake ? null : h('span', { class: 'muted', text: ` ${t('gear.asleep')}` })),
     h('p', { class: 'gear-lore small', text: gearLore(it.def) }),
   ];
