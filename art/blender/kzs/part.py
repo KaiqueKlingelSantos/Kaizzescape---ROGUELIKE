@@ -497,8 +497,10 @@ def mirrored(part, name=None, weights=None):
     X = np.array([-1.0, 1.0, 1.0])
     lods = [m and Mesh(m.v * X, [tuple(reversed(q)) for q in m.f], [list(reversed(u)) for u in m.uv], {k: v * X for k, v in m.keys.items()}) for m in part.lods]
     w = weights if weights is not None else part.weights
-    if weights is None and not isinstance(w, str):
+    if weights is None and isinstance(w, dict):
+        w = {b[:-2] + '_R' if b.endswith('_L') else b: r for b, r in w.items()}
+    elif weights is None and not isinstance(w, str):
         w = [(b[:-2] + '_R' if b.endswith('_L') else b, r) for b, r in w]
-    elif weights is None and w.endswith('_L'):
+    elif weights is None and isinstance(w, str) and w.endswith('_L'):
         w = w[:-2] + '_R'
     return Part(name or part.name[:-2] + '_R', lods, part.truth, w, part.adjacent, part.density, slot=part.slot, soak=part.soak, share=part.share)

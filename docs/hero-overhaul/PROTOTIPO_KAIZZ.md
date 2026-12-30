@@ -1,6 +1,6 @@
 # Protótipo de qualidade: Kaizz (Fase C)
 
-Situação: **implementado no jogo, aguardando a aprovação do dono.** Os outros cinco heróis não foram tocados.
+Situação: **aprovado pelo dono em 30/12/2026.** Depois disso o rosto de Kaizz foi refeito com a mesma técnica dos outros (veja `EXPANSAO.md`); roupa, silhueta e tear são os deste documento.
 
 ## O que mudou
 
@@ -41,6 +41,6 @@ Nenhum agente paralelo foi usado: as especialidades do pedido foram feitas em et
 
 - Quadros por segundo em placa de vídeo real e no Steam Deck não podem ser medidos aqui.
 - Seu Eco ainda copia o corpo antigo, feito por código. Será tratado junto com a luta dele.
-- Os outros cinco heróis continuam no padrão antigo, então a seleção mistura dois níveis de qualidade até a expansão.
+- Os outros cinco heróis já estão no novo padrão (`EXPANSAO.md`).
 - Os equipamentos vestidos (capacete, peitoral, luvas, botas) ainda não aparecem no corpo; vêm depois dos corpos novos.
-- A aprovação artística é do dono; nenhuma outra pessoa avaliou.
+- Só o dono avaliou a arte; nenhuma outra pessoa viu.

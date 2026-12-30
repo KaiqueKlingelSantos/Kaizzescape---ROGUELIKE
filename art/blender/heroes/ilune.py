@@ -1,18 +1,14 @@
 """Ilunë, the First Weaver (docs/characters/CHARACTER_ROSTER.md §2.6; Stage 5, CHARACTER_ASSET_PIPELINE.md §13).
 
-The tallest hero. A long pearl gown with a gold hem and two thin gold rings above it, fitted to a gold girdle, over a
-layered train that lies on the floor behind; long sleeves and dark loom-wood gloves. Faceless by design: a smooth lilac
-veil covers the head, held by a thin gold circlet, and falls over the shoulders in a soft drape that hangs longer at the
-back than at the front, with one gold thread hanging from the circlet down its front (the `ilune_eyes` material, which
-carries her expressions, pipeline §13.2). Behind the head turns a loom wheel: a dark wooden rim with six spokes and
-twelve gold warp threads strung to an inner ring, mounted on a wooden mast that rises from the back of her girdle, so it
-reads as loom machinery and not as a halo of light; six small beads on the rim share the veil thread's glow. Four
-arms: the upper pair casts; the lower pair, which comes from the lower ribs (`spine`), holds two wooden shuttles with
-a glowing gold weft taut between them, and passes it back and forth like a loom's shuttle.
+This file holds the hero's skeleton, proportions, clips and the per-frame pass that moves her cloth, thread and wheel. What one sees of her
+(the veil over a face, the gown in three layers, the girdle of reels, the train with the prison's plan, gloves, shuttles and the loom's wheel) is
+sculpted and painted in heroes/sculpt/ilune.py. Faceless by design: there is cloth where a face would be, and the thread of light on it (the
+`ilune_eyes` material) carries her expressions (pipeline §13.2). Four arms: the upper pair casts; the lower pair, which comes from the lower ribs
+(`spine`), holds two shuttles with a glowing weft taut between them, and passes it back and forth.
 
 Similarity mitigations (design guidelines §8): no lotus, no mudras, no deity attributes. The hands keep plain working
 shapes (relaxed, cradling, open palms up); no raised palm faces the viewer. The wheel has six spokes (not eight, so it
-is not a wheel-of-teaching emblem), a dark wooden rim and a visible mast; its glow is six small beads. The veil's crown
+is not a wheel-of-teaching emblem), a toothed wooden rim, unfinished cloth strung in it and a visible mast; its glow is six small stones. The veil's crown
 is round, never pointed, and its drape hangs soft and uneven (no hood point, no short cape with a level edge), so the
 veiled head reads as a weaver's veil and not as a penitent's hood.
 
@@ -33,21 +29,13 @@ import math
 import bpy
 from mathutils import Euler, Matrix, Quaternion, Vector
 
-from kzs import anim, mesh, rig
+from kzs import anim, rig
 from kzs.anim import add, hips, over, pose, side, sym
-from kzs.mesh import MAT_ACCENT, MAT_EYES, Piece
 
 NAME = 'ilune'
 
-# ------------------------------------------------------------------ palette (cell -> sRGB)
-# Solidify gives an inner shell the next cell: each X -> X_IN pair must stay consecutive.
-(PEARL, PEARL_IN, VEIL, VEIL_IN, GOLD, GOLD_DARK, SHADE, SHADE_IN, WOOD, WOOD_LIGHT, GLOVE, SLIPPER) = range(12)
-PALETTE = {
-    PEARL: 0xd9d0e6, PEARL_IN: 0x8a809e, VEIL: 0xc3b8d6, VEIL_IN: 0x7f7596, GOLD: 0xd3a54c, GOLD_DARK: 0x8f6a2c,
-    SHADE: 0xb9aecb, SHADE_IN: 0x7a708f, WOOD: 0x4a3426, WOOD_LIGHT: 0x6f4f37, GLOVE: 0x5b4239, SLIPPER: 0x3e2d25,
-}
-# Accent (the weft) and the glow material (the veil thread and the wheel's beads) come from src/data/characters.ts
-# (accent 0xffd27a).
+# ------------------------------------------------------------------ the skeleton
+# The accent (the weft) and the glow (the veil's thread, the wheel's lights) come from src/data/characters.ts.
 ACCENT = 0xffd27a
 
 FRONT = Vector((0, -1, 0))
@@ -76,12 +64,10 @@ KNUCKLE2 = WRIST2 + D2 * HAND2
 SHUTTLE_L = WRIST2 + D2 * 0.058 + N2 * 0.040
 SHUTTLE_R = Vector(_mx(SHUTTLE_L))
 WEFT_REST = (SHUTTLE_R - SHUTTLE_L).length
-SHUTTLE_LEN = 0.15
 
 # The loom wheel: centred behind the head; its bone's Y axis is the axle (front to back), so a turn about Y spins it.
 HALO_C = Vector((0.0, 0.215, 1.93))
 HALO_R = 0.29
-SPOKES = 6
 VEIL_HEAD = Vector((0.0, 0.105, 1.80))
 VEIL_TAIL = Vector((0.0, 0.165, 1.52))
 
@@ -115,455 +101,26 @@ PROPORTIONS = rig.Proportions(
     ] + [(name, h, t, 'hips', roll) for name, h, t, roll in SKIRT],
 )
 J = rig.joints(PROPORTIONS)
-LOWER_BONES = ('upperarm2_L', 'forearm2_L', 'hand2_L', 'upperarm2_R', 'forearm2_R', 'hand2_R')
-
-
-def _arm(s: str) -> tuple[Vector, Vector]:
-    """Upper arm direction and palm normal of side `s` in the rest A-pose."""
-    d, n = J.arm_dir, J.palm_normal
-    if s == 'R':
-        return Vector((-d.x, d.y, d.z)), Vector((-n.x, n.y, n.z))
-    return d.copy(), n.copy()
-
-
-def _low(s: str) -> tuple[Vector, Vector, Vector]:
-    """Lower arm direction, palm normal and across-the-palm direction of side `s` in the rest pose."""
-    if s == 'R':
-        return Vector(_mx(D2)), Vector(_mx(N2)), Vector(_mx(E2))
-    return D2.copy(), N2.copy(), E2.copy()
-
-
-def _lp(v: Vector, s: str) -> Vector:
-    return v.copy() if s == 'L' else Vector(_mx(v))
 
 
 PALM_L = J['wrist_L'] + J.arm_dir * 0.055 + J.palm_normal * 0.025
 PALM_R = Vector(_mx(PALM_L))
 
-# The veil's shape: the head under it (no head mesh: the veil is the head's surface).
-HEAD_C = Vector((0, -0.004, 1.885))
-
-
-def mesh_seg(p: Vector, a: Vector, b: Vector) -> float:
-    ab = b - a
-    t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-12)))
-    return (a + ab * t - p).length
-
-
-# ------------------------------------------------------------------ body (Skin modifier)
-# Heel node drop below the ankle per LOD, so the rest sole sits a few millimetres above the floor.
-HEEL_DROP = (-0.092, -0.079)
-BODY_BONES = [b for b in rig.SHARED_BONES if b != 'root'] + list(LOWER_BONES)
-
-
-def body(lod: int) -> Piece:
-    d, n, f = J.arm_dir, J.palm_normal, FRONT
-    nodes: list[tuple] = []
-    edges: list[tuple] = []
-
-    def node(p, r) -> int:
-        nodes.append((Vector(p), r if isinstance(r, tuple) else (r, r)))
-        return len(nodes) - 1
-
-    def link(a, b):
-        edges.append((a, b))
-
-    pelvis = node(J['pelvis'] + Vector((0, 0, -0.01)), (0.118, 0.092))
-    spine = node(Vector((0, 0.006, 1.19)), (0.09, 0.072))
-    ribs = node(Vector((0, 0.004, 1.30)), (0.104, 0.08))
-    chest = node(Vector((0, 0.0, 1.42)), (0.118, 0.088))
-    upper = node(Vector((0, 0.006, 1.53)), (0.10, 0.074))
-    neck = node(Vector((0, 0.012, 1.645)), 0.046)
-    neck_top = node(Vector((0, 0.014, 1.785)), 0.042)
-    for a, b in ((pelvis, spine), (spine, ribs), (ribs, chest), (chest, upper), (upper, neck), (neck, neck_top)):
-        link(a, b)
-    for s in (1, -1):
-        X = 'L' if s > 0 else 'R'
-        ds = Vector((d.x * s, d.y, d.z))
-        ns = Vector((n.x * s, n.y, n.z))
-        sh = node(J['shoulder_' + X], 0.048)
-        link(upper, sh)
-        el = node(J['elbow_' + X], 0.038)
-        link(sh, el)
-        wr = node(J['wrist_' + X], 0.03)
-        link(el, wr)
-        palm = node(J['wrist_' + X] + ds * 0.05, 0.028)
-        link(wr, palm)
-        kn = node(J['knuckle_' + X], 0.027)
-        link(palm, kn)
-        # Long fingers: index at the front, then middle, ring, little; slightly curled toward the palm.
-        for off, length in ((0.021, 0.104), (0.0, 0.112), (-0.018, 0.104), (-0.033, 0.086)):
-            base = J['knuckle_' + X] + f * off
-            mid = base + ds * (length * 0.52) + ns * 0.004
-            tip = base + ds * length + ns * 0.012
-            b0 = node(base, 0.0105)
-            b1 = node(mid, 0.0095)
-            b2 = node(tip, 0.0078)
-            link(kn, b0)
-            link(b0, b1)
-            link(b1, b2)
-        tb = J['wrist_' + X] + ds * 0.025 + f * 0.021 + ns * 0.012
-        tdir = (ds * 0.55 + f * 0.7 + ns * 0.3).normalized()
-        t0 = node(tb, 0.013)
-        t1 = node(tb + tdir * 0.046, 0.011)
-        t2 = node(tb + tdir * 0.086, 0.0088)
-        link(palm, t0)
-        link(t0, t1)
-        link(t1, t2)
-        # The lower arm: a slimmer sleeve and a mitten-like gloved hand curled round the shuttle.
-        d2, n2, e2 = _low(X)
-        sh2 = node(_lp(SHOULDER2, X), 0.044)
-        link(ribs, sh2)
-        el2 = node(_lp(ELBOW2, X), 0.036)
-        link(sh2, el2)
-        wr2 = node(_lp(WRIST2, X), 0.03)
-        link(el2, wr2)
-        palm2 = node(_lp(WRIST2, X) + d2 * 0.045, 0.029)
-        link(wr2, palm2)
-        kn2 = node(_lp(KNUCKLE2, X), 0.025)
-        link(palm2, kn2)
-        c1 = node(_lp(KNUCKLE2, X) + d2 * 0.02 + n2 * 0.02, 0.019)
-        c2 = node(_lp(KNUCKLE2, X) + d2 * 0.002 + n2 * 0.046, 0.016)
-        link(kn2, c1)
-        link(c1, c2)
-        tb2 = _lp(WRIST2, X) + d2 * 0.028 + e2 * 0.024 + n2 * 0.012
-        td2 = (d2 * 0.5 + e2 * 0.3 + n2 * 0.7).normalized()
-        u0 = node(tb2, 0.013)
-        u1 = node(tb2 + td2 * 0.04, 0.0105)
-        link(palm2, u0)
-        link(u0, u1)
-        # The legs (hidden under the gown) and soft slippers.
-        hip = node(J['hip_' + X], 0.056)
-        link(pelvis, hip)
-        knee = node(J['knee_' + X], 0.042)
-        link(hip, knee)
-        calf = node(J['knee_' + X].lerp(J['ankle_' + X], 0.35) + Vector((0, 0.011, 0)), 0.04)
-        link(knee, calf)
-        ankle = node(J['ankle_' + X], 0.035)
-        link(calf, ankle)
-        heel = node(J['ankle_' + X] + Vector((0, 0.034, HEEL_DROP[lod])), 0.032)
-        link(ankle, heel)
-        ball = node(J['ball_' + X] + Vector((0, 0, 0.003)), (0.044, 0.031))
-        link(ankle, ball)
-        toe = node(J['toe_' + X] + Vector((0, -0.004, 0.009)), 0.026)
-        link(ball, toe)
-
-    regions = [
-        (J['neck'], J['head_top'], PEARL_IN),
-        (J['pelvis'], J['neck'], PEARL),
-    ]
-    for X in 'LR':
-        regions += [
-            (J['shoulder_' + X], J['elbow_' + X], PEARL),
-            (J['elbow_' + X], J['wrist_' + X], PEARL),
-            (J['wrist_' + X], J['knuckle_' + X] + (J['knuckle_' + X] - J['wrist_' + X]), GLOVE),
-            (_lp(SHOULDER2, X), _lp(ELBOW2, X), PEARL),
-            (_lp(ELBOW2, X), _lp(WRIST2, X), PEARL),
-            (_lp(WRIST2, X), _lp(KNUCKLE2, X) + _low(X)[0] * 0.04, GLOVE),
-            (J['hip_' + X], J['knee_' + X], PEARL_IN),
-            (J['knee_' + X], J['ankle_' + X], PEARL_IN),
-            (J['ankle_' + X], J['toe_' + X], SLIPPER),
-        ]
-
-    def region(c: Vector) -> int:
-        if c.z < 0.15:
-            return SLIPPER
-        return min(regions, key=lambda r: mesh_seg(c, r[0], r[1]))[2]
-
-    return mesh.skin('body', nodes, edges, levels=1 if lod == 0 else 0, region=region,
-                     weights=[(b, 1.0) for b in BODY_BONES], adjacent=True)
-
-
-def cuffs(lod: int) -> list[Piece]:
-    """Gold cuffs at the four wrists (they hide the sleeve-to-glove seam)."""
-    out: list[Piece] = []
-    for s in 'LR':
-        d, _ = _arm(s)
-        el, wr = J['elbow_' + s], J['wrist_' + s]
-        rot = Vector((0, 0, 1)).rotation_difference(d).to_matrix()
-        out.append(mesh.torus('cuff', el.lerp(wr, 0.9), 0.036, 0.009, GOLD, segs=12 if lod == 0 else 8, tube_segs=4,
-                              rot=rot, weights=[('forearm_' + s, 1.0), ('hand_' + s, 0.4)]))
-        d2, _, _ = _low(s)
-        rot2 = Vector((0, 0, 1)).rotation_difference(d2).to_matrix()
-        out.append(mesh.torus('cuff2', _lp(ELBOW2, s).lerp(_lp(WRIST2, s), 0.9), 0.033, 0.008, GOLD, segs=12 if lod == 0 else 8,
-                              tube_segs=4, rot=rot2, weights=[('forearm2_' + s, 1.0), ('hand2_' + s, 0.4)]))
-    return out
-
-
-# ------------------------------------------------------------------ the veil
-# Rows (z, rx, ry, dy) from the crown down: a round dome over the head (no point), the head's sides, a soft fall over the
-# neck, then the drape over the shoulders. Below VEIL_DRAPE_Z every column is stretched by its azimuth: the sides ride
-# up over the upper arms, the back falls longest; so the hem is a curve, never a level ring.
-VEIL_PROFILE = [
-    (2.032, 0.046, 0.05, 0.0), (2.008, 0.078, 0.086, 0.0), (1.97, 0.1, 0.111, -0.002), (1.92, 0.112, 0.124, -0.003),
-    (1.865, 0.115, 0.128, -0.002), (1.81, 0.11, 0.124, 0.0), (1.755, 0.106, 0.119, 0.006), (1.70, 0.12, 0.122, 0.012),
-    (1.655, 0.17, 0.132, 0.016), (1.61, 0.215, 0.144, 0.018), (1.565, 0.24, 0.153, 0.02), (1.52, 0.255, 0.158, 0.022),
-    (1.475, 0.262, 0.162, 0.024),
-]
-VEIL_TOP = 2.045
-VEIL_DRAPE_Z = 1.70
-VEIL_SIDE_RAISE = 0.085   # the hem at the sides rides this much higher (over the upper arms)
-VEIL_BACK_DROP = 0.07     # and at the back hangs this much lower
-VEIL_W = [('head', 1.0), ('neck', 0.8), ('chest', 0.9), ('clavicle_L', 0.8), ('clavicle_R', 0.8), ('upperarm_L', 0.65),
-          ('upperarm_R', 0.65), ('veil', 0.8)]
-CIRCLET_Z = 1.95
-THREAD_R = 0.006
-
-
-def _veil_row(z: float) -> tuple[float, float, float]:
-    rows = VEIL_PROFILE
-    for (z0, rx0, ry0, dy0), (z1, rx1, ry1, dy1) in zip(rows, rows[1:]):
-        if z1 <= z <= z0:
-            t = (z0 - z) / (z0 - z1)
-            return rx0 + (rx1 - rx0) * t, ry0 + (ry1 - ry0) * t, dy0 + (dy1 - dy0) * t
-    return rows[-1][1], rows[-1][2], rows[-1][3]
-
-
-def _drape(z: float, a: float) -> float:
-    """Height change of a drape vertex at height `z` and azimuth `a` (0 at the front, growing toward the left)."""
-    if z >= VEIL_DRAPE_Z:
-        return 0.0
-    t = (VEIL_DRAPE_Z - z) / (VEIL_DRAPE_Z - VEIL_PROFILE[-1][0])
-    back = max(0.0, -math.cos(a))
-    return t * (VEIL_SIDE_RAISE * math.sin(a) ** 2 - VEIL_BACK_DROP * back * back)
-
-
-def veil(lod: int) -> list[Piece]:
-    segs = 28 if lod == 0 else 16
-    rows = VEIL_PROFILE if lod == 0 else [VEIL_PROFILE[i] for i in (0, 2, 4, 6, 7, 9, 10, 12)]
-    p = mesh.lathe('veil', rows, VEIL, segs=segs, cap_top=VEIL_TOP, weights=VEIL_W)
-    for i, row in enumerate(rows):
-        for k in range(segs):
-            p.verts[i * segs + k].z += _drape(row[0], 2 * math.pi * k / segs)
-    mesh.with_modifiers(p, [('SOLIDIFY', {'thickness': 0.008, 'offset': -1.0, 'material_offset': 1, 'material_offset_rim': 1,
-                                          'use_even_offset': True})])
-    out = [p]
-    # The circlet: a thin gold band round the head at the brow, holding the veil.
-    rx, ry, dy = _veil_row(CIRCLET_Z)
-    out.append(mesh.torus('circlet', (0, dy, CIRCLET_Z), (rx + 0.004, ry + 0.004), 0.0062, GOLD, segs=28 if lod == 0 else 14,
-                          tube_segs=3, weights='head'))
-    # The gold thread, hanging from the circlet's front down the veil to the hem.
-    zs = [CIRCLET_Z, 1.92, 1.865, 1.81, 1.755, 1.70, 1.655, 1.61, 1.565, 1.52, 1.48]
-    if lod == 1:
-        zs = zs[::2]
-    pts = []
-    for z in zs:
-        _, ry, dy = _veil_row(z)
-        pts.append(Vector((0.0, -ry + dy - 0.0045, z)))
-    out.append(mesh.loft('veil_thread', pts, [THREAD_R] * len(pts), 0, segs=5 if lod == 0 else 4, caps=True, mat=MAT_EYES,
-                         weights=VEIL_W))
-    if lod == 0:
-        # The knot where the thread hangs from the circlet.
-        _, ry, dy = _veil_row(CIRCLET_Z)
-        out.append(mesh.ellipsoid('thread_knot', (0.0, -ry + dy - 0.008, CIRCLET_Z), (0.011, 0.008, 0.011), GOLD, segs=8,
-                                  rings=4, weights='head'))
-    return out
-
-
-# ------------------------------------------------------------------ gown, girdle, train
+# ------------------------------------------------------------------ measures the surface and the per-frame pass share
 GOWN_PROFILE = [   # (z, rx, ry, dy) from the waist down to the hem
     (1.25, 0.118, 0.096, 0.004), (1.17, 0.136, 0.11, 0.006), (1.08, 0.155, 0.124, 0.008), (0.96, 0.17, 0.136, 0.01),
     (0.80, 0.183, 0.148, 0.012), (0.62, 0.199, 0.162, 0.014), (0.44, 0.216, 0.178, 0.016), (0.27, 0.236, 0.195, 0.018),
     (0.15, 0.252, 0.209, 0.02), (0.085, 0.262, 0.217, 0.02),
 ]
-GOWN_RINGS = ((0.236, 0.222), (0.204, 0.19))   # two thin gold rings above the hem band (top, bottom of each)
-GOWN_W = [('hips', 0.5), ('spine', 0.4), ('skirt_F', 1.0), ('skirt_L', 1.0), ('skirt_B', 1.0), ('skirt_R', 1.0)]
-
-
-def _gown_rows(lod: int) -> list[tuple]:
-    """The gown's profile; LOD0 inserts the edges of the two gold rings (interpolated on the profile)."""
-    rows = GOWN_PROFILE if lod == 0 else [GOWN_PROFILE[i] for i in (0, 2, 4, 6, 7, 8, 9)]
-    if lod != 0:
-        return list(rows)
-    extra = [z for ring in GOWN_RINGS for z in ring]
-    out = list(rows)
-    for z in extra:
-        for r0, r1 in zip(GOWN_PROFILE, GOWN_PROFILE[1:]):
-            if r1[0] <= z <= r0[0]:
-                t = (r0[0] - z) / (r0[0] - r1[0])
-                out.append(tuple([z] + [r0[j] + (r1[j] - r0[j]) * t for j in (1, 2, 3)]))
-                break
-    return sorted(out, key=lambda r: -r[0])
-
-
-def gown(lod: int) -> Piece:
-    """The gown: fitted at the waist, a long A-line to the floor, closed all round; a gold hem band and, above it (LOD0),
-    two thin gold rings."""
-    segs = 28 if lod == 0 else 16
-    rows = _gown_rows(lod)
-    p = mesh.lathe('gown', rows, PEARL, segs=segs, weights=GOWN_W)
-    nb = len(rows) - 1
-    rings = [ring for ring in GOWN_RINGS]
-    for i in range(nb):
-        top, bottom = rows[i][0], rows[i + 1][0]
-        gold = i == nb - 1 or any(abs(top - r[0]) < 1e-6 and abs(bottom - r[1]) < 1e-6 for r in rings)
-        if gold:
-            for k in range(segs):
-                p.cells[i * segs + k] = GOLD
-    last = nb * segs
-    for k in range(segs):
-        v = p.verts[last + k]
-        a = 2 * math.pi * k / segs
-        back = (1 - math.cos(a)) * 0.5
-        v.z -= 0.025 * back ** 2
-    mesh.with_modifiers(p, [('SOLIDIFY', {'thickness': 0.01, 'offset': -1.0, 'material_offset': 1, 'material_offset_rim': 1,
-                                          'use_even_offset': True})])
-    return p
-
-
-def girdle(lod: int) -> list[Piece]:
-    hb = [('hips', 1.0), ('spine', 1.0)]
-    out = [mesh.torus('girdle', (0, 0.0044, 1.235), (0.127, 0.104), 0.011, GOLD, segs=24 if lod == 0 else 14, tube_segs=4,
-                      weights=hb)]
-    if lod == 0:
-        # A small wooden shuttle as the girdle's clasp.
-        a, b = Vector((-0.032, -0.11, 1.235)), Vector((0.032, -0.11, 1.235))
-        out.append(mesh.loft('girdle_clasp', [a, a.lerp(b, 0.25), a.lerp(b, 0.5), a.lerp(b, 0.75), b],
-                             [(0.002, 0.002), (0.009, 0.007), (0.011, 0.008), (0.009, 0.007), (0.002, 0.002)], WOOD_LIGHT,
-                             segs=6, hint=(0, -1, 0), weights=hb))
-    return out
-
-
 TRAIN_PATH = [Vector((0, 0.128, 1.12)), Vector((0, 0.162, 0.88)), Vector((0, 0.205, 0.55)), Vector((0, 0.255, 0.16)),
               Vector((0, 0.33, 0.045)), Vector((0, 0.48, 0.03)), Vector((0, 0.64, 0.028)), Vector((0, 0.80, 0.028)),
               Vector((0, 0.88, 0.028))]
 TRAIN_WIDTHS = [0.11, 0.16, 0.2, 0.23, 0.25, 0.24, 0.21, 0.15, 0.04]
-TRAIN_W = [('hips', 1.0), ('train_01', 1.0), ('train_02', 1.0), ('train_03', 1.0)]
 
 
-TRAIN_TRIM = 0.03     # length of the gold band at the train's end (metres along the path)
-
-
-def _panel(name: str, path: list, widths: list, us: list, cell: int, lift: float) -> Piece:
-    """A tapering cloth panel along `path` (one row of vertices per point, at the given half-widths; `us` are the column
-    positions across, -1..1). Gold trims: a short band at the end and, where it lies on the floor, a narrow border."""
-    seg = path[-1] - path[-2]
-    cut = min(TRAIN_TRIM, seg.length * 0.5)
-    path = list(path[:-1]) + [path[-1] - seg.normalized() * cut, path[-1]]
-    widths = list(widths[:-1]) + [widths[-1] + (widths[-2] - widths[-1]) * cut / seg.length, widths[-1]]
-    cols = len(us)
-    verts: list[Vector] = []
-    faces: list[tuple] = []
-    cells: list[int] = []
-    for pt, w in zip(path, widths):
-        for u in us:
-            # Curls round the gown's back high up, lies flat on the floor below.
-            curl = 0.06 * (1 - u * u) * max(0.0, (pt.z - 0.1) / 1.0)
-            verts.append(Vector((u * w, pt.y + curl + lift, pt.z + (lift if pt.z < 0.06 else 0.0))))
-    rows = len(path)
-    for i in range(rows - 1):
-        floor = path[i].z < 0.06 and path[i + 1].z < 0.06
-        for j in range(cols - 1):
-            a, b = i * cols + j, i * cols + j + 1
-            faces.append((a, a + cols, b + cols, b))
-            edge = floor and (j == 0 or j == cols - 2)
-            cells.append(GOLD if (i == rows - 2 or edge) else cell)
-    p = Piece(name, verts, faces, cells, weights=TRAIN_W, adjacent=True)
-    mesh.with_modifiers(p, [('SOLIDIFY', {'thickness': 0.008, 'offset': 1.0, 'material_offset': 1, 'material_offset_rim': 1,
-                                          'use_even_offset': True})])
-    return p
-
-
-def train(lod: int) -> list[Piece]:
-    """The train: a long tapering panel from the back of the waist down over the gown and out along the floor, and (LOD0)
-    a shorter second layer over it; both with a narrow gold border where they lie on the floor and a gold end band."""
-    path, widths = TRAIN_PATH, TRAIN_WIDTHS
-    if lod == 1:
-        keep = (0, 2, 3, 4, 5, 7, 8)
-        path = [path[i] for i in keep]
-        widths = [widths[i] for i in keep]
-    us = [-1.0, -0.93, -0.6, -0.3, 0.0, 0.3, 0.6, 0.93, 1.0] if lod == 0 else [-1.0, -0.88, 0.0, 0.88, 1.0]
-    out = [_panel('train', path, widths, us, PEARL, 0.0)]
-    if lod == 0:
-        n = 7
-        out.append(_panel('train_layer', TRAIN_PATH[:n], [w * 0.8 for w in TRAIN_WIDTHS[:n - 1]] + [0.06],
-                          [-1.0, -0.92, -0.5, 0.0, 0.5, 0.92, 1.0], SHADE, 0.012))
-    return out
-
-
-# ------------------------------------------------------------------ lower hands: shuttles and weft
-def shuttles(lod: int) -> list[Piece]:
-    out: list[Piece] = []
-    for s in 'LR':
-        _, _, e2 = _low(s)
-        c = SHUTTLE_L if s == 'L' else SHUTTLE_R
-        a, b = c - e2 * (SHUTTLE_LEN / 2), c + e2 * (SHUTTLE_LEN / 2)
-        pts = [a, a.lerp(b, 0.2), a.lerp(b, 0.5), a.lerp(b, 0.8), b]
-        _, n2, _ = _low(s)
-        out.append(mesh.loft('shuttle', pts, [(0.003, 0.0025), (0.013, 0.01), (0.016, 0.012), (0.013, 0.01), (0.003, 0.0025)],
-                             WOOD_LIGHT, segs=6 if lod == 0 else 4, hint=tuple(n2), weights='hand2_' + s, smooth=lod == 0))
-        if lod == 0:
-            # The wound weft (the bobbin) showing in the shuttle's open middle.
-            out.append(mesh.ellipsoid('bobbin', c - n2 * 0.006, (0.012, 0.012, 0.012), GOLD, segs=8, rings=4,
-                                      weights='hand2_' + s))
-    return out
-
-
-def weft(lod: int) -> list[Piece]:
-    """The glowing weft: one straight thread from the left shuttle to the right one on the `weft` bone, which the post
-    pass aims and stretches every frame."""
-    return [mesh.loft('weft', [SHUTTLE_L, SHUTTLE_R], [0.007, 0.007], 0, segs=6 if lod == 0 else 4, caps=True,
-                      mat=MAT_ACCENT, weights='weft')]
-
-
-# ------------------------------------------------------------------ the loom wheel
-def wheel(lod: int) -> list[Piece]:
-    c = HALO_C
-    up_plane = Matrix.Rotation(math.pi / 2, 3, 'X')     # the torus builder's XY plane -> the XZ plane (axle along Y)
-    seg = 36 if lod == 0 else 18
-    out = [
-        mesh.torus('wheel_rim', c, HALO_R, 0.016, WOOD, segs=seg, tube_segs=6 if lod == 0 else 4, rot=up_plane, weights='halo'),
-        mesh.torus('wheel_ring', c, HALO_R - 0.034, 0.0055, GOLD, segs=seg, tube_segs=4, rot=up_plane, weights='halo'),
-        mesh.ellipsoid('wheel_hub', c, (0.048, 0.034, 0.048), WOOD_LIGHT, segs=12 if lod == 0 else 8, rings=6 if lod == 0 else 4,
-                       weights='halo'),
-        mesh.ellipsoid('wheel_cap', c + Vector((0, -0.03, 0)), (0.02, 0.012, 0.02), GOLD, segs=8, rings=4, weights='halo'),
-    ]
-
-    def radial(a_deg: float, r: float, y: float = 0.0) -> Vector:
-        a = math.radians(a_deg)
-        return c + Vector((math.cos(a) * r, y, math.sin(a) * r))
-
-    for k in range(SPOKES):
-        a = 90.0 + 360.0 / SPOKES * k
-        out.append(mesh.loft('wheel_spoke', [radial(a, 0.04), radial(a, HALO_R - 0.008)], [0.0085, 0.0075], WOOD_LIGHT,
-                             segs=6 if lod == 0 else 4, caps=False, hint=(0, 1, 0), weights='halo'))
-        # A glow bead on the rim between two spokes (shares the veil thread's glow).
-        out.append(mesh.ellipsoid('wheel_bead', radial(a + 30.0, HALO_R - 0.002, -0.012), (0.012, 0.01, 0.012), 0, segs=6, rings=3,
-                                  mat=MAT_EYES, weights='halo', smooth=False))
-    if lod == 0:
-        for k in range(12):
-            a = 105.0 + 30.0 * k
-            out.append(mesh.loft('wheel_warp', [radial(a, 0.046), radial(a, HALO_R - 0.034)], [0.0026, 0.0026], GOLD, segs=4,
-                                 caps=False, hint=(0, 1, 0), weights='halo'))
-        for k in range(18):
-            a = math.radians(20.0 * k + 10.0)
-            ctr = radial(math.degrees(a), HALO_R + 0.02)
-            rot = Matrix.Rotation(-a, 3, 'Y')
-            out.append(mesh.box('wheel_peg', ctr, (0.012, 0.016, 0.024), WOOD_LIGHT, rot=rot, weights='halo'))
-    # The mast: from a socket on the back of the girdle, out behind the veil's drape and up to the hub's back. It bends
-    # with the back (spine below, chest above), so its foot stays in the socket and its top on the hub.
-    mast = [Vector((0, 0.118, 1.235)), Vector((0, 0.2, 1.29)), Vector((0, 0.252, 1.4)), Vector((0, 0.266, 1.58)),
-            Vector((0, 0.262, 1.78)), Vector((0, 0.254, 1.93))]
-    mw = [('spine', 1.0), ('chest', 1.0)]
-    out.append(mesh.loft('wheel_mast', mast, [0.016, 0.0155, 0.015, 0.0145, 0.014, 0.015], WOOD, segs=8 if lod == 0 else 5,
-                         hint=(1, 0, 0), weights=mw))
-    out.append(mesh.box('wheel_socket', (0, 0.118, 1.235), (0.05, 0.03, 0.05), WOOD, weights=[('hips', 1.0), ('spine', 1.0)],
-                        bevel=0.004 if lod == 0 else 0.0))
-    return out
-
-
-# ------------------------------------------------------------------ assembly
-def pieces(lod: int) -> list[Piece]:
-    out: list[Piece] = [body(lod)]
-    out += cuffs(lod)
-    out += veil(lod)
-    out.append(gown(lod))
-    out += girdle(lod)
-    out += train(lod)
-    out += shuttles(lod)
-    out += weft(lod)
-    out += wheel(lod)
-    return out
+def sculpture(J: rig.Joints) -> list:
+    from heroes.sculpt import ilune as surface
+    return surface.parts(J)
 
 
 # ------------------------------------------------------------------ posing helpers that need the built rig

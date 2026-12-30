@@ -1,7 +1,9 @@
 """Skin weights computed by script (docs/characters/CHARACTER_ASSET_PIPELINE.md §6).
 
 Deterministic and unable to fail the way Blender's heat weighting fails on overlapping cloth:
-- rigid pieces (props) follow one bone;
+- rigid pieces (props) follow one bone, or a fixed share of several (a dict: the lames of a pauldron, half with the arm);
+- a piece may bring its own rule: a function of the vertex that returns (bone, share) pairs (a head: the face goes with the
+  skull whole, only the throat bends);
 - other pieces list the bones that may move them, with a reach multiplier each. A vertex finds its nearest
   bone segment, then blends only with that bone's parent and children ("adjacent" mode, for bodies: a finger
   never pulls its neighbour, a thigh never pulls the other thigh) or with every listed bone ("free" mode, for
@@ -35,6 +37,10 @@ def _normalize(pairs: list[tuple[str, float]]) -> list[tuple[str, float]]:
 def vertex_weights(v: Vector, rule, segs: dict, adjacent: bool) -> list[tuple[str, float]]:
     if isinstance(rule, str):
         return [(rule, 1.0)]
+    if isinstance(rule, dict):
+        return _normalize(list(rule.items()))
+    if callable(rule):
+        return _normalize([(b, w) for b, w in rule(v) if w > 0])
     reach = dict(rule)
     dists = {b: max(seg_dist(v, segs[b][0], segs[b][1]) / m, 1e-4) for b, m in reach.items()}
     allowed = list(reach)

@@ -180,32 +180,32 @@ export const HERO_ASSETS = {
         center: 1.6, height: 0.95, lightSocket: 'socket_hand_L' },
     },
     {
-      characterId: 'char.brann', hero: 'brann', url: 'models/heroes/brann.glb', top: 2.25, budget: HERO_ASSET_BUDGET,
+      characterId: 'char.brann', hero: 'brann', url: 'models/heroes/brann.glb', top: 2.25, budget: SCULPTED_HERO_BUDGET, surface: 'sculpted',
       // Roster §2.2: three-quarter bust, half visor up, lit from the side by the lantern over his left shoulder.
       portrait: { url: 'portraits/brann.png', face: [0.49, 0.41, 0.46], clip: 'idle', t: 0, expression: 'expr_determined', weight: 0.5, yaw: 24,
         center: 1.72, height: 0.84, lightSocket: 'lantern_02' },
     },
     {
-      characterId: 'char.vessa', hero: 'vessa', url: 'models/heroes/vessa.glb', top: 2.15, budget: HERO_ASSET_BUDGET,
+      characterId: 'char.vessa', hero: 'vessa', url: 'models/heroes/vessa.glb', top: 2.15, budget: SCULPTED_HERO_BUDGET, surface: 'sculpted',
       // Roster §2.3: near profile, the collar framing the face from behind, red light from the needle's eye along the thread.
       portrait: { url: 'portraits/vessa.png', face: [0.53, 0.35, 0.5], clip: 'idle', t: 0, expression: 'expr_determined', weight: 0.4, yaw: 65,
         center: 1.66, height: 0.74, lightSocket: 'thread_a' },
     },
     {
-      characterId: 'char.orin', hero: 'orin', url: 'models/heroes/orin.glb', top: 2.15, budget: HERO_ASSET_BUDGET,
+      characterId: 'char.orin', hero: 'orin', url: 'models/heroes/orin.glb', top: 2.15, budget: SCULPTED_HERO_BUDGET, surface: 'sculpted',
       // Roster §2.4: three-quarter bust, lenses down, the sphere's rings behind the head, lavender light from its core.
       portrait: { url: 'portraits/orin.png', face: [0.37, 0.6, 0.52], clip: 'select', t: 0.7, expression: 'expr_determined', weight: 0.4, yaw: 30,
         center: 1.65, height: 0.6, lightSocket: 'sphere_02' },
     },
     {
-      characterId: 'char.sefa', hero: 'sefa', url: 'models/heroes/sefa.glb', top: 2.25, budget: HERO_ASSET_BUDGET,
+      characterId: 'char.sefa', hero: 'sefa', url: 'models/heroes/sefa.glb', top: 2.25, budget: SCULPTED_HERO_BUDGET, surface: 'sculpted',
       // Roster §2.5: three-quarter bust, the shaved head under the floating stone ring, the scarf rising behind; the
       // light comes from the head socket, under the ring's runes. She hovers, so the frame sits higher than the others'.
       portrait: { url: 'portraits/sefa.png', face: [0.52, 0.52, 0.46], clip: 'select', t: 0.7, expression: 'expr_joy', weight: 0.3, yaw: 30,
         center: 2.0, height: 0.72, lightSocket: 'socket_head' },
     },
     {
-      characterId: 'char.ilune', hero: 'ilune', url: 'models/heroes/ilune.glb', top: 2.25, budget: HERO_ASSET_BUDGET,
+      characterId: 'char.ilune', hero: 'ilune', url: 'models/heroes/ilune.glb', top: 2.25, budget: SCULPTED_HERO_BUDGET, surface: 'sculpted',
       face: 'veil',
       // Roster §2.6: front view, the veil and the loom wheel behind it centred, the light from the head socket gold on
       // the veil's thread. Faceless: the expression sets the veil's glow (pipeline §13.2).

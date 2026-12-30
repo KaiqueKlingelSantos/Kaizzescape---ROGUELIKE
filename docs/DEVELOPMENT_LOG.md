@@ -2,6 +2,15 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-30 — Six sculpted heroes (request V, expansion)
+
+- Brann, Vessa, Orin, Sefa and Ilunë are sculpted like Kaizz: human faces, layered cloth, metal, leather, gems, and a relief baked into light models. Kaizz's face was redone the same way.
+- Skeletons, clip timings, hits, speeds and saves did not change. Sefa holds her head a little higher.
+- **Bugs.** Lids covered the eyes of a bowed head; rounding a shaved head also cut the chin (Sefa, Ilunë); Brann's lantern looked unlit in the play model.
+- The validator still accepts the older flat heroes, tested with a kept file.
+- **Gates.** Type check; 2 080 unit tests in one pass and 10 more that ran out of time on a busy machine and passed when run again (22 skipped); 12 benchmarks; web and playtest builds; the six heroes rebuilt byte for byte; 27 browser steps. The automatic two-floor run was cut by the time limit while Blender shared the machine, and passed whole when run by itself.
+- Report and before/after sheets: `docs/hero-overhaul/EXPANSAO.md`. Not measured on a real graphics card.
+
 ## 2026-12-30 — Whole-game balance pass (request W)
 
 - Healing from damage shares one ceiling (12/s); percentage bonuses to damage, potency, gold and mana regeneration add up instead of multiplying.

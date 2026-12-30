@@ -225,6 +225,7 @@ def bake(parts, size=1024, small=512, shade_every=4, say=print):
         cell = (y // shade_every) * size + x // shade_every
         cells, first, inv = np.unique(cell, return_index=True, return_inverse=True)
         ao = _spread(shade(tree, P[first], _unit(nor[first] + N[first]))[inv], x, y, size, shade_every)
+        ao = np.maximum(ao, d.get('least', 0.0))
         d['col'] = np.asarray(d['col'], float)
         ones = np.ones(len(ix))
         open_ = 1 - (1 - ao ** 0.8) * p.soak

@@ -314,17 +314,39 @@ The owner's quality review (Stage 4 style) of each hero is not part of these cri
 
 ## 14. Sculpted heroes (hero overhaul, `docs/hero-overhaul/`)
 
-Kaizz's body is no longer a set of palette-colored pieces. Sections 4–6, 8 and 10–12 still hold (same skeleton, clips, sockets, face shapes, LOD names, fallback); this section replaces §7 and §9 for a hero whose entry in `src/data/heroAssets.ts` says `surface: 'sculpted'`. The other five keep the palette pipeline until the prototype is approved.
+All six heroes are sculpted: no body is a set of palette-colored pieces any more. Sections 4–6, 8 and 10–13 still hold (same skeletons, clips, sockets, face shapes, LOD names, fallback); this section replaces §7 and §9 for a hero whose entry in `src/data/heroAssets.ts` says `surface: 'sculpted'`. The validator still accepts a palette hero; `tests/fixtures/hero/flat.glb` (Ilunë's file from before) keeps that path tested.
 
 | Step | File | What it does |
 |---|---|---|
 | Volumes | `art/blender/kzs/clay.py` | Distance fields in numpy (balls, limbs, boxes that melt into each other), turned into a mesh with surface nets. |
 | Head | `kzs/head.py` | A head built from measures (skull, brow, cheekbones, jaw, nose, lips, lids, ears), and the seven face shapes as movements of the same measures. |
 | Parts | `kzs/part.py` | Each part has a light mesh for the game and a `truth` function: position, slope, color, roughness and metal of the sculpture behind it. Cloth is a surface with folds, tears, mends and stitches written as numbers. Faces that would point inwards are turned over, or stop the build. |
+| Figure | `kzs/figure.py` | What the heroes share: head and eyes of a `Person` (skin, lips, brows, lashes, iris as data), hands, boots, trousers, belts, plaits, cut gems, linings, wood, metal and leather. |
+| Slimming | `kzs/slim.py` | Reduces a sculpted mesh to its budget and keeps triangles where the part's `dense` asks for them (eyes, mouth, fingers). |
 | Baking | `kzs/bake.py` | Writes `truth` into three pictures over the light mesh: color, relief (1024²) and shade/roughness/metal (512²). Shade is counted with rays against the whole hero. |
-| The hero | `heroes/sculpt/kaizz.py` | Only this hero's shapes, cloth and paint. |
+| The hero | `heroes/sculpt/<hero>.py` | Only this hero's shapes, cloth and paint. `heroes/<hero>.py` keeps the skeleton, the clips and the per-frame pass. |
 | Preview | `kzs/look.py` | A quick Cycles picture of a part, for work only. |
 
 Ceilings (`SCULPTED_HERO_BUDGET`): LOD0 34,000 triangles, LOD1 12,000, 3 MB, three materials. Measured on Kaizz: 33,811 / 10,289 triangles, 2,807,412 bytes, 3 draw calls. The pictures take about 12.6 MB of video memory with their mipmaps (computed from their sizes, not measured on a GPU).
 
 In the engine: the scene has no surroundings to reflect, so painted metal is scaled down (`HERO_ASSETS.sculpted.metalness`); the drawn edge light takes a share, small in close views and larger in play (`sculpted.rim`); a hero's own light hangs 0.35 m above the head, so the actor shader never treats a light as nearer than `ACTOR_LOOK.nearestLight` on these bodies; the hit flash goes through the paint instead of replacing it.
+
+### 14.1 Rules learned on six heroes
+
+- **Faces.** `Face(smooth=True)` builds the face from human proportions in one smooth form. Few hard creases, lips with a bow, a small spark in the eye. `dome=True` rounds the crown of a shaved head.
+- **The face follows the skull whole** (`figure.skull_weights`). With weights by distance, the skin round the eyes followed the neck a little, and covered the eyeballs when the head bowed.
+- **Weights** can be one bone, a list weighed by distance, fixed shares, or a function of the vertex.
+- **Which side is out.** The game draws one side of a face only. Closed parts are checked by the build; open cloth says where it is seen from with `figure.seen_from`.
+- **Cloth over cloth** needs room for the folds under it, not only for the flat shape: Ilunë's train stands 46 mm off her skirts.
+- **Look at the light body too.** Play uses LOD1. Thin iron over a light (Brann's lantern) and pierced plates (his helm) need a larger share there, or the light sinks behind the bars.
+- **A chin over a scarf** takes the scarf's baked shade. `Person.clear` sets the least light painted on the face.
+- **Ilunë has no face.** Her veil is a sheet dropped by numbers over a head with closed eyes. It bridges hollows and hangs from the lips down.
+
+| Hero | LOD0 / LOD1 triangles | Bones | Bytes |
+|---|---|---|---|
+| Kaizz | 33 811 / 10 290 | 43 | 2 326 668 |
+| Brann | 33 421 / 11 792 | 44 | 2 860 436 |
+| Vessa | 33 444 / 9 811 | 54 | 2 944 776 |
+| Orin | 33 703 / 10 282 | 47 | 2 668 680 |
+| Sefa | 30 926 / 8 799 | 49 | 2 464 256 |
+| Ilunë | 33 289 / 11 078 | 55 | 2 911 312 |

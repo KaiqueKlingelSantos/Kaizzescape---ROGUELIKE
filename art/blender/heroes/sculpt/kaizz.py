@@ -11,6 +11,7 @@ import math
 import numpy as np
 
 from kzs import clay as C
+from kzs import figure as G
 from kzs import head as H
 from kzs import part as S
 from kzs.part import mix, noise, rgb, rough_noise, step
@@ -28,9 +29,11 @@ THREAD = rgb(0xa39678)
 HU = 0.0120                                   # metres to a unit of the head (23 units from chin to crown)
 HEAD_AT = np.array([0.0, -0.012, 1.583])
 
-FACE = H.Face(skull=(7.1, 9.0, 7.5), face_w=5.1, cheek=(4.5, 9.2), cheek_out=0.95, hollow=0.1, flesh=1.0, jaw=(4.2, 4.6), jaw_r=1.35,
-              chin=(0.7, 8.2, 1.4), brow=0.55, brow_z=12.75, eye=(3.2, 11.1), eye_r=1.55, open=(1.80, 0.66, 0.46), tilt=0.30, nose=(0.5, 11.0, 7.6), nose_tip=0.86,
-              nostril=1.1, mouth=(1.95, 4.5), lips=(0.46, 0.64), smile=0.12, neck=3.3, temple=0.35)
+FACE = H.Face(smooth=True, skull=(6.8, 9.0, 7.6), face_w=4.95, cheek=(4.60, 9.05), cheek_out=1.0, hollow=0.26, flesh=0.60, chin=(0.56, 8.35, 1.2), chin_up=0.76, brow=0.22, brow_z=12.95,
+              eye=(3.12, 11.05), eye_r=1.42, eye_y=-5.72, open=(1.80, 0.60, 0.42), tilt=0.26, nose=(0.43, 10.40, 7.88), nose_tip=0.80, nostril=0.94, mouth=(2.10, 4.88), lips=(0.52, 0.72), smile=0.18,
+              ear=0.98, neck=3.15, cords=0.0, ear_x=6.75, holes=0.9, socket=0.84)
+KAIZZ = G.Person(face=FACE, unit=HU, at=HEAD_AT, skin=SKIN, red=SKIN_RED, lip=LIP, hair=HAIR, tired=0.14, brow_weight=0.58, brow_arch=1.0, lash=0.95, iris=rgb(0x2f8f9c), iris_dark=rgb(0x0d2c33), veins=0.12,
+                 lid_shade=0.45, crease=0.12)
 HOOD_W = [('head', 1.0), ('neck', 0.9), ('chest', 1.0), ('clavicle_L', 0.8), ('clavicle_R', 0.8)]
 COAT_W = [('spine', 1.0), ('chest', 1.0), ('hips', 1.0), ('thigh_L', 0.7), ('thigh_R', 0.7), ('clavicle_L', 0.6), ('clavicle_R', 0.6)]
 
@@ -48,99 +51,35 @@ def braid(s, e, width, P, seed):
     return c * (0.86 + 0.14 * np.sin(s * 2400))[:, None]
 
 
+def head_paint(Q, N, b, c, rough, d):
+    x, y, z = np.abs(Q[:, 0]), Q[:, 1], Q[:, 2]
+    front = y < -4.5
+    g = lambda cx, cz, rx, rz: np.exp(-(((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2)) * front
+    c = mix(c, rgb(0xc2705c), 0.22 * g(4.1, 7.9, 1.8, 1.1) + 0.18 * g(0, 7.8, 0.9, 0.8))
+    light = np.clip(0.40 * g(4.6, 9.1, 1.3, 0.5) + 0.7 * g(0, 9.4, 0.27, 1.5) + 0.7 * g(0, 6.25, 0.35, 0.22), 0, 1)
+    c = mix(c, rgb(0xf2d2b4), light * 0.40)
+    ex, ez = x - FACE.eye[0], z - FACE.eye[1]
+    hi, lo = H._lid_line(FACE, ex)
+    c = mix(c, rgb(0x6a4a58), step(1.4, 0.2, ez - hi) * step(-0.12, 0.05, ez - hi) * step(2.9, 1.8, np.abs(ex)) * front * 0.30)
+    c = c * (1 - 0.34 * step(-0.75, -0.25, ez - lo) * step(0.10, 0.0, ez - lo) * step(2.6, 1.6, np.abs(ex)) * front)[:, None]
+    gloss = np.exp(-(((x - 0.4) / 0.8) ** 2 + ((z - 4.36) / 0.18) ** 2)) * front
+    c = mix(c, rgb(0xe6aa9a), gloss * 0.36)
+    # A pale old cut over the bridge of the nose, and the shorn scalp under the hood.
+    cut = step(0.13, 0.04, np.abs((z - 9.7) - (Q[:, 0] - 0.6) * 0.38)) * (np.abs(Q[:, 0] - 0.6) < 1.7) * front
+    c = mix(c, SKIN * 1.35, cut * 0.6)
+    line = 17.6 - 0.10 * x ** 2 + 0.35 * noise(Q, 0.9, 8)
+    scalp = np.maximum(step(-0.5, 0.5, z - line) * (y < 3), step(2.2, 3.6, y) * step(3.0, 5.5, z)) * (np.hypot(x - 7.5, y - 1.2) > 1.6)
+    c = mix(c, HAIR, scalp)
+    return c, np.clip(rough - 0.10 - 0.18 * gloss - 0.18 * light + 0.2 * scalp, 0.2, 1)
+
+
 def head_part():
-    f = FACE
-    fld = H.field(f)
-
-    def paint(Q, N, b):
-        x, y, z = np.abs(Q[:, 0]), Q[:, 1], Q[:, 2]
-        n = rough_noise(Q, 0.35, 3)
-        c = np.repeat(SKIN[None], len(Q), 0) * (1 + 0.10 * n)[:, None]
-        blob = lambda cx, cy, cz, r: np.exp(-(((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2) / (r * r)))
-        red = 0.45 * blob(4.4, -6.2, 8.2, 2.2) + 0.5 * blob(0, -11, 7.6, 1.5) + 0.6 * blob(7.6, 1, 10.5, 2.2) + 0.2 * blob(0.6, -8.4, 1.4, 1.5)
-        c = mix(c, SKIN_RED, np.clip(red, 0, 0.6))
-        tired = 0.24 * blob(3.2, -8.2, 9.75, 1.15) * (z < 10.6)
-        c = mix(c, SKIN * np.array([0.52, 0.42, 0.50]), tired)
-        ex = x - f.eye[0]
-        hi, lo = H._lid_line(f, ex)
-        near = (np.abs(ex) < f.open[0] + 0.25) & (y < f.eye_y)
-        lash = near * step(0.42, 0.10, np.abs(z - f.eye[1] - hi - 0.08))
-        c = mix(c, HAIR * 0.7, lash * 0.95)
-        c = mix(c, SKIN * 0.42, near * step(0.3, 0.08, np.abs(z - f.eye[1] - lo + 0.05)) * 0.55)
-        # Lips, the line between them.
-        mw, mz = f.mouth
-        t = x / mw
-        lift = f.smile * t * t
-        dz = z - mz - lift
-        lips = (t < 1.02) * (y < -6.6) * step(1.02, 0.80, np.abs(t)) * step(0.95, 0.72, np.where(dz > 0, dz / 0.98, -dz / 1.22))
-        c = mix(c, LIP * (1 + 0.12 * noise(Q, 3.0, 4))[:, None], lips * 0.85)
-        c = mix(c, rgb(0x2a1214), step(0.16, 0.03, np.abs(dz)) * (t < 1.02) * (y < -6.6))
-        c = mix(c, rgb(0x2a1214), step(0.62, 0.35, np.sqrt(((x - 0.68) / 0.75) ** 2 + (z - 6.55) ** 2)) * (y > -10.6) * (y < -7.6) * (N[:, 2] < 0.1))
-        # Brows: hairs that rise from the nose and turn down at the temple.
-        u = (x - 1.15) / 4.2
-        bz = f.brow_z - 0.2 + 1.25 * np.clip(u, 0, 1) ** 0.8 - 1.5 * np.clip(u - 0.55, 0, 1) ** 1.4
-        bw = 0.60 * np.clip(1.15 - u, 0.15, 1) * step(-0.06, 0.12, u) * step(1.05, 0.9, u)
-        hair = step(1.0, 0.45, np.abs(z - bz) / np.maximum(bw, 1e-3)) * (y < -3.5)
-        strand = 0.75 + 0.25 * np.sin((x * 1.1 - z * 2.1) * 9)
-        c = mix(c, HAIR * 0.75, hair * strand * (bw > 0.05))
-        # A pale old cut over the bridge of the nose, and the shorn scalp under the hood.
-        cut = step(0.17, 0.05, np.abs((z - 9.7) - (Q[:, 0] - 0.6) * 0.38)) * (np.abs(Q[:, 0] - 0.6) < 1.7) * (y < -7.4)
-        c = mix(c, SKIN * 1.45, cut * 0.7)
-        line = 17.6 - 0.10 * x ** 2 + 0.35 * noise(Q, 0.9, 8)
-        scalp = np.maximum(step(-0.5, 0.5, z - line) * (y < 3), step(2.2, 3.6, y) * step(3.0, 5.5, z)) * (np.hypot(x - 7.5, y - 1.2) > 1.6)
-        c = mix(c, HAIR, scalp)
-        c = c * (1 - 0.35 * np.clip(-b * 0.5, 0, 1))[:, None] * (1 + 0.10 * np.clip(b * 0.5, 0, 1))[:, None]
-        rough = 0.70 - 0.16 * np.clip(blob(0, -11, 8, 2.2) + lips, 0, 1) + 0.15 * scalp
-        relief = lambda W: 0.012 * noise(W, 4.0, 11)
-        return dict(col=c, rough=rough, metal=0.0, relief=relief)
-
-    def dense(V):
-        d = np.exp(-(((np.abs(V[:, 0]) - 2.0) / 3.4) ** 2 + ((V[:, 1] + 8.2) / 2.6) ** 2 + ((V[:, 2] - 8.5) / 6.0) ** 2))
-        ey = np.exp(-(((np.abs(V[:, 0]) - 3.2) / 2.2) ** 2 + ((V[:, 1] + 8.2) / 1.6) ** 2 + ((V[:, 2] - 11.1) / 1.5) ** 2))
-        return np.clip(0.06 + 0.55 * d + 0.7 * ey, 0, 1)
-
-    return S.clay_part('head', fld, (-9.6, -13, -6.5), (9.6, 11.5, 24), 0.22, paint, [('head', 1.0), ('neck', 1.0), ('chest', 0.6)], (6400, 1500),
-                       dense=dense, roll=lambda v, q: S.rolled(v, q, -0.5 * HU), keys=lambda V: H.expressions(f, V), scale=HU, at=HEAD_AT, density=1.9, soak=0.45, mid=0.5)
+    return G.head_part(KAIZZ, (6400, 1500), more=head_paint)
 
 
 def eyes():
-    f = FACE
-    out = []
-    r = f.eye_r * HU
-    ring_out = -1.0                                                           # u and v run the other way round an eyeball
-    for s, X in ((1, 'L'), (-1, 'R')):
-        c = HEAD_AT + np.array([s * f.eye[0], f.eye_y, f.eye[1]]) * HU
-        # The gaze: a touch inward, so that both eyes look at one place.
-        a = math.radians(-3.0) * s
-
-        def ball(u, v, fine, c=c, a=a):
-            t, p = v * 1.45, u * 2 * math.pi
-            d = np.stack([np.sin(t) * np.cos(p), -np.cos(t), np.sin(t) * np.sin(p)], 1)
-            return c + r * np.stack([d[:, 0] * math.cos(a) - d[:, 1] * math.sin(a), d[:, 0] * math.sin(a) + d[:, 1] * math.cos(a), d[:, 2]], 1)
-
-        def paint(u, v, P, n, h):
-            t = v * 1.45
-            p = u * 2 * math.pi
-            col = np.repeat(rgb(0xd9d2c4)[None], len(u), 0)
-            col = mix(col, rgb(0xb9897a), step(0.6, 1.1, t) * 0.5)
-            iris = rgb(0x2f8f9c)[None] * (0.75 + 0.45 * np.sin(p * 17) * 0.4 + 0.3 * np.cos(p * 31) * 0.3)[:, None]
-            col = np.where((t < 0.56)[:, None], mix(iris, rgb(0x0d2c33), step(0.42, 0.56, t)), col)
-            col = np.where((t < 0.24)[:, None], rgb(0x05070a), col)
-            z = np.sin(t) * np.sin(p)
-            col = col * (1 - 0.6 * step(0.05, 0.55, z))[:, None]
-            spark = step(0.13, 0.06, np.hypot(np.sin(t) * np.cos(p) - 0.2, z - 0.26))
-            return dict(col=mix(col, np.ones(3), spark), rough=0.18, metal=0.0)
-        ball.out = ring_out
-        out.append(S.sheet('eye_' + X, ball, ((16, 7), (10, 4)), (0.055, 0.02), paint, 'head', closed=True, density=3.2))
-        # A thin ring of thread-light in the iris: the only part of the eye that shines by itself.
-
-        def ring(u, v, fine, c=c, a=a):
-            t, p = 0.36 + 0.07 * v, u * 2 * math.pi
-            d = np.stack([np.sin(t) * np.cos(p), -np.cos(t), np.sin(t) * np.sin(p)], 1) * 1.012
-            return c + r * np.stack([d[:, 0] * math.cos(a) - d[:, 1] * math.sin(a), d[:, 0] * math.sin(a) + d[:, 1] * math.cos(a), d[:, 2]], 1)
-        ring.out = ring_out
-        out.append(S.sheet('iris_' + X, ring, ((18, 1), (8, 1)), (0.03, 0.004), None, 'head', closed=True, slot=2))
-    return out
+    """The thin ring of thread-light in the iris is the only part of the eye that shines by itself."""
+    return G.eyes(KAIZZ)
 
 
 def lock(name, pts, w, th=0.42, lods=((8, 9), (5, 4)), seed=0, twist=0.0):

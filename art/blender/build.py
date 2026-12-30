@@ -22,6 +22,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 import bpy  # noqa: E402
 
 from kzs import anim, assemble, bake, palette, rig  # noqa: E402
+from kzs.slim import slim  # noqa: E402
 
 TEXTURE = 1024   # side of a sculpted hero's color and relief pictures; matter takes half
 
@@ -209,6 +210,8 @@ def build(hero_name: str, out: str, blend: str | None) -> dict:
 
     os.makedirs(os.path.dirname(out), exist_ok=True)
     export_gltf(out, sculpted)
+    if sculpted:
+        slim(out)
     data = open(out, 'rb').read()
     report['file_bytes'] = len(data)
     report['sha256'] = hashlib.sha256(data).hexdigest()

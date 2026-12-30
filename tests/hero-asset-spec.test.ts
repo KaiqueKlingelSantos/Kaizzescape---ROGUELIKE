@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FACE_SHAPES, HERO_ASSETS, HERO_CLIPS, type HeroAssetEntry } from '../src/data/heroAssets';
+import { FACE_SHAPES, HERO_ASSET_BUDGET, HERO_ASSETS, HERO_CLIPS, type HeroAssetEntry } from '../src/data/heroAssets';
 import { readGlb, validateHeroAsset } from '../src/render/heroAssetSpec';
 
 /**
@@ -11,9 +11,9 @@ import { readGlb, validateHeroAsset } from '../src/render/heroAssetSpec';
 const entry = HERO_ASSETS.entries.find((e) => e.hero === 'kaizz')!;
 const load = (e: HeroAssetEntry) => new Uint8Array(readFileSync(new URL(`../public/${e.url}`, import.meta.url)));
 const file = load(entry);
-/** A hero still colored by a palette of flat cells (Kaizz is sculpted: its surface is painted). */
-const flat = HERO_ASSETS.entries.find((e) => e.hero === 'brann')!;
-const flatFile = load(flat);
+/** A hero colored by a palette of flat cells: every hero of the game is sculpted now, so this is Ilunë's file from before. */
+const flat: HeroAssetEntry = { ...HERO_ASSETS.entries.find((e) => e.hero === 'ilune')!, budget: HERO_ASSET_BUDGET, surface: undefined };
+const flatFile = new Uint8Array(readFileSync(new URL('./fixtures/hero/flat.glb', import.meta.url)));
 
 /** Re-encodes a GLB after editing its JSON (the binary chunk is kept as is). Test-only. */
 type Json = Record<string, any>;
@@ -47,6 +47,10 @@ const budget = (over: Partial<HeroAssetEntry['budget']>): HeroAssetEntry => ({ .
 const errorsOf = (bytes: Uint8Array, e: HeroAssetEntry = entry) => validateHeroAsset(e, bytes).errors.join('\n');
 
 describe('hero asset validator — committed files', () => {
+  it('still accepts a hero of flat cells', () => {
+    expect(validateHeroAsset(flat, flatFile).errors).toEqual([]);
+  });
+
   it.each(HERO_ASSETS.entries.map((e) => [e.hero, e] as const))('%s passes with no errors', (_name, e) => {
     const r = validateHeroAsset(e, load(e));
     expect(r.errors).toEqual([]);
