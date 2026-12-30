@@ -2,6 +2,13 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-30 — Whole-game balance pass (request W)
+
+- Healing from damage shares one ceiling (12/s); percentage bonuses to damage, potency, gold and mana regeneration add up instead of multiplying.
+- Bosses scale with the floor, the Traversal starts at the third tier, shop prices grow by floor and by rarity, seven weak relics gained a use.
+- Verified by 2 089 unit tests, the bench, 27 browser steps and simulated journeys of the six heroes. Nobody has played it yet.
+- Report: `docs/balance/RELATORIO.md`. Optional difficulty is a proposal only (`PROPOSTA_VOTOS.md`).
+
 ## 2026-12-29 — Spell art: the 64 icons (requests N and Q, closed)
 
 - The 64 sigil icons are now rendered from the Blender scenes of the previous entry: one object of its own per sigil, 384 px, 1.1 MB in all (as before).
