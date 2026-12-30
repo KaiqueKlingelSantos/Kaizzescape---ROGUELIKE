@@ -20,6 +20,7 @@
     "probe:encounters": "KZS_ENCOUNTER_PROBE=all vitest run tests/encounter.probe.test.ts --disable-console-intercept",
     "probe:bosses": "KZS_BOSS_PROBE=all vitest run tests/boss.probe.test.ts --disable-console-intercept",
     "probe:loom": "sh scripts/loom-probe.sh",
+    "probe:gear": "sh scripts/gear-probe.sh",
     "e2e": "node e2e/smoke.mjs",
     "capture": "node e2e/capture.mjs",
     "world:baseline": "vitest run --config scripts/world-baseline.config.ts",

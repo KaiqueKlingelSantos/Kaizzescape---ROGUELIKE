@@ -433,9 +433,9 @@ async function hearthFlow(browser) {
   const hud = await page.evaluate(() => {
     const r = document.getElementById('hud');
     const shown = (sel) => { const e = r.querySelector(sel); return !!e && getComputedStyle(e).display !== 'none'; };
-    return { hub: r.classList.contains('hub'), tl: shown('.hud-tl'), tr: shown('.hud-tr'), bottom: shown('.hud-bottom'), loom: shown('.hints [data-action="loom"]'), map: shown('.hints [data-action="map"]'), pause: shown('.hints [data-action="pause"]') };
+    return { hub: r.classList.contains('hub'), tl: shown('.hud-tl'), tr: shown('.hud-tr'), bottom: shown('.hud-bottom'), gear: shown('.hints [data-action="loom"]'), map: shown('.hints [data-action="map"]'), pause: shown('.hints [data-action="pause"]') };
   });
-  check('Hearth: the HUD hides the combat widgets and keeps the pause hint', hud.hub && !hud.tl && !hud.tr && !hud.bottom && !hud.loom && !hud.map && hud.pause, JSON.stringify(hud));
+  check('Hearth: the HUD hides the combat widgets and the map, and keeps the equipment and pause hints', hud.hub && !hud.tl && !hud.tr && !hud.bottom && hud.gear && !hud.map && hud.pause, JSON.stringify(hud));
   const stats = await page.evaluate(() => ({ ...window.__kzs.renderStats(), budget: window.__kzs.renderBudget() }));
   check('Hearth: renders within the draw budget', stats.calls > 0 && stats.calls <= stats.budget.high, `${stats.calls} draws (High budget ${stats.budget.high})`);
   await page.mouse.move(1150, 420);
@@ -445,10 +445,17 @@ async function hearthFlow(browser) {
   const cast = await state();
   check('Hearth: holding cast fires nothing', cast.projectiles === 0 && cast.mana === s.mana, `${cast.projectiles} projectiles · mana ${s.mana} → ${cast.mana}`);
   await page.keyboard.press('m');
-  await page.keyboard.press('Tab');
   await page.waitForTimeout(200);
-  const modal = await state();
-  check('Hearth: the Loom and the map stay closed', modal.screens === 0, `${modal.screens} screens · ${modal.top}`);
+  const map = await state();
+  check('Hearth: the map stays closed', map.screens === 0, `${map.screens} screens · ${map.top}`);
+  // Between runs there is no Loom to thread: its key opens the equipment (docs/equipment/PROJETO.md).
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(400);
+  const arsenal = { open: await page.locator('.arsenal').count(), loom: await page.locator('.loom-panel').count() };
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  const closed = await state();
+  check('Hearth: the Loom key opens the equipment, and Escape closes it', arsenal.open === 1 && arsenal.loom === 0 && closed.screens === 0, `${JSON.stringify(arsenal)} · ${closed.screens} screens after`);
   await page.evaluate(() => window.__kzs.stage.station('station.forge'));
   await page.waitForTimeout(400);
   const prompt = await page.evaluate(() => document.querySelector('#hud .prompt.visible')?.textContent ?? '');

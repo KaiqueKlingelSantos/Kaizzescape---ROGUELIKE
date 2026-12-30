@@ -1,8 +1,13 @@
+import { RARITIES } from '../data/sigils';
+import { getGear } from '../data/gear';
+import type { GearItem } from '../sim/gearItems';
 import { BOSS_RULES } from '../data/balance';
 import { pathsOf } from '../data/sigilPaths';
 import { hasLineOfSight, touchesStrip } from '../sim/motion';
+import { inRootPatch, inRingGap } from '../sim/arena';
 import { crownGuarded } from '../sim/bossRules';
 import { FlowField } from '../sim/flowField';
+import { Tile } from '../world/tilemap';
 import { TEAM_ENEMY, type Actor, type Interactable } from '../sim/types';
 import { EMPTY_INPUT, type SimInput, type World } from '../sim/world';
 
@@ -15,7 +20,21 @@ import { EMPTY_INPUT, type SimInput, type World } from '../sim/world';
 export interface AutopilotOptions {
   /** Keeps the player invulnerable (flow tests that must reach the boss). */
   godMode?: boolean;
+  /** Fights with what is in its hand: stays where the weapon's blows land and strikes between casts (equipment report). */
+  armed?: boolean;
+  /**
+   * Plays with a person's sense: keeps off harmful ground, meets ring waves at a gap or with a dash, and does not pay for
+   * spells with its last health; it also turns into side rooms, wears what it finds and spends its gold. For balance reports; without it the robot is the one every older number was taken with.
+   */
+  wary?: boolean;
+  /** Share of threats (0 to 1) it fails to answer, always the same ones for the same seed: a person's mistakes. */
+  slips?: number;
 }
+
+/** Turns tried, in order, to walk around harmful ground (radians). */
+const DETOURS = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI];
+
+const rank = (g: GearItem) => RARITIES.indexOf(g.rarity);
 
 export class Autopilot {
   readonly input: SimInput = { ...EMPTY_INPUT };
@@ -43,8 +62,11 @@ export class Autopilot {
         if (sigil) world.rooms.choosePath(interactable.id, pathsOf(sigil)[0].id);
         else this.ignored.add(interactable.id);
       } else if (interactable.kind === 'sigilChoice' || interactable.kind === 'relicChoice') this.pendingChoice = interactable;
-      // Taken, never worn: it plays every portal with empty hands.
-      else if (interactable.gear && interactable.kind === 'gearDrop') world.rooms.takeGear(interactable.id, interactable.gear[0].uid, false);
+      // Taken, never worn: it plays every portal with empty hands (unless `wary`).
+      else if (interactable.gear && interactable.kind === 'gearDrop') {
+        const best = this.opts.wary ? interactable.gear.reduce((a, b) => (rank(b) > rank(a) ? b : a)) : interactable.gear[0];
+        world.rooms.takeGear(interactable.id, best.uid, this.better(best));
+      } else if (interactable.gear && interactable.kind === 'shopGear' && this.opts.wary) world.rooms.buyGear(interactable.id, true);
     });
     this.weaveBag();
   }
@@ -121,19 +143,94 @@ export class Autopilot {
       this.strafeTimer = 1.3;
       this.strafe = -this.strafe;
     }
-    if (!los || d > 8.5) this.walkTo(e.x, e.y);
-    else if (d < 3.2) {
+    // A blade wants its foe in reach, a shot or a rune only in sight.
+    const blow = this.opts.armed ? w.run.moves?.combo[0] : undefined;
+    const reach = blow ? (blow.shape === 'shot' || blow.shape === 'circle' ? 6 : blow.reach + e.radius) : 0;
+    if (!los || d > 8.5 || (blow && d > reach * 0.85)) this.walkTo(e.x, e.y);
+    else if (d < (blow ? reach * 0.5 : 3.2)) {
       inp.moveX = -dx / d + (-dy / d) * 0.5 * this.strafe;
       inp.moveY = -dy / d + (dx / d) * 0.5 * this.strafe;
     } else {
       inp.moveX = (-dy / d) * this.strafe;
       inp.moveY = (dx / d) * this.strafe;
     }
-    if (d < 2.2 && !spawning && !held) inp.strikePressed = true;
+    if (d < Math.max(2.2, reach) && !spawning && !held) inp.strikePressed = true;
     // Out in the rain, or about to be: into the dry circle.
     const r = w.rain, raining = r.left > 0 || (e.ai?.attack?.kind === 'bloodRain' && e.ai.state === 'windup');
     if (raining && Math.hypot(p.x - r.x, p.y - r.y) > BOSS_RULES.hemora.rain.radius - 0.8) this.walkTo(r.x, r.y);
     this.avoidThreats();
+    if (this.opts.wary) this.mind();
+  }
+
+  /** Whether this threat goes unanswered (`opts.slips`). */
+  private slips(key: number): boolean {
+    const share = this.opts.slips ?? 0;
+    if (share <= 0) return false;
+    let h = Math.imul(key | 0, 0x9e3779b1) ^ (this.world.run.seed | 0);
+    h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+    return ((h ^ (h >>> 13)) >>> 0) / 4294967296 < share;
+  }
+
+  private harmful(x: number, y: number): boolean {
+    const { map } = this.world;
+    return map.get(Math.floor(x), Math.floor(y)) === Tile.Hazard || inRootPatch(this.world, x, y);
+  }
+
+  /** What a person watches besides the attacks: the waves on the floor, the floor itself and their own blood. */
+  private mind(): void {
+    const w = this.world;
+    const p = w.player;
+    const inp = this.input;
+    if (w.run.character.trait.kind === 'bloodPrice' && p.hp < p.maxHp * 0.5) {
+      const cast = w.run.compiled.casts[w.ps.castIndex] ?? w.run.compiled.casts[0];
+      if (cast && w.ps.mana < cast.mana * w.stats.manaCostMul) inp.castHeld = false;
+    }
+    for (const wave of w.waves) {
+      if (wave.hit || this.slips(wave.id)) continue;
+      const dx = p.x - wave.x, dy = p.y - wave.y, d = Math.hypot(dx, dy) || 1;
+      const eta = (d - wave.radius - wave.width / 2 - p.radius) / wave.speed;
+      const at = Math.atan2(dy, dx);
+      if (eta < -0.05 || eta > 0.8 || inRingGap(wave, at)) continue;
+      // Along the ring toward its nearest gap; through it when it is here.
+      let turn = Math.PI;
+      for (const g of wave.gapAngles) {
+        const off = Math.atan2(Math.sin(g - at), Math.cos(g - at));
+        if (Math.abs(off) < Math.abs(turn)) turn = off;
+      }
+      if (eta < 0.1 && w.ps.dashCharges > 0) {
+        inp.moveX = -dx / d;
+        inp.moveY = -dy / d;
+        inp.dashPressed = true;
+      } else {
+        inp.moveX = (-dy / d) * Math.sign(turn);
+        inp.moveY = (dx / d) * Math.sign(turn);
+      }
+      break;
+    }
+    if (inp.dashPressed) return;
+    const len = Math.hypot(inp.moveX, inp.moveY);
+    const inIt = this.harmful(p.x, p.y);
+    if (len < 0.1 && !inIt) return;
+    if (inIt) {
+      // Out by the shortest way.
+      for (let r = 0.75; r < 9; r += 0.5) for (let i = 0; i < 16; i++) {
+        const a = (i * Math.PI) / 8, x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r;
+        if (this.harmful(x, y) || !w.map.isWalkableTile(w.map.get(Math.floor(x), Math.floor(y)))) continue;
+        inp.moveX = Math.cos(a);
+        inp.moveY = Math.sin(a);
+        return;
+      }
+      return;
+    }
+    const a0 = Math.atan2(inp.moveY, inp.moveX);
+    for (const t of DETOURS) {
+      const c = Math.cos(a0 + t), s = Math.sin(a0 + t);
+      if (this.harmful(p.x + c * 0.7, p.y + s * 0.7) || this.harmful(p.x + c * 1.4, p.y + s * 1.4)) continue;
+      inp.moveX = c * len;
+      inp.moveY = s * len;
+      return;
+    }
+    inp.moveX = inp.moveY = 0;
   }
 
   /** Threat response in priority order: ground strikes, incoming projectiles, melee windups. */
@@ -151,6 +248,7 @@ export class Autopilot {
     };
     for (const s of w.strikes) {
       if (s.angle !== undefined) {
+        if (this.slips(s.id)) continue;
         // A strip: out by its nearer side.
         if (!touchesStrip(p.x, p.y, p.radius + 0.25, s.x, s.y, s.angle, s.radius, s.width!)) continue;
         const nx = -Math.sin(s.angle), ny = Math.cos(s.angle);
@@ -160,7 +258,7 @@ export class Autopilot {
         inp.dashPressed = s.timer < 0.25;
         return;
       }
-      if (Math.hypot(s.x - p.x, s.y - p.y) > s.radius + p.radius + 0.3) continue;
+      if (Math.hypot(s.x - p.x, s.y - p.y) > s.radius + p.radius + 0.3 || this.slips(s.id)) continue;
       away(s.x, s.y, false, s.timer < 0.3);
       return;
     }
@@ -170,7 +268,7 @@ export class Autopilot {
       const ry = p.y - pr.y;
       const speed2 = pr.vx * pr.vx + pr.vy * pr.vy || 1;
       const t = (rx * pr.vx + ry * pr.vy) / speed2; // time of closest approach
-      if (t < 0 || t > 0.35) continue;
+      if (t < 0 || t > 0.35 || this.slips(pr.id)) continue;
       const cx = pr.x + pr.vx * t - p.x;
       const cy = pr.y + pr.vy * t - p.y;
       if (Math.hypot(cx, cy) > pr.radius + p.radius + 0.25) continue;
@@ -216,6 +314,7 @@ export class Autopilot {
     for (const a of w.actors) {
       if (!a.alive || a.team !== TEAM_ENEMY || a.ai?.state !== 'windup' || !a.ai.attack) continue;
       const { kind } = a.ai.attack;
+      if (this.slips(a.id * 4099 + Math.round((w.time + a.ai.timer) * 10))) continue;
       if (kind === 'surge') {
         if (Math.hypot(a.ai.aimX - p.x, a.ai.aimY - p.y) > a.ai.attack.radius + p.radius + 0.3) continue;
         away(a.ai.aimX, a.ai.aimY, false, a.ai.timer < 0.1);
@@ -261,19 +360,36 @@ export class Autopilot {
     if (room) this.walkTo(room.cx + 0.5, room.cy + 0.5);
   }
 
+  /** Whether a piece found is worth more than what is worn in its place. */
+  private better(g: GearItem): boolean {
+    const worn = this.world.run.worn[getGear(g.def).slot];
+    return !!this.opts.wary && (!worn || rank(g) > rank(worn));
+  }
+
+  /** What a `wary` robot buys, dearest need first: a mending when hurt, a relic, a better piece, a sigil for an empty peg. */
+  private wants(it: Interactable): boolean {
+    const { run, player: p } = this.world;
+    if (!this.opts.wary || run.gold < it.price) return false;
+    if (it.kind === 'shopHeal') return p.hp < p.maxHp * 0.6;
+    if (it.kind === 'shopRelic') return !!it.itemId && !run.relics.includes(it.itemId);
+    if (it.kind === 'shopGear') return this.better(it.gear![0]);
+    return it.kind === 'shopSigil' && run.loom.includes(null);
+  }
+
   /** Rewards in rooms already visited (or the exit portal). Commits to a goal until it is used. */
   private nearestReward(): Interactable | null {
     const w = this.world;
     const p = w.player;
-    if (this.goal && !this.goal.used && !this.ignored.has(this.goal.id)) return this.goal;
+    if (this.goal && !this.goal.used && !this.ignored.has(this.goal.id) && (!this.goal.kind.startsWith('shop') || this.wants(this.goal))) return this.goal;
     let best: Interactable | null = null;
     let bestD = Infinity;
     for (const it of w.interactables) {
       if (it.used) continue;
-      if (it.kind !== 'sigilChoice' && it.kind !== 'relicChoice' && it.kind !== 'chest' && it.kind !== 'exitPortal' && it.kind !== 'pathKnot') continue;
+      if (it.kind !== 'sigilChoice' && it.kind !== 'relicChoice' && it.kind !== 'chest' && it.kind !== 'exitPortal' && it.kind !== 'pathKnot' && !(this.opts.wary && it.kind === 'gearDrop') && !this.wants(it)) continue;
       if (this.ignored.has(it.id)) continue;
       if (it.kind !== 'exitPortal' && !w.rooms.state[it.room].visited) continue;
-      const d = Math.hypot(it.x - p.x, it.y - p.y);
+      // Whoever plays with sense leaves last.
+      const d = Math.hypot(it.x - p.x, it.y - p.y) + (this.opts.wary && it.kind === 'exitPortal' ? 1000 : 0);
       if (d < bestD) {
         bestD = d;
         best = it;
@@ -285,6 +401,12 @@ export class Autopilot {
 
   private targetRoom() {
     const w = this.world;
+    if (this.opts.wary) {
+      const { state } = w.rooms;
+      const side = w.floor.rooms.find((r) => (r.type === 'shop' || r.type === 'treasure' || r.type === 'elite') && !state[r.index].visited
+        && r.doors.some((d) => !d.secret && state[d.toRoom].visited && state[d.toRoom].phase === 'cleared'));
+      if (side) return side;
+    }
     const rooms = w.floor.rooms.filter((r) => r.onCriticalPath).sort((a, b) => a.depth - b.depth);
     return rooms.find((r) => w.rooms.state[r.index].phase !== 'cleared') ?? w.floor.rooms[w.floor.bossRoom];
   }

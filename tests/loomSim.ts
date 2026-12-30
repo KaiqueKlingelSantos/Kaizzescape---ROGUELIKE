@@ -1,5 +1,6 @@
 import { hasStatus, speedFactor } from '../src/combat/damage';
 import { SIGILS, type Rarity } from '../src/data/sigils';
+import type { GearItem } from '../src/sim/gearItems';
 import type { Actor } from '../src/sim/types';
 import { DT, makeWorld, readyEnemy } from './helpers';
 
@@ -33,6 +34,12 @@ export interface LoomSimOptions {
   relics?: string[];
   /** Sigil paths taken before the measurement. */
   paths?: string[];
+  /** Worn while measuring. */
+  gear?: readonly GearItem[];
+  /** Only spells (the default), only the weapon's sequence, only its gathered blow, or sequence and spells together. */
+  play?: 'cast' | 'strike' | 'gather' | 'both';
+  /** Share of its health the hero fights at (with `gear`; default 0.9, so that healing shows). */
+  health?: number;
 }
 
 export interface LoomSimResult {
@@ -47,6 +54,8 @@ export interface LoomSimResult {
   peakObjects: number;
   /** Share of the measured time the first foe could not act (frozen or stunned). */
   locked: number;
+  /** Health given back per second, whether or not it was missing. */
+  healPerSecond: number;
 }
 
 /** Offsets of the pack from the first foe (m): a loose ring one Rune Burst covers. */
@@ -60,8 +69,8 @@ export function simulateLoom(loom: ReadonlyArray<string | null>, o: LoomSimOptio
   w.run.loom = [...loom];
   for (const id of o.paths ?? []) if (!w.run.takePath(id)) throw new Error(`Cannot take ${id}`);
   w.run.recompile();
+  for (const it of o.gear ?? []) w.run.equip(it);
   const p = w.player;
-  if (!o.realHealth) p.maxHp = p.hp = 1e7;
   const orbits = w.run.compiled.casts.some((c) => c.nodes.some((n) => n.kind === 'orbital'));
   const distance = o.distance ?? (orbits ? 1.8 : 5);
   const ring = PACK.map((_, i) => [Math.cos((i * Math.PI) / 3) * distance - distance, Math.sin((i * Math.PI) / 3) * distance] as const);
@@ -76,10 +85,12 @@ export function simulateLoom(loom: ReadonlyArray<string | null>, o: LoomSimOptio
     return { a, x: a.x, y: a.y, near: true };
   });
 
+  const play = o.play ?? 'cast';
+  let holding = false;
   const warm = o.warm ?? 8;
   const duration = o.duration ?? 20;
   let measuring = false;
-  let damage = 0, mana = 0, casts = 0, reactions = 0, paid = 0, peak = 0, lockedTicks = 0;
+  let damage = 0, mana = 0, casts = 0, reactions = 0, paid = 0, healed = 0, peak = 0, lockedTicks = 0;
   w.events.on('hit', (h) => { if (measuring && !h.toPlayer) damage += h.amount; });
   w.events.on('cast', (c) => { if (measuring) { mana += c.mana; casts++; } });
   w.events.on('hpPaid', (h) => { if (measuring) paid += h.amount; });
@@ -101,16 +112,26 @@ export function simulateLoom(loom: ReadonlyArray<string | null>, o: LoomSimOptio
     }
     const aim = foes[0].a;
     if (measuring && (hasStatus(aim, 'frozen') || hasStatus(aim, 'stunned'))) lockedTicks++;
+    // A gathered blow: held until its charge is full, then let go; pressed again once the hero is free.
+    const press: boolean = play === 'gather' ? w.swing.phase === 'idle' && !holding : play !== 'cast';
+    holding = play === 'gather' && (press || (holding && w.swing.gathered < 1));
+    // The game keeps health within the hero's stats, so what was spent is given back before every tick.
+    if (!o.realHealth) p.hp = p.maxHp * (o.health ?? (o.gear ? 0.9 : 1));
+    const before = p.hp;
+    // Whoever fights with a weapon goes after a foe knocked away, and steps back from one too near.
+    const dx = aim.x - p.x, dy = aim.y - p.y, away = Math.hypot(dx, dy) || 1;
+    const go = play === 'cast' || Math.abs(away - distance) < 0.25 ? 0 : Math.sign(away - distance);
     w.update(DT, {
-      moveX: 0, moveY: 0, aimX: aim.x, aimY: aim.y, castHeld: true, castPressed: false, strikePressed: false, strikeHeld: false,
+      moveX: (go * dx) / away, moveY: (go * dy) / away, aimX: aim.x, aimY: aim.y, castHeld: play === 'cast' || play === 'both', castPressed: false, strikePressed: press, strikeHeld: holding,
       dashPressed: !!o.dashEvery && t % o.dashEvery === 0, interactPressed: false,
     });
+    if (measuring) healed += p.hp - before;
     peak = Math.max(peak, w.activeProjectiles + w.orbitals.length + w.traps.length + w.areas.length);
   }
   return {
     dps: damage / duration, damagePerMana: mana > 0 ? damage / mana : 0, casts,
     reactionsPerSecond: reactions / duration, healthPerSecond: paid / duration, peakObjects: peak,
-    locked: lockedTicks / (duration / DT),
+    locked: lockedTicks / (duration / DT), healPerSecond: (healed + paid) / duration,
   };
 }
 

@@ -1,5 +1,5 @@
 // Weapons and equipment at work (docs/equipment): each class striking, how the weapon is carried, and what lies on the floor.
-// Usage: npm run build && node e2e/gear-tour.mjs --out <folder> [--only strikes,carried,ground] [--weapons turnkey_blade,…] [--hero kaizz] [--dist folder] [--port n] [--reduce] [--zoom 2] [--alone] [--blows 0,1,2,3,h] [--draft] [--dpr 2]
+// Usage: npm run build && node e2e/gear-tour.mjs --out <folder> [--only strikes,carried,ground] [--weapons turnkey_blade,…] [--hero kaizz] [--dist folder] [--port n] [--reduce] [--zoom 2] [--alone] [--blows 0,1,2,3,h] [--after 0.2,0.3] [--draft] [--dpr 2]
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -11,6 +11,7 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); r
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.resolve(arg('out', path.join(root, 'e2e', 'artifacts', 'gear')));
 const PORT = Number(arg('port', '4197'));
+const AFTER = arg('after', '') ? arg('after', '').split(',').map(Number) : [];
 const BLOWS = arg('blows', '0,1,2,3,h').split(',');
 const ONLY = arg('only', 'strikes,carried,ground').split(',');
 const HERO = arg('hero', 'kaizz');
@@ -91,7 +92,7 @@ if (ONLY.includes('strikes')) {
       await stage('step', 1);
       await stage('script', { ...aim, strikeHeld: heavy });
       // Frame by frame to a place in the blow; a gathered one is let go when it is full.
-      for (const [i, [phase, part]] of [...(heavy ? [['gather', 0.95]] : [['wind', 0.6]]), ['active', 0.3], ['active', 0.8], ['recover', 0.35]].entries()) {
+      for (const [i, [phase, part]] of [...(heavy ? [['gather', 1]] : [['wind', 0.6]]), ['active', 0.3], ['active', 0.8], ['recover', 0.35]].entries()) {
         await page.evaluate(([phase, part, heavy]) => {
           const { stage, world } = window.__kzs, s = world().swing;
           const order = ['gather', 'wind', 'active', 'recover', 'idle'];
@@ -104,6 +105,12 @@ if (ONLY.includes('strikes')) {
         }, [phase, part, heavy]);
         if (heavy && phase === 'gather') await stage('script', aim);
         if (seen) await still(`strike-${id}-${heavy ? 'h' : blow}-${i}`, DRAFT ? undefined : { x: 280, y: 60, width: 400, height: 340 });
+      }
+      // `--after 0.2,0.3`: what a blow leaves behind, that many seconds later (each counted from the last).
+      if (seen) for (const [i, s] of AFTER.entries()) {
+        await stage('script', aim);
+        await stage('seconds', s);
+        await still(`strike-${id}-${heavy ? 'h' : blow}-after${i}`, { x: 280, y: 60, width: 400, height: 340 });
       }
       await page.evaluate(() => { const { stage, world } = window.__kzs; for (let k = 0; k < 60 && world().swing.phase !== 'idle'; k++) stage.step(1); });
     }
