@@ -15,7 +15,16 @@ SIZE = 384
 TAU = math.tau
 
 
+GROUP = ''                                                                     # what the next forms belong to (`gear/fit.py` reads it)
+
+
+def group(name: str = '') -> None:
+    global GROUP
+    GROUP = name
+
+
 def reset(seed: int) -> None:
+    group()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     random.seed(seed)
 
@@ -32,6 +41,12 @@ def _mat(name: str):
         out = n.new('ShaderNodeOutputMaterial')
         m.node_tree.links.new(bsdf.outputs[0], out.inputs[0])
     return m, m.node_tree, bsdf
+
+
+def _tell(m, kind, dark, light_, scale, stretch, metal, power):
+    """Notes on the material what it is, for the game's models (`gear/model.py`), which carry colors and no nodes."""
+    m['kind'], m['dark'], m['light'] = kind, [float(c) for c in dark[:3]], [float(c) for c in light_[:3]]
+    m['scale'], m['stretch'], m['metal'], m['power'] = float(scale), [float(c) for c in stretch], float(metal), float(power)
 
 
 def _ramp(nt, src, stops):
@@ -71,6 +86,7 @@ def _bump(nt, bsdf, src, strength, dist=0.05):
 def solid(name, dark, light, rough=0.6, metal=0.0, scale=5.0, bump=0.5, stretch=(1, 1, 1), sss=0.0, coat=0.0, distortion=0.4):
     """Worn matter: two tones broken by noise, with relief."""
     m, nt, b = _mat(name)
+    _tell(m, 'solid', dark, light, scale, stretch, metal, 0)
     n = _noise(nt, scale, distortion=distortion, stretch=stretch)
     r = _ramp(nt, n.outputs[0], [(0.32, dark), (0.68, light)])
     nt.links.new(r.outputs[0], b.inputs['Base Color'])
@@ -89,6 +105,7 @@ def solid(name, dark, light, rough=0.6, metal=0.0, scale=5.0, bump=0.5, stretch=
 def glass(name, color, rough=0.08, ior=1.31, depth=1.2, bump=0.15, scale=3.0):
     """Clear matter that is colored by how much of it the light crosses."""
     m, nt, b = _mat(name)
+    _tell(m, 'glass', [c * 0.35 for c in color], color, scale, (1, 1, 1), 0, 0)
     b.inputs['Base Color'].default_value = (1, 1, 1, 1)
     b.inputs['Transmission Weight'].default_value = 1.0
     b.inputs['Roughness'].default_value = rough
@@ -107,6 +124,7 @@ def glass(name, color, rough=0.08, ior=1.31, depth=1.2, bump=0.15, scale=3.0):
 def ember(name, dark, hot, power=6.0, scale=4.0, cover=0.55, rough=0.9, bump=1.0):
     """A cold crust with heat in its cracks."""
     m, nt, b = _mat(name)
+    _tell(m, 'ember', dark, hot, scale, (1, 1, 1), 0, power)
     tc = nt.nodes.new('ShaderNodeTexCoord')
     w = _noise(nt, scale * 0.8, 4, 0.6)
     mix = nt.nodes.new('ShaderNodeVectorMath')
@@ -139,6 +157,7 @@ def ember(name, dark, hot, power=6.0, scale=4.0, cover=0.55, rough=0.9, bump=1.0
 def light(name, color, power=6.0):
     """Matter that gives light. It still has a body: pale where it faces the eye, deep in its own color at the edge."""
     m, nt, b = _mat(name)
+    _tell(m, 'light', color, color, 5, (1, 1, 1), 0, power)
     b.inputs['Base Color'].default_value = (0, 0, 0, 1)
     b.inputs['Emission Strength'].default_value = power
     f = nt.nodes.new('ShaderNodeLayerWeight')
@@ -199,6 +218,8 @@ def smoke(name, color, density=3.0, scale=1.6, glow=None, glow_power=0.0, cut=0.
 def _obj(name, me, mat, smooth=True):
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
+    if GROUP:
+        ob['group'] = GROUP
     if mat:
         me.materials.append(mat)
     if smooth:

@@ -139,18 +139,35 @@ const WORN: Record<Exclude<GearSlot, 'weapon'>, Maker> = {
   ],
 };
 
+/** The authored models (`gearFile.ts`), once their file is here. Until then, and without it, the forms above stand in. */
+let authored: ReadonlyMap<string, THREE.BufferGeometry> | null = null;
+export function useGearFile(models: ReadonlyMap<string, THREE.BufferGeometry> | null): void {
+  authored = models;
+}
+/** Whether the caller's piece can be drawn as it was painted. */
+export const gearAuthored = (): boolean => authored !== null;
+
 /** The form of a piece, as a copy of the caller's own. */
 export function gearGeometry(id: string): THREE.BufferGeometry {
+  const own = authored?.get(id);
+  if (own) return own.clone();
   const def = getGear(id);
   const main: SurfacePaint = { base: def.color, mottle: deeper(def.color, 0.45), mottleSize: 7, edge: 0.55 };
   const glow = def.legendary ? 0.16 : 0;
   return sculpted(id, (): Pieces => ({ all: join(def.weapon ? WEAPONS[def.weapon](main, glow) : WORN[def.slot as Exclude<GearSlot, 'weapon'>](main, glow)) })).all;
 }
 
+/** The form at rest on the hero: a book is shut. */
+function restGeometry(id: string): THREE.BufferGeometry {
+  return authored?.get(`${id}/shut`)?.clone() ?? gearGeometry(id);
+}
+
 /** The form in the hand: one knife of a pair, a book lying open; the others as they are. Held at the origin, along +y. */
 export function handGeometry(id: string): THREE.BufferGeometry {
   const def = getGear(id);
   if (def.weapon !== 'dagger' && def.weapon !== 'grimoire') return gearGeometry(id);
+  const own = authored?.get(`${id}/hand`);
+  if (own) return own.clone();
   const main: SurfacePaint = { base: def.color, mottle: deeper(def.color, 0.45), mottleSize: 7, edge: 0.55 };
   const glow = def.legendary ? 0.16 : 0;
   return sculpted(`${id}/hand`, (): Pieces => ({ all: join(def.weapon === 'dagger' ? knife(main, glow) : openBook(main, glow)) })).all;
@@ -158,6 +175,7 @@ export function handGeometry(id: string): THREE.BufferGeometry {
 
 /** Sculpts every form while a floor loads, so no first find pays for it in the middle of play. */
 export function sculptGear(): void {
+  if (authored) return;
   for (const g of GEAR) {
     gearGeometry(g.id).dispose();
     if (g.weapon) handGeometry(g.id).dispose();
@@ -224,7 +242,7 @@ export function buildGearDrop(items: ReadonlyArray<{ def: string }>, stand: Mode
 /** The weapon as it hangs on the hero, to be added to the bone its class rests on. */
 export function carried(def: string): { mesh: THREE.Mesh; socket: string } {
   const c = CARRY[getGear(def).weapon!];
-  const m = new THREE.Mesh(gearGeometry(def), gearMaterial());
+  const m = new THREE.Mesh(restGeometry(def), gearMaterial());
   m.position.set(...c.pos);
   m.rotation.set(...c.rot);
   m.scale.setScalar(c.scale);

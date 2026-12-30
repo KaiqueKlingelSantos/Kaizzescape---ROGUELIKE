@@ -33,7 +33,7 @@ triângulos em jogo. Tomadas existentes: mãos, cabeça, costas, cintura. Equipa
 existem no esqueleto.
 
 ## 4. Orçamento
-Modelo no mundo: até 1 800 triângulos. Peça vestida: até 900. Conjunto vestido: até 4 500. Arquivos: até 1,5 MB para o mundo e 1 MB por herói,
+Modelo no mundo: até 1 800 triângulos. Peça vestida: até 900. Conjunto vestido: até 4 500. Arquivos: até 1,6 MB para o mundo e 1 MB por herói,
 carregados com o herói. Sem o arquivo, ficam as formas atuais (mesma regra dos heróis).
 
 ## 5. Aceite

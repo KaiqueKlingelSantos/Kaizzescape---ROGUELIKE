@@ -5,7 +5,7 @@ import random
 from mathutils import Matrix
 
 from sigils.craft import bone, brass, cord, glyph, iron, needle, put, rope, slab, steel, sword, wood, KNOT
-from sigils.studio import TAU, ball, bevel, blade, chunk, crystal, drop, ember, glass, lamp, leaf, light, mesh, ring, rough_up, smoke, solid, tube
+from sigils.studio import TAU, group, ball, bevel, blade, chunk, crystal, drop, ember, glass, lamp, leaf, light, mesh, ring, rough_up, smoke, solid, tube
 
 from .forge import V, boot, cloth, glove, gold, hung, lathe, leather, loft, paper, pose, rivets, strap, thick, wrap
 
@@ -61,9 +61,11 @@ def vigil_hood():
         p = rim[i]
         q = V((p.x * 1.1, p.y + 0.09, (p.z - 0.12) * 1.09 + 0.12))
         tube([p + V((0, -0.05, 0)), q + V((0, -0.05, 0))], 0.014, cord((0.75, 0.7, 0.58)), 2, False)
+    group('cape')
     prof = [(1.0, -0.5), (1.18, -0.72), (1.5, -1.05), (1.7, -1.5), (1.75, -1.8)]
     ob = loft([(V((0, 0.12, z)), (r, 0, 0), (0, r * 0.62, 0)) for r, z in prof], c, 48, (False, False))
     rough_up(ob, 0.09, 0.35)
+    group()
     b = brass()
     ball((0, -0.72, -0.78), 0.13, b, 4, (1, 0.5, 1))
     w = light('lamp', (1.0, 0.66, 0.24), 3.0)
@@ -122,9 +124,11 @@ def archivists_eye():
     g, b = gold(), brass()
     c = V((0.0, -0.1, 0.0))
     # A reading lens on a brow band. The lens has an eye of its own.
+    group('band')
     band = [V((math.sin(a) * 1.42, 0.75 - math.cos(a) * 0.85, 0.3 + 0.12 * math.cos(a))) for a in [(-1.75 + 3.5 * k / 26) for k in range(27)]]
     strap(band, 0.24, 0.035, leather((0.05, 0.02, 0.012), (0.24, 0.1, 0.055)), [V((math.sin(a), -math.cos(a), 0)) for a in [(-1.75 + 3.5 * k / 26) for k in range(27)]])
     rivets([band[k] + V((0, -0.05, 0)) for k in (3, 6, 20, 23)], 0.05, g)
+    group('lens')
     for R, r in ((0.92, 0.1), (0.74, 0.05)):
         ring(c + V((0, -0.05 if R < 0.8 else 0, 0)), R, r, g, n=60)
     for k in range(24):
@@ -144,6 +148,7 @@ def archivists_eye():
         tube([q + V((math.cos(a) * 0.17, 0, math.sin(a) * 0.17)), q + V((math.cos(a) * r.uniform(0.3, 0.4), 0.02, math.sin(a) * r.uniform(0.3, 0.4)))], 0.011, solid('ray', (0.5, 0.25, 0.04), (0.95, 0.68, 0.24), 0.5) if k == 0 else iris, 2, False)
     ball(c + e + V((0, -0.12, 0)), 0.17, dark(), 5, (0.62, 0.2, 1.25))
     lamp((0.3, -0.4, 1.3), 20, (1, 0.8, 0.5), 0.3)
+    group('arm')
     arm = [c + V((0.92, 0, -0.2)), c + V((1.25, -0.1, -0.5)), c + V((1.2, -0.2, -0.95)), c + V((0.85, -0.3, -1.12))]
     tube(arm, 0.04, b, 8)
     ring(arm[-1] + V((-0.24, 0, 0)), 0.24, 0.035, g)
@@ -168,10 +173,12 @@ def guardian_plate():
     keel = [V((0, -0.64 - 0.1 * math.sin(math.pi * k / 10), 0.72 - 1.72 * k / 10)) for k in range(11)]
     tube(keel, [0.03] + [0.05] * 9 + [0.03], s, 4)
     for sg in (-1, 1):                                                          # pauldrons in three plates
+        group('shoulder_R' if sg < 0 else 'shoulder_L')
         for k in range(3):
             q = ball((sg * (1.02 + 0.1 * k), -0.02, 0.86 - 0.24 * k), 0.46 - 0.03 * k, s if k % 2 == 0 else i, 5, (0.95, 1.1, 0.55))
             q.rotation_euler = (0, sg * (0.42 + 0.22 * k), 0)
         rivets([(sg * 0.86, -0.46, 0.92), (sg * 1.12, -0.44, 0.78)], 0.045, b)
+        group()
         strap([V((sg * 0.72, -0.2, 1.06)), V((sg * 0.62, -0.62, 0.74)), V((sg * 0.6, -0.68, 0.5))], 0.16, 0.03, leather(), [V((0, -0.6, 1)), V((0, -1, 0.3)), V((0, -1, 0))])
         ring((sg * 0.6, -0.72, 0.46), 0.085, 0.022, b)
     ring((0, -0.02, 1.0), 0.6, 0.075, i, (math.pi / 2, 0, 0)).scale = (1, 1, 1)
@@ -186,6 +193,7 @@ def guardian_plate():
             e = V((0.5 + 0.12 * j, 0, 1 - 0.2 * k)).normalized() * r * (1.7 - 0.35 * j)
             q = c + V((0.07 * j - 0.05, -0.012, -0.05 * j))
             tube([q - e, q + V((0, -0.012, 0)), q + e], [0.002, 0.017 - 0.004 * j, 0.002], scar, 4)
+    group('skirt')
     for k in range(5):                                                           # the skirt
         x = -0.6 + 0.3 * k
         slab((x * 1.12, -0.42 + 0.2 * abs(x), -1.32), 0.33, 0.52, 0.06, s if k % 2 == 0 else i, -x * 0.22, 0.12, 0, 0.03, k, 0.02)
@@ -258,11 +266,13 @@ def colossus_cage():
     for k in range(7):
         slab((0, -0.66, 0.92 - 0.3 * k), 0.24 if k else 0.36, 0.25, 0.16, b, 0, 0, 0, 0.04, k, 0.02)
     for sg in (-1, 1):
+        group('shoulder_R' if sg < 0 else 'shoulder_L')
         q = ball((sg * 1.06, 0.0, 0.92), 0.46, b, 5, (1.0, 1.05, 0.72))
         q.rotation_euler = (0, sg * 0.5, 0)
         for k in range(3):
             a = 0.55 + 0.42 * k
             tube([V((sg * (1.06 + math.sin(a) * 0.4), -0.1 * k, 0.92 + math.cos(a) * 0.32)), V((sg * (1.06 + math.sin(a) * 0.72), -0.12 * k, 0.94 + math.cos(a) * 0.62))], [0.08, 0.004], i, 3)
+        group()
         tube([V((sg * 0.3, -0.62, 1.0)), V((sg * 0.7, -0.4, 1.08)), V((sg * 1.0, -0.2, 1.05))], [0.075, 0.085, 0.075], b, 6)
     ring((0, -0.02, 1.08), 0.42, 0.1, b, (math.pi / 2, 0, 0))
     ring((0, 0.06, -1.1), 0.72, 0.09, b, (math.pi / 2, 0, 0)).scale = (1, 1, 1)

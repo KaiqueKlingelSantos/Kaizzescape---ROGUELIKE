@@ -25,6 +25,7 @@ def pose(scale=1.0, yaw=0.0, at=(0, 0, 0), pitch=0.0):
     for ob in bpy.context.scene.objects:
         if ob.type in ('MESH', 'CURVE') and ob.data.name != 'wall':
             ob.matrix_world = M @ ob.matrix_world
+    bpy.context.scene['pose'] = [x for row in M for x in row]                   # so that whoever wears it can take it back
 
 
 def leather(dark=(0.05, 0.026, 0.015), pale=(0.23, 0.128, 0.07), rough=0.55):

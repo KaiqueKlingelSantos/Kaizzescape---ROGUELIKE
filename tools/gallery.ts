@@ -4,7 +4,8 @@ import { getEnemy } from '../src/data/enemies';
 import { applyActorShader, createActorUniforms } from '../src/render/actorShader';
 import { buildEnemy } from '../src/render/models';
 import { buildProp } from '../src/render/interactables';
-import { buildGearDrop } from '../src/render/gearModels';
+import { parseGearFile } from '../src/render/gearFile';
+import { buildGearDrop, useGearFile } from '../src/render/gearModels';
 import { propModel } from '../src/render/propView';
 import type { PropKindId } from '../src/data/props';
 
@@ -18,6 +19,7 @@ import type { PropKindId } from '../src/data/props';
 /** As the game colors them (EntityLayer.propColor). */
 const ITEM_COLOR: Record<string, number> = { exitPortal: 0x7cf3ff, fusionLoom: 0xd59cff, shopHeal: 0x5cff8a, sigilChoice: 0x4aa8ff, shopSigil: 0xff7a3c };
 const q = new URLSearchParams(location.search);
+if (q.get('gear') !== 'forms') useGearFile(parseGearFile(new Uint8Array(await (await fetch('/models/gear.bin')).arrayBuffer())));
 const ids = (q.get('show') ?? 'enemy.thornling').split(',');
 const look = biomeLook(q.get('biome') ?? 'biome.forgotten_forest');
 const cell = Number(q.get('cell') ?? 2.4);

@@ -32,6 +32,8 @@ import { HERO_ASSET_BY_CHARACTER, HERO_ASSETS } from '../data/heroAssets';
 import { HEARTH_PLAN, HEARTH_STATION_BY_ID, TRAVERSAL } from '../data/hearth';
 import { RELICS } from '../data/relics';
 import { browserDelay, browserFetchBytes, HeroAssetLoader, heroAssetMode } from '../render/heroAssetLoader';
+import { GEAR_FILE, parseGearFile } from '../render/gearFile';
+import { gearAuthored, useGearFile } from '../render/gearModels';
 import { HeroLineupView } from '../render/heroLineup';
 import { GameRenderer } from '../render/renderer';
 import { StepBlend } from '../render/stepBlend';
@@ -179,6 +181,13 @@ class App implements UiContext {
     warn: DEBUG ? (m) => console.warn(m) : () => {},
     delay: browserDelay,
   });
+  /** The models of weapons and equipment (`render/gearFile.ts`), asked for with the first hero; without them simple forms stand in. */
+  private gearFile: Promise<void> | null = null;
+  private requestGear(): Promise<void> {
+    this.gearFile ??= browserFetchBytes(`${import.meta.env.BASE_URL}${GEAR_FILE}`).then((b) => useGearFile(parseGearFile(b)))
+      .catch((e) => { if (DEBUG) console.warn(`gear file not used: ${e instanceof Error ? e.message : String(e)}`); });
+    return this.gearFile;
+  }
   /** Only the latest run start goes ahead (a second click while a hero file loads replaces the first). */
   private runStartToken = 0;
   /** The picture between a chronicle's last page and the floor it opens on, while it covers the window. */
@@ -223,7 +232,7 @@ class App implements UiContext {
     setHudVisible: (v) => this.hud.setVisible(v),
     startRun: (id) => { this.coach.quiet = !params.has('lessons'); return this.startRun(id); },
     startHearth: (id) => { this.coach.quiet = !params.has('lessons'); return this.startHearth(id); },
-    loadHero: (id) => this.heroAssets.request(id).then((t) => t !== null),
+    loadHero: (id) => Promise.all([this.heroAssets.request(id), this.requestGear()]).then(([t]) => t !== null),
     openScreen: (name) => { if (name === 'loom') this.openLoom(); else if (name === 'map') this.openMap(); else this.openPause(); },
     setQuality: (q) => { this.profile.settings.quality = q; this.applySettings(); },
     setUiScale: (k) => { this.profile.settings.uiScale = k; this.applySettings(); },
@@ -398,12 +407,14 @@ class App implements UiContext {
   /** Calls `begin` once the hero's authored file is ready, waiting at most `HERO_ASSETS.loadTimeout` s. */
   private whenHeroReady(characterId: string, begin: () => void): Promise<void> {
     const token = ++this.runStartToken;
-    if (!HERO_ASSET_BY_CHARACTER.has(characterId) || this.heroAssets.get(characterId)) {
+    const gear = this.requestGear();
+    if (gearAuthored() && (!HERO_ASSET_BY_CHARACTER.has(characterId) || this.heroAssets.get(characterId))) {
       begin();
       return Promise.resolve();
     }
     this.playtestLoading = true;
-    return this.heroAssets.waitFor(characterId, HERO_ASSETS.loadTimeout).then(() => {
+    const both = Promise.all([this.heroAssets.waitFor(characterId, HERO_ASSETS.loadTimeout), Promise.race([gear, browserDelay(HERO_ASSETS.loadTimeout)])]);
+    return both.then(() => {
       if (token === this.runStartToken) this.playtestLoading = false;
       if (token === this.runStartToken) begin();
     });
@@ -583,6 +594,7 @@ class App implements UiContext {
     this.lineup = new HeroLineupView(this.renderer, unlocked, { reduceMotion: prefersReducedMotion(), reduceFlashing: this.profile.settings.reduceFlashing },
       (id) => this.heroAssets.get(id));
     previous?.dispose();
+    void this.requestGear();
     // Authored files of the unlocked heroes load now; each swaps in on its pedestal as it arrives.
     for (const id of this.lineup.heroIds) {
       if (!unlocked(id) || !HERO_ASSET_BY_CHARACTER.has(id) || this.heroAssets.get(id)) continue;
