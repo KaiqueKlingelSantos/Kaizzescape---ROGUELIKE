@@ -16,6 +16,27 @@ interface Num {
   targetId: number;
   age: number;
   active: boolean;
+  /** A name's size on the screen, measured once; 0 for a number, which is small and passes over anything. */
+  w: number;
+  tall: number;
+}
+
+/** Where the hero stands on the screen, in pixels. */
+export interface HeroOnScreen {
+  x: number;
+  top: number;
+  bottom: number;
+  halfWidth: number;
+}
+
+/** The hero's height in meters and half width as a share of it, for the space a name must leave free. */
+const HERO_HEIGHT = 2.1, HERO_HALF = 0.3;
+const NAME_GAP = 4;
+
+/** The height at which a name of w × h pixels centered at (x, y) shows: its own, or just over the head when it would cover the hero. */
+export function clearOfHero(x: number, y: number, w: number, h: number, hero: HeroOnScreen): number {
+  const over = Math.abs(x - hero.x) < hero.halfWidth + w / 2 && y - h / 2 < hero.bottom && y + h / 2 > hero.top - NAME_GAP;
+  return over ? hero.top - NAME_GAP - h / 2 : y;
 }
 
 const CAP = 40;
@@ -24,6 +45,7 @@ const LIFE = 0.85;
 export class DamageNumbers {
   private readonly pool: Num[] = [];
   private readonly pos = { x: 0, y: 0 };
+  private readonly hero: HeroOnScreen = { x: 0, top: 0, bottom: 0, halfWidth: 0 };
   enabled = true;
 
   constructor(layer: HTMLElement) {
@@ -32,7 +54,7 @@ export class DamageNumbers {
       el.className = 'dmg';
       el.style.display = 'none';
       layer.appendChild(el);
-      this.pool.push({ el, x: 0, y: 0, h: 0, life: 0, vx: 0, value: 0, targetId: 0, age: 0, active: false });
+      this.pool.push({ el, x: 0, y: 0, h: 0, life: 0, vx: 0, value: 0, targetId: 0, age: 0, active: false, w: 0, tall: 0 });
     }
   }
 
@@ -61,9 +83,22 @@ export class DamageNumbers {
     n.el.className = `dmg${opts.crit ? ' crit' : ''}${opts.toPlayer ? ' hurt' : ''}${opts.text ? ' label' : ''}${opts.big ? ' big' : ''}${opts.dot ? ' dot' : ''}`;
     n.el.style.color = opts.color ?? '';
     n.el.style.display = 'block';
+    n.w = opts.text ? n.el.offsetWidth : 0;
+    n.tall = opts.text ? n.el.offsetHeight : 0;
   }
 
-  update(dt: number, cam: IsoCamera, width: number, height: number): void {
+  /** `hero`: where the hero stands in the world, or null when there is none to keep in sight. */
+  update(dt: number, cam: IsoCamera, width: number, height: number, hero: { x: number; y: number } | null = null): void {
+    const at = this.hero;
+    at.halfWidth = 0;
+    if (hero && cam.toScreen(hero.x, hero.y, 0, width, height, this.pos)) {
+      at.x = this.pos.x;
+      at.bottom = this.pos.y;
+      if (cam.toScreen(hero.x, hero.y, HERO_HEIGHT, width, height, this.pos)) {
+        at.top = this.pos.y;
+        at.halfWidth = (at.bottom - at.top) * HERO_HALF;
+      }
+    }
     for (const n of this.pool) {
       if (!n.active) continue;
       n.life -= dt;
@@ -82,7 +117,8 @@ export class DamageNumbers {
       const total = n.el.classList.contains('label') ? 1.2 : LIFE;
       const k = n.life / total;
       const pop = n.age < 0.08 ? 1.35 - n.age * 4 : 1;
-      n.el.style.transform = `translate(${(this.pos.x + n.vx * n.age).toFixed(1)}px, ${this.pos.y.toFixed(1)}px) translate(-50%, -50%) scale(${pop.toFixed(2)})`;
+      const px = this.pos.x + n.vx * n.age, py = n.w > 0 && at.halfWidth > 0 ? clearOfHero(px, this.pos.y, n.w, n.tall, at) : this.pos.y;
+      n.el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translate(-50%, -50%) scale(${pop.toFixed(2)})`;
       n.el.style.opacity = String(Math.min(1, k * 2.5));
     }
   }

@@ -105,7 +105,8 @@ p { margin: 0; }
 .screen.covered.under-full { visibility: hidden; }
 .dim { background: rgba(7, 8, 15, 0.78); }
 /* A paused screen is not read through the HUD: its widgets step back (toasts stay). */
-#ui:has(> .dim.shown) #hud > :is(.hud-tl, .hud-tr, .hud-bottom, .hints, .prompt, .offer, .lesson, .slip, .voice) { opacity: 0; }
+#ui:has(> .dim.shown) #hud > :is(.hud-tl, .hud-tr, .hud-bottom, .hints, .prompt, .offer, .lesson, .slip, .voice),
+#ui:has(> .dim.shown) #hud > .hud-top > :not(.toasts) { opacity: 0; }
 
 /* ---------- panels: cloth stretched on a thread. The gap between cloth and thread is open, the lacing holds both. ---------- */
 .panel {

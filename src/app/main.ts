@@ -1487,7 +1487,7 @@ class App implements UiContext {
       this.renderer.update(rawDt);
     }
     this.hud.updateToasts(s && !s.demo && this.stage?.frozen ? 0 : rawDt);
-    this.numbers.update(s && !s.demo && this.stage?.frozen ? 0 : rawDt, this.renderer.iso, window.innerWidth, window.innerHeight);
+    this.numbers.update(s && !s.demo && this.stage?.frozen ? 0 : rawDt, this.renderer.iso, window.innerWidth, window.innerHeight, s?.world.player ?? null);
     this.stack.update(rawDt);
     if (!held && !this.videoLost) { this.drawFigure(rawDt); this.renderer.render(); }
     if (this.drawTwice && !this.videoLost) this.renderer.render();
@@ -1521,7 +1521,7 @@ class App implements UiContext {
     s.binder?.update();
     this.hud.update(DT, this.renderer.iso, window.innerWidth, window.innerHeight, this.rootPx);
     this.hud.updateToasts(DT);
-    this.numbers.update(DT, this.renderer.iso, window.innerWidth, window.innerHeight);
+    this.numbers.update(DT, this.renderer.iso, window.innerWidth, window.innerHeight, this.session?.world.player ?? null);
   }
 
   /** Read-only state for automated smoke tests (debug builds or ?debug only). */

@@ -74,3 +74,4 @@ As of 2026-12-31. Status words are defined in `QUALITY_GATES.md` §1.
 | E4 | Typed seeds (PRG-2, first half) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/HUB_AND_PROGRESSION.md` §6b; `tests/seeds.test.ts`, `e2e/seeds.mjs`; levels wait for the owner |
 | E4 | Permanent purchases that are felt (PRG-4) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/HUB_AND_PROGRESSION.md` §4.2; `tests/hearth.test.ts`, `tests/run-setup.test.ts`, `tests/meta.test.ts` (save v7), `e2e/purchases.mjs`; needs players |
 | E4 | The next spell gathers in the hand (CA-3) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `src/render/gathering.ts`, `tests/gathering.test.ts`, `docs/combat-overhaul/COMBAT_ART_DIRECTION.md`; stills of the 10 elements seen, nobody played it |
+| E4 | Finishing list (ART-5) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `src/ui/damageNumbers.ts`, `tests/damage-numbers.test.ts`, `docs/quality-transformation/img/art5-antes-depois.jpg`; the owner has not seen it |

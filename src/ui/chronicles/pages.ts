@@ -61,7 +61,7 @@ function heading(info: SpreadInfo, title: string, first: boolean): HTMLElement {
 
 /** The first letter is set large, as a scribe would. Screen readers get the whole word. */
 function paragraphs(body: readonly string[], initial: boolean): HTMLElement[] {
-  return body.map((p, i) => h('p', { class: initial && i === 0 ? 'page-text initial' : 'page-text', text: p }));
+  return body.map((p, i) => h('p', { class: initial && i === 0 ? `page-text initial${p.startsWith('Q') ? ' tailed' : ''}` : 'page-text', text: p }));
 }
 
 const caption = (text: string | undefined) => (text ? h('p', { class: 'page-caption', text }) : null);

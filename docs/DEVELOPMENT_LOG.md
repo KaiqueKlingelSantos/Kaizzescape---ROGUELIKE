@@ -2,6 +2,12 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Finishing list closed (ART-5)
+
+- A reaction's name that would cover the hero shows just over the head; the boss's name and health step back with the rest of the HUD behind a paused screen; the drop cap Q of the Chronicles no longer touches the words beside it.
+- The other three items (white hit flash, chests, corridors) had been solved by earlier work and were checked on today's build.
+- Before and after: `docs/quality-transformation/img/art5-antes-depois.jpg`.
+
 ## 2026-12-31 — The next spell gathers in the hand (CA-3)
 
 - While the button is held and the Loom rewinds, threads of the next spell's matter fly to the hand and a knot grows there until it leaves. No timing changed; no new mesh or draw. `combat-tour --only ready-<element>` films it.

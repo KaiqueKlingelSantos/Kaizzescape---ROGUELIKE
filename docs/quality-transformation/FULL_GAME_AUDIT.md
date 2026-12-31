@@ -568,6 +568,7 @@ O que preservar: cada mundo tem material, luz, muros e pontos de interesse próp
 - **Impacto no jogador:** Perda de refinamento.
 - **Solução recomendada:** Tratar em lote na fase de polimento.
 - **Critério de aceitação:** Lista zerada com antes e depois.
+- **Situação:** lista zerada, aguardando você ver (`img/art5-antes-depois.jpg`: antes à esquerda, depois à direita). Consertados agora: o nome da reação que cairia sobre o herói fica logo acima da cabeça (`tests/damage-numbers.test.ts`); o nome e a vida do chefe somem quando o Tear ou o Nó abre; o "Q" das Crônicas ficou menor e mais afastado do texto. Já estavam resolvidos por trabalhos anteriores e foram conferidos: o corpo atingido clareia pela própria pintura e mantém a forma (`actorShader.ts`); os baús foram refeitos (`docs/loot-overhaul/`); cada mundo tem o seu corredor (`docs/world-map-overhaul/`), sem uma peça de foco exclusiva para ele.
 
 ## 15. Áudio
 
