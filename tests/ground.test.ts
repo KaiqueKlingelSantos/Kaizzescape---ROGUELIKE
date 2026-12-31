@@ -21,14 +21,14 @@ type Biome = (typeof REALMS)[number];
 /** Everything told under one name. */
 const record = (w: World, name: string) => recordAll(w, [name])[name] as { tile: number; felt: number }[];
 const forest = REALMS.find((b) => b.id === 'biome.forgotten_forest')!;
-const worldOf = (biome: Biome, seed: number): World => new World(generateFloor(seed, biome), new RunState(seed, 'char.kaizz', [], []));
+const worldOf = (biome: Biome, seed: number, shapes = true): World => new World(generateFloor(seed, biome, undefined, { shapes }), new RunState(seed, 'char.kaizz', [], []));
 const player = (element: ElementId) => makePacket({ amount: 5, sourceTeam: TEAM_PLAYER, elements: [element] });
 
 /** A world whose hero stands in a cleared room with a 5×5 patch of the biome's hazard laid round the room's middle. */
 function patch(biome: Biome = forest, seed = 1): { w: World; room: Room; at: (dx: number, dy: number) => number } {
   for (let s = seed; ; s++) {
-    const w = worldOf(biome, s), { map } = w;
-    const room = w.floor.rooms.find((r) => r.type === 'combat' && !r.shape && r.w >= 11 && r.h >= 11);
+    const w = worldOf(biome, s, false), { map } = w;
+    const room = w.floor.rooms.find((r) => r.type === 'combat' && r.w >= 11 && r.h >= 11);
     if (!room) continue;
     for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) map.set(x, y, Tile.Floor);
     for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) map.set(room.cx + x, room.cy + y, Tile.Hazard);

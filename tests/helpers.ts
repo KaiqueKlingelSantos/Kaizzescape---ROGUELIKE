@@ -16,8 +16,8 @@ export const SINGLE_FOREST: FloorPlan[] = [{ biomeId: 'biome.forgotten_forest', 
  * One Forest floor as a whole run (its exit portal is the victory). Multi-floor behaviour, including the
  * real run plan, is covered by `floor-flow.test.ts` and `catacombs.test.ts`.
  */
-export function makeWorld(seed = 4242, opts: { character?: string; meta?: StatModifier[] } = {}): World {
-  return new World(generateFloor(seed, forest), new RunState(seed, opts.character ?? 'char.kaizz', opts.meta ?? [], [], 0, SINGLE_FOREST));
+export function makeWorld(seed = 4242, opts: { character?: string; meta?: StatModifier[]; /** false: plain rectangles, for a fight that needs the corners. */ shapes?: boolean } = {}): World {
+  return new World(generateFloor(seed, forest, undefined, { shapes: opts.shapes }), new RunState(seed, opts.character ?? 'char.kaizz', opts.meta ?? [], [], 0, SINGLE_FOREST));
 }
 
 /** Spawns an enemy next to the player and skips its spawn portal so it can be hit immediately. */

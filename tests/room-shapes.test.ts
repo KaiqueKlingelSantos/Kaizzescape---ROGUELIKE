@@ -77,11 +77,12 @@ const GOLDEN: Array<[string, boolean, number]> = [
 ];
 
 describe('Room shapes (World Evolution W3b)', () => {
-  it('only the Forest and the Catacombs have shapes; the Forest shapes fight rooms, with every shape weighted', () => {
-    expect(Object.keys(ROOM_SHAPES)).toEqual([forest.id, 'biome.abyssal_catacombs']);
+  it('every world but the authored Prison Heart has shapes; the Forest shapes fight rooms, with every shape weighted', () => {
+    expect(Object.keys(ROOM_SHAPES)).toEqual([forest.id, 'biome.abyssal_catacombs', 'biome.crimson_citadel', 'biome.arcane_ruins', 'biome.void_dimension']);
     const table = ROOM_SHAPES[forest.id];
-    expect(Object.keys(table).sort()).toEqual(['combat', 'elite']);
-    for (const entries of Object.values(table)) {
+    expect(Object.keys(table).sort()).toEqual(['boss', 'combat', 'elite', 'event', 'shop', 'start', 'treasure']);
+    expect(table.boss!.map((e) => e.id)).toEqual(['rootring']);
+    for (const entries of [table.combat, table.elite]) {
       expect(entries!.map((e) => e.id).sort()).toEqual([...SHAPES].sort());
       for (const e of entries!) expect(e.weight).toBeGreaterThan(0);
     }
@@ -229,7 +230,8 @@ describe('Room shapes (World Evolution W3b)', () => {
         (seen[r.shape] ??= []).push(obstacles);
       }
     }
-    expect(Object.keys(seen).sort()).toEqual([...SHAPES].sort());
+    // The fight shapes, plus the Forest's one arena and one quiet outline (their own test: world-shapes).
+    expect(Object.keys(seen).sort()).toEqual([...SHAPES, 'glen', 'rootring'].sort());
   }, 120_000);
 
   it('a plan reports how much of its feature survived the safety rules, and picks the placement that keeps most', () => {
@@ -304,10 +306,10 @@ describe('Room shapes (World Evolution W3b)', () => {
     expect(size(tally.shaped) / size(tally.plain)).toBeGreaterThan(0.8);
   }, 120_000);
 
-  it('rooms other than combat and elite rooms are never shaped (the Thornveil arena included)', () => {
+  it('rooms without a fight take no fight shape; Thornveil always has the root ring', () => {
     for (let i = 1; i <= 200; i++) {
       const floor = generateFloor(seedOf(i), forest);
-      for (const r of floor.rooms) if (!isFight(r)) expect(r.shape).toBeUndefined();
+      for (const r of floor.rooms) if (!isFight(r)) expect(r.type === 'boss' ? ['rootring'] : [undefined, 'glen']).toContain(r.shape);
     }
   });
 });

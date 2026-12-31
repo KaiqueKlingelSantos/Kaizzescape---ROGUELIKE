@@ -176,7 +176,7 @@ describe('Void presentation pieces', () => {
   });
 
   it('chasm tiles get an unlit near-black cover and pale rims on refresh, and lose them when they close', () => {
-    const floor = generateFloor(8919, voidBiome);
+    const floor = generateFloor(8919, voidBiome, undefined, { shapes: false });
     const view = new LevelView(floor, voidBiome);
     const room = floor.rooms[floor.startRoom];
     const w = floor.map.width;

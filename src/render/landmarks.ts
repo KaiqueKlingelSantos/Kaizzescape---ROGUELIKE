@@ -39,7 +39,8 @@ export function landmarkFits(floor: Floor, room: Room, spec: LandmarkSpec, along
   const half = spec.halfWidth * s + SIDE_MARGIN;
   const depth = spec.depth * s;
   for (let a = along - half; a <= along + half + 0.01; a += 0.5) {
-    if (at(a, -0.5) !== Tile.Floor && at(a, -0.5) !== Tile.Obstacle) return false;
+    const before = at(a, -0.5);
+    if (before !== Tile.Floor && before !== Tile.Obstacle && before !== Tile.Rift) return false;
     for (let b = 0.5; b <= depth + 0.5; b += 0.5) if (at(a, b) !== Tile.Wall) return false;
   }
   // What it hides lies up-screen, along (−1, −1) behind it: no walkable tile's middle may be in that strip.

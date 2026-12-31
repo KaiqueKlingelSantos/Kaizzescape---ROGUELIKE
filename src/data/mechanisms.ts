@@ -41,6 +41,8 @@ export const MECHANISM_RULES = {
   fromSpawn: 1.5,
   /** Between two posts, and between two plates. */
   apart: { post: 5, plate: 3.2 },
+  /** And no farther than this (tiles), so the slowest hero can light all three lamps with half the time to spare. */
+  within: 17,
   /** Reach of a plate (tiles). */
   plate: 0.8,
   ring: 1.15,

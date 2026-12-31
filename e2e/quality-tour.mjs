@@ -13,7 +13,7 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); r
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.resolve(arg('out', path.join(root, 'e2e', 'artifacts', 'quality')));
 const PORT = Number(arg('port', '4198'));
-const BIOME = arg('biome', 'forgotten_forest');
+const BIOME = arg('biome', 'forgotten_forest').replace(/^biome\./, '');
 const PARTS = arg('parts', 'rooms,fight,boss').split(',');
 const HERO = arg('hero', 'char.kaizz');
 mkdirSync(OUT, { recursive: true });

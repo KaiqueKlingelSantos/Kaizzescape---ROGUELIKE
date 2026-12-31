@@ -1,11 +1,12 @@
 import type { Rng } from '../core/rng';
-import { SHAPE_RULES, type RoomShapeId } from '../data/roomShapes';
+import { SHAPE_RULES, type ArenaShapeId, type QuietRoomType, type QuietShapeId, type RoomShapeId } from '../data/roomShapes';
 import type { Room } from './dungeon';
 import { Tile, type TileType } from './tilemap';
 
 /**
  * Room shape masks (World Evolution W3b, docs/world/PROCEDURAL_GENERATION.md §4). A mask turns floor into walls
- * (notches, stepped walls, an apse), obstacles (pillars, ridges, tombs) or the biome's hazard (flooded crypts), never in a door's approach (`SHAPE_RULES.doorApproach`)
+ * (notches, stepped walls, an apse), obstacles (pillars, ridges, tombs) or
+ * the biome's hazard (flooded crypts) or chasm (the Void), never in a door's approach (`SHAPE_RULES.doorApproach`)
  * or within `centerClear` of the room center. Doors can sit on any side, so a shape with a direction (grove, ridge, hollow)
  * tries each orientation and side and keeps the placement where the safety rules erase least of its main feature;
  * `keptShare` reports how much survived. The stage that applies a plan, checks it and lays the room out again is
@@ -292,6 +293,202 @@ function floodedPlan(room: Room, rng: Rng, m: MaskBuilder): void {
   water(m, bestOf(room, candidates, (b, c) => water(b, c, false), rng), true);
 }
 
+/** Citadel: a block of the fortress in each corner; what is left is a cross. */
+function crosshallPlan(room: Room, m: MaskBuilder): void {
+  const R = SHAPE_RULES.crosshall;
+  const side = (n: number) => Math.min(R.max, Math.max(R.min, Math.round(n * R.share)));
+  const w = side(room.w), h = side(room.h);
+  for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) {
+    for (const x of [room.x + dx, room.x + room.w - 1 - dx]) for (const y of [room.y + dy, room.y + room.h - 1 - dy]) m.add(x, y, Tile.Wall);
+  }
+}
+
+/** Citadel: posts around an open court, measured from both ends of each side so the corners always have one. */
+function cloisterPlan(room: Room, rng: Rng, m: MaskBuilder): void {
+  const R = SHAPE_RULES.cloister;
+  const x0 = room.x + R.inset, x1 = room.x + room.w - 1 - R.inset, y0 = room.y + R.inset, y1 = room.y + room.h - 1 - R.inset;
+  const stops = (a: number, b: number) => {
+    const spans = Math.max(1, Math.round((b - a) / R.spacing));
+    return Array.from({ length: spans + 1 }, (_, i) => Math.round(a + ((b - a) * i) / spans));
+  };
+  const xs = stops(x0, x1), ys = stops(y0, y1);
+  for (const y of [y0, y1]) for (const x of xs) m.add(x, y, Tile.Obstacle, true, true);
+  for (const x of [x0, x1]) for (const y of ys) m.add(x, y, Tile.Obstacle, true, true);
+  const close = (at: number[], put: (p: number) => void, free: (p: number) => boolean) => {
+    let walled = false;
+    for (let i = 0; i + 1 < at.length; i++) {
+      const span = Array.from({ length: at[i + 1] - at[i] + 1 }, (_, k) => at[i] + k);
+      walled = !walled && rng.chance(R.wallChance) && span.every(free);
+      if (walled) for (const p of span.slice(1, -1)) put(p);
+    }
+  };
+  for (const y of [y0, y1]) close(xs, (x) => m.add(x, y, Tile.Obstacle, false), (x) => maskable(room, x, y));
+  for (const x of [x0, x1]) close(ys, (y) => m.add(x, y, Tile.Obstacle, false), (y) => maskable(room, x, y));
+}
+
+/** Citadel: a breastwork from one wall on one side of the center, another from the opposite wall on the other. */
+function siegePlan(room: Room, rng: Rng, m: MaskBuilder): void {
+  const R = SHAPE_RULES.siege;
+  type C = { f: Frame; o: number; flip: boolean };
+  const candidates: C[] = [];
+  for (const f of frames(room)) for (let o = R.offset[0]; o <= R.offset[1]; o++) for (const flip of [false, true]) candidates.push({ f, o, flip });
+  const lines = (b: MaskBuilder, { f, o, flip }: C) => {
+    const n = Math.round(f.alongLength * R.reach);
+    for (const side of [-1, 1]) for (let i = 0; i < n; i++) {
+      const p = (side < 0) === flip ? f.alongStart + i : f.alongStart + f.alongLength - 1 - i;
+      put(b, f, p, f.center + side * o, Tile.Obstacle, true, i === n - 1); // a post ends it
+    }
+  };
+  lines(m, bestOf(room, candidates, lines, rng));
+}
+
+/** Ruins: rows of shelves on both sides of the center line, broken by aisles that line up from row to row. */
+function stacksPlan(room: Room, rng: Rng, m: MaskBuilder): void {
+  const R = SHAPE_RULES.stacks, period = R.length + R.aisle;
+  type C = { f: Frame; phase: number };
+  const candidates: C[] = [];
+  for (const f of frames(room)) for (let phase = 0; phase < period; phase++) candidates.push({ f, phase });
+  const shelves = (b: MaskBuilder, { f, phase }: C) => {
+    for (const o of R.offsets) for (const side of [-1, 1]) {
+      const row = f.center + side * o;
+      if (row < f.acrossStart + 2 || row > f.acrossStart + f.acrossLength - 3) continue; // room to pass behind it
+      for (let p = f.alongStart + 1; p <= f.alongStart + f.alongLength - 2; p++) if ((p - f.alongStart + phase) % period < R.length) put(b, f, p, row, Tile.Obstacle);
+    }
+  };
+  shelves(m, bestOf(room, candidates, shelves, rng));
+}
+
+/** Ruins: corners cut on the slant and four arcs of benches around the center. */
+function rotundaPlan(room: Room, m: MaskBuilder): void {
+  const R = SHAPE_RULES.rotunda, short = Math.min(room.w, room.h);
+  const cut = Math.round(short * R.cut);
+  for (let dy = 0; dy < cut; dy++) for (let dx = 0; dx + dy < cut; dx++) {
+    for (const x of [room.x + dx, room.x + room.w - 1 - dx]) for (const y of [room.y + dy, room.y + room.h - 1 - dy]) m.add(x, y, Tile.Wall);
+  }
+  const radius = Math.min(R.max, Math.max(R.min, short * R.ring)), far = Math.ceil(radius);
+  for (let dy = -far; dy <= far; dy++) for (let dx = -far; dx <= far; dx++) {
+    if (Math.abs(dx) <= R.way || Math.abs(dy) <= R.way || Math.abs(Math.hypot(dx, dy) - radius) > 0.5) continue;
+    m.add(room.cx + dx, room.cy + dy, Tile.Obstacle);
+  }
+}
+
+/** Ruins: partitions out from two facing walls, a cell between each pair. */
+function carrelsPlan(room: Room, rng: Rng, m: MaskBuilder): void {
+  const R = SHAPE_RULES.carrels;
+  type C = { f: Frame; phase: number };
+  const candidates: C[] = [];
+  for (const f of frames(room)) for (let phase = 0; phase < R.spacing; phase++) candidates.push({ f, phase });
+  const cells = (b: MaskBuilder, { f, phase }: C) => {
+    for (let p = f.alongStart + 2 + phase; p <= f.alongStart + f.alongLength - 3; p += R.spacing) {
+      for (let k = 0; k < R.depth; k++) for (const across of [f.acrossStart + k, f.acrossStart + f.acrossLength - 1 - k]) put(b, f, p, across, Tile.Obstacle);
+    }
+  };
+  cells(m, bestOf(room, candidates, cells, rng));
+}
+
+/** Void: a ragged channel on each side of the center, from wall to wall but for its bridges. */
+function islandsPlan(room: Room, rng: Rng, m: MaskBuilder): void {
+  const R = SHAPE_RULES.islands;
+  const longest = Math.max(room.w, room.h);
+  // Drawn once so every candidate is judged with the same channels.
+  const channel = [0, 1].map(() => ({
+    aside: Array.from({ length: longest }, () => rng.chance(R.ragged)),
+    bridges: Array.from({ length: R.bridges }, (_, i) => (i + rng.next()) / R.bridges),
+  }));
+  type C = { f: Frame; o1: number; o2: number };
+  const candidates: C[] = [];
+  for (const f of frames(room)) for (let o1 = R.offset[0]; o1 <= R.offset[1]; o1++) for (let o2 = R.offset[0]; o2 <= R.offset[1]; o2++) candidates.push({ f, o1, o2 });
+  const cut = (b: MaskBuilder, { f, o1, o2 }: C) => {
+    [o1, o2].forEach((o, k) => {
+      const side = k ? 1 : -1, { aside, bridges } = channel[k];
+      const at = bridges.map((t) => Math.floor(t * (f.alongLength - R.bridgeWidth)));
+      for (let i = 0; i < f.alongLength; i++) {
+        if (at.some((a) => i >= a && i < a + R.bridgeWidth)) continue;
+        for (let d = 0; d < R.thickness; d++) {
+          const across = f.center + side * (o + d + (aside[i] ? 1 : 0));
+          // Ground to stand on stays between the channel and the wall.
+          if (across > f.acrossStart && across < f.acrossStart + f.acrossLength - 1) put(b, f, f.alongStart + i, across, Tile.Rift);
+        }
+      }
+    });
+  };
+  cut(m, bestOf(room, candidates, cut, rng));
+}
+
+/** Void: a moat around the center with bridges turned toward the ways in. */
+function brokenringPlan(room: Room, rng: Rng, m: MaskBuilder): void {
+  const R = SHAPE_RULES.brokenring, far = Math.ceil(R.inner + R.width);
+  const turn = rng.next() * Math.PI;
+  const bridges = Array.from({ length: R.bridges }, (_, i) => turn + (i * Math.PI * 2) / R.bridges);
+  for (let dy = -far; dy <= far; dy++) for (let dx = -far; dx <= far; dx++) {
+    const d = Math.hypot(dx, dy);
+    if (d < R.inner || d > R.inner + R.width) continue;
+    if (bridges.some((a) => dx * Math.cos(a) + dy * Math.sin(a) > 0 && Math.abs(dy * Math.cos(a) - dx * Math.sin(a)) <= R.bridgeHalf)) continue;
+    m.add(room.cx + dx, room.cy + dy, Tile.Rift);
+  }
+}
+
+/** Void: bites out of the edge, their depth wandering along it; corners lose the most. */
+function tornPlan(room: Room, rng: Rng, m: MaskBuilder): void {
+  const R = SHAPE_RULES.torn;
+  const bites = (length: number) => {
+    const knots = Array.from({ length: Math.ceil(length / R.step) + 2 }, () => rng.range(R.depth[0], R.depth[1]));
+    return (i: number) => { const t = i / R.step, k = Math.floor(t); return knots[k] + (knots[k + 1] - knots[k]) * (t - k); };
+  };
+  const north = bites(room.w), south = bites(room.w), west = bites(room.h), east = bites(room.h);
+  for (let y = 0; y < room.h; y++) for (let x = 0; x < room.w; x++) {
+    if (y < north(x) - 0.5 || room.h - 1 - y < south(x) - 0.5 || x < west(y) - 0.5 || room.w - 1 - x < east(y) - 0.5) m.add(room.x + x, room.y + y, Tile.Rift);
+  }
+}
+
+/** Whether an arena takes the tile `dx`, `dy` in from a corner, `far` from the middle. */
+const CORNERS: Record<ArenaShapeId, (dx: number, dy: number, far: number, size: number, rng: Rng) => boolean> = {
+  rootring: (_x, _y, far, size) => far > size,
+  belfry: (dx, dy, _far, size) => (dx < size && dy < size / 2) || (dx < size / 2 && dy < size),
+  throneward: (dx, dy, _far, size) => dx < size && dy < size,
+  observatory: (dx, dy, _far, size) => dx + dy < size,
+  unmoored: (_x, _y, far, size, rng) => far > size + rng.range(-0.5, 0.5),
+};
+
+/** A boss's arena: its corners, never inside the fighting circle, and its cover. */
+function arenaPlan(shape: ArenaShapeId, room: Room, rng: Rng, m: MaskBuilder): void {
+  const A = SHAPE_RULES.arena, { corner, cover, posts } = A[shape];
+  const mx = room.x + room.w / 2, my = room.y + room.h / 2;
+  for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) {
+    const far = Math.hypot(x + 0.5 - mx, y + 0.5 - my);
+    const dx = Math.min(x - room.x, room.x + room.w - 1 - x), dy = Math.min(y - room.y, room.y + room.h - 1 - y);
+    if (far > A.clear && CORNERS[shape](dx, dy, far, corner, rng)) m.add(x, y, shape === 'unmoored' ? Tile.Rift : Tile.Wall);
+  }
+  cover.forEach(([cx, cy], i) => {
+    for (const x of [mx + cx, mx - cx - 1]) for (const y of [my + cy, my - cy - 1]) m.add(x, y, Tile.Obstacle, true, i >= cover.length - posts);
+  });
+}
+
+/** Whether a quiet room's corner takes a tile, by how far in it lies along each wall (0 at the corner, 1 at its end). */
+const OUTLINES: Record<QuietShapeId, (u: number, v: number, rng: Rng) => boolean> = {
+  glen: (u, v) => Math.hypot(u, v) < 1,
+  chapel: (u, v) => Math.min(u, v) <= 0.5 && Math.max(u, v) < 1,
+  guardroom: () => true,
+  cabinet: (u, v) => u + v <= 1.01,
+  flotsam: (u, v, rng) => Math.hypot(u, v) < rng.range(0.8, 1.2),
+};
+const isArena = (shape: RoomShapeId): shape is ArenaShapeId => shape in CORNERS;
+
+/** A room without a fight: the world's outline, as deep as the room's kind asks, and the columns around an altar. */
+function quietPlan(shape: QuietShapeId, room: Room, rng: Rng, m: MaskBuilder): void {
+  const Q = SHAPE_RULES.quiet, { corner, posts } = Q[room.type as QuietRoomType];
+  // The far walls (top and left) hold the landmark: a corner takes less of those.
+  const deep = [Math.min(corner, Math.floor((room.w - Q.wall) / 2)), Math.min(corner, Math.floor((room.h - Q.wall) / 2))] as const;
+  for (const right of [false, true]) for (const low of [false, true]) {
+    const across = low ? corner : deep[0], down = right ? corner : deep[1];
+    for (let dy = 0; dy < down; dy++) for (let dx = 0; dx < across; dx++) {
+      if (!OUTLINES[shape]((dx + 0.5) / across, (dy + 0.5) / down, rng)) continue;
+      m.add(right ? room.x + room.w - 1 - dx : room.x + dx, low ? room.y + room.h - 1 - dy : room.y + dy, shape === 'flotsam' ? Tile.Rift : Tile.Wall);
+    }
+  }
+  if (posts) for (const x of [-posts, posts]) for (const y of [-posts, posts]) m.add(room.cx + x, room.cy + y, Tile.Obstacle, true, true);
+}
+
 /** The plan of a shape in `room`, drawn from `rng`. Pure: it reads the room's rectangle and doors only. */
 export function planShape(shape: RoomShapeId, room: Room, rng: Rng): ShapePlan {
   const m = new MaskBuilder(room);
@@ -303,6 +500,16 @@ export function planShape(shape: RoomShapeId, room: Room, rng: Rng): ShapePlan {
     case 'nave': navePlan(room, rng, m); break;
     case 'apse': apsePlan(room, rng, m); break;
     case 'flooded': floodedPlan(room, rng, m); break;
+    case 'crosshall': crosshallPlan(room, m); break;
+    case 'cloister': cloisterPlan(room, rng, m); break;
+    case 'siege': siegePlan(room, rng, m); break;
+    case 'stacks': stacksPlan(room, rng, m); break;
+    case 'rotunda': rotundaPlan(room, m); break;
+    case 'carrels': carrelsPlan(room, rng, m); break;
+    case 'islands': islandsPlan(room, rng, m); break;
+    case 'brokenring': brokenringPlan(room, rng, m); break;
+    case 'torn': tornPlan(room, rng, m); break;
+    default: if (isArena(shape)) arenaPlan(shape, room, rng, m); else quietPlan(shape, room, rng, m);
   }
   return { cells: m.cells, keptShare: m.keptShare, keptCore: m.keptCore };
 }

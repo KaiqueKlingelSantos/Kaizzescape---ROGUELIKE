@@ -213,13 +213,6 @@ export interface BiomeLook {
     vignetteSoftness: number;
   };
   bloom: { strength: number; strengthReduced: number; radius: number; threshold: number };
-  ambient: {
-    /** Seconds between ambient mote spawns near the camera. */
-    interval: number;
-    color: Hex;
-    hdr: number;
-    size: number;
-  };
   materials: {
     canopy: { hue: Vec2; sat: number; light: Vec2 };
     trunk: Hex;
@@ -302,7 +295,6 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       vignetteSoftness: 0.55,
     },
     bloom: { strength: 0.7, strengthReduced: 0.45, radius: 0.5, threshold: 1.0 },
-    ambient: { interval: 0.12, color: 0xc8ff8a, hdr: 1.6, size: 0.07 },
     materials: {
       canopy: { hue: [0.37, 0.45], sat: 0.32, light: [0.13, 0.2] },
       trunk: 0x3a2a1e,
@@ -358,7 +350,6 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       vignetteSoftness: 0.55,
     },
     bloom: { strength: 0.75, strengthReduced: 0.5, radius: 0.5, threshold: 1.0 },
-    ambient: { interval: 0.14, color: 0xb7a8ff, hdr: 1.4, size: 0.06 },
     materials: {
       canopy: { hue: [0.68, 0.74], sat: 0.12, light: [0.26, 0.34] },
       trunk: 0x3a3846,
@@ -416,7 +407,6 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       vignetteSoftness: 0.55,
     },
     bloom: { strength: 0.72, strengthReduced: 0.48, radius: 0.5, threshold: 1.0 },
-    ambient: { interval: 0.16, color: 0x9fb8ff, hdr: 1.4, size: 0.06 },
     materials: {
       // Towers: black iron to oxblood, low saturation (the banners carry the crimson).
       canopy: { hue: [0.97, 1.0], sat: 0.16, light: [0.14, 0.21] },
@@ -475,7 +465,6 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       vignetteSoftness: 0.55,
     },
     bloom: { strength: 0.72, strengthReduced: 0.48, radius: 0.5, threshold: 1.0 },
-    ambient: { interval: 0.15, color: 0xa8b8ff, hdr: 1.4, size: 0.055 },
     materials: {
       // Bookshelves: ink-dark walnut to deep indigo, low saturation (books and glyphs carry the color).
       canopy: { hue: [0.62, 0.72], sat: 0.14, light: [0.12, 0.19] },
@@ -535,7 +524,6 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       vignetteSoftness: 0.55,
     },
     bloom: { strength: 0.72, strengthReduced: 0.48, radius: 0.5, threshold: 1.0 },
-    ambient: { interval: 0.15, color: 0xd8c8ff, hdr: 1.3, size: 0.05 },
     materials: {
       // Obsidian shards: near-black violet, low saturation (the floor and the threads carry the value).
       canopy: { hue: [0.7, 0.78], sat: 0.12, light: [0.1, 0.17] },
@@ -597,7 +585,6 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       vignetteSoftness: 0.55,
     },
     bloom: { strength: 0.7, strengthReduced: 0.46, radius: 0.5, threshold: 1.0 },
-    ambient: { interval: 0.16, color: 0xb8ffc8, hdr: 1.2, size: 0.05 },
     materials: {
       // Spool flanges: dark plum lacquer (the thread bands carry the green).
       canopy: { hue: [0.76, 0.84], sat: 0.18, light: [0.12, 0.2] }, // violet-plum spools: kept ≥ 38° off the hostile magenta
@@ -657,7 +644,6 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       vignetteSoftness: 0.55,
     },
     bloom: { strength: 0.65, strengthReduced: 0.42, radius: 0.5, threshold: 1.0 },
-    ambient: { interval: 0.2, color: 0xd8ccff, hdr: 1.1, size: 0.05 },
     materials: {
       // Colonnade stone: warm grey-brown, darker than the plaza floor.
       canopy: { hue: [0.06, 0.1], sat: 0.16, light: [0.16, 0.24] },

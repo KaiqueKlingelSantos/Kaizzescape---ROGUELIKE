@@ -82,7 +82,7 @@ describe('a common enemy that dies', () => {
 describe('what is drawn between two steps', () => {
   it('changes nothing in the simulation, at any frame rate', () => {
     const run = (hz: number) => {
-      const w = makeWorld(77), blend = new StepBlend();
+      const w = makeWorld(77, { shapes: false }), blend = new StepBlend();
       const particles = new ParticleSystem(256), view = new EntityView(particles, new THREE.PerspectiveCamera(), 'char.kaizz', 0x7cf3ff, null);
       const DT = 1 / 60;
       let acc = 0, steps = 0;

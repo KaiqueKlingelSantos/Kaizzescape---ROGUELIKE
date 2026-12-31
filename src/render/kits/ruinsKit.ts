@@ -331,6 +331,29 @@ export function ridge(fine: boolean): Geo {
   return join(p);
 }
 
+/**
+ * A standing bookcase along local x, both faces full, that crystal has grown through: what a beam bounces off. One
+ * piece per tile; neighbors read as one shelf. Low enough that whoever walks behind it still shows.
+ */
+export function shelf(fine: boolean): Geo {
+  const wear = fine ? 0.012 : 0;
+  const p: Geo[] = [
+    walnut(box(1.02, 0.12, 0.7), 121, 1.1), walnut(box(1.0, 0.94, 0.3), 122, 0.5).translate(0, 0.1, 0),
+    walnut(block(1.03, 0.11, 0.72, { chamfer: 0.03, wear, seed: 123 }), 123, 1.15).translate(0, 1.0, 0),
+    ...crystal(0.62, 0.16, 5, { light: 0.5, seed: 124 }).map((g) => put(g, [-0.2, 0.98, 0.02], [0.05, 0, 0.16])),
+    ...crystal(0.4, 0.12, 5, { seed: 125 }).map((g) => put(g, [0.06, 0.98, -0.06], [-0.1, 0, -0.24])),
+  ];
+  for (const turn of [0, Math.PI]) {
+    p.push(...[
+      ...[-0.47, 0.47].map((x) => walnut(box(0.08, 0.92, 0.3), 126, 1.5).translate(x, 0.1, 0.17)),
+      walnut(box(0.9, 0.05, 0.18), 127, 1.5).translate(0, 0.53, 0.2),
+      ...books(-0.42, 0.42, 0.13, 0.31, 0.38, fine ? 7 : 4, 128 + turn, { gaps: 0.1, tone: 0.95 }), ...books(-0.42, 0.42, 0.59, 0.31, 0.38, fine ? 7 : 4, 134 + turn, { gaps: 0.16, tone: 0.95 }),
+    ].map((g) => g.rotateY(turn)));
+  }
+  if (fine) p.push(...tome([0.3, 1.11, 0.1], 0.26, 0.34, 0.07, 0.5, BINDINGS[2]), ...tome([0.31, 1.18, 0.09], 0.24, 0.3, 0.06, 0.1, BINDINGS[0]), ...crystal(0.28, 0.08, 5).map((g) => put(g, [-0.42, 0.98, 0.2], [0.5, 0, 0.4])));
+  return join(p);
+}
+
 /** Small lights along the walls: crystals still warm from being written on. */
 export function sprouts(fine: boolean): Geo {
   const one = (x: number, z: number, h: number, r: number, rx: number, rz: number, s: number) => [

@@ -12,12 +12,13 @@
 | 2. Embedding | `graph` | One room per 26-tile cell (no overlap possible); rectangle size per type; L-shaped corridors 3 tiles wide; the secret door becomes a `SecretWall` on the parent's side |
 | 3. Population | `layout`, `encounters`, `rewards`, each from `seed + attempt × 7919` | Obstacle clusters and a hazard patch (fight rooms), spawn points (≥ 2.5 m apart, ≥ 5 m from doors), waves from the encounter budget, room rewards |
 | 4. Validation | — | All rooms reachable; secret rooms only through the secret wall; ≥ 6 spawn points in fight rooms; spawns on floor; room centers free; one boss entrance; type counts; rift and Heart rules |
-| 5. Room shapes (W3b, Forest only) | `shape.<room index>`, from the validated attempt's seed | On a floor that already passed validation, each Forest combat and elite room takes a shape (glade, grove, ridge, hollow); obstacles, the hazard patch and spawn points are placed again on the shaped room, and its waves keep their enemies (§4) |
+| 5. Room shapes | `shape.<room index>`, from the validated attempt's seed | On a floor that already passed validation, fight rooms, quiet rooms and arenas take a shape of their world (`ROOM_SHAPES`); obstacles, the hazard patch and spawn points are placed again, and waves keep their enemies (§4) |
+| 6. Ways | `ways` | Each world's manner of walking between rooms (`WAY_STYLES`, `world/ways.ts`, §4.3) |
 | Presentation plan | hash of floor seed and tile | Flagstone paths and plaza, pebbles, decor keepout at doors, grass thinning toward the center (`composition.ts`) |
 
 Measured (`QA_WORLD_REPORT.md` §3.1): 4–5.5 ms average, p99 13–22 ms and max 38 ms per floor on the shared CPU, with 2.06 attempts on average.
 
-**Structural finding** (W-P1-1): biomes do not enter stages 1–2. Forest, Citadel, Ruins and Void produce the same layout for a seed; only the Catacombs differ, through the size of their secret arena.
+**Structural finding** (W-P1-1): biomes do not enter stages 1–2, so worlds share the same graph for a seed. Since 2026-12-31 every world has its own rooms, arena and ways on top of that graph (stages 5 and 6).
 
 ## 2. Invariants (kept by every change)
 
@@ -110,6 +111,16 @@ Same stage, seed streams, safety rules and fallback as the Forest, with three ma
 **Measured** (3,000 seeds, 20,948 fight rooms): 99.1 % shaped; nave 32.8 %, apse 33.5 %, flooded 32.8 %; walkable share 93.6, 88.5 and 97.5 %; water covers 28.1 % of a flooded crypt; generation p99 13.5 ms. 72 % of apses hold their altar (200 seeds).
 
 **Effect on play** (24 floors with the bot, with and without shapes): 24 of 24 floors completed both ways, 141 s and 142 s on average. Without invincibility the bot won 5.21 fights per floor both ways. The bot does not avoid water, so how the flooded crypt feels needs a person.
+
+### 4.2 Every world (built 2026-12-31)
+
+Design, tables and acceptance: `docs/world-map-overhaul/PROJETO.md`. Same stage, streams, safety rules and fallback. Citadel: `crosshall`, `cloister`, `siege`. Ruins: `stacks`, `rotunda`, `carrels`. Void: `islands`, `brokenring`, `torn`, cut with `Tile.Rift`: walkers stop at it, flyers, shots and sight pass, and a dash crosses it. Quiet rooms take their world's outline and their kind's composition; each boss has its own arena corners and cover. Tests: `tests/world-shapes.test.ts`.
+
+### 4.3 Ways between rooms (built 2026-12-31)
+
+Forest `trail` (uneven sides), Catacombs `niches`, Citadel `post` (a square halfway), Ruins `gallery` (an aisle behind crystals), Void `bridge` (sides bitten by the chasm). Always two tiles abreast, nothing within two tiles of a door, walls to other rooms and ways kept, the hidden way untouched; an invalid floor goes back to what it was. `{ ways: false }` returns the floor without them. Tests: `tests/world-ways.test.ts`.
+
+Whole generation on this shared CPU: 15–20 ms average, p99 28–42 ms on a quiet machine.
 
 ## 5. Population additions (design, Phase 5)
 

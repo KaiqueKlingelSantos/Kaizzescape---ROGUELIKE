@@ -52,8 +52,8 @@ function eachShaped(n: number, f: (r: Room, map: TileMap, seed: number) => void)
 describe('Catacomb room shapes', () => {
   it('fight rooms draw nave, apse and flooded crypt, none of them a Forest shape', () => {
     const table = ROOM_SHAPES[catacombs.id];
-    expect(Object.keys(table).sort()).toEqual(['combat', 'elite']);
-    for (const entries of Object.values(table)) expect(entries!.map((e) => e.id).sort()).toEqual([...SHAPES].sort());
+    expect(Object.keys(table).sort()).toEqual(['boss', 'combat', 'elite', 'event', 'shop', 'start', 'treasure']);
+    for (const entries of [table.combat, table.elite]) expect(entries!.map((e) => e.id).sort()).toEqual([...SHAPES].sort());
     const forest = new Set(ROOM_SHAPES['biome.forgotten_forest'].combat!.map((e) => e.id));
     for (const s of SHAPES) expect(forest.has(s)).toBe(false);
   });
@@ -71,7 +71,7 @@ describe('Catacomb room shapes', () => {
       times.push(performance.now() - t0);
       expect(validateFloor(floor)).toEqual([]);
       for (const r of floor.rooms) {
-        if (!isFight(r)) { expect(r.shape).toBeUndefined(); continue; }
+        if (!isFight(r)) { expect(r.type === 'boss' ? ['belfry'] : [undefined, 'chapel']).toContain(r.shape); continue; }
         fights++;
         expect(r.spawnPoints.length).toBeGreaterThanOrEqual(GEN.minSpawnPoints);
         if (!r.shape) continue;

@@ -27,7 +27,7 @@ export function stageMechanism(floor: Floor, rng: Rng, valid: (floor: Floor) => 
   const tiles: number[] = [];
   for (const t of rng.shuffle(spots(floor, room, def.part === 'post', reached))) {
     if (tiles.length === def.parts) break;
-    if (tiles.every((o) => Math.hypot((o % width) - (t % width), ((o / width) | 0) - ((t / width) | 0)) >= R.apart[def.part])) tiles.push(t);
+    if (tiles.every((o) => { const d = Math.hypot((o % width) - (t % width), ((o / width) | 0) - ((t / width) | 0)); return d >= R.apart[def.part] && d <= R.within; })) tiles.push(t);
   }
   const order = rng.shuffle(tiles.map((_, i) => i));
   if (tiles.length < def.parts) return;

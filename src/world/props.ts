@@ -24,6 +24,8 @@ export interface PropSpec {
   readonly reward: PropReward;
 }
 
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+
 interface Spot { x: number; y: number }
 
 /**
@@ -76,7 +78,9 @@ function candidates(floor: Floor, room: Room, rng: Rng): Spot[] {
   for (let ty = room.y; ty < room.y + room.h; ty++) {
     for (let tx = room.x; tx < room.x + room.w; tx++) {
       if (map.get(tx, ty) !== Tile.Floor || map.roomOf[ty * map.width + tx] !== room.index) continue;
-      if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => map.get(tx + dx, ty + dy) === Tile.Wall)) continue;
+      // Along the walls, or along the brink where the Void has eaten them (not around a hole in the middle).
+      const side = Math.min(tx - room.x, ty - room.y, room.x + room.w - 1 - tx, room.y + room.h - 1 - ty);
+      if (!SIDES.some(([dx, dy]) => { const t = map.get(tx + dx, ty + dy); return t === Tile.Wall || (t === Tile.Rift && side <= P.brink); })) continue;
       // An obstacle on the camera's side would hide the object.
       if ([[1, 0], [0, 1], [1, 1]].some(([dx, dy]) => map.get(tx + dx, ty + dy) === Tile.Obstacle)) continue;
       let open = 0;

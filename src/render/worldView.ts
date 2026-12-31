@@ -1,4 +1,5 @@
 import { GUST_RULES, wallSpots } from './gusts';
+import { Air } from './air';
 import { SHAPE } from './particles';
 import { doorLook } from '../data/doors';
 import { chestLook } from '../data/chests';
@@ -128,7 +129,8 @@ export class WorldView {
   /** What the floor's boss brings to its arena. */
   private readonly stage: BossStage | null;
   private readonly subs: Unsubscribe[] = [];
-  private ambientTimer = 0;
+  private readonly air: Air;
+  private readonly overFloor = (x: number, y: number) => this.world.map.walkableAt(x, y);
   private readonly look: BiomeLook;
   /** Seconds left of the "cleared" relief mood after a room is won. */
   private clearedTimer = 0;
@@ -151,6 +153,7 @@ export class WorldView {
     this.particles = new ParticleSystem(VFX.particleCap[q]);
     this.particles.density = VFX.density[q];
     this.look = biomeLook(world.biome.id);
+    this.air = new Air(world.biome.id);
     this.secret = secretDoor(world.floor);
     this.level = new LevelView(world.floor, world.biome, q);
     this.fx = new FxView(this.particles);
@@ -839,16 +842,7 @@ export class WorldView {
     this.r.update(dt);
     // Last camera change of the frame is done: draw only the static level chunks this view can see (W3a).
     this.level.cull(this.r.iso.camera);
-    // Ambient motes near the camera focus (biome identity, cheap): over the floor and over the misty void.
-    const amb = this.look.ambient;
-    this.ambientTimer -= dt;
-    if (this.ambientTimer <= 0) {
-      this.ambientTimer = amb.interval;
-      const fx = this.r.iso.focusX + (Math.random() - 0.5) * 30;
-      const fy = this.r.iso.focusY + (Math.random() - 0.5) * 30;
-      const z = w.map.walkableAt(fx, fy) ? 0.5 + Math.random() * 1.5 : this.look.terrain.groundY + 0.4 + Math.random() * 1.2;
-      this.particles.emit(fx, fy, z, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, 0.1, amb.color, 3.5, amb.size, 0.02, -0.05, 0.3, amb.hdr);
-    }
+    this.air.update(dt, this.particles, this.r.iso.focusX, this.r.iso.focusY, this.look.terrain.groundY, this.overFloor, w.rooms.fighting);
     // Motes sink into open chasms (cheap: at most one per frame, from a random open tile).
     if (w.riftTiles.length > 0 && Math.random() < dt * 12) {
       const idx = w.riftTiles[(Math.random() * w.riftTiles.length) | 0].idx;

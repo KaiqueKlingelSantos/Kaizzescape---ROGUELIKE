@@ -429,17 +429,22 @@ export class Autopilot {
   private unstick(dt: number): void {
     const p = this.world.player;
     const moving = Math.hypot(this.input.moveX, this.input.moveY) > 0.1;
-    if (moving && Math.hypot(p.x - this.lastX, p.y - this.lastY) < 0.02) this.stuckTimer += dt;
-    else this.stuckTimer = 0;
-    this.lastX = p.x;
-    this.lastY = p.y;
+    // Measured from where it began to push: an object pushes back, so it can jitter for good without getting anywhere.
+    if (moving && Math.hypot(p.x - this.lastX, p.y - this.lastY) < 0.4) this.stuckTimer += dt;
+    else {
+      this.stuckTimer = 0;
+      this.lastX = p.x;
+      this.lastY = p.y;
+    }
     if (this.stuckTimer > 1.5) {
       this.stuckTimer = 0;
       this.strafe = -this.strafe;
+      // First straight on, which breaks an object in the way; then to a side.
+      this.input.dashPressed = true;
+      if (this.strafe > 0) return;
       const mx = this.input.moveX;
       this.input.moveX = -this.input.moveY * this.strafe;
       this.input.moveY = mx * this.strafe;
-      this.input.dashPressed = true;
     }
   }
 }

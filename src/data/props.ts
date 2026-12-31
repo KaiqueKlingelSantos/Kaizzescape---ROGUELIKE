@@ -318,6 +318,8 @@ export const PROP_PLACEMENT = {
   /** Least walkable tiles among the eight around it: objects keep out of narrow passages. */
   minOpenNeighbors: 5,
   maxPerFloor: 32,
+  /** How many tiles in from a room's outline a chasm still counts as its edge, and objects stand along it. */
+  brink: 3,
 } as const;
 
 /** How objects react to bodies. */

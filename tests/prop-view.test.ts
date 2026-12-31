@@ -36,7 +36,9 @@ describe('PropView', () => {
       expect(m.castShadow).toBe(false);
       tris += (m.geometry.getAttribute('position').count / 3) * m.count;
     }
-    expect(tris).toBeLessThan(16_000);
+    // Per object: a floor has 12 to 32 of them, so a ceiling on the sum only measured the seed (it was 16 000, and
+    // nearly half of the floors of four worlds were over it while this seed passed).
+    expect(tris / w.props.length).toBeLessThan(900);
     expect(meshes.filter((m) => m.name !== 'props.chips').reduce((n, m) => n + m.count, 0)).toBe(w.props.length);
   });
 

@@ -53,3 +53,4 @@ As of 2026-12-30. Status words are defined in `QUALITY_GATES.md` §1.
 | 5 | Whole-game balance pass | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/balance/`; `tests/balance.test.ts`; simulation only, needs people playing |
 | 5 | Six sculpted heroes | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/hero-overhaul/EXPANSAO.md`; `tests/hero-asset-spec.test.ts`; Kaizz and Vessa approved by the owner |
 | 5 | Worn equipment seen on the hero | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/equipment/VISUAL_RELATORIO.md`; `tests/worn-gear.test.ts`, `tests/worn-play.test.ts`, `e2e/worn.mjs` |
+| 5 | Every map rebuilt: rooms, arenas and ways per world, true-plan map, air of each world | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/world-map-overhaul/RELATORIO.md`; `tests/world-shapes.test.ts`, `tests/world-ways.test.ts`, `tests/map-plan.test.ts`, `tests/air.test.ts` |

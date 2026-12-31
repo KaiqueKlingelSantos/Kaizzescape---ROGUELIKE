@@ -113,6 +113,39 @@ export function applyDrift(m: THREE.MeshStandardMaterial, time: { value: number 
   return m;
 }
 
+/**
+ * What lies under a chasm (Tile.Rift): the sky beyond the rooms, far down. It slides behind the floor as the camera
+ * moves, which is what makes it deep. Dark, blue and still: the Null Rift, which hurts, has the pink light and the arms.
+ */
+export function skyBelow(cover: number, time: { value: number }): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ color: cover });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.kzsWater = time;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vKzsAt;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvKzsAt = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vKzsAt;\nuniform float kzsWater;')
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+{
+  vec2 kFar = vKzsAt - cameraPosition.xz * 0.45;
+  vec2 kQ = kFar * 0.34;
+  float kCloud = 0.5 + 0.25 * ( sin( kQ.x * 1.7 + 1.9 * sin( kQ.y * 1.3 + kzsWater * 0.03 ) ) + sin( kQ.y * 2.3 - 1.4 * sin( kQ.x * 1.1 ) + 2.0 ) );
+  diffuseColor.rgb += mix( vec3( 0.006, 0.007, 0.03 ), vec3( 0.05, 0.032, 0.17 ), smoothstep( 0.25, 0.9, kCloud ) );
+  for ( int i = 0; i < 2; i ++ ) {
+    float kF = float( i );
+    vec2 kP = ( vKzsAt - cameraPosition.xz * ( 0.45 + 0.2 * kF ) ) * ( 1.9 + 1.3 * kF ) + kF * 7.3;
+    vec2 kC = floor( kP );
+    vec2 kH = fract( sin( vec2( dot( kC, vec2( 12.99, 78.23 ) ), dot( kC, vec2( 39.35, 11.14 ) ) ) ) * 437.58 );
+    float kD = length( kP - kC - 0.2 - 0.6 * kH );
+    diffuseColor.rgb += step( 0.55, kH.x ) * ( 1.0 - smoothstep( 0.02, 0.03 + 0.06 * kH.y, kD ) ) * ( 0.55 - 0.25 * kF ) * vec3( 0.72, 0.8, 1.0 );
+  }
+}`);
+  };
+  m.customProgramCacheKey = () => 'kzs-sky-below';
+  return m;
+}
+
 /** `calm`: no moving normals (Low preset). */
 function pool(look: BiomeLook, calm: boolean, liquid: Liquid): Pool {
   const time = { value: 0 };

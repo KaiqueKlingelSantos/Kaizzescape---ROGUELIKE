@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { biomeLook, ENVIRONMENT, pulse, ROLE_COLORS, type BiomeLook } from '../data/artDirection';
 import type { BiomeDef } from '../data/biomes';
+import type { RoomShapeId } from '../data/roomShapes';
 import { sceneSpot, type Floor } from '../world/dungeon';
 import { cellsAxis } from '../world/roomShapes';
 import { hiddenGround, trailSpots, type HiddenGround } from '../world/hidden';
@@ -30,7 +31,7 @@ import { bakeGroundMap, type GroundLight } from './groundMap';
 import { LEVEL_KITS, type LevelKit } from './kits';
 import { landmarkPoint, planLandmarks, underLandmark, type Landmark } from './landmarks';
 import { buildShafts } from './lightShafts';
-import { applyDrift, hazardPool, type Pool } from './blackWater';
+import { applyDrift, hazardPool, skyBelow, type Pool } from './blackWater';
 import { brambleMaterial } from './bramble';
 import { applyAbyss, applySurface, surfaceShared, type SurfaceShared } from './surfaceShader';
 
@@ -959,10 +960,11 @@ export class LevelView {
     // Obstacles a room shape placed get their own dressing: standing columns (grove trunks, nave columns) and runs
     // (ridge roots, tomb walls and altars).
     const pillars: Array<[number, number]> = [];
-    const roots: Array<[number, number, boolean]> = [];
-    const shaped = new Map<number, { pillar: boolean; horizontal: boolean }>();
+    /** x, y, turn about the vertical, and the shape it belongs to. */
+    const roots: Array<[number, number, number, RoomShapeId]> = [];
+    const shaped = new Map<number, { pillar: boolean; turn: number; shape: RoomShapeId }>();
     for (const room of this.floor.rooms) {
-      if (!room.shapeCells?.length) continue;
+      if (!room.shape || !room.shapeCells?.length) continue;
       // Roots lie along the ridge, which can run along the room's short side: the axis comes from the cells.
       const axis = cellsAxis(room.shapeCells, map.width);
       const horizontal = axis ? axis === 'x' : room.w >= room.h;
@@ -971,11 +973,14 @@ export class LevelView {
       for (const i of cells) {
         // A ridge is one thick line; other runs are single file, so each piece follows its own neighbors.
         const own = room.shape === 'ridge' ? horizontal : cells.has(i - 1) || cells.has(i + 1);
-        shaped.set(i, { pillar: columns.has(i), horizontal: own });
+        // The rotunda's benches follow their ring; every other run keeps to the grid.
+        const turn = room.shape === 'rotunda' ? Math.atan2(i % map.width - room.cx, ((i / map.width) | 0) - room.cy) : own ? 0 : Math.PI / 2;
+        shaped.set(i, { pillar: columns.has(i), turn, shape: room.shape });
       }
     }
+    for (const i of this.floor.columns ?? []) pillars.push([i % map.width, (i / map.width) | 0]);
     // Stand with their own pieces: a staged room's, and the mechanism's (render/mechanismView.ts).
-    const staged = new Set([...this.floor.rooms.flatMap((r) => r.scene?.cells.map((c) => c.tile) ?? []), ...(this.floor.mechanism?.tiles ?? [])]);
+    const staged = new Set([...this.floor.rooms.flatMap((r) => r.scene?.cells.map((c) => c.tile) ?? []), ...(this.floor.mechanism?.tiles ?? []), ...(this.floor.columns ?? [])]);
     for (let i = 0; i < map.tiles.length; i++) {
       if (map.tiles[i] !== Tile.Obstacle || (this.sculpted && staged.has(i))) continue;
       const own = shaped.get(i);
@@ -983,7 +988,7 @@ export class LevelView {
         const x = i % map.width;
         const y = (i / map.width) | 0;
         if (own.pillar) pillars.push([x, y]);
-        else roots.push([x, y, own.horizontal]);
+        else roots.push([x, y, own.turn, own.shape]);
         continue;
       }
       const x = i % map.width;
@@ -999,8 +1004,10 @@ export class LevelView {
       this.placeKit('level.obstacles.a', kit.obstacle(0, fine), solid, rocks, true, free);
       this.placeKit('level.obstacles.b', kit.obstacle(1, fine), solid, stumps, true, kit.square ? (x, y) => { this.dummy.rotation.y = quarter(x, y, 14); } : free);
       if (pillars.length) this.placeKit(kit.square ? 'level.cryptColumns' : 'level.shapePillars', kit.pillar(fine), solid, pillars, true, (x, y) => { this.dummy.rotation.y = kit.square ? quarter(x, y, 31) : hash2(x, y, 31) * Math.PI * 2; this.dummy.scale.set(1, 0.9 + hash2(x, y, 33) * 0.2, 1); });
-      if (roots.length) this.placeKit(kit.square ? 'level.tombWalls' : 'level.shapeRoots', kit.run(fine), solid, roots, true, (x, y, i) => {
-        this.dummy.rotation.y = (roots[i][2] ? 0 : Math.PI / 2) + (hash2(x, y, 35) < 0.5 ? Math.PI : 0);
+      const runs = new Map<(fine: boolean) => THREE.BufferGeometry, typeof roots>();
+      for (const r of roots) { const make = kit.runs?.[r[3]] ?? kit.run; if (!runs.get(make)?.push(r)) runs.set(make, [r]); }
+      for (const [make, cells] of runs) this.placeKit(kit.square ? 'level.tombWalls' : 'level.shapeRoots', make(fine), solid, cells, true, (x, y, i) => {
+        this.dummy.rotation.y = cells[i][2] + (hash2(x, y, 35) < 0.5 ? Math.PI : 0);
         if (kit.square) return;
         this.dummy.rotation.y += (hash2(x, y, 38) - 0.5) * ENVIRONMENT.shapeProps.root.yawJitter;
         this.dummy.scale.set(1, 0.9 + hash2(x, y, 36) * 0.3, 0.95 + hash2(x, y, 37) * 0.2);
@@ -1432,7 +1439,7 @@ export class LevelView {
   }
 
   /**
-   * The chasm (Tile.Rift, the Unraveler's cuts): an unlit near-black cover over each tile reads as a hole at any
+   * The chasm (Tile.Rift: the Void's rooms, the Unraveler's cuts): an unlit dark cover, the sky beneath in the Void, over each tile reads as a hole at any
    * light level, and thin pale thread strips mark every rim against standing floor (a value step for colorblind
    * players, and a different hue and value from the reddish damage-hazard edge). Rebuilt on every arena change.
    */
@@ -1443,7 +1450,7 @@ export class LevelView {
     for (const old of [this.riftMesh, this.riftEdgeMesh]) if (old) { this.group.remove(old); old.geometry.dispose(); old.dispose(); }
     this.riftMesh = this.riftEdgeMesh = null;
     const R = ENVIRONMENT.rift;
-    this.riftCoverMat ??= new THREE.MeshBasicMaterial({ color: R.cover });
+    this.riftCoverMat ??= this.sculpted?.kit.rift && this.water ? skyBelow(R.cover, this.water.time) : new THREE.MeshBasicMaterial({ color: R.cover });
     if (this.sculpted?.kit.rift) { this.buildHole(this.sculpted, 'chasm', cells, R.edge, this.riftCoverMat); return; }
     if (cells.length === 0) return;
     this.riftEdgeMat ??= new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(R.edge), emissiveIntensity: R.edgeIntensity, roughness: 0.6 });

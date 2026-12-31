@@ -10,7 +10,7 @@
 | Aspect | Finding |
 |---|---|
 | Color, light, props, enemies, boss, music | Different in every biome |
-| Room layout | Only the Forest had room shapes at the time of the audit; the Catacombs got theirs on 2026-12-23. On the same seed, Citadel, Ruins and Void still share the same tile map |
+| Room layout | At the time of the audit only the Forest had room shapes. Since 2026-12-31 every world has its own rooms, arena and ways between rooms (`docs/world-map-overhaul/`) |
 | Things to interact with inside a room | None anywhere before this pilot |
 | Ambient sound | None in any biome |
 
@@ -22,9 +22,9 @@ The largest gap is therefore **structure**, then **interaction**, then **ambienc
 |---|---|---|---|---|---|---|
 | **Forgotten Forest** | *Grows over* | Glades, groves, ridges, hollows (built) | Traveler's Cocoon (built) | Sap Bloom (built) | Sporeswell, explodes (built) | A cocoon that still breathes |
 | **Abyssal Catacombs** | *Answers* | Pillared naves, apses, flooded crypts (built) | Votive Jar (built) | Candle Shrine (built) | Cracked Bell: a ring that shoves everything back (built) | A bell that opens a niche |
-| **Crimson Citadel** | *Bargains* | Courtyards, cross halls, daises | War Trunk (built) | Surgeon's Basin (built) | Blood Cask: explodes, leaves enemies bleeding (built) | A coffer that asks for health |
-| **Arcane Ruins** | *Records* | Shelf aisles, lecture rings, studies | Reading Desk (built) | Ink Well of Light (built) | Unstable Prism: splits the spell that hits it into five rays (built) | A page that names a synergy |
-| **Void Dimension** | *Unravels* | Islands, broken rings | Thread Spool (built) | Star Seed (built) | Collapsing Knot: pulls, then releases (built) | An echo of a past run |
+| **Crimson Citadel** | *Bargains* | Cross halls, cloisters, siege lines (built) | War Trunk (built) | Surgeon's Basin (built) | Blood Cask: explodes, leaves enemies bleeding (built) | A coffer that asks for health |
+| **Arcane Ruins** | *Records* | Shelf aisles, rotundas, study cells (built) | Reading Desk (built) | Ink Well of Light (built) | Unstable Prism: splits the spell that hits it into five rays (built) | A page that names a synergy |
+| **Void Dimension** | *Unravels* | Islands, broken rings, torn edges (built) | Thread Spool (built) | Star Seed (built) | Collapsing Knot: pulls, then releases (built) | An echo of a past run |
 | **Prison Heart** | *Holds* | Authored; unchanged | None: boss floor | None | None | None |
 | **Hearth** | *Rests* | Authored; unchanged | None, ever: no farming in the hub | None | None | None |
 

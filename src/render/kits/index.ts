@@ -13,6 +13,7 @@ import * as nothing from './voidKit';
 import { VOID_LANDMARKS } from './voidLandmarks';
 import { CHASM, NULL_RIFT, riftContour, riftHole, riftRim } from './voidRift';
 import { waterTile } from '../blackWater';
+import type { RoomShapeId } from '../../data/roomShapes';
 
 /**
  * A sculpted building kit: the pieces render/level.ts places when a biome has a row in `SURFACE_LOOK`. Each call
@@ -29,6 +30,8 @@ export interface LevelKit {
   obstacle(kind: 0 | 1, fine: boolean): THREE.BufferGeometry;
   pillar(fine: boolean): THREE.BufferGeometry;
   run(fine: boolean): THREE.BufferGeometry;
+  /** Room shapes whose runs are built of something else than `run`. */
+  runs?: Partial<Record<RoomShapeId, (fine: boolean) => THREE.BufferGeometry>>;
   glowDecor(fine: boolean): THREE.BufferGeometry;
   scatter(fine: boolean): THREE.BufferGeometry;
   /** How the scatter answers a blast; without it, it never moves. */
@@ -117,6 +120,7 @@ export const LEVEL_KITS: Record<string, LevelKit> = {
     obstacle: (kind, fine) => (kind ? ruins.prism(fine) : ruins.cluster(fine)),
     pillar: ruins.pillar,
     run: ruins.ridge,
+    runs: { stacks: ruins.shelf, carrels: ruins.shelf },
     glowDecor: ruins.sprouts,
     scatter: ruins.leaf,
     loose: { hop: 0.75, hang: 1.15, turn: 2.4 },

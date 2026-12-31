@@ -4,7 +4,7 @@ import { ENCOUNTERS } from '../data/balance';
 import type { BiomeDef } from '../data/biomes';
 import { getEnemy, type Archetype } from '../data/enemies';
 import { EXPLORE, EXPLORE_DEFAULT, type ExploreTable } from '../data/exploration';
-import { ROOM_SHAPES, SHAPE_RULES, type RoomShapeId, type ShapedRoomType } from '../data/roomShapes';
+import { ROOM_SHAPES, SHAPE_RULES, type RoomShapeId, type ShapedRoomType, WAY_STYLES } from '../data/roomShapes';
 import { floorKindOf, type FloorKind } from '../data/runPlan';
 import { dressEvents, shutGates, validateForks, weaveForks, type ForkLink } from './explore';
 import { generateHubFloor, validateHubFloor, type HubStation } from './hub';
@@ -12,6 +12,7 @@ import { stageMechanism, type MechanismSpec } from './mechanism';
 import { stageTraces, type TraceSpots } from './traces';
 import { planProps, type PropSpec } from './props';
 import { planShape } from './roomShapes';
+import { shapeWays } from './ways';
 import { Tile, TileMap } from './tilemap';
 
 /**
@@ -95,6 +96,8 @@ export interface Floor {
   forks?: ForkLink[];
   /** What else opens the secret wall (world/mechanism.ts). */
   mechanism?: MechanismSpec;
+  /** Columns that stand along the ways (world/ways.ts): Obstacle tiles outside every room. */
+  columns?: number[];
   /** Where something may have been left along the way (world/traces.ts). */
   traces?: TraceSpots;
 }
@@ -108,6 +111,8 @@ export interface FloorOptions {
    * graph, rooms, encounters and rewards are identical, so measurements can compare the two (W3b).
    */
   shapes?: boolean;
+  /** Give the ways between rooms the manner of their world (default: as `shapes`). Rooms and what they hold do not depend on it. */
+  ways?: boolean;
   /**
    * Forks, root gates and events, in biomes with a table (data/exploration.ts); other biomes ignore it. `seenEvents` are
    * the events this run has already met. Missing: `EXPLORE_DEFAULT`.
@@ -358,10 +363,16 @@ function placeObstacles(map: TileMap, room: Room, rng: Rng, hazardChance: number
     for (let y = hy; y < hy + hh; y++) {
       for (let x = hx; x < hx + hw; x++) {
         const corner = (x === hx || x === hx + hw - 1) && (y === hy || y === hy + hh - 1);
-        if (!corner && map.get(x, y) === Tile.Floor && !nearDoor(room, x, y, 3)) map.set(x, y, Tile.Hazard);
+        if (!corner && map.get(x, y) === Tile.Floor && !nearDoor(room, x, y, 3) && !nearChasm(map, x, y)) map.set(x, y, Tile.Hazard);
       }
     }
   }
+}
+
+function nearChasm(map: TileMap, x: number, y: number): boolean {
+  const r = SHAPE_RULES.chasmApart;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (map.get(x + dx, y + dy) === Tile.Rift) return true;
+  return false;
 }
 
 function stepInside(room: Room, x: number, y: number): { x: number; y: number } {
@@ -599,6 +610,8 @@ export function generateFloor(seed: number, biome: BiomeDef, kind: FloorKind = f
     if (validateFloor(floor).length === 0) {
       if (table && wanted) dressEvents(rooms, table, streamFor(attemptSeed, 'explore.rooms'), wanted.seenEvents);
       if (opts.shapes !== false) shapeRooms(floor, biome, attemptSeed);
+      const manner = WAY_STYLES[biome.id];
+      if (manner && (opts.ways ?? opts.shapes) !== false) shapeWays(floor, manner, streamFor(attemptSeed, 'ways'), (f) => validateFloor(f).length === 0);
       stageSecret(floor, streamFor(attemptSeed, 'secret.scene'));
       floor.props = planProps(floor);
       stageMechanism(floor, streamFor(attemptSeed, 'mechanism'), (f) => validateFloor(f).length === 0);
@@ -675,14 +688,16 @@ function shapeRooms(floor: Floor, biome: BiomeDef, seed: number): void {
         if (c.tile === Tile.Wall) map.roomOf[c.y * map.width + c.x] = -1; // walls belong to no room (tilemap.ts)
       }
       if (!doorsReachAll(map, room)) continue;
+      const fight = room.type === 'combat' || room.type === 'elite' || room.type === 'boss';
       room.spawnPoints = [];
       // A flooded room already has its hazard: no second patch, and its doors must stay joined over dry floor.
       const flooded = cells.some((c) => c.tile === Tile.Hazard);
-      placeObstacles(map, room, rng, flooded ? 0 : GEN.hazardChance);
+      if (fight && room.type !== 'boss') placeObstacles(map, room, rng, flooded ? 0 : GEN.hazardChance);
       if (flooded && !doorsJoinedDry(map, room)) continue;
       findSpawnPoints(map, room, rng);
-      if (room.spawnPoints.length < GEN.minSpawnPoints || map.get(room.cx, room.cy) !== Tile.Floor) continue;
-      room.waves = saved.waves.map((wave) => assignSpawns(room, wave.map((s) => s.enemyId), wave[0]?.elite ?? false, rng));
+      if ((fight && room.spawnPoints.length < GEN.minSpawnPoints) || map.get(room.cx, room.cy) !== Tile.Floor) continue;
+      // A boss keeps the place it was given; everyone else takes a new spawn point.
+      if (fight && room.type !== 'boss') room.waves = saved.waves.map((wave) => assignSpawns(room, wave.map((s) => s.enemyId), wave[0]?.elite ?? false, rng));
       room.shape = shape;
       room.shapeCells = cells.filter((c) => c.tile === Tile.Obstacle).map((c) => c.y * map.width + c.x);
       room.shapePillars = cells.filter((c) => c.pillar).map((c) => c.y * map.width + c.x);

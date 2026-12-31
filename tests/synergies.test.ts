@@ -25,7 +25,7 @@ function still(w: World, dx: number, dy = 0): Actor {
   return a;
 }
 function world(loom: string): World {
-  const w = makeWorld(4242);
+  const w = makeWorld(4242, { shapes: false });
   w.hitStopEnabled = false;
   w.run.loom = loomOf(loom);
   w.run.recompile();

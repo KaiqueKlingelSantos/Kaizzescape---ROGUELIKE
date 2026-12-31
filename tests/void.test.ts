@@ -479,6 +479,7 @@ describe('The Unraveler', () => {
 
   it('phase 2 opens the 2-wide cross after its warning and keeps 3 tiles clear of the doors; it stays until death', () => {
     const { w, room, b } = boss();
+    const before = w.map.tiles.slice();
     w.player.x = room.cx + 4.5;
     w.player.y = room.cy + 4.5;
     applyDamage(w, b, packet(1e9));
@@ -504,7 +505,8 @@ describe('The Unraveler', () => {
     step(w, 2);
     expect(b.alive).toBe(false);
     expect(w.riftTiles).toHaveLength(0);
-    for (let i = 0; i < w.map.tiles.length; i++) expect(w.map.tiles[i]).not.toBe(Tile.Rift);
+    // Only the chasms the room was built with are left.
+    for (let i = 0; i < w.map.tiles.length; i++) expect(w.map.tiles[i] === Tile.Rift).toBe(before[i] === Tile.Rift);
   });
 
   function severReady() {

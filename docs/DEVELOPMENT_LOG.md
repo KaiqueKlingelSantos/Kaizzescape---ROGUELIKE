@@ -2,6 +2,16 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Every map rebuilt (request P)
+
+- Citadel, Ruins and Void have their own rooms (nine new shapes); quiet rooms take a composition; each boss has its own arena corners and cover; each world has its own way of walking between rooms.
+- The Void's chasm is a new tile: walkers stop at it, shots and sight pass, a dash crosses it.
+- The floor map draws the real plan, tilted like the game, over the world's painting. The air of each world has its own elements.
+- **Bugs found on the way.** Ways cascaded into each other; the test robot got stuck pushing an object at the chasm's edge; the map still warned of enemies in a won room.
+- **A test limit changed**, with reason: triangles of breakable objects, from 16 000 a floor (passed by luck of the seed) to 900 an object.
+- **Gates.** Typecheck clean; 2 148 unit tests passed (22 skipped), three 50 ms timers failed under load and passed alone; bench 12/12; web and playtest builds; browser battery 26/27 at first, the last step passed when run alone.
+- Report: `docs/world-map-overhaul/RELATORIO.md`. Nobody has played it; not measured on a real graphics card; the robot loses half the health it used to in the Void.
+
 ## 2026-12-30 — Equipment seen on the hero (request T)
 
 - Eighteen worn pieces, sculpted and painted with the heroes' pipeline and cut to each of the six bodies: hood, helm and lens; plate, mantle and cage; gloves, boots, amulets, rings. Rarity changes trim, stones and, at the top, the shape.
