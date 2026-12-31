@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { BIOMES } from '../src/data/biomes';
 import { FEEDBACK } from '../src/data/artDirection';
 import { BossFraming } from '../src/render/bossFraming';
+import { CAMERA_DISTANCES, CAMERA_VIEW } from '../src/data/artDirection';
 import { ISO, IsoCamera } from '../src/render/isoCamera';
+import { ViewDistance } from '../src/render/viewDistance';
+import { MemoryStore, SaveStore } from '../src/save/save';
 import { SIGILS } from '../src/data/sigils';
 import { offerNotes } from '../src/ui/offers';
 import { DT, makeWorld, readyEnemy } from './helpers';
@@ -53,6 +56,53 @@ describe('boss framing (BOS-1)', () => {
     for (let i = 0; i < 300; i++) frame.update(DT, w);
     expect(Math.abs(frame.x)).toBeLessThan(0.05);
     expect(ISO.viewHeight).toBe(18);
+  });
+});
+
+describe('how much the camera takes in (ART-1)', () => {
+  it('stands closer in the rooms, as the player chose, and shows a whole arena while a boss stands', () => {
+    const w = makeWorld(5), view = new ViewDistance();
+    const height = (seconds: number) => { let z = 1; for (let t = 0; t < seconds; t += DT) z = view.update(DT, w); return ISO.viewHeight / z; };
+    expect(height(DT)).toBeCloseTo(CAMERA_VIEW.normal, 6);
+    view.distance = 'near';
+    expect(height(3)).toBeCloseTo(CAMERA_VIEW.near, 1);
+    const boss = readyEnemy(w, BIOMES[0].bossId, 6, 0);
+    // It opens over about a second, never in a jump.
+    expect(height(DT)).toBeLessThan(CAMERA_VIEW.near + 0.3);
+    expect(height(3)).toBeCloseTo(CAMERA_VIEW.boss, 1);
+    boss.alive = false;
+    expect(height(4)).toBeCloseTo(CAMERA_VIEW.near, 1);
+  });
+
+  it('leans toward the middle of the room that is being fought in, and lets go after it', () => {
+    const w = makeWorld(5), view = new ViewDistance(), room = w.floor.rooms.find((r) => r.type === 'combat')!;
+    w.player.x = room.cx + 6;
+    w.player.y = room.cy;
+    const run = (s: number) => { for (let t = 0; t < s; t += DT) view.update(DT, w); };
+    run(1);
+    expect(view.x).toBe(0);
+    w.rooms.current = room.index;
+    w.rooms.state[room.index].phase = 'active';
+    run(5);
+    expect(view.x).toBeCloseTo(-6 * CAMERA_VIEW.lean.fraction, 1);
+    expect(view.y).toBeCloseTo(0, 1);
+    w.rooms.state[room.index].phase = 'cleared';
+    run(5);
+    expect(Math.abs(view.x)).toBeLessThan(0.05);
+  });
+
+  it('never closer in a boss fight than the widest choice', () => {
+    expect(CAMERA_VIEW.boss).toBeGreaterThanOrEqual(Math.max(...CAMERA_DISTANCES.map((d) => CAMERA_VIEW[d])));
+  });
+
+  it('is kept with the settings; a save from before has the normal distance', () => {
+    const store = new MemoryStore(), saves = new SaveStore(store), p = saves.load();
+    p.settings.cameraDistance = 'far';
+    saves.save(p);
+    expect(new SaveStore(store).load().settings.cameraDistance).toBe('far');
+    (p.settings as { cameraDistance?: unknown }).cameraDistance = 'moon';
+    saves.save(p);
+    expect(new SaveStore(store).load().settings.cameraDistance).toBe('normal');
   });
 });
 

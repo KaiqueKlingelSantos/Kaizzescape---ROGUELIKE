@@ -1,3 +1,4 @@
+import { CAMERA_DISTANCES, type CameraDistance } from '../data/artDirection';
 import { knownNote } from '../data/traces';
 import { LESSON_IDS } from '../data/lessons';
 import { sanitizeOpenRun, type OpenRun } from './openRun';
@@ -44,6 +45,7 @@ export interface Settings {
   colorblind: boolean;
   quality: QualityPreset;
   resolutionScale: number;
+  cameraDistance: CameraDistance;
   bloom: boolean;
   aimAssist: number;
   language: Language;
@@ -126,7 +128,7 @@ export interface ChroniclesSave {
 export function defaultSettings(language: Language = 'en'): Settings {
   return {
     master: 0.8, music: 0.6, sfx: 0.8, ui: 0.7, ambience: 0.7, mono: false, shake: 1, hitStop: true, damageNumbers: true, uiScale: 1,
-    reduceFlashing: false, colorblind: false, quality: 'medium', resolutionScale: 1, bloom: true, aimAssist: 0.5,
+    reduceFlashing: false, colorblind: false, quality: 'medium', resolutionScale: 1, cameraDistance: 'normal', bloom: true, aimAssist: 0.5,
     language, bindings: cloneBindings(DEFAULT_BINDINGS),
   };
 }
@@ -384,6 +386,7 @@ function sanitize(d: Record<string, unknown>): Profile {
       reduceFlashing: typeof s.reduceFlashing === 'boolean' ? s.reduceFlashing : ds.reduceFlashing,
       colorblind: typeof s.colorblind === 'boolean' ? s.colorblind : ds.colorblind,
       quality: QUALITY_PRESETS.includes(s.quality as QualityPreset) ? (s.quality as QualityPreset) : ds.quality,
+      cameraDistance: CAMERA_DISTANCES.includes(s.cameraDistance as CameraDistance) ? (s.cameraDistance as CameraDistance) : ds.cameraDistance,
       resolutionScale: range(s.resolutionScale, ds.resolutionScale, 0.5, 1),
       bloom: typeof s.bloom === 'boolean' ? s.bloom : ds.bloom,
       aimAssist: range(s.aimAssist, ds.aimAssist, 0, 1),

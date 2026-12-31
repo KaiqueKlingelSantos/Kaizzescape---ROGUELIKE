@@ -1,3 +1,4 @@
+import { CAMERA_DISTANCES, type CameraDistance } from '../data/artDirection';
 import type { ShrineForm } from '../data/shrines';
 import { gearName } from './gearText';
 import { gearChip, gearFacts } from './wardrobe';
@@ -372,6 +373,7 @@ export class SettingsScreen implements Screen {
       case 'video':
         this.windowRows();
         this.choice('quality', 'settings.quality', () => s.quality, (v) => { s.quality = v as Settings['quality']; }, QUALITY_PRESETS.map((q): [string, string] => [q, t(`settings.quality.${q}`)]));
+        this.choice('cameraDistance', 'settings.camera', () => s.cameraDistance, (v) => { s.cameraDistance = v as CameraDistance; }, CAMERA_DISTANCES.map((d): [string, string] => [d, t(`settings.camera.${d}`)]));
         this.slider('resolutionScale', 'settings.resolution', () => s.resolutionScale, (v) => { s.resolutionScale = v; }, 0.5, 1, 0.125, pct);
         this.toggle('bloom', 'settings.bloom', () => s.bloom, (v) => { s.bloom = v; });
         break;

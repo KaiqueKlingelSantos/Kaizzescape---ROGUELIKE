@@ -246,7 +246,7 @@ class App implements UiContext {
     openScreen: (name) => { if (name === 'loom') this.openLoom(); else if (name === 'map') this.openMap(); else this.openPause(); },
     setQuality: (q) => { this.profile.settings.quality = q; this.applySettings(); },
     setUiScale: (k) => { this.profile.settings.uiScale = k; this.applySettings(); },
-    setZoom: (k) => this.renderer.iso.setZoom(k),
+    setZoom: (k) => { if (this.session) this.session.view.zoomHeld = true; this.renderer.iso.setZoom(k); },
     lookAt: (x, y) => this.renderer.iso.snap(x, y),
     bones: (id, names) => this.session?.view?.entities.bones(id, names) ?? {},
   }) : null;
@@ -411,7 +411,7 @@ class App implements UiContext {
 
   private feel(): FeelSettings {
     const s = this.profile.settings;
-    return { shake: s.shake, damageNumbers: s.damageNumbers, colorblindTelegraphs: s.colorblind, reduceFlashing: s.reduceFlashing };
+    return { shake: s.shake, damageNumbers: s.damageNumbers, colorblindTelegraphs: s.colorblind, reduceFlashing: s.reduceFlashing, cameraDistance: s.cameraDistance };
   }
 
   /** Language switch: rebuild the screens under Settings so every string updates immediately. */
@@ -724,7 +724,8 @@ class App implements UiContext {
     this.lineup = null;
     void this.clothes.request(run.character.id); // the menu's hero sets the scene before anyone set out
     this.clothes.keepOnly(run.character.id);
-    this.renderer.iso.setZoom(demo && world.hub ? HEARTH_LOOK.backdrop.zoom : 1);
+    view.zoomHeld = demo;
+    if (demo) this.renderer.iso.setZoom(world.hub ? HEARTH_LOOK.backdrop.zoom : 1);
     const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, floorTimer: -1, ended: false, unsubs: [], floorNotes: null, film: null };
     view.hearth?.showSeams((target) => (target === TRAVERSAL.id ? traversalOpen(this.profile) : seamOpen(this.profile, target)));
     if (demo) {

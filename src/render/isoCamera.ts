@@ -74,6 +74,7 @@ export class IsoCamera {
   }
 
   setZoom(z: number): void {
+    if (z === this.zoom) return;
     this.zoom = z;
     this.applyProjection();
   }

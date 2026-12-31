@@ -8,7 +8,7 @@ import { BossFraming } from './bossFraming';
 import { SYNERGY_VFX } from '../data/spellVfx';
 import { getSynergy } from '../data/synergies';
 import type * as THREE from 'three';
-import { biomeLook, FEEDBACK, hdrFor, POST, VFX, type BiomeLook, type RoomMood, UI_TOKENS } from '../data/artDirection';
+import { type CameraDistance, biomeLook, FEEDBACK, hdrFor, POST, VFX, type BiomeLook, type RoomMood, UI_TOKENS } from '../data/artDirection';
 import { ELEMENTS, STATUS_INDEX, type ElementId } from '../data/elements';
 import { BOSS_RULES } from '../data/balance';
 import type { Unsubscribe } from '../core/events';
@@ -45,6 +45,7 @@ import { ThreatView } from './threatView';
 import { bossStageFor, type BossStage } from './bosses/bossStage';
 import { matterOf, THREAT_BURST_FROM } from '../data/threatVfx';
 import { ISO } from './isoCamera';
+import { ViewDistance } from './viewDistance';
 import { FxView } from './fx';
 import { HearthView } from './hearthView';
 import { LevelView } from './level';
@@ -70,6 +71,7 @@ export interface FeelSettings {
   damageNumbers: boolean;
   colorblindTelegraphs: boolean;
   reduceFlashing: boolean;
+  cameraDistance: CameraDistance;
 }
 
 /** Seconds between two showings of the same synergy's name. */
@@ -146,6 +148,9 @@ export class WorldView {
   /** Boss intro camera pull (art bible §8.2): target, seconds elapsed (negative = off). */
   private readonly pull = { x: 0, y: 0, t: -1 };
   private readonly bossFrame = new BossFraming();
+  private readonly view = new ViewDistance();
+  /** The zoom is someone else's: the menu's picture, the opening's shots, a capture. */
+  zoomHeld = false;
   private lockedRoom = -1;
 
   /** `heroTemplate`: the run hero's authored file once loaded (render/heroAssetLoader.ts), else the procedural hero. `clothes`: that hero's worn pieces, once loaded. */
@@ -217,7 +222,7 @@ export class WorldView {
   private readonly fxSamples: THREE.Object3D[];
 
   applyFeel(feel: FeelSettings): void {
-
+    this.view.distance = feel.cameraDistance;
     this.r.iso.shakeScale = feel.shake;
     this.numbers.enabled = feel.damageNumbers;
     this.telegraphs.colorblind = feel.colorblindTelegraphs;
@@ -769,6 +774,7 @@ export class WorldView {
   update(dt: number, aimX: number, aimY: number): void {
     const w = this.world;
     const p = w.player;
+    if (!this.zoomHeld) this.r.iso.setZoom(this.view.update(dt, w));
     // The first frame takes the framing as is; a later change (menu ↔ character select) eases over.
     if (Number.isNaN(this.framingNow)) this.framingNow = this.framing;
     else this.framingNow += (this.framing - this.framingNow) * (1 - Math.exp(-UI_TOKENS.framing.sharpness * dt));
@@ -776,8 +782,8 @@ export class WorldView {
     let ox = this.cameraOffset.x + this.r.iso.right.x * shift;
     let oy = this.cameraOffset.y + this.r.iso.right.y * shift;
     this.bossFrame.update(dt, w);
-    ox += this.bossFrame.x;
-    oy += this.bossFrame.y;
+    ox += this.bossFrame.x + this.view.x;
+    oy += this.bossFrame.y + this.view.y;
     if (this.pull.t >= 0) {
       // Boss intro: ease part of the way toward the boss room center and back (never takes control).
       const total = FEEDBACK.bossCard.maxIntro;
@@ -810,7 +816,7 @@ export class WorldView {
       this.r.iso.focusX = directed.x;
       this.r.iso.focusY = directed.y;
       this.r.iso.update(dt, directed.x, directed.y, directed.x, directed.y, 0);
-    } else this.r.iso.update(dt, p.x + ox, p.y + oy, aimX + this.bossFrame.x, aimY + this.bossFrame.y, this.bossFrame.lookAhead);
+    } else this.r.iso.update(dt, p.x + ox, p.y + oy, aimX + this.bossFrame.x + this.view.x, aimY + this.bossFrame.y + this.view.y, this.bossFrame.lookAhead);
     this.r.followLight(this.r.iso.focusX, this.r.iso.focusY);
     this.level.expireWarnings(this.world.time);
     this.level.standAt(p.x, p.y);

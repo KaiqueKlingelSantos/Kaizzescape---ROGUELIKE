@@ -2,6 +2,12 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — A closer camera (request O, stage O2)
+
+- Rooms are seen from 14.5 m of height instead of 18, so everyone is about 24 % larger on the screen; a boss fight still shows 18 m. In a fight the picture leans toward the middle of the room. Settings › Video has Near, Normal, Far.
+- Chosen by measuring 691 enemy attacks in five worlds with the robot: 1.2 % would begin outside the picture at 14.5 m, 0.4 % with the lean, each with its mark at the edge.
+- Verified by: `tests/phase2-information.test.ts`, before and after pictures (`docs/quality-audit/imagens/camera-antes-depois.jpg`), draw budget on Low and Medium. Not verified: no person has played with it.
+
 ## 2026-12-31 — Every world has its music, and nothing meaningful is mute (request O, stage O1)
 
 - The written themes (`src/data/music.ts`) now play in the game: `conductor.ts` keeps time, `soundtrack.ts` moves the layers with the state, `instrumentBank.ts` makes the instruments in a worker. The four-chord oscillator loop is gone.
