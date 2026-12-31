@@ -2,6 +2,13 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — A blow shows on a boss where it falls (request H, stages 5 and 6)
+
+- A boss's weave opens in veins of the element's color where it was struck, holds while blows keep coming, and closes. The flash over its body is gone: it put the core out at every hit (KZS-107).
+- An enemy glyph speeds up while its fuse burns, instead of jumping to another angle.
+- The combat visual audit has no open finding of its own left; what remains is people playing.
+- Verified by: unit suite 2 614 passed, 23 skipped; bench 18/18; build; draw budget low and medium; creature programs; films of six bosses watched. Not filmed: the glyph, the Twins, the Echo.
+
 ## 2026-12-31 — Final check of the fights, and deaths by element (request J stage 8, request H stage 5)
 
 - **Report with scores** for the ten encounters, weak points and a one-hour script for whoever plays: `docs/enemy-boss-overhaul/PLAYTEST_REPORT.md`.

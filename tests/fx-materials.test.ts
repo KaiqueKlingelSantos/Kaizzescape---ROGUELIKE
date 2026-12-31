@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ACTOR_LOOK } from '../src/data/artDirection';
 import { ENEMIES } from '../src/data/enemies';
 import { SHOT_OF } from '../src/data/threatVfx';
 import { threatShotGeometry } from '../src/render/threatShots';
@@ -75,6 +74,5 @@ describe('hit flash on painted creatures', () => {
     expect(f).toMatch(/#ifdef USE_COLOR\s*#define KZS_PAINTED\s*vec3 kzsOwn = vColor\.rgb;/);
     expect(f).toContain('clamp( kzsOwn *');
     expect(f).toContain('totalEmissiveRadiance *= kzsTone');
-    expect(ACTOR_LOOK.hitFlash.bossScale).toBeLessThan(1);
   });
 });

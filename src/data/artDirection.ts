@@ -778,8 +778,14 @@ export const ACTOR_LOOK = {
    * low-poly forms graphic, and the shadow band floor lifts the dark side so silhouettes never sink.
    */
   ramp: { mix: 0.55, shadowLevel: 0.32, threshold: 0.28, softness: 0.1 },
-  /** bossScale: bosses take continuous hits from held casts; a full white flash would wash the boss out and blink at the cast rate. */
-  hitFlash: { duration: 0.1, intensity: 0.6, bossScale: 0.25 },
+  /** Bosses have none: they take continuous hits from held casts, so their body would blink (see `struck`). */
+  hitFlash: { duration: 0.1, intensity: 0.6 },
+  /**
+   * The sign of a blow on a boss: its weave opens in veins where it was struck (`radius` m, times the body's), holds and
+   * closes. Blows that follow within `hold` keep it open, so a held spell never makes it blink. `open`: a plain blow; a
+   * critical adds `crit`. `follow`: how fast it moves to a new place (per second).
+   */
+  struck: { radius: 0.95, hold: 0.3, close: 0.4, open: 0.6, crit: 0.4, follow: 10, hdr: 5, reduced: 0.5 },
   /** Painted (sculpted) creatures multiply hit flash and status tint by their own colors times this. */
   paintedFlash: 1.8,
   /** Status shows as a rim tint plus a moving band pattern; the base albedo stays visible. */

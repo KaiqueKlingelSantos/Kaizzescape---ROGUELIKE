@@ -22,6 +22,7 @@
 
 | ID | Sev | Area | Description | Fix | Evidence |
 |---|---|---|---|---|---|
+| KZS-107 | S3 | Visual | Every hit put a boss's glowing core out for a tenth of a second (the body flash replaced its own light), so a held spell made it blink at the cast rate; an enemy glyph jumped to another angle when its fuse was lit. | Bosses show the blow where it fell, with no flash over the body; the glyph speeds up from its slow turn | `tests/struck.test.ts`, `tests/actor-shader.test.ts` |
 | KZS-105 | S3 | Performance | Every visit to the Void with Your Echo's door compiled two shader programs again and kept the old ones for the session. | The two materials belong to the module and are kept when the floor goes | `tests/echo-stage.test.ts`, `e2e/soak.mjs` (the door is now in every run) |
 | KZS-104 | S2 | Boss | Lady Hemora could not leave the outer lane of her own blood maze (gaps of 1.4 m, a body of 2.2 m): she lunged at the walls for the rest of the fight, 2 fights in 10 did not end in 240 s. | Out of sight for 1 s she goes looking by a way her body fits, parts the maze where she touches it, and strikes nothing meanwhile | `tests/hemora.test.ts` ("out of her sight"), `probe:bosses` "shut away" |
 | KZS-102 | S2 | Loading | A hero or gear file that failed to download once was never asked for again: the whole session played with the old procedural hero. Fetching under the menu had made it likelier. | A failed load is asked for again at the next need | `tests/hero-asset-loader.test.ts` |

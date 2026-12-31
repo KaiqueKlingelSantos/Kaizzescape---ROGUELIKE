@@ -81,6 +81,21 @@ age sobre o corpo que cai.
 
 **Resultado:** cumprido e filmado, um por elemento (`depois/mortes-por-elemento.jpg`); regras em `tests/undoing.test.ts`; pior caso 91 de 180 desenhos no Baixo e 109 de 195 no Médio. Falta alguém dizer, jogando, se dá para notar no meio da luta.
 
+## O golpe que entra no chefe
+
+O chefe quase não acende quando apanha, de propósito: com magia segurada o corpo inteiro piscaria sem parar. O sinal dele é **no lugar do golpe**: a trama do corpo se abre em veios da cor do elemento e se fecha.
+
+- Só chefes; inimigo comum já tem o clarão e o tranco. Golpe imune e dano contínuo (queimadura, veneno) não abrem nada.
+- Golpes seguidos **seguram** o veio aberto em vez de piscar: 0,3 s aberto, 0,4 s fechando. Crítico abre mais.
+- O veio anda até o novo ponto, não salta. "Reduzir clarões" baixa a força pela metade.
+- Nada muda na simulação; o mesmo programa de sombreamento para todos os corpos; nenhum desenho a mais.
+
+**Resultado:** filmado em seis chefes, cada um com um elemento (`depois/golpe-no-chefe.jpg`); até 0,2 % da imagem queimada. O clarão do corpo inteiro saiu dos chefes: ele apagava o núcleo aceso a cada acerto (KZS-107). Mais fraco onde a cor é a do chefe (Sombra no Desfiador). As Gêmeas e o Seu Eco usam a mesma regra e não foram filmados.
+
+## O glifo e o pavio
+
+O glifo inimigo girava em velocidade constante e **saltava de ângulo** quando o pavio acendia. Agora parte do giro lento e acelera até estourar: o olho lê o tempo que resta. A mina do jogador não gira mais desde a folha de campo.
+
 ## O golpe inimigo é matéria
 
 A magia do herói é fio e luz. O golpe do inimigo é o contrário: **matéria escura com um fio quente na borda**. Assim os dois

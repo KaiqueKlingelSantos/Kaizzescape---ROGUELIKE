@@ -122,7 +122,7 @@ One `onBeforeCompile` extension of `MeshStandardMaterial`, shared by every actor
   - The view direction is ortho-aware: the camera is orthographic, so a per-pixel view vector would light flat box sides.
   - Colors: player accent at 0.9, enemies cool `#a9c4ff` at 0.55, elites gold `#ffd27a`.
 - **Hit flash:** white, 0.1 s, intensity 1.6.
-  - Bosses use 12% (`hitFlash.bossScale`). A held cast hits the boss continuously; at full strength the boss stayed white and blinked at the cast rate, and at 30% its dark bark still read as pale cream (captures `63-boss-phase3`, wip → phase3).
+  - Bosses have no flash over the body. A held cast hits them continuously, so any flash blinked at the cast rate and put a glowing core out (KZS-029, KZS-107). Their weave opens in veins where the blow fell, holds and closes (`ACTOR_LOOK.struck`).
 - **Dissolve:** a noise discard with an HDR edge (2.4).
   - Spawn: timed by the simulation's portal time (`COMBAT.spawnPortalTime`), edge in the portal color (violet, gold for elites). The outline shells hide while dissolving.
   - Death: 0.45 s, edge in the killing hit's color, with a 0.35 sink. This replaces the old frame-rate-dependent shrink.

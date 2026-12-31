@@ -58,7 +58,7 @@ apresentação por eventos; a parte visual não decide dano, colisão nem tempo.
 | CV-9 | Média | As partículas são bolinhas: brasa, lasca, gota e folha têm a mesma forma | `particles.ts`, shader único |
 | CV-10 | Média | Nada escurece: não há fumaça, poeira, queimado nem gelo no chão. Tudo é luz somada | mistura aditiva em tudo |
 | CV-11 | Média | ~~O anel de aviso do chefe brilha tanto que invade o corpo dele~~ **Resolvido** com os inimigos comuns: anel dos pés a 45 % da luz, luz própria do corpo com teto, e opacidade do aviso limitada a 1 | `antes/02`, linha 4 |
-| CV-12 | Baixa | A mina e o glifo giram em velocidade constante | `updateZones` |
+| CV-12 | Baixa | ~~A mina e o glifo giram em velocidade constante~~ **Resolvido:** a mina virou folha de campo; o glifo acelera com o pavio | `updateGlyphs` |
 
 ## 4. Problemas de animação
 
@@ -69,7 +69,7 @@ apresentação por eventos; a parte visual não decide dano, colisão nem tempo.
 | CA-3 | Média | **Não há preparação visível.** A magia sai no mesmo instante do botão, e isso deve continuar; mas a recarga entre um lançamento e outro também não mostra nada |
 | CA-4 | Média | O clarão branco no corpo inteiro apaga o desenho do inimigo a cada golpe |
 | CA-5 | Média | ~~A morte é a mesma para todos os elementos: só muda a cor da borda~~ **Resolvido:** onze jeitos de se desfazer, veja "Mortes por elemento" em COMBAT_ART_DIRECTION.md |
-| CA-6 | Baixa | O chefe quase não reage a golpes; é proposital (o clarão contínuo o apagava), mas falta um sinal próprio |
+| CA-6 | Baixa | ~~O chefe quase não reage a golpes~~ **Resolvido:** a trama se abre no lugar do golpe |
 
 ## 5. Problemas de som
 
@@ -77,7 +77,7 @@ apresentação por eventos; a parte visual não decide dano, colisão nem tempo.
 |---|---|---|
 | CS-1 | Alta | **Toda explosão toca o mesmo som**, seja qual for o elemento |
 | CS-2 | Média | Não há camadas no tempo: nem preparação, nem cauda. A lança e o projétil não soam no caminho |
-| CS-3 | Média | Cambaleio e golpe que erra são mudos |
+| CS-3 | Média | ~~Cambaleio e golpe que erra são mudos~~ **Resolvido** na etapa de som da auditoria (`moments.ts`: `stagger`; o corte da arma soa mesmo sem acertar) |
 
 ## 6. Desempenho
 

@@ -71,6 +71,9 @@ for (const id of ONLY) {
 }
 // How a body comes undone: `end-fire`, `end-raw`, or `end-fire-crawler-abyssal_catacombs` for another body.
 for (const id of ONLY) {
+  // The open weave of a boss that was struck: `opened-fire-forgotten_forest`.
+  const [, ink, where] = /^opened-(\w+?)-(\w+)$/.exec(id) ?? [];
+  if (ink) SCENES[id] = { loom: [`element.${ink}`, 'spark_bolt'], boss: true, biome: where, on: 'hit' };
   const [all, body, world] = /^endings(?:-(\w+)-(\w+))?$/.exec(id) ?? [];
   if (all) SCENES[id] = { endings: `enemy.${body ?? 'barkhide'}`, biome: world };
   const [, el, foe, biome] = /^end-(\w+?)(?:-(\w+)-(\w+))?$/.exec(id) ?? [];

@@ -1,3 +1,4 @@
+import { closeStruck, strikeAt, unstruck, type Struck } from './struck';
 import { passageDepth } from './bosses/unravelerStage';
 import * as THREE from 'three';
 import { CREATURE_POSES } from '../data/creaturePoses';
@@ -130,6 +131,8 @@ interface ActorView {
   lastElement: ElementId | null;
   undoing: Undoing | null;
   turned: number;
+  /** Where the last blow opened a boss's weave; null for everybody else. */
+  struck: Struck | null;
   /** The tier of a death whose dust has not flown yet: it does as the body starts to go. */
   dust: DeathTier | null;
   lurchX: number;
@@ -368,7 +371,7 @@ export class EntityView {
     }
     const gait = isPlayer ? undefined : gaitOf(a.def!);
     const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, veil: 0, guardDown: 0, grown: 0.3, lamps: 3, lampLight: new Float32Array(3), tollSide: 1, gearSpeed: 0.6, cage: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, deathHold: 0, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
-      accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, blowX: 0, blowY: 0, blow: 0, blowT: 99, blowColor: 0xffffff, lastElement: null, undoing: null, turned: 0, dust: null, dazed: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
+      accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, blowX: 0, blowY: 0, blow: 0, blowT: 99, blowColor: 0xffffff, lastElement: null, undoing: null, turned: 0, struck: a.def?.archetype === 'boss' ? unstruck() : null, dust: null, dazed: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
       clothes: null, swing: null,
       animator: authored ? new HeroAnimator(authored, a.id, { gait: GAITS[this.heroTemplate!.entry.hero], hover: HOVERS[this.heroTemplate!.entry.hero] }) : null,
       poser: authored && echo ? new BossPoser(ECHO_POSES) : null, lastAct: '',
@@ -525,12 +528,26 @@ export class EntityView {
     if (!v || !def) return;
     const strength = flinchStrength(amount / Math.max(1, v.actor.maxHp), crit, def.knockbackResist, def.archetype === 'boss');
     v.blowColor = color;
+    if (v.struck) this.markStruck(v, v.struck, dirX, dirY, crit);
     if (v.blowT < FLINCH.again && strength <= v.blow * 1.2) return;
     const len = Math.hypot(dirX, dirY);
     v.blowX = len > 1e-3 ? dirX / len : 0;
     v.blowY = len > 1e-3 ? dirY / len : 0;
     v.blow = strength;
     v.blowT = 0;
+  }
+
+  /** A boss's own sign of a blow: its weave opens on the side struck, at the height of a bolt. */
+  private markStruck(v: ActorView, s: Struck, dirX: number, dirY: number, crit: boolean): void {
+    const a = v.actor, len = Math.hypot(dirX, dirY) || 1, at = v.rig.root.position;
+    strikeAt(s, at.x - (dirX / len) * a.radius * 0.45, at.y + Math.min(1.5, a.height * 0.5), at.z - (dirY / len) * a.radius * 0.45, crit);
+  }
+
+  private showStruck(v: ActorView, s: Struck, dt: number): void {
+    const u = v.uniforms, L = ACTOR_LOOK.struck;
+    closeStruck(s, dt);
+    u.uKzsStruck.value.set(s.x, s.y, s.z, s.open > 0 ? 1 / (L.radius * Math.max(1, v.actor.radius)) : 0);
+    u.uKzsStruckColor.value.setHex(v.blowColor).multiplyScalar(s.open * L.hdr * (this.reduceFlashing ? L.reduced : 1));
   }
 
   /** What struck last says how the body will come undone, ticks of a status included. */
@@ -923,8 +940,10 @@ export class EntityView {
       u.uKzsStatusSpeed.value = overlay.bandSpeed;
     }
     u.uKzsStatusAmount.value = v.statusAmount * (1 + (overlay && overlay.bandSpeed > 1 ? pulse(this.time, 'statusFlicker', this.reduceFlashing) : 0));
+    if (v.struck) this.showStruck(v, v.struck, dt);
     // Materials: hit flash > i-frame glow > anticipation glow.
-    const flash = flashLeft(a.flash, v.dying > 0 ? v.deathTime - v.dying : 0) / ACTOR_LOOK.hitFlash.duration;
+    // A boss shows the blow where it fell instead: a flash over its body put its own core out at every hit.
+    const flash = v.struck ? 0 : flashLeft(a.flash, v.dying > 0 ? v.deathTime - v.dying : 0) / ACTOR_LOOK.hitFlash.duration;
     // I-frames: a smooth 2.5 Hz glow instead of the old 6.4 Hz white blink (photosensitivity, art bible §11).
     const invulnGlow = isPlayer && a.invuln > 0 && world.ps.dashTime <= 0;
     for (const m of rig.materials) {
@@ -945,7 +964,7 @@ export class EntityView {
         }
       } else if (flash > 0) {
         m.emissive.copy(white).lerp(tmpBlow.setHex(v.blowColor), FLINCH.tint);
-        m.emissiveIntensity = ACTOR_LOOK.hitFlash.intensity * flash * (a.def?.archetype === 'boss' ? ACTOR_LOOK.hitFlash.bossScale : 1);
+        m.emissiveIntensity = ACTOR_LOOK.hitFlash.intensity * flash;
       } else if (invulnGlow) {
         m.emissive.copy(white);
         m.emissiveIntensity = 0.3 * (1 + pulse(this.time, 'playerIframes', this.reduceFlashing));
@@ -963,7 +982,7 @@ export class EntityView {
       rig.parts.cageR.rotation.y = v.cage * CAGE_OPEN;
     }
     if (a.def?.boss?.rules === 'morvane') poseMorvane(rig, walk, a.alive, ai);
-    if (rig.parts.growth) poseThornveil(rig, v, a.alive, a.phase, ai, dt, flash > 0);
+    if (rig.parts.growth) poseThornveil(rig, v, a.alive, a.phase, ai, dt, a.flash > 0);
     // Lantern Stag (C8): the lantern sways as it walks, brightens through a Mend's windup and sputters when a Mend is
     // interrupted (dims for a moment; the sparks come from worldView).
     if (rig.parts.lantern && rig.parts.lanternLight) {

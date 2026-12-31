@@ -1,3 +1,4 @@
+import { glyphTurn } from './struck';
 import * as THREE from 'three';
 import { throneModel } from './kits/prisonKit';
 import { hdrFor, ROLE_COLORS } from '../data/artDirection';
@@ -299,8 +300,8 @@ export class FxView {
 
   /**
    * Hostile glyph traps read in the enemy threat language (dark core, magenta rim) at their trigger
-   * radius: dim while drawn, brighter and slowly breathing (< 1 Hz) once armed, spinning while the
-   * fuse burns (the blast radius itself is the circle telegraph). Prewarmed material variants only.
+   * radius: dim while drawn, brighter and slowly breathing (< 1 Hz) once armed, spinning faster and faster
+   * while the fuse burns (the blast radius itself is the circle telegraph). Prewarmed material variants only.
    */
   private updateGlyphs(world: World): void {
     world.glyphs.forEach((g, i) => {
@@ -324,7 +325,7 @@ export class FxView {
       rim.position.set(g.x, 0.055 + i * 0.0005, g.y);
       core.scale.setScalar(g.trigger * 0.92);
       rim.scale.setScalar(g.trigger);
-      rim.rotation.y = g.id + this.time * (fused ? 3 : armed ? 0.5 : 0.2);
+      rim.rotation.y = glyphTurn(g.id, this.time, fused ? ENEMY_RULES.glyph.fuse - g.fuse : 0);
       (core.material as THREE.MeshBasicMaterial).opacity = armed ? 0.6 : 0.35;
       const breathe = armed ? 0.75 + Math.sin(this.time * 4 + g.id) * 0.15 : 0.35;
       (rim.material as THREE.MeshBasicMaterial).color.copy(HOSTILE_RIM).multiplyScalar(fused ? 1 : breathe);

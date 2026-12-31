@@ -110,9 +110,10 @@ describe('actor master shader (Phase 3)', () => {
     expect(PULSES.fuseWindup.hz).toBeLessThanOrEqual(3);
   });
 
-  it('boss hit flash is scaled down so held casts do not wash the boss white (KZS-029)', () => {
-    expect(ACTOR_LOOK.hitFlash.bossScale).toBeGreaterThan(0);
-    expect(ACTOR_LOOK.hitFlash.bossScale).toBeLessThanOrEqual(0.5);
+  it('a boss has no flash over its body, so held casts never wash it white nor put its core out (KZS-029, KZS-107)', () => {
+    const src = readFileSync('src/render/entities.ts', 'utf8');
+    expect(src).toMatch(/const flash = v\.struck \? 0 : /);
+    expect(src).toContain("struck: a.def?.archetype === 'boss' ? unstruck() : null");
   });
 
   it('status overlay keeps the albedo visible (small body tint) and the rim is the main read', () => {

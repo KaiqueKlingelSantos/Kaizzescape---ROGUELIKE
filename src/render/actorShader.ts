@@ -22,6 +22,10 @@ export interface ActorUniforms {
   uKzsDissolveColor: { value: THREE.Color };
   /** How a body comes undone (data/undoing.ts): way, blocks a meter, the ground's height (m), one over the body's height. */
   uKzsUndoing: { value: THREE.Vector4 };
+  /** The open place of a boss's last blow: where (world) and 1 / its radius; 0: none. */
+  uKzsStruck: { value: THREE.Vector4 };
+  /** Its color, by how open it is. */
+  uKzsStruckColor: { value: THREE.Color };
 }
 
 /** Presentation time shared by every actor material (one plain object, never cloned). */
@@ -40,6 +44,8 @@ export function createActorUniforms(rimColor: number, rimStrength: number): Acto
     uKzsDissolve: { value: 0 },
     uKzsDissolveColor: { value: new THREE.Color(1, 1, 1) },
     uKzsUndoing: { value: new THREE.Vector4() },
+    uKzsStruck: { value: new THREE.Vector4() },
+    uKzsStruckColor: { value: new THREE.Color(0, 0, 0) },
   };
 }
 
@@ -69,6 +75,8 @@ uniform float uKzsStatusSpeed;
 uniform float uKzsDissolve;
 uniform vec3 uKzsDissolveColor;
 uniform vec4 uKzsUndoing;
+uniform vec4 uKzsStruck;
+uniform vec3 uKzsStruckColor;
 uniform float uKzsTime;
 varying vec3 vKzsWorld;
 varying vec3 vKzsLocal;
@@ -130,6 +138,11 @@ const EMISSIVE_ADD = /* glsl */ `
   if ( uKzsStatusAmount > 0.0 ) {
     float kzsBand = step( 0.62, fract( vKzsWorld.y * ${f(S.patternScale * 0.5)} + ( vKzsWorld.x + vKzsWorld.z ) * 0.35 - uKzsTime * uKzsStatusSpeed ) );
     totalEmissiveRadiance += uKzsStatusColor * uKzsStatusAmount * ( ${f(S.rimStrength)} * kzsFres + ( ${f(S.bodyTint)} + ${f(S.bandStrength)} * kzsBand ) * kzsPaint );
+  }
+  if ( uKzsStruck.w > 0.0 ) {
+    float kzsNear = 1.0 - smoothstep( 0.15, 1.0, distance( vKzsWorld, uKzsStruck.xyz ) * uKzsStruck.w );
+    float kzsVein = 1.0 - smoothstep( 0.02, 0.14, abs( kzsNoise( vKzsWorld * 4.0 ) - 0.5 ) );
+    totalEmissiveRadiance += uKzsStruckColor * ( kzsNear * ( 0.1 + kzsVein ) );
   }
   if ( uKzsDissolve > 0.0 ) {
     float kzsEdge = 1.0 - smoothstep( uKzsDissolve, uKzsDissolve + ${f(D.edgeWidth)}, kzsN );
