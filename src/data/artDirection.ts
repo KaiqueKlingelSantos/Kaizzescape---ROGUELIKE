@@ -395,8 +395,8 @@ export const BIOME_LOOK: Record<string, BiomeLook> = {
       rimIntensity: 1.1,
       rimOffset: [16, 14, -18],
     },
-    fog: { color: 0x2b1f29, near: 48, far: 94, height: 0x573f4e, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
-    terrain: { groundY: -2.0, ground: 0x443840, groundVariation: 0.22, treeScale: 1.2, cliffShade: 0.32, wallOcclusion: 0.05 },
+    fog: { color: 0x1d2231, near: 48, far: 94, height: 0x37405a, heightDensity: 0.6, heightFalloff: 0.9, heightTop: 0 },
+    terrain: { groundY: -2.0, ground: 0x2c3240, groundVariation: 0.22, treeScale: 1.2, cliffShade: 0.32, wallOcclusion: 0.05 },
     grade: {
       contrast: 1.08,
       saturation: 0.9,

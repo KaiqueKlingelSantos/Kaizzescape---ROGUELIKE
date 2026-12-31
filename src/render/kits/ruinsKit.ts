@@ -32,6 +32,8 @@ export const marble = (g: Geo, seed: number, o: { tone?: number; dust?: number; 
   base: mul(MARBLE, o.tone ?? 1), mottle: mul(MARBLE_DARK, o.tone ?? 1), mottleSize: 1.7, moss: DUST, mossCover: o.dust ?? 0.2, edge: 0.4, foot: FOOT, footHeight: o.foot ?? 0, seed,
 }), o.crease);
 export const brass = (g: Geo, seed = 1, tone = 1, crease = 40): Geo => paint(g, surface({ base: mul(BRASS, tone), mottle: mul(BRASS_DARK, tone), mottleSize: 3.4, moss: 0x5f8478, mossCover: 0.14, edge: 0.7, seed }), crease);
+/** What the walls are capped with: old bronze, the one warm line between the slate floor and the blue beyond. */
+const cap = (g: Geo, seed: number, tone = 1): Geo => paint(g, surface({ base: mul(0x8a6c4c, tone), mottle: mul(0x4e3c2c, tone), mottleSize: 2.6, moss: 0x5f8478, mossCover: 0.16, edge: 0.6, seed }));
 export const walnut = (g: Geo, seed: number, tone = 1): Geo => paint(g, surface({ base: mul(WALNUT, tone), mottle: mul(WALNUT_DARK, tone), mottleSize: 5, edge: 0.5, seed }));
 export const paper = (g: Geo, seed = 1, tone = 1): Geo => paint(g, surface({ base: mul(PAPER, tone), mottle: mul(PAPER_DARK, tone), mottleSize: 4, seed }), 50);
 export const cloth = (g: Geo, color: number, seed = 1): Geo => paint(g, surface({ base: color, mottle: mul(color, 0.45), mottleSize: 4, edge: 0.4, seed }), 60);
@@ -226,12 +228,12 @@ export function wallHigh(spilled: boolean, fine: boolean): Geo {
     p.push(...face.map((g) => g.rotateY(turn)));
   }
   if (!spilled) {
-    p.push(marble(block(1.14, 0.16, 1.14, { chamfer: 0.045, wear, seed: 26 }), 26, { tone: 0.92, dust: 0.3 }).translate(0, 1.28, 0));
-    if (fine) p.push(marble(block(0.8, 0.05, 0.8, { chamfer: 0.012, wear: 0, seed: 27 }), 27, { tone: 0.8, dust: 0.3 }).translate(0, 1.435, 0));
+    p.push(cap(block(1.14, 0.16, 1.14, { chamfer: 0.045, wear, seed: 26 }), 26).translate(0, 1.28, 0));
+    if (fine) p.push(cap(block(0.8, 0.05, 0.8, { chamfer: 0.012, wear: 0, seed: 27 }), 27, 0.8).translate(0, 1.435, 0));
     return join(p);
   }
-  p.push(put(marble(block(0.62, 0.17, 1.12, { chamfer: 0.045, wear: wear * 2, seed: 28 }), 28, { tone: 0.9, dust: 0.3 }), [-0.25, 1.27, 0], [0, 0, 0.03]));
-  if (fine) p.push(put(marble(block(0.5, 0.17, 0.7, { chamfer: 0.045, wear: 0.05, seed: 29 }), 29, { tone: 0.98, dust: 0.2 }), [0.34, 1.52, 0.1], [0.14, 0.2, -0.22]), ...page([0.3, 1.34, 0.42], 0.26, [-1.2, 0.4, 0.3], 1), ...tome([-0.28, 1.45, 0.24], 0.34, 0.26, 0.09, 0.5, BINDINGS[2]));
+  p.push(put(cap(block(0.62, 0.17, 1.12, { chamfer: 0.045, wear: wear * 2, seed: 28 }), 28), [-0.25, 1.27, 0], [0, 0, 0.03]));
+  if (fine) p.push(put(cap(block(0.5, 0.17, 0.7, { chamfer: 0.045, wear: 0.05, seed: 29 }), 29, 1.05), [0.34, 1.52, 0.1], [0.14, 0.2, -0.22]), ...page([0.3, 1.34, 0.42], 0.26, [-1.2, 0.4, 0.3], 1), ...tome([-0.28, 1.45, 0.24], 0.34, 0.26, 0.09, 0.5, BINDINGS[2]));
   return join(p);
 }
 
@@ -239,7 +241,7 @@ export function wallHigh(spilled: boolean, fine: boolean): Geo {
 export function wallLow(fine: boolean): Geo {
   const p: Geo[] = [
     marble(fine ? block(1.04, 0.16, 1.04, { chamfer: 0.035, seed: 41 }) : box(1.04, 0.16, 1.04), 41, { tone: 0.76, foot: 0.2 }),
-    marble(fine ? block(1.02, 0.12, 1.02, { chamfer: 0.035, wear: 0.012, seed: 42 }) : box(1.02, 0.12, 1.02), 42, { tone: 0.92, dust: 0.45 }).translate(0, 0.36, 0),
+    cap(fine ? block(1.02, 0.12, 1.02, { chamfer: 0.035, wear: 0.012, seed: 42 }) : box(1.02, 0.12, 1.02), 42).translate(0, 0.36, 0),
     dark(box(0.72, 0.22, 0.72)).translate(0, 0.15, 0),
   ];
   if (fine) for (const [x, z] of [[-0.3, 0.4], [0.2, 0.4]]) p.push(marble(box(0.16, 0.22, 0.16), 43).translate(x, 0.15, z));

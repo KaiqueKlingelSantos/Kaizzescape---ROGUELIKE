@@ -110,9 +110,9 @@ export function wallHigh(broken: boolean, fine: boolean): Geo {
   p.push(...face(), ...face().map((g) => g.rotateY(Math.PI / 2)));
   if (fine && !broken) p.push(timber(box(0.72, 0.08, 0.05), s + 3, 1.3).translate(0, 0.72, 0.46), timber(box(0.05, 0.08, 0.72), s + 4, 1.3).translate(0.46, 0.92, 0));
   // The beam, its peg and the roller the warp goes over.
-  const beam = iron(block(1.06, 0.27, 1.06, { chamfer: 0.065, wear, seed: s + 5 }), s + 5, { tone: 1.06 });
+  const beam = iron(block(1.06, 0.27, 1.06, { chamfer: 0.065, wear, seed: s + 5 }), s + 5, { tone: 1.42 });
   p.push(broken ? put(beam, [0.0, 1.2, 0.02], [0.05, 0, -0.07]) : beam.translate(0, 1.24, 0));
-  if (fine) p.push(iron(block(0.26, 0.1, 0.26, { chamfer: 0.06, seed: s + 6 }), s + 6, { tone: 1.3 }).translate(broken ? 0.1 : 0, broken ? 1.42 : 1.5, 0));
+  if (fine) p.push(iron(block(0.26, 0.1, 0.26, { chamfer: 0.06, seed: s + 6 }), s + 6, { tone: 1.65 }).translate(broken ? 0.1 : 0, broken ? 1.42 : 1.5, 0));
   if (broken) {
     // Cut ends: some fell outward, some still hold to the beam.
     p.push(cord([[-0.2, 1.22, 0.45], [-0.18, 0.9, 0.52], [-0.24, 0.62, 0.5]], 0.022, LINEN, { rings: fine ? 4 : 2 }));
@@ -123,8 +123,8 @@ export function wallHigh(broken: boolean, fine: boolean): Geo {
 
 /** The camera-side wall: a low breast beam with a cable run along it. */
 export function wallLow(fine: boolean): Geo {
-  const p = [iron(block(1.03, 0.34, 0.98, { chamfer: 0.07, wear: fine ? 0.018 : 0, seed: 381 }), 381, { tone: 0.85 })];
-  if (fine) p.push(iron(block(1.05, 0.1, 0.5, { chamfer: 0.035, seed: 382 }), 382, { tone: 1.05 }).translate(0, 0.33, 0));
+  const p = [iron(block(1.03, 0.34, 0.98, { chamfer: 0.07, wear: fine ? 0.018 : 0, seed: 381 }), 381, { tone: 1.2 })];
+  if (fine) p.push(iron(block(1.05, 0.1, 0.5, { chamfer: 0.035, seed: 382 }), 382, { tone: 1.42 }).translate(0, 0.33, 0));
   return join(p);
 }
 

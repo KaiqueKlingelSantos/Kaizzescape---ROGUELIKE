@@ -302,7 +302,7 @@ export function teeth(fine: boolean): Geo {
 // ---------------------------------------------------------------- the rest of nothing (render/boundaryView.ts)
 
 const far = (g: Geo, seed: number, tone = 1, lift = 2): Geo => {
-  const low = new THREE.Color(mul(0x7a56d8, tone)), body = new THREE.Color(mul(0x4a4270, tone)), top = new THREE.Color(mul(0x75709c, tone));
+  const low = new THREE.Color(mul(0x5c40ac, tone)), body = new THREE.Color(mul(0x2e2950, tone)), top = new THREE.Color(mul(0x46416a, tone));
   return paint(g, (p, n, out) => { out.copy(body).lerp(n.y > 0 ? top : low, Math.min(1, Math.abs(n.y) * 0.9)).lerp(low, Math.max(0, -p.y / lift) * 0.5).multiplyScalar(0.78 + 0.46 * noise3(n.x * 4 + p.x, n.y * 4 + p.y * 0.7, n.z * 4 + p.z, seed)); }, 16);
 };
 /** Rock that hangs: wide on top, drawn out below. */
@@ -324,7 +324,7 @@ const bare = (s: number, seed: number, fine: boolean): Geo[] => {
 export const VOID_BOUNDARY: Record<string, (fine: boolean) => Geo> = {
   // An island of somewhere. A tree grows on it; another grows down from it.
   'void.island': (fine) => {
-    const crust = (g: Geo, s: number): Geo => paint(g, surface({ base: 0x5d5688, mottle: 0x3b3264, mottleSize: 2.4, moss: 0x8f88bc, mossCover: 0.5, foot: 0x6a48c8, footHeight: 0.28, edge: 0.4, seed: s }), 16);
+    const crust = (g: Geo, s: number): Geo => paint(g, surface({ base: 0x3b365c, mottle: 0x272146, mottleSize: 2.4, moss: 0x57507e, mossCover: 0.5, foot: 0x6a48c8, footHeight: 0.28, edge: 0.4, seed: s }), 16);
     const p = [hanging(1.3, 1.9, 401, fine), crust(rock(1.5, { cuts: 13, detail: fine ? 2 : 1, squash: 0.34, seed: 403 }), 403).translate(0, -0.42, 0), ...bare(0.95, 402, fine).map((g) => put(g, [0.45, 0.06, -0.2], [0.06, 0.5, -0.1])), put(far(block(0.7, 0.55, 0.6, { chamfer: 0.07, wear: 0.05, seed: 410 }), 410, 1.2), [-0.62, 0.08, 0.35], [0, 0.5, 0.08])];
     if (fine) p.push(...bare(0.85, 411, false).map((g) => put(g, [-0.5, -0.85, 0.5], [Math.PI, 0.4, 0.15])), far(rock(0.24, { cuts: 6, detail: 0, seed: 420 }), 420, 1.2).translate(-0.5, 0.95, 0.4), far(rock(0.15, { cuts: 6, detail: 0, seed: 421 }), 421, 1.2).translate(0.95, -0.7, 0.8), put(far(block(0.55, 0.12, 0.3, { chamfer: 0.03, seed: 422 }), 422, 1.3), [0.3, 0.12, 0.85], [0, 0.3, 0]), put(far(block(0.55, 0.12, 0.3, { chamfer: 0.03, seed: 423 }), 423, 1.4), [0.4, 0.3, 0.62], [0, 0.36, 0]));
     return join(p).translate(0, 0.25, 0);

@@ -546,6 +546,7 @@ O que preservar: cada mundo tem material, luz, muros e pontos de interesse próp
 - **Impacto no jogador:** Cansa a vista e enfraquece a chegada em cada mundo.
 - **Solução recomendada:** Uma cor de contraste por mundo (o dourado das Ruínas já aponta o caminho) e mais diferença de valor entre chão e fundo.
 - **Critério de aceitação:** Em cinza, chão jogável, muro e fundo são três valores distintos.
+- **Situação:** implementado, aguardando você ver (`img/art3-antes-depois.jpg`: antes à esquerda, depois à direita). Medido em claridade (0 preto, 100 branco) em salas de cada mundo, com `node e2e/values.mjs --check`. "Muro" é o topo dele, que é o que se vê de cima. A menor distância entre os três valores passou de 1 para 7 na Floresta, 5 para 5 na Cidadela, 4 para 11 nas Ruínas, 9 para 12 no Vazio, 2 para 8 no Coração; nas Catacumbas já era 8 e não mudou. O que mudou: muros das Ruínas com cobertura de bronze antigo; noite azul fora da Cidadela, que era do mesmo vinho de dentro; rochas de fora do Vazio mais escuras que o chão; musgo dos muros da Floresta mais escuro; vigas do Coração mais claras. Nenhuma peça nova, nenhuma colisão.
 
 ### ART-4 · MÉDIO · Ferreiro e Mercadora abaixo do resto
 

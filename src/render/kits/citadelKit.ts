@@ -311,7 +311,7 @@ function sworn(at: Vec3, s: number, seed: number, kneel: boolean): Geo[] {
 // ---------------------------------------------------------------- repeated pieces
 
 const wall = masonry({
-  stone: GRANITE, mottle: GRANITE_DARK, crust: ASH, crustAmount: 0.45, foot: FOOT,
+  stone: GRANITE, mottle: GRANITE_DARK, crust: 0xb8aca6, crustAmount: 0.6, foot: FOOT,
   cliff: { stone: 0x6b5a60, mottle: 0x46383f, foot: 0x2c2028 },
   onLow: () => [stone(box(0.4, 0.09, 0.8), 9, { tone: 1.04, ash: 0.5 }).translate(-0.2, 0.43, 0)],
   // A drain cut in the fortress's foot, and what has been running out of it.
@@ -744,7 +744,7 @@ export const CITADEL_LANDMARKS = {
 
 // ---------------------------------------------------------------- the outer wards (render/boundaryView.ts)
 
-const far = (g: Geo, seed: number, tone = 1): Geo => paint(g, surface({ base: mul(0x665760, tone), mottle: mul(0x493d46, tone), mottleSize: 1.3, moss: 0x776a72, mossCover: 0.3, foot: 0x43333a, footHeight: 1.2, edge: 0.4, seed }), 20);
+const far = (g: Geo, seed: number, tone = 1): Geo => paint(g, surface({ base: mul(0x465066, tone), mottle: mul(0x30384a, tone), mottleSize: 1.3, moss: 0x566075, mossCover: 0.3, foot: 0x293040, footHeight: 1.2, edge: 0.4, seed }), 20);
 
 /** The rest of the fortress, by boundary kind (data/boundary.ts). Each stays inside its kind's planned extent. */
 export const CITADEL_BOUNDARY: Record<string, (fine: boolean) => Geo> = {

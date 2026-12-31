@@ -128,7 +128,8 @@ export const caps = (list: ReadonlyArray<readonly [number, number, number, numbe
 
 /** Masonry the forest is taking back: moss on every ledge, a root where a course fell, ivy on the low walls. */
 export const { wallHigh, wallLow, cliff } = masonry({
-  stone: STONE, mottle: STONE_DARK, crust: MOSS, crustAmount: 1, foot: 0x263027,
+  // A band darker than the paving, so the floor's edge reads in grey too (ART-3).
+  stone: 0x6d7662, mottle: 0x4b5443, crust: 0x39502b, crustAmount: 1, foot: 0x263027,
   cliff: { stone: 0x566052, mottle: 0x323b33, foot: 0x0e1613 },
   onBroken: () => [
     wood([[-0.5, 1.28, 0.1], [0.1, 1.36, 0.3], [0.42, 1.12, 0.52], [0.36, 0.55, 0.62], [0.5, -0.02, 0.66]], [0.1, 0.13, 0.12, 0.1, 0.07], 41, { sides: 6, rings: 8 }),

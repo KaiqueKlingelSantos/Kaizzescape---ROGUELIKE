@@ -278,3 +278,7 @@ A fight room's focal piece leans on a wall and its middle was plain paving, so i
 - A bell or a shield stands upright on the screen.
 
 **Acceptance.** At least 95 % of fight rooms have one; the five are different; collision and layout are identical; each is looked at in play and can be told apart in a thumbnail.
+
+## 13. Three values: floor, wall, beyond (ART-3)
+
+In grey, the floor, the top of a wall and what lies past it must be at least 5 L* apart from one another in every world. `node e2e/values.mjs --check` reads them from real rooms. Each world also keeps one color against its own: bronze wall caps in the blue Ruins, a cold blue night around the warm Citadel. New wall or boundary pieces follow the world's `masonry` or cap colors, not the floor's.

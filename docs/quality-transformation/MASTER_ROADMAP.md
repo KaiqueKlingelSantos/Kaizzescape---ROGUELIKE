@@ -42,7 +42,7 @@ Tudo no nível final num mundo só, para servir de régua.
 
 ## Fase 4 — Expansão
 
-Um mundo por vez, na ordem das Costuras: encontros (~~ENM-1~~ critério atingido, ENM-4), ~~formas de sala (EXP-2)~~ feitas, bifurcação e três eventos (EXP-4), cor de contraste (ART-3), tema e ambiente, falas do chefe. Depois: dificuldade e semente (PRG-2), conquistas (PRG-3), melhorias (PRG-4), ~~sigilos parecidos (BLD-2)~~ implementados, aguardando você jogar.
+Um mundo por vez, na ordem das Costuras: encontros (~~ENM-1~~ critério atingido, ENM-4), ~~formas de sala (EXP-2)~~ feitas, bifurcação e três eventos (EXP-4), ~~cor de contraste (ART-3)~~ implementada, aguardando você ver, tema e ambiente, falas do chefe. Depois: dificuldade e semente (PRG-2), conquistas (PRG-3), melhorias (PRG-4), ~~sigilos parecidos (BLD-2)~~ implementados, aguardando você jogar.
 
 **Aprovação por mundo:** ≥ 3 inimigos por onda; nenhum mapa repetido entre mundos; ≥ 4 eventos; dificuldade medida de novo antes e depois.
 

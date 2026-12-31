@@ -2,6 +2,11 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Floor, wall and backdrop told apart in grey (ART-3)
+
+- New `e2e/values.mjs` reads how light the floor, the wall tops and the backdrop are in real rooms. First run: Ruins walls had the value and the hue of the floor, the Void's drifting rock was as light as its floor, the Citadel was one wine red inside and out, and two worlds not in the audit (Forest, Heart) had walls within 3 L* of the floor.
+- Only colors of existing pieces changed; draw calls within budget (Low 91/180, Medium 109/195 at most in the Forest check). Rooms looked at in all six worlds, not in a fight and not on a real screen.
+
 ## 2026-12-31 — Three sigils stop being copies (BLD-2)
 
 - Meteor Rune falls 0.7 s after the cast and strikes hardest at its heart; the sparks of the Crown wait and leap once each; Weave Lash draws together the foes it tied. Rules are data (`fall`, `leap`, `gather` in `DeliveryStats`); their twins and the fusions did not change.
