@@ -13,6 +13,9 @@ import { EMPTY_INPUT, World, type SimInput } from '../src/sim/world';
 import { generateFloor } from '../src/world/dungeon';
 import { IsoCamera } from '../src/render/isoCamera';
 import { LevelView } from '../src/render/level';
+import { defaultProfile } from '../src/save/save';
+import { makeExpeditionRun } from '../src/meta/runSetup';
+import { worldForRun } from '../src/sim/floorFlow';
 import { DT, forest, makeWorld } from './helpers';
 
 /**
@@ -34,6 +37,9 @@ const gcObserver = new PerformanceObserver((list) => {
 gcObserver.observe({ entryTypes: ['gc'] });
 /** GC entries are delivered to the observer asynchronously: yield one macrotask before reading. */
 const flushGc = () => new Promise<void>((r) => setTimeout(r, 30));
+
+/** Twice what this machine measures when nothing else runs on it: a floor that takes this long has lost what was won. */
+const FLOOR_VIEW_LIMIT_MS = 300;
 
 function stats(samples: number[]): { avg: number; p50: number; p99: number; max: number } {
   const s = samples.slice().sort((a, b) => a - b);
@@ -475,6 +481,26 @@ describe('Simulation performance benchmark', () => {
     expect(s.avg).toBeLessThan(4);
     expect(s.p99).toBeLessThan(10);
   });
+
+  it('builds the view of a new floor quickly in every world (KZS-087, docs/quality-audit/TECNICA.md)', () => {
+    // The floor's own geometry, on the processor alone, at the default quality; the first floor of a world also carves its pieces.
+    for (const b of BIOMES) {
+      if (b.id.endsWith('hearth')) continue;
+      const samples: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        const w = worldForRun(makeExpeditionRun(defaultProfile(), 'char.kaizz', 100 + i * 77, b.id));
+        const t0 = performance.now();
+        const view = new LevelView(w.floor, w.biome, 'medium');
+        samples.push(performance.now() - t0);
+        view.dispose();
+      }
+      const [first, ...later] = samples;
+      const s = stats(later);
+      report.push(`floor view ${b.id.slice(6).padEnd(18)} first ${fmt(first)} ms  then p50 ${fmt(s.p50)} ms  max ${fmt(s.max)} ms`);
+      // Before the shelf of pieces and the tile bake: about 520 ms in every world but the Heart.
+      expect(s.p50, b.id).toBeLessThan(FLOOR_VIEW_LIMIT_MS);
+    }
+  }, 60_000);
 
   it('keeps the per-frame level chunk cull cheap and allocation-free while the camera walks the floor (W3a)', async () => {
     // Presentation, measured on the CPU only: the culler's frustum tests and repacks (render/chunkCuller.ts).

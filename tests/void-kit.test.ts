@@ -8,7 +8,7 @@ import { SURFACE_LOOK } from '../src/data/surfaces';
 import { LEVEL_KITS } from '../src/render/kits';
 import { LevelView } from '../src/render/level';
 import { applyAbyss } from '../src/render/surfaceShader';
-import { CHASM, inRift, NULL_RIFT, riftContour, riftHole, riftRim, WANDER } from '../src/render/kits/voidRift';
+import { CHASM, inRift, NULL_RIFT, overRift, riftContour, riftHole, riftRim, WANDER } from '../src/render/kits/voidRift';
 import { triangles } from '../src/render/sculpt';
 import { generateFloor } from '../src/world/dungeon';
 
@@ -143,6 +143,8 @@ describe("the Null Rift's edge", () => {
     const cells = set(rows), loops = riftContour(cells, W, anywhere);
     const hazard = (x: number, y: number) => cells.has(Math.floor(y) * W + Math.floor(x));
     const near = (x: number, y: number, want: boolean) => { for (let a = 0; a < 16; a++) for (const r of [WANDER / 2, WANDER]) if (hazard(x + Math.cos(a / 16 * Math.PI * 2) * r, y + Math.sin(a / 16 * Math.PI * 2) * r) === want) return true; return false; };
+    const over = overRift(loops);
+    for (let y = 1; y < 9; y += 0.07) for (let x = 1; x < 11; x += 0.07) expect(over(x, y)).toBe(inRift(loops, x, y));
     for (let y = 1; y < 9; y += 0.07) for (let x = 1; x < 11; x += 0.07) if (inRift(loops, x, y) !== hazard(x, y)) expect(near(x, y, !hazard(x, y)), `${x.toFixed(2)},${y.toFixed(2)}`).toBe(true);
     // The opening covers what the outline encloses, islands left out.
     const g = riftHole(loops), p = g.getAttribute('position');

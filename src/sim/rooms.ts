@@ -398,7 +398,8 @@ export class RoomDirector {
     let best: Interactable | null = null;
     let bestD: number = ROOMS.interactRadius;
     if (p.alive) {
-      for (const it of w.interactables) {
+      for (let i = 0; i < w.interactables.length; i++) {
+        const it = w.interactables[i];
         // A fight is no time to read.
         if (it.used || (it.kind === 'trace' && this.fighting)) continue;
         // The one already named keeps the hint until another is clearly nearer (WI-12).

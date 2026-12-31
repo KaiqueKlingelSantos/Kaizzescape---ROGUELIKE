@@ -2,6 +2,16 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Shorter waits, and a quality the machine holds (request O, stage O6)
+
+- **A new floor is built in 14–119 ms instead of about 520** (medians, processor only): carved pieces are kept between floors and carved ahead under an open screen (`render/kits/shelves.ts`), the ground map looks only at near walls, later floors prewarm fewer creatures. The bench now has a limit.
+- **The game picks the graphics quality** from its own frame times in the menu, once, and says so (`src/app/autoQuality.ts`). "Automatic" is a choice in Settings › Video; a profile from before keeps the quality it was played with. The save gained the optional `settings.autoQuality`.
+- **The hero's files are asked for under the open menu**, and a start that still has to wait says so 122 ms after the press.
+- **Half the garbage of a crowded fight** (50 → 27 MB in 30 s). Eighteen scripted fights end number for number as before.
+- **Fewer flashes from the first launch** for whoever asked the system for less motion.
+- Fixed KZS-100: the first hostile shot of a session built two shader programs in the middle of the fight.
+- Verified by: `auto-quality`, `piece-shelf`, `floor-build`, `sample-programs`; `e2e/first-minute.mjs`, `e2e/creature-programs.mjs`, `e2e/floor-hitch.mjs`; the whole unit suite and the bench. Not verified: a real graphics card. The thresholds of the automatic quality are hypotheses. Goal missed: garbage under 10 MB.
+
 ## 2026-12-31 — Elites play by a rule, and small rules of a fight (request O, stage O5)
 
 - **Six elite traits** (`src/data/eliteTraits.ts`, `src/sim/eliteTraits.ts`): Last Wick, Double Knot, Bond, Seamstep, Live Trail, Echoing Blow. One per elite, from its own stream of the seed. The HUD names the trait and states its rule for as long as the elite stands; every new harm is a ground warning of at least 0.9 s and has its answer on the defeat screen. Health, damage, gold and drops are unchanged. Numbers before and after: `docs/enemy-boss-overhaul/ELITES.md`.

@@ -82,7 +82,7 @@ This runs the simulation benchmark with CPU budgets and prints a table.
 npm run probe:alloc
 ```
 
-This is the opt-in V8 allocation profile of the combat simulation. It sets an environment variable inline, so on Windows use Git Bash or WSL.
+This is the opt-in V8 allocation profile of the combat simulation. It bundles the scene first, as the game is, and takes about 5 seconds.
 
 ```bash
 npm run build && npm run e2e

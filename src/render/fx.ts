@@ -39,6 +39,9 @@ function additiveMaterial(side: THREE.Side = THREE.FrontSide): THREE.MeshBasicMa
 function hostileCoreMaterial(): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color: 0x12030a, transparent: true, opacity: 0.9, depthWrite: false });
 }
+/** The dark body of a hostile shot and the bright outline behind it. */
+const shotCoreMaterial = (): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color: ROLE_COLORS.hostileCore });
+const shotEdgeMaterial = (): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide });
 function arcMaterial(): THREE.LineBasicMaterial {
   return new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
 }
@@ -134,7 +137,9 @@ export class FxView {
     const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0.01, 0, 0)]);
     // The throne's two materials (built lazily at the Sovereign's phase 2).
     const throne = new THREE.MeshStandardMaterial({ vertexColors: true }), throneLight = new THREE.MeshBasicMaterial({ vertexColors: true });
-    return [new THREE.Mesh(g, additiveMaterial()), new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide)), ...(['wave', 'field', 'glyph'] as const).map((k) => new THREE.Mesh(g, fxMaterial(k))), new THREE.Mesh(g, hostileCoreMaterial()), new THREE.Line(lineGeo, arcMaterial()), new THREE.Mesh(g, throne), new THREE.Mesh(g, throneLight)];
+    // A creature's shots are pooled by silhouette when the first one flies: their two bodies are shown here instead (KZS-099).
+    const shots = [shotCoreMaterial(), shotEdgeMaterial()].map((m) => { const p = new InstancedPool(g, m, 1); p.push(tmpObj); p.end(); return p.mesh; });
+    return [...shots, new THREE.Mesh(g, additiveMaterial()), new THREE.Mesh(g, additiveMaterial(THREE.DoubleSide)), ...(['wave', 'field', 'glyph'] as const).map((k) => new THREE.Mesh(g, fxMaterial(k))), new THREE.Mesh(g, hostileCoreMaterial()), new THREE.Line(lineGeo, arcMaterial()), new THREE.Mesh(g, throne), new THREE.Mesh(g, throneLight)];
   }
 
   // ------------------------------------------------------------------ transients
@@ -251,8 +256,8 @@ export class FxView {
     if (own) return own;
     const geo = threatShotGeometry(shot);
     own = {
-      cores: new InstancedPool(geo, new THREE.MeshBasicMaterial({ color: ROLE_COLORS.hostileCore }), 256),
-      edges: new InstancedPool(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide }), 256),
+      cores: new InstancedPool(geo, shotCoreMaterial(), 256),
+      edges: new InstancedPool(geo, shotEdgeMaterial(), 256),
     };
     this.shots.set(shot, own);
     this.group.add(own.cores.mesh, own.edges.mesh);

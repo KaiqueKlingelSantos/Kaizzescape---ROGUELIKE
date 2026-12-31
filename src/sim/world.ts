@@ -262,7 +262,10 @@ export class World {
 
   aliveEnemiesInRoom(room: number): number {
     let n = 0;
-    for (const a of this.actors) if (a.alive && a.team === TEAM_ENEMY && a.roomIndex === room) n++;
+    for (let i = 0; i < this.actors.length; i++) {
+      const a = this.actors[i];
+      if (a.alive && a.team === TEAM_ENEMY && a.roomIndex === room) n++;
+    }
     return n;
   }
 
@@ -291,6 +294,14 @@ export class World {
     return out;
   }
 
+  /** Living actors of `a`'s own team within `gap` of its body, `a` included, for its every step: fills `out` and returns it. */
+  neighboursOf(a: Actor, gap: number, out: QueryBuffer<Actor>): QueryBuffer<Actor> {
+    const buf = this.hash.near(a, a.radius + gap, this.scratch);
+    out.reset();
+    for (let i = 0; i < buf.count; i++) if (buf.items[i].alive && buf.items[i].team === a.team) out.push(buf.items[i]);
+    return out;
+  }
+
   queryEnemiesOfTeam(team: number, x: number, y: number, r: number): Actor[] {
     return this.queryTeam(team === TEAM_PLAYER ? TEAM_ENEMY : TEAM_PLAYER, x, y, r);
   }
@@ -299,7 +310,8 @@ export class World {
     let best: Actor | null = null;
     let bestD = r * r;
     const targetTeam = team === TEAM_PLAYER ? TEAM_ENEMY : TEAM_PLAYER;
-    for (const a of this.actors) {
+    for (let i = 0; i < this.actors.length; i++) {
+      const a = this.actors[i];
       if (!a.alive || a.team !== targetTeam || a.ai?.state === 'spawning') continue;
       if (exclude && (Array.isArray(exclude) ? (exclude as readonly number[]).includes(a.id) : (exclude as ReadonlySet<number>).has(a.id))) continue;
       const d = (a.x - x) ** 2 + (a.y - y) ** 2;
@@ -518,7 +530,7 @@ export class World {
     }
 
     this.hash.clear();
-    for (const a of this.actors) if (a.alive) this.hash.insert(a);
+    for (let i = 0; i < this.actors.length; i++) if (this.actors[i].alive) this.hash.insert(this.actors[i]);
 
     if (this.player.alive) {
       this.gear.update(dt);
@@ -534,7 +546,7 @@ export class World {
     updateDeliveries(this, dt);
     updateProps(this, dt);
     updateGround(this, dt);
-    for (const a of this.actors) if (a.alive) tickStatuses(this, a, dt);
+    for (let i = 0; i < this.actors.length; i++) if (this.actors[i].alive) tickStatuses(this, this.actors[i], dt);
     processReactions(this);
     if (this.pendingPhase) {
       const boss = this.pendingPhase;

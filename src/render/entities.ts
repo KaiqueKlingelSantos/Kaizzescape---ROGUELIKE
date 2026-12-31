@@ -9,7 +9,7 @@ import { guardUp } from '../combat/damage';
 import { adoptedElement } from '../sim/enemyRules';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ELEMENTS, STATUS_IDS, STATUS_INDEX } from '../data/elements';
-import { ENEMIES } from '../data/enemies';
+import { ENEMIES, type EnemyDef } from '../data/enemies';
 import { getEvent } from '../data/events';
 import { chestLook, type ChestForm } from '../data/chests';
 import { chestPose, type ChestPose } from './chest';
@@ -47,6 +47,7 @@ import { disposeRig, disposeTree } from './dispose';
 import { HeroWeapon } from './heroWeapon';
 import { Clothes } from './clothes';
 import { dress, type WornModels } from './wornGear';
+import { programsOf } from './samplePrograms';
 
 /** Thornveil's cage halves swing this far open (rad); the stag's lantern stays dim this long after an interrupt (s). */
 const CAGE_OPEN = 1.05;
@@ -230,6 +231,9 @@ function actOf(a: Actor): ActInput {
 /** How fast a model turns to where its actor faces (1/s): the same lag at any frame rate. */
 const FACING_RATE = 18.6;
 
+/** Creatures that between them need every program of all creatures: known once the first floor sampled them all. */
+let sampled: EnemyDef[] | null = null;
+
 export class EntityView {
   readonly group = new THREE.Group();
   private readonly actors = new Map<number, ActorView>();
@@ -408,11 +412,17 @@ export class EntityView {
     // The player's program: the skinned hero when its file has loaded (skinning is part of the program key).
     const hero = this.heroBody({ def: null }), rigs: ModelRig[] = [hero ?? buildHero(this.heroId)];
     // A creature with legs is skinned: a program of its own, so the sample gets its bones too.
-    for (const e of ENEMIES) {
+    // One of each program is enough; which creatures those are is found out on the first floor (PRF-2).
+    const known = sampled;
+    const seen = new Set<string>(), first: EnemyDef[] = [];
+    for (const e of known ?? ENEMIES) {
       const r = (e.shape === 'echo' ? this.heroBody({ def: e }) : null) ?? buildActorModel(e, this.heroId), g = gaitOf(e);
       if (g) new CreatureMotion(g, r, e.speed, 1);
       rigs.push(r);
+      // The Echo wears the hero's own body, so it is always one of them.
+      if (!known && (e.shape === 'echo' || programsOf(r).filter((p) => !seen.has(p) && seen.add(p)).length)) first.push(e);
     }
+    sampled ??= first;
     for (const r of rigs) {
       const u = createActorUniforms(rim.enemyColor, rim.enemyStrength);
       for (const m of r.materials) applyActorShader(m, u);

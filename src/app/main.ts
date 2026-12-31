@@ -41,8 +41,9 @@ import { HeroLineupView } from '../render/heroLineup';
 import { GameRenderer } from '../render/renderer';
 import { StepBlend } from '../render/stepBlend';
 import { WorldView, type FeelSettings } from '../render/worldView';
-import { defaultProfile, freshProgress, SaveStore, type KeyValueStore, type Profile } from '../save/save';
-import { activeRunPlan, type FloorPlan } from '../data/runPlan';
+import { defaultProfile, freshProgress, SaveStore, type AutoQualityState, type KeyValueStore, type Profile } from '../save/save';
+import { AutoQuality, type Place, type Verdict } from './autoQuality';
+import { activeRunPlan, RUN_PLAN, type FloorPlan } from '../data/runPlan';
 import { nextFloorWorld, worldForRun } from '../sim/floorFlow';
 import { RunState } from '../sim/run';
 import type { Interactable } from '../sim/types';
@@ -76,7 +77,8 @@ import { HEARTH_LOOK, UI_TOKENS } from '../data/artDirection';
 import { AudioBinder, musicOf } from './audioBinder';
 import { RunTracker } from './runTracker';
 import { PerfOverlay } from '../dev/perfOverlay';
-import { DRAW_BUDGET, TRIANGLE_BUDGET } from '../data/quality';
+import { DRAW_BUDGET, TRIANGLE_BUDGET, type QualityPreset } from '../data/quality';
+import { PIECES } from '../render/kits/shelves';
 import { CreditsScreen } from '../ui/credits';
 import { needsWarning, openWarning } from '../ui/warning';
 import { openingPlays } from '../data/opening';
@@ -86,6 +88,9 @@ import { createBrowserPlaytest, groupFromUrl } from '../playtest/browser';
 import type { RunEndHow } from '../playtest/recorder';
 import type { Phase } from '../playtest/schema';
 import { openConsent, playtestRows, RecordingBadge, type PlaytestUi } from '../playtest/ui';
+
+/** Per frame, how long pieces of the next floor may be carved ahead under an open screen: a share of the frame, so a slow machine is done as soon. */
+const CARVE = { least: 5, share: 0.35 } as const;
 
 /**
  * Composition root and game-flow state machine (menu → Hearth → expedition → results → Hearth). Owns the fixed-step loop:
@@ -317,6 +322,8 @@ class App implements UiContext {
     // The browser may bring the same page back, after its journey was put away: to the menu, which offers it.
     window.addEventListener('pageshow', (e) => { if (e.persisted && this.state === 'run' && !this.session?.world.hub) this.goToMenu(); });
     if (playtest) window.addEventListener('pageshow', (e) => { if (e.persisted) playtest.open(this.profile); });
+    // Who asked their system for less motion starts with fewer flashes too (ACC-02); the first warning and the settings can change it.
+    if (this.saves.lastLoadSource === 'fresh' && prefersReducedMotion()) this.profile.settings.reduceFlashing = true;
     this.applySettings();
     this.resize();
     this.goToMenu();
@@ -394,10 +401,47 @@ class App implements UiContext {
     if (this.session?.world.hub) dressAtHome(this.session.world.run, this.profile);
   }
 
+  /** The machine's own quality (PRF-3). Off in debug builds unless asked for: captures and checks must not change under way. */
+  private tuner: AutoQuality | null = null;
+  private tunerState: AutoQualityState = 'off';
+  /** On screen only while it is tried: never saved. */
+  private triedQuality: QualityPreset | null = null;
+  private drawTwice = false;
+
+  private followQuality(state: AutoQualityState): void {
+    if (state === this.tunerState || (DEBUG && !params.has('tune'))) return;
+    this.tunerState = state;
+    this.triedQuality = null;
+    this.drawTwice = false;
+    this.tuner = state === 'off' ? null : new AutoQuality(state === 'done' ? this.profile.settings.quality : null);
+  }
+
+  private tune(verdict: Verdict | null): void {
+    if (!verdict) return;
+    const s = this.profile.settings, before = s.quality;
+    this.drawTwice = verdict.twice;
+    this.triedQuality = verdict.settled ? null : verdict.quality;
+    if (verdict.settled) {
+      s.quality = verdict.quality;
+      s.autoQuality = this.tunerState = 'done';
+      this.saveProfile();
+      if (before !== s.quality) this.hud.toast(t('toast.quality', { q: t(`settings.quality.${s.quality}`) }), 'info');
+    }
+    this.applySettings();
+  }
+
+  /** What the last frame says about the machine. */
+  private tunerPlace(s: Session | null, held: boolean, simulate: boolean): Place {
+    if (!s || held || this.opening || this.passage) return 'other';
+    if (s.world.hub) return 'calm';
+    return simulate ? 'fight' : 'other';
+  }
+
   applySettings(): void {
     const s = this.profile.settings;
     setLanguage(s.language);
-    this.renderer.applySettings({ quality: s.quality, resolutionScale: s.resolutionScale, bloom: s.bloom, reduceFlashing: s.reduceFlashing });
+    this.followQuality(s.autoQuality);
+    this.renderer.applySettings({ quality: this.triedQuality ?? s.quality, resolutionScale: s.resolutionScale, bloom: s.bloom, reduceFlashing: s.reduceFlashing });
     this.audio.applyVolumes(s);
     this.audio.setMono(s.mono);
     // CSS pulses (low-HP vignette, hurt flash, rarity glow) read this class: see ART_BIBLE §11.
@@ -476,11 +520,25 @@ class App implements UiContext {
       return Promise.resolve();
     }
     this.playtestLoading = true;
+    this.showWait(characterId);
     const both = Promise.all([this.heroAssets.waitFor(characterId, HERO_ASSETS.loadTimeout), Promise.race([gear, browserDelay(HERO_ASSETS.loadTimeout)])]);
     return both.then(() => {
-      if (token === this.runStartToken) this.playtestLoading = false;
+      if (token === this.runStartToken) { this.playtestLoading = false; this.endWait(); }
       if (token === this.runStartToken) begin();
     });
+  }
+
+  /** While a hero's files are on their way, says so (STB-5): a button that seems to do nothing gets pressed again. */
+  private wait: HTMLElement | null = null;
+  private showWait(characterId: string): void {
+    this.endWait();
+    // In the page at once, seen after a beat (styles.css): a file already here answers before anyone could read the line.
+    this.wait = h('div', { class: 'setting-out', role: 'status' }, h('div', { class: 'loading-thread' }, h('i')), h('p', { text: t('app.heroComing', { name: CHARACTER_BY_ID.get(characterId)!.name }) }));
+    document.body.append(this.wait);
+  }
+  private endWait(): void {
+    this.wait?.remove();
+    this.wait = null;
   }
 
   /** Continue (UX-2): the open journey, on the floor it was left on, as that floor began. */
@@ -617,6 +675,7 @@ class App implements UiContext {
 
   goToMenu(): void {
     this.playtestLoading = false;
+    this.endWait();
     this.runStartToken++; // a start still waiting for its hero file must not leave the menu later
     this.state = 'menu';
     this.hud.setVisible(false);
@@ -624,6 +683,9 @@ class App implements UiContext {
     this.hud.dropNews(); // the place just left has nothing to say here
     this.input.gameplayEnabled = false;
     this.showMenuBackdrop(this.menuCharacter);
+    // What Play will need is fetched while the menu is read (STB-5).
+    void this.heroAssets.request(this.menuCharacter);
+    void this.requestGear();
     this.showMenu(false);
   }
 
@@ -718,6 +780,7 @@ class App implements UiContext {
    * run tracker carries over, so achievement facts cover every floor.
    */
   private beginSession(run: RunState, demo: boolean, next?: { world: World; tracker: RunTracker | null }): void {
+    PIECES.rest();
     if (!demo) this.setPlaytestPhase('loading'); // building the scene blocks the page; the next frame ends it
     const previous = this.detachSession();
     previous?.detach();
@@ -753,11 +816,13 @@ class App implements UiContext {
         world.events.on('interact', (e) => this.onInteract(e.interactable)),
         world.events.on('victory', () => { session.endTimer = 1.4; }),
         // Written at the start of a floor and after every room: a crash costs the room at hand, never the journey.
-        world.events.on('roomCleared', () => { if (!world.hub) this.keepOpenRun(); }),
+        world.events.on('roomCleared', () => { if (!world.hub) this.keepOpenRun(); this.tune(this.tuner?.pause() ?? null); }),
         world.events.on('traceFound', () => { if (!world.hub) this.keepOpenRun(); }),
         world.events.on('floorComplete', () => { session.floorTimer = 1.0; }),
         world.events.on('kill', (e) => {
           if (!e.boss) return;
+          const next = world.run.plan[world.run.floorIndex + 1];
+          if (next) this.carveAhead(next.biomeId);
           const title = bossTitleOf(getEnemy(e.enemyId));
           this.platform.setPresence(t('presence.bossDefeated', { name: contentName(title.id, title.name) }));
         }),
@@ -886,6 +951,9 @@ class App implements UiContext {
     this.openModal(screen);
   }
 
+  /** The next floor's pieces are carved a few per frame while a screen is open, so its freeze is shorter (PRF-2). */
+  private carveAhead(biomeId: string): void { PIECES.expect(biomeId, this.profile.settings.quality !== 'low'); }
+
   /** A Hearth station's screen (spec D8, D9, §4). */
   private onStation(id: string): void {
     const def = HEARTH_STATION_BY_ID.get(id)!;
@@ -898,12 +966,15 @@ class App implements UiContext {
     let screen: Screen;
     const leave = () => {
       this.runStartToken++; // an expedition still waiting for its hero file no longer starts
+      this.endWait();
       this.closeModal(screen);
     };
     if (def.kind === 'starTable') screen = new SanctumScreen(this, 'constellation', leave);
     else if (def.kind === 'codex') { this.openCodex(); return; }
     else if (def.kind === 'seam') {
       const target = def.target!;
+      if (target === TRAVERSAL.id) this.carveAhead(RUN_PLAN[0].biomeId);
+      else if (seamOpen(this.profile, target)) this.carveAhead(target);
       const chapter = chapterOf(target);
       if (chapter && seamOpen(this.profile, target) && opensBook(this.profile, target)) { this.openChronicle(chapter, hero); return; }
       const reread = chapter && seamOpen(this.profile, target) ? () => { this.closeModal(screen); this.openChronicle(chapter, hero); } : undefined;
@@ -1307,6 +1378,8 @@ class App implements UiContext {
     this.input.update(rawDt);
     this.handleGlobalInput();
     this.opening?.tick(rawDt);
+    // Only under an open screen: a piece takes a few milliseconds, and nothing moves under the player's hand there.
+    if (PIECES.waiting && this.stack.size > 0) PIECES.work(Math.max(CARVE.least, rawDt * 1000 * CARVE.share));
     if (playtest) this.updatePlaytest();
     const s = this.session;
     // Behind an open book the last frame stays on the canvas: nothing to draw until it closes or the window changes.
@@ -1386,7 +1459,9 @@ class App implements UiContext {
     this.numbers.update(s && !s.demo && this.stage?.frozen ? 0 : rawDt, this.renderer.iso, window.innerWidth, window.innerHeight);
     this.stack.update(rawDt);
     if (!held && !this.videoLost) { this.drawFigure(rawDt); this.renderer.render(); }
+    if (this.drawTwice && !this.videoLost) this.renderer.render();
     this.redraw = false;
+    if (this.tuner) this.tune(this.tuner.frame(wallDt * 1000, this.tunerPlace(s, held, this.state === 'run' && this.stack.size === 0)));
     this.perf?.frame(wallDt);
   }
 
@@ -1556,7 +1631,7 @@ function boot(): void {
     return;
   }
   if (DEBUG) {
-    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET, triangles: { ...TRIANGLE_BUDGET } }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), dressed: () => app.dressed(), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: (boss?: boolean) => app.debugClear(boss), music: () => app.playingMusic(), profile: () => structuredClone(app.profile), patchProfile: (patch: Partial<Profile>) => { Object.assign(app.profile, structuredClone(patch)); }, relicIds: () => RELICS.map((r) => r.id), save: () => app.saveProfile(), breakWorld: () => app.debugBreak(), world: () => app.debugWorld() };
+    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET, triangles: { ...TRIANGLE_BUDGET } }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), dressed: () => app.dressed(), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startExpedition: (id: string, biome: string) => app.startExpedition(id, biome), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: (boss?: boolean) => app.debugClear(boss), music: () => app.playingMusic(), profile: () => structuredClone(app.profile), patchProfile: (patch: Partial<Profile>) => { Object.assign(app.profile, structuredClone(patch)); }, relicIds: () => RELICS.map((r) => r.id), save: () => app.saveProfile(), breakWorld: () => app.debugBreak(), world: () => app.debugWorld() };
   }
   if (loading) {
     loading.classList.add('hide');

@@ -42,6 +42,7 @@ export class SpatialHash<T extends SpatialItem> {
   private readonly buckets = new Map<number, QueryBuffer<T>>();
   private readonly used: QueryBuffer<T>[] = [];
   private usedCount = 0;
+  private readonly at = { x: 0.5, y: 0.5 };
 
   constructor(private readonly cellSize = 2) {}
 
@@ -84,6 +85,14 @@ export class SpatialHash<T extends SpatialItem> {
 
   /** Fills `out` with every item whose circle overlaps the query circle (each item once). */
   query(x: number, y: number, radius: number, out: QueryBuffer<T>): QueryBuffer<T> {
+    this.at.x = x;
+    this.at.y = y;
+    return this.near(this.at, radius, out);
+  }
+
+  /** `query` around where something stands. */
+  near(at: { readonly x: number; readonly y: number }, radius: number, out: QueryBuffer<T>): QueryBuffer<T> {
+    const { x, y } = at;
     out.reset();
     const cs = this.cellSize;
     const minX = Math.floor((x - radius) / cs);

@@ -33,16 +33,17 @@ function lattice(x: number, y: number, z: number, seed: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** Smooth value noise in [0, 1]. */
+/** Smooth value noise in [0, 1]. Read once or twice per painted corner of every piece, so the eight corners are written out. */
 export function noise3(x: number, y: number, z: number, seed = 0): number {
   const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
-  const s = (t: number) => t * t * (3 - 2 * t);
-  const u = s(x - xi), v = s(y - yi), w = s(z - zi);
-  const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-  const at = (dx: number, dy: number, dz: number) => lattice(xi + dx, yi + dy, zi + dz, seed);
-  return mix(
-    mix(mix(at(0, 0, 0), at(1, 0, 0), u), mix(at(0, 1, 0), at(1, 1, 0), u), v),
-    mix(mix(at(0, 0, 1), at(1, 0, 1), u), mix(at(0, 1, 1), at(1, 1, 1), u), v), w);
+  let u = x - xi, v = y - yi, w = z - zi;
+  u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w);
+  const a = lattice(xi, yi, zi, seed), b = lattice(xi, yi + 1, zi, seed);
+  const c = lattice(xi, yi, zi + 1, seed), d = lattice(xi, yi + 1, zi + 1, seed);
+  const ab = a + (lattice(xi + 1, yi, zi, seed) - a) * u, bb = b + (lattice(xi + 1, yi + 1, zi, seed) - b) * u;
+  const cb = c + (lattice(xi + 1, yi, zi + 1, seed) - c) * u, db = d + (lattice(xi + 1, yi + 1, zi + 1, seed) - d) * u;
+  const near = ab + (bb - ab) * v, far = cb + (db - cb) * v;
+  return near + (far - near) * w;
 }
 
 function indexed(pos: number[], idx: number[]): THREE.BufferGeometry {

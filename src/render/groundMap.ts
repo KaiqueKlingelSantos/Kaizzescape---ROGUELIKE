@@ -16,6 +16,8 @@ export const TEXELS_PER_TILE = 3;
 /** How far (tiles) the shade at a wall's foot reaches into the floor. */
 const CONTACT_REACH = 1.15;
 
+const isWall = (t: number) => t === Tile.Wall || t === Tile.SecretWall;
+
 export function bakeGroundMap(floor: Floor, plan: CompositionPlan, look: SurfaceLook, lights: readonly GroundLight[], landmarks: readonly Landmark[]): GroundMap {
   const { map } = floor;
   const T = TEXELS_PER_TILE;
@@ -32,9 +34,13 @@ export function bakeGroundMap(floor: Floor, plan: CompositionPlan, look: Surface
     const x1 = Math.min(width - 1, Math.ceil((x + radius) * T));
     const y0 = Math.max(0, Math.floor((y - radius) * T));
     const y1 = Math.min(height - 1, Math.ceil((y + radius) * T));
-    for (let py = y0; py <= y1; py++) for (let px = x0; px <= x1; px++) {
-      const k = Math.hypot((px + 0.5) / T - x, (py + 0.5) / T - y) / radius;
-      if (k < 1) f(py * width + px, k);
+    for (let py = y0; py <= y1; py++) {
+      const dy = (py + 0.5) / T - y;
+      for (let px = x0; px <= x1; px++) {
+        const dx = (px + 0.5) / T - x;
+        const k = Math.sqrt(dx * dx + dy * dy) / radius;
+        if (k < 1) f(py * width + px, k);
+      }
     }
   };
 
@@ -51,25 +57,33 @@ export function bakeGroundMap(floor: Floor, plan: CompositionPlan, look: Surface
   }
   for (const l of lights) disc(l.x, l.y, l.radius, (i, k) => { (l.warm ? warm : cool)[i] += l.strength * (1 - k * k) ** 2; });
 
-  const solid = (x: number, y: number) => { const t = map.get(x, y); return t === Tile.Wall || t === Tile.SecretWall; };
-  for (let py = 0; py < height; py++) for (let px = 0; px < width; px++) {
-    const x = (px + 0.5) / T;
-    const y = (py + 0.5) / T;
-    const tx = Math.floor(x);
-    const ty = Math.floor(y);
-    let near = CONTACT_REACH;
-    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-      if (!solid(tx + dx, ty + dy)) continue;
-      const ex = Math.max(tx + dx - x, 0, x - (tx + dx + 1));
-      const ey = Math.max(ty + dy - y, 0, y - (ty + dy + 1));
-      near = Math.min(near, Math.hypot(ex, ey));
+  // Openness, tile by tile: only the walls within reach of a tile can shade it, and most tiles have none or are one.
+  const walls = new Float64Array(25 * 2);
+  for (let ty = 0; ty < map.height; ty++) for (let tx = 0; tx < map.width; tx++) {
+    let n = 0;
+    const inside = isWall(map.get(tx, ty));
+    if (!inside) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      if (!isWall(map.get(tx + dx, ty + dy))) continue;
+      walls[n * 2] = tx + dx;
+      walls[n * 2 + 1] = ty + dy;
+      n++;
     }
-    const i = py * width + px;
-    const open = near / CONTACT_REACH;
-    data[i * 4] = Math.min(255, cool[i] * 170);
-    data[i * 4 + 1] = Math.min(255, warm[i] * 170);
-    data[i * 4 + 2] = Math.min(255, paving[i] * 255);
-    data[i * 4 + 3] = Math.round(255 * open * (2 - open));
+    for (let sy = 0; sy < T; sy++) for (let sx = 0; sx < T; sx++) {
+      const px = tx * T + sx, py = ty * T + sy;
+      const x = (px + 0.5) / T, y = (py + 0.5) / T;
+      let near = inside ? 0 : CONTACT_REACH * CONTACT_REACH;
+      for (let w = 0; w < n; w++) {
+        const ex = Math.max(walls[w * 2] - x, 0, x - walls[w * 2] - 1);
+        const ey = Math.max(walls[w * 2 + 1] - y, 0, y - walls[w * 2 + 1] - 1);
+        near = Math.min(near, ex * ex + ey * ey);
+      }
+      const i = py * width + px;
+      const open = Math.sqrt(near) / CONTACT_REACH;
+      data[i * 4] = Math.min(255, cool[i] * 170);
+      data[i * 4 + 1] = Math.min(255, warm[i] * 170);
+      data[i * 4 + 2] = Math.min(255, paving[i] * 255);
+      data[i * 4 + 3] = Math.round(255 * open * (2 - open));
+    }
   }
   return { data, width, height };
 }

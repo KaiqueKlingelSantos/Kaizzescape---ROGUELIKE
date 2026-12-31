@@ -104,6 +104,22 @@ export function inRift(loops: readonly RimPoint[][], x: number, y: number): bool
   return inside;
 }
 
+/** `inRift` for many points of one hole: each looks only at the edges that cross its row of tiles. */
+export function overRift(loops: readonly RimPoint[][]): (x: number, y: number) => boolean {
+  const rows = new Map<number, Array<[RimPoint, RimPoint]>>();
+  for (const l of loops) for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
+    for (let r = Math.floor(Math.min(l[i].y, l[j].y)); r <= Math.floor(Math.max(l[i].y, l[j].y)); r++) {
+      if (!rows.has(r)) rows.set(r, []);
+      rows.get(r)!.push([l[i], l[j]]);
+    }
+  }
+  return (x, y) => {
+    let inside = false;
+    for (const [a, b] of rows.get(Math.floor(y)) ?? []) if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    return inside;
+  };
+}
+
 /** The opening itself, for the hazard's material. */
 export function riftHole(loops: readonly RimPoint[][]): THREE.BufferGeometry {
   const pos: number[] = [];
@@ -177,13 +193,14 @@ export function riftRim(loops: readonly RimPoint[][], cells: Cells, width: numbe
   const wall: Corner[] = [], edge: Corner[] = [], cracks: Corner[] = [];
   const few = fine ? 1 : 0.45;
   const rows = style.section.map((c) => new THREE.Color(c));
+  const over = overRift(loops);
   const ember = new THREE.Color(style.edge);
   const hand = new Hand(31);
   for (const l of loops) {
     // How deep the floor's section shows below each point, cut where the near side of the hole would hide it.
     const deep = l.map((p, i) => {
       const want = 0.55 + 0.5 * hash(p.x * 3, p.y * 3, 5 + (i % 2));
-      for (const k of [1, 0.75, 0.5, 0.25]) if (inRift(loops, p.x + want * k * SINK + 0.02, p.y + want * k * SINK + 0.02)) return want * k;
+      for (const k of [1, 0.75, 0.5, 0.25]) if (over(p.x + want * k * SINK + 0.02, p.y + want * k * SINK + 0.02)) return want * k;
       return 0;
     });
     l.forEach((p, i) => {
@@ -230,7 +247,7 @@ export function riftRim(loops: readonly RimPoint[][], cells: Cells, width: numbe
     const x = (i % width) + 0.5, y = Math.floor(i / width) + 0.5;
     if (hash(x, y, 20) > style.drift * few) continue;
     const px = x + (hash(x, y, 21) - 0.5) * 0.7, py = y + (hash(x, y, 22) - 0.5) * 0.7, size = 0.12 + 0.3 * hash(x, y, 23) ** 2;
-    if (!inRift(loops, px, py)) continue;
+    if (!over(px, py)) continue;
     const g = put(chip(hash(x, y, 30), size, 0.9 + 0.7 * hash(x, y, 24)), [px, 0.07 + 0.12 * hash(x, y, 25), py], [(hash(x, y, 26) - 0.5) * 0.9, hash(x, y, 27) * 6.28, (hash(x, y, 28) - 0.5) * 0.9]);
     parts.push(still(g, 0.05 + 0.95 * hash(x, y, 29)));
   }

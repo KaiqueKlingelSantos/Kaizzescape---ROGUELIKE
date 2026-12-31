@@ -12,14 +12,25 @@ export function moveActor(map: TileMap, a: Actor, dx: number, dy: number, flying
 
 /** `moveActor` with an explicit passability test (the player's dash crosses the chasm). */
 export function moveActorWith(map: TileMap, a: Actor, dx: number, dy: number, passable: (t: number) => boolean): void {
-  const dist = length(dx, dy);
-  const steps = Math.max(1, Math.ceil(dist / 0.25));
+  const steps = Math.max(1, Math.ceil(Math.sqrt(dx * dx + dy * dy) / 0.25));
   const sx = dx / steps;
   const sy = dy / steps;
+  // The body takes the step and gives it back when it does not fit there.
   for (let i = 0; i < steps; i++) {
-    if (sx !== 0 && map.circleFree(a.x + sx, a.y, a.radius, passable)) a.x += sx;
-    if (sy !== 0 && map.circleFree(a.x, a.y + sy, a.radius, passable)) a.y += sy;
+    const { x, y } = a;
+    if (sx !== 0) { a.x = x + sx; if (!map.bodyFree(a, passable)) a.x = x; }
+    if (sy !== 0) { a.y = y + sy; if (!map.bodyFree(a, passable)) a.y = y; }
   }
+}
+
+/** One tick of a body's own speed and of what pushes it (`vx + kx`, `vy + ky`), stopped by walls. */
+export function driftActor(map: TileMap, a: Actor, dt: number, flying: boolean): void {
+  const dx = (a.vx + a.kx) * dt, dy = (a.vy + a.ky) * dt;
+  // Nearly every step is one short one: taken here, so that nothing is handed over.
+  if (dx * dx + dy * dy > 0.0625) { moveActor(map, a, dx, dy, flying); return; }
+  const passable = flying ? map.flyablePredicate : map.walkablePredicate, { x, y } = a;
+  if (dx !== 0) { a.x = x + dx; if (!map.bodyFree(a, passable)) a.x = x; }
+  if (dy !== 0) { a.y = y + dy; if (!map.bodyFree(a, passable)) a.y = y; }
 }
 
 /** How close to a tile (m) a body counts as touching it. */
@@ -106,8 +117,8 @@ function coverUnder(map: TileMap, x: number, y: number, dirX: number, dirY: numb
 export function canReach(map: TileMap, x: number, y: number, a: Actor): boolean {
   const dx = a.x - x;
   const dy = a.y - y;
-  const dist = length(dx, dy);
-  if (dist < 1e-4 || (!map.solidAt(x, y) && !map.solidAt(a.x, a.y))) return hasLineOfSight(map, x, y, a.x, a.y);
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  if (dist < 1e-4 || (!map.isSolidTile(map.get(Math.floor(x), Math.floor(y))) && !map.isSolidTile(map.get(Math.floor(a.x), Math.floor(a.y))))) return hasLineOfSight(map, x, y, a.x, a.y);
   const ux = dx / dist;
   const uy = dy / dist;
   const from = coverUnder(map, x, y, ux, uy, dist);
@@ -149,9 +160,14 @@ export function settleActor(map: TileMap, a: Actor, x: number, y: number, passab
 export function hasLineOfSight(map: TileMap, x0: number, y0: number, x1: number, y1: number): boolean {
   const dx = x1 - x0;
   const dy = y1 - y0;
-  const dist = length(dx, dy);
+  const dist = Math.sqrt(dx * dx + dy * dy);
   if (dist < 1e-4) return true;
-  return rayFreeDistance(map, x0, y0, dx / dist, dy / dist, dist, LOS_STEP) >= dist - LOS_STEP - 0.01;
+  // `rayFreeDistance` written out: asked hundreds of times a second, and every fraction handed over is an object to V8.
+  const ux = dx / dist, uy = dy / dist;
+  for (let d = LOS_STEP; d <= dist; d += LOS_STEP) {
+    if (map.isSolidTile(map.get(Math.floor(x0 + ux * d), Math.floor(y0 + uy * d)))) return d - LOS_STEP >= dist - LOS_STEP - 0.01;
+  }
+  return true;
 }
 
 /**

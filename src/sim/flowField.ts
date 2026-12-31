@@ -56,8 +56,14 @@ export class FlowField {
     }
   }
 
-  /** Writes the best step direction from (x, y) into out; returns false if unreachable. */
+  /** `directionOf` for a bare point. */
   direction(x: number, y: number, out: { x: number; y: number }): boolean {
+    return this.directionOf({ x, y }, out);
+  }
+
+  /** Writes the best step direction from where a body stands into out; returns false if unreachable. */
+  directionOf(a: { readonly x: number; readonly y: number }, out: { x: number; y: number }): boolean {
+    const { x, y } = a;
     const { map, dist } = this;
     const tx = Math.floor(x);
     const ty = Math.floor(y);

@@ -43,6 +43,8 @@ Fixes applied, each verified by the profiler:
 - **Math:** `Math.hypot` was replaced with `Math.sqrt(x*x+y*y)` in sim hot paths, because the builtin wasn't inlined and boxed its result.
 - **Projectiles:** spawn reuses the pooled `hitIds` array and a constant defaults template. Homing no longer builds a `Set` per retarget.
 
+**2026-12-31 (PRF-4).** The same fight had crept back to 50 MB; it is 27 MB now and 17 MB once warm. Enemies' movement hands over bodies instead of loose fractions (V8 boxes a fraction passed to a function it does not inline), and array iterators left the per-tick loops: two of them made V8 compile and discard the root-patch checks over and over. Details and how to measure: `docs/quality-audit/TECNICA.md`.
+
 **Status: Partial.** About 1 minor GC every 5 s in a 106-enemy worst case, each well under 1–2 ms. That doesn't threaten the 16.6 ms frame, but it is not zero. The remaining allocations are in enemy locomotion and update (likely HeapNumber boxing on generalized fields) and event payload objects (hits, kills). Next step: the presentation layer (three.js, DOM HUD) has not been allocation-profiled; profile it with Chrome DevTools on real hardware.
 
 ## 4. Built-in safety limits (data-driven, `src/data/balance.ts`)

@@ -36,7 +36,8 @@ export function createProps(floor: Floor): Prop[] {
 /** Objects overlapping a circle take `amount`, unless a wall stands between them and (`x`, `y`). */
 export function hitPropsCircle(world: World, x: number, y: number, r: number, amount: number, elements: readonly ElementId[], srcX: number, srcY: number): void {
   if (world.propsLeft === 0) return;
-  for (const p of world.props) {
+  for (let i = 0; i < world.props.length; i++) {
+    const p = world.props[i];
     if (p.broken) continue;
     const reach = r + p.def.radius;
     if ((p.x - x) ** 2 + (p.y - y) ** 2 > reach * reach || !hasLineOfSight(world.map, x, y, p.x, p.y)) continue;
@@ -50,7 +51,8 @@ export function hitPropsSegment(world: World, x0: number, y0: number, x1: number
   const vx = x1 - x0;
   const vy = y1 - y0;
   const len2 = vx * vx + vy * vy || 1;
-  for (const p of world.props) {
+  for (let i = 0; i < world.props.length; i++) {
+    const p = world.props[i];
     if (p.broken) continue;
     const t = Math.max(0, Math.min(1, ((p.x - x0) * vx + (p.y - y0) * vy) / len2));
     if (length(p.x - (x0 + vx * t), p.y - (y0 + vy * t)) > halfWidth + p.def.radius) continue;
@@ -61,7 +63,8 @@ export function hitPropsSegment(world: World, x0: number, y0: number, x1: number
 /** Objects inside a cone (`halfArc` radians either side of `angle`): strikes and swipes. */
 export function hitPropsArc(world: World, x: number, y: number, reach: number, angle: number, halfArc: number, amount: number): void {
   if (world.propsLeft === 0) return;
-  for (const p of world.props) {
+  for (let i = 0; i < world.props.length; i++) {
+    const p = world.props[i];
     if (p.broken) continue;
     const d = length(p.x - x, p.y - y);
     if (d > reach + p.def.radius) continue;
@@ -75,7 +78,8 @@ export function hitPropsArc(world: World, x: number, y: number, reach: number, a
 /** One flying projectile's step: each object is hit once per projectile (ids below zero never clash with actors). */
 export function hitPropsProjectile(world: World, x: number, y: number, r: number, amount: number, elements: readonly ElementId[], hitIds: number[]): void {
   if (world.propsLeft === 0) return;
-  for (const p of world.props) {
+  for (let i = 0; i < world.props.length; i++) {
+    const p = world.props[i];
     const reach = r + p.def.radius;
     if (p.broken || (p.x - x) ** 2 + (p.y - y) ** 2 > reach * reach || hitIds.includes(-1 - p.index)) continue;
     hitIds.push(-1 - p.index);

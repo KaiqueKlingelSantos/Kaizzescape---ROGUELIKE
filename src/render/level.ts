@@ -29,6 +29,7 @@ import { HEARTH_PROPS } from '../data/hearth';
 import { HEARTH_GROUND_LIGHT, SURFACE_LOOK, type SurfaceLook } from '../data/surfaces';
 import { bakeGroundMap, type GroundLight } from './groundMap';
 import { LEVEL_KITS, type LevelKit } from './kits';
+import { PIECES } from './kits/shelves';
 import { landmarkPoint, planLandmarks, underLandmark, type Landmark } from './landmarks';
 import { buildShafts } from './lightShafts';
 import { applyDrift, hazardPool, skyBelow, type Pool } from './blackWater';
@@ -117,6 +118,27 @@ function cameraFacing(src: THREE.BufferGeometry): THREE.BufferGeometry {
   }
   if (g !== src) g.dispose();
   src.dispose();
+  return out;
+}
+
+/** How far (tiles) from the ground the pieces of the ring around the rooms stand. */
+const RING_REACH = 3;
+
+/** Per tile, the steps (diagonals count one) to the nearest ground or breakable wall; `reach + 1` when farther than `reach`. */
+export function groundDistance(map: TileMap, reach: number): Uint8Array {
+  const { width, height, tiles } = map;
+  const out = new Uint8Array(tiles.length).fill(reach + 1);
+  const ground = (x: number, y: number) => map.inBounds(x, y) && tiles[y * width + x] !== Tile.Wall;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (!ground(x, y)) continue;
+    out[y * width + x] = 0;
+    // Ground with ground all round it reaches nothing its neighbors do not reach.
+    if (ground(x - 1, y) && ground(x + 1, y) && ground(x, y - 1) && ground(x, y + 1) && ground(x - 1, y - 1) && ground(x + 1, y - 1) && ground(x - 1, y + 1) && ground(x + 1, y + 1)) continue;
+    for (let ty = Math.max(0, y - reach); ty <= Math.min(height - 1, y + reach); ty++) for (let tx = Math.max(0, x - reach); tx <= Math.min(width - 1, x + reach); tx++) {
+      const d = Math.max(Math.abs(tx - x), Math.abs(ty - y));
+      if (d < out[ty * width + tx]) out[ty * width + tx] = d;
+    }
+  }
   return out;
 }
 
@@ -269,7 +291,7 @@ export class LevelView {
   private water: Pool | null = null;
 
   /** `quality`: the render preset at floor load; it sets the boundary's density (a preset change applies next floor). */
-  constructor(readonly floor: Floor, readonly biome: BiomeDef, quality: QualityPreset = 'medium') {
+  constructor(readonly floor: Floor, readonly biome: BiomeDef, quality: QualityPreset = 'medium', private readonly pieces: LevelKit | null = PIECES.kit(biome.id)) {
     this.map = floor.map;
     this.plan = planComposition(floor);
     this.hiding = hiddenGround(floor);
@@ -285,11 +307,11 @@ export class LevelView {
     this.doorFrameMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(mats.doorGlow), emissiveIntensity: mats.doorGlowIntensity, roughness: 0.5 });
     this.hazardEdgeMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: ENVIRONMENT.hazardEdge.intensity, roughness: 0.6 });
     if (this.look.kit.hazard === 'spikes') {
-      const sculpted = floor.kind === 'hub' ? undefined : LEVEL_KITS[biome.id];
+      const sculpted = floor.kind === 'hub' ? undefined : this.pieces;
       this.spikeGeo = sculpted ? sculpted.hazard(quality === 'high' || quality === 'ultra') : new THREE.ConeGeometry(0.09, 0.55, 4).translate(0, 0.27, 0);
       this.spikeMat = sculpted ? brambleMaterial(this.look) : new THREE.MeshStandardMaterial({ color: mats.hazardSpike, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.35, roughness: 0.7, flatShading: true });
     } else {
-      const poured = this.look.kit.hazard === 'pool' || !!LEVEL_KITS[biome.id];
+      const poured = this.look.kit.hazard === 'pool' || !!this.pieces;
       this.spikeGeo = new THREE.PlaneGeometry(poured ? 1 : 0.98, poured ? 1 : 0.98).rotateX(-Math.PI / 2);
       if (poured && floor.kind !== 'hub' && LEVEL_KITS[biome.id]) this.water = hazardPool(biome.id, this.look, quality === 'low');
       this.spikeMat = this.water?.material ?? new THREE.MeshStandardMaterial({ color: mats.hazardTile, emissive: new THREE.Color(mats.hazardEdge), emissiveIntensity: 0.06, roughness: 0.12, metalness: 0.25 });
@@ -330,7 +352,7 @@ export class LevelView {
 
   private prepareSculpted(quality: QualityPreset): Sculpted | null {
     const look = SURFACE_LOOK[this.biome.id];
-    const kit = LEVEL_KITS[this.biome.id];
+    const kit = this.pieces;
     if (!look || !kit) return null;
     const lights: GroundLight[] = this.glowCells().map(([x, y]) => ({ ...this.glowSpot(x, y), radius: look.decorLight.radius, strength: look.decorLight.strength, warm: false }));
     for (const m of this.landmarks) for (const l of m.spec.lights) lights.push({ ...landmarkPoint(m, l.x, l.z), radius: l.radius * m.s, strength: l.strength, warm: l.warm });
@@ -608,25 +630,18 @@ export class LevelView {
     const low: Array<[number, number]> = [];
     const trees: Array<[number, number]> = [];
     const ringDensity = this.look.kit.ringDensity ?? 0.5;
+    const ground = groundDistance(map, RING_REACH);
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         if (map.get(x, y) !== Tile.Wall) continue;
-        let near = false;
-        let ring = false;
-        for (let dy = -3; dy <= 3 && !near; dy++) {
-          for (let dx = -3; dx <= 3; dx++) {
-            if (!isWalkable(map.get(x + dx, y + dy)) && map.get(x + dx, y + dy) !== Tile.SecretWall) continue;
-            if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) { near = true; break; }
-            ring = true;
-          }
-        }
-        if (near) {
+        const away = ground[y * map.width + x];
+        if (away === 1) {
           // Beside a secret way a wall stands as if there were none: a gap in its height would give it away.
           const own = this.stepsAt(x, y) > 0;
           const open = (tx: number, ty: number) => isWalkable(map.get(tx, ty)) && this.stepsAt(tx, ty) > 0 === own;
           const cameraSide = open(x - 1, y) || open(x, y - 1) || open(x - 1, y - 1);
           (cameraSide ? low : high).push([x, y]);
-        } else if (ring && hash2(x, y, 9) < ringDensity) trees.push([x, y]);
+        } else if (away <= RING_REACH && hash2(x, y, 9) < ringDensity) trees.push([x, y]);
       }
     }
     if (this.sculpted) { this.buildSculptedWalls(this.sculpted, high, low, trees); return; }

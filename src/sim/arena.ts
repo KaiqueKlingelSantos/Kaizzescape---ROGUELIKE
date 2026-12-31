@@ -571,7 +571,9 @@ export function addRootPatch(world: World, x: number, y: number): void {
 
 /** True when (x, y) lies inside a live root patch (the player's hazard check, every tick: no allocation). */
 export function inRootPatch(world: World, x: number, y: number): boolean {
-  for (const r of world.rootPatches) {
+  // By index: V8 kept compiling and throwing away the iterator over these mostly empty slots.
+  for (let i = 0; i < world.rootPatches.length; i++) {
+    const r = world.rootPatches[i];
     if (r.life <= 0) continue;
     const dx = x - r.x;
     const dy = y - r.y;
@@ -590,7 +592,8 @@ export function clearRootPatches(world: World): void {
 }
 
 function updateRootPatches(world: World, dt: number): void {
-  for (const r of world.rootPatches) {
+  for (let i = 0; i < world.rootPatches.length; i++) {
+    const r = world.rootPatches[i];
     if (r.life <= 0) continue;
     r.life -= dt;
     if (r.life <= 0) world.events.emit('rootPatch', { id: r.id, x: r.x, y: r.y, radius: r.radius, raised: false });

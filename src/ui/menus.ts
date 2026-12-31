@@ -413,7 +413,11 @@ export class SettingsScreen implements Screen {
         break;
       case 'video':
         this.windowRows();
-        this.choice('quality', 'settings.quality', () => s.quality, (v) => { s.quality = v as Settings['quality']; }, QUALITY_PRESETS.map((q): [string, string] => [q, t(`settings.quality.${q}`)]));
+        // Automatic names what it settled on, so the player sees what is drawn.
+        this.choice('quality', 'settings.quality', () => (s.autoQuality === 'off' ? s.quality : 'auto'), (v) => {
+          s.autoQuality = v === 'auto' ? 'pending' : 'off';
+          if (v !== 'auto') s.quality = v as Settings['quality'];
+        }, [['auto', s.autoQuality === 'done' ? t('settings.quality.auto', { q: t(`settings.quality.${s.quality}`) }) : t('settings.quality.autoPending')], ...QUALITY_PRESETS.map((q): [string, string] => [q, t(`settings.quality.${q}`)])]);
         this.choice('cameraDistance', 'settings.camera', () => s.cameraDistance, (v) => { s.cameraDistance = v as CameraDistance; }, CAMERA_DISTANCES.map((d): [string, string] => [d, t(`settings.camera.${d}`)]));
         this.slider('resolutionScale', 'settings.resolution', () => s.resolutionScale, (v) => { s.resolutionScale = v; }, 0.5, 1, 0.125, pct);
         this.toggle('bloom', 'settings.bloom', () => s.bloom, (v) => { s.bloom = v; });

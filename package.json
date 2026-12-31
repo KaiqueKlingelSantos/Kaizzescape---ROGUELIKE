@@ -16,7 +16,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "bench": "vitest run tests/perf.bench.test.ts",
-    "probe:alloc": "KZS_ALLOC_PROBE=1 vitest run tests/alloc.probe.test.ts",
+    "probe:alloc": "node tools/alloc-probe.mjs",
     "probe:economy": "KZS_ECONOMY_PROBE=1 vitest run tests/economy.probe.test.ts --disable-console-intercept",
     "probe:encounters": "KZS_ENCOUNTER_PROBE=all vitest run tests/encounter.probe.test.ts --disable-console-intercept",
     "probe:bosses": "KZS_BOSS_PROBE=all vitest run tests/boss.probe.test.ts --disable-console-intercept",

@@ -1115,6 +1115,7 @@ export class WorldView {
     EntityView.disposeSamples(this.shaderSamples);
     for (const o of this.fxSamples) {
       const m = o as THREE.Mesh;
+      if ((m as THREE.InstancedMesh).isInstancedMesh) (m as THREE.InstancedMesh).dispose();
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }

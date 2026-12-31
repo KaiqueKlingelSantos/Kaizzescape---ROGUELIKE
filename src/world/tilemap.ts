@@ -100,4 +100,19 @@ export class TileMap {
     }
     return true;
   }
+
+  /** `circleFree` for a body where it stands, asked at every step of everything that moves: no number is handed over. */
+  bodyFree(a: { readonly x: number; readonly y: number; readonly radius: number }, passable: (t: number) => boolean): boolean {
+    const { x, y, radius: r } = a;
+    const minX = Math.floor(x - r), maxX = Math.floor(x + r), minY = Math.floor(y - r), maxY = Math.floor(y + r);
+    for (let ty = minY; ty <= maxY; ty++) {
+      for (let tx = minX; tx <= maxX; tx++) {
+        if (passable(this.get(tx, ty))) continue;
+        const dx = x - Math.max(tx, Math.min(x, tx + 1));
+        const dy = y - Math.max(ty, Math.min(y, ty + 1));
+        if (dx * dx + dy * dy < r * r) return false;
+      }
+    }
+    return true;
+  }
 }

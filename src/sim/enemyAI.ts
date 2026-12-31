@@ -10,7 +10,7 @@ import { landCut, landSever, onArchivistRead, onEchoCast, planRootwall, raiseRoo
 import { explode } from './deliveries';
 import { damageMulOf, imposedElement, isFleeing, playerHeld, ruleState, spendCharges, startLatch, stealEchoes } from './enemyRules';
 import { cued, isTwin, landSurge, lightWax, mayAct, raiseChannel, raiseScreens, raiseWall, togetherReady, warnChannel, warnSurge, warnVigil } from './twins';
-import { canReach, hasLineOfSight, moveActor, slideAlongWalls, touchesStrip } from './motion';
+import { driftActor, canReach, hasLineOfSight, moveActor, slideAlongWalls, touchesStrip } from './motion';
 import { hitPropsArc, hitPropsCircle, hitPropsSegment, shatterPropsAround } from './props';
 import { DMG_NO_STATUS, TEAM_ENEMY, type Actor, type AIState } from './types';
 import { onTraitBlow } from './eliteTraits';
@@ -51,7 +51,8 @@ function tryAcquireToken(world: World, atk: AttackDef): boolean {
 export function updateEnemies(world: World, dt: number): void {
   const p = world.player;
   world.flow.update(p.x, p.y);
-  for (const a of world.actors) {
+  for (let i = 0; i < world.actors.length; i++) {
+    const a = world.actors[i];
     if (!a.alive || a.team !== TEAM_ENEMY || !a.ai) continue;
     updateEnemy(world, a, a.ai, dt);
   }
@@ -72,14 +73,14 @@ function cooldownReady(world: World, ai: AIState, attackId: string): boolean {
 }
 
 function meleeOnly(def: EnemyDef): boolean {
-  for (const atk of def.attacks) if (atk.token !== 'melee') return false;
+  for (let i = 0; i < def.attacks.length; i++) if (def.attacks[i].token !== 'melee') return false;
   return true;
 }
 
 /** Longest range of an attack that walls stop (0 without one). */
 function closeRange(def: EnemyDef): number {
   let r = 0;
-  for (const atk of def.attacks) if (SHELTERED_KINDS.has(atk.kind)) r = Math.max(r, atk.maxRange);
+  for (let i = 0; i < def.attacks.length; i++) if (SHELTERED_KINDS.has(def.attacks[i].kind)) r = Math.max(r, def.attacks[i].maxRange);
   return r;
 }
 
@@ -161,7 +162,7 @@ function updateEnemy(world: World, a: Actor, ai: AIState, dt: number): void {
 
 function applyExternalMotion(world: World, a: Actor, dt: number): void {
   const flying = !!a.def?.flying;
-  moveActor(world.map, a, (a.vx + a.kx) * dt, (a.vy + a.ky) * dt, flying);
+  driftActor(world.map, a, dt, flying);
   const decay = Math.exp(-9 * dt);
   a.kx *= decay;
   a.ky *= decay;
@@ -867,12 +868,14 @@ function beginRecover(world: World, a: Actor, ai: AIState): void {
   }
 }
 
+// Every enemy, every tick: lengths are written out and actors handed over whole, because a fraction passed to a function
+// that V8 does not inline becomes an object (docs/quality-audit/TECNICA.md).
 function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
   const p = world.player;
   const def = a.def!;
   const dx = p.x - a.x;
   const dy = p.y - a.y;
-  const d = length(dx, dy) || 1;
+  const d = Math.sqrt(dx * dx + dy * dy) || 1;
   if (ai.anchored) {
     holdAnchor(world, a, ai, dt);
     return;
@@ -890,7 +893,7 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
   let mx = 0;
   let my = 0;
   if (d > maxR || (ai.walled && !fleeing)) {
-    if (def.flying || !world.flow.direction(a.x, a.y, tmp)) { tmp.x = dx / d; tmp.y = dy / d; }
+    if (def.flying || !world.flow.directionOf(a, tmp)) { tmp.x = dx / d; tmp.y = dy / d; }
     mx = tmp.x;
     my = tmp.y;
   } else if (d < minR) {
@@ -906,17 +909,17 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
     my = (dx / d) * ai.strafeSign * 0.7;
   }
   // Separation keeps crowds readable.
-  const near = world.queryTeamInto(TEAM_ENEMY, a.x, a.y, a.radius + 0.9, NEIGHBOURS);
+  const near = world.neighboursOf(a, 0.9, NEIGHBOURS);
   for (let i = 0; i < near.count; i++) {
     const o = near.items[i];
     if (o === a) continue;
     const ox = a.x - o.x;
     const oy = a.y - o.y;
-    const od = length(ox, oy) || 0.01;
+    const od = Math.sqrt(ox * ox + oy * oy) || 0.01;
     mx += (ox / od) * 0.8;
     my += (oy / od) * 0.8;
   }
-  const len = length(mx, my);
+  const len = Math.sqrt(mx * mx + my * my);
   if (len > 1) { mx /= len; my /= len; }
   if (!def.flying && a.radius > 0.5) {
     tmp.x = mx;

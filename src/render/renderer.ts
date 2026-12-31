@@ -71,6 +71,8 @@ export class GameRenderer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.info.autoReset = false;
+    // Reading every program's log makes the driver finish it on the spot: for the debug builds that the checks run on.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
 
     this.hemi = new THREE.HemisphereLight();
     this.key = new THREE.DirectionalLight();
