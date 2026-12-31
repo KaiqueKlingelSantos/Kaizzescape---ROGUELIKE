@@ -25,6 +25,7 @@ import { createWeaveState, updateWeave, type WeaveState } from './synergies';
 import { createTraitState, updateTraits, type TraitState } from './traits';
 import { updateArena } from './arena';
 import { cycleSeverMark, rulePreventsDeath, severMarking, updateBossRules } from './bossRules';
+import { wornInput } from './decrees';
 import { giveTrait, onTraitDeath, traitOf } from './eliteTraits';
 import { detachLatch, onEnemyKilled, updateEnemyRules } from './enemyRules';
 import type { RunState } from './run';
@@ -113,7 +114,7 @@ export class World {
   readonly rain = { left: 0, x: 0, y: 0, next: 0, damage: 0, telegraphId: 0, within: [0, 0, 0, 0] as [number, number, number, number] };
   readonly sever: SeverState = { ownerId: 0, mark: -1, slot: -1, timer: 0 };
   /** The Hollow Sovereign's throne, reel and closing hand (Prison Heart). */
-  readonly heart: HeartState = { ownerId: 0, x: 0, y: 0, reel: 0, closes: 0, closeTimer: -1, walls: [], inset: 0 };
+  readonly heart: HeartState = { ownerId: 0, x: 0, y: 0, reel: 0, closes: 0, closeTimer: -1, walls: [], inset: 0, order: null, lastWord: null, nextWord: null, hand: null, worn: 0, tugs: 0, eaten: 0, owed: 0, backTimer: 0, backId: 0 };
   /** Living enemies that swallow projectiles (Light Devourers), refreshed every tick; `swallowerCount` are valid. */
   readonly swallowers: Actor[] = [];
   /** The living elite whose bond shields its allies (refreshed every tick). */
@@ -515,6 +516,7 @@ export class World {
       return;
     }
     if (this.pressLatched) input = this.releaseLatch(input);
+    if (this.heart.worn > 0) input = wornInput(this, input);
     this.time += dt;
     this.tick++;
     this.run.time += dt;

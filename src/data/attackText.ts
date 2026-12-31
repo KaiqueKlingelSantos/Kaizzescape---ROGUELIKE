@@ -6,7 +6,7 @@
 export const ANSWERS = [
   'reach', 'line', 'circle', 'standing', 'spread', 'single', 'ring', 'spiral', 'gap', 'beam', 'prism', 'glyph', 'pull', 'latch', 'flee',
   'rootHunt', 'rootwall', 'vine', 'spokes', 'bellBack', 'bands', 'hush', 'marks', 'wax', 'vigil', 'surge', 'crescents', 'rain',
-  'ruled', 'turnBack', 'page', 'seam', 'patch', 'stitch',
+  'ruled', 'turnBack', 'page', 'seam', 'patch', 'stitch', 'order', 'orders', 'fitting', 'hand', 'reelBack',
   'traitWick', 'traitTrail', 'traitEcho',
   'left_fire', 'left_poison', 'left_blood', 'left_other', 'ground', 'object',
 ] as const;
@@ -106,9 +106,13 @@ export const ATTACK_TEXT: Readonly<Record<string, { name: string; answer: Answer
   // The Prison Heart
   'atk.decree': A('Decree', 'spread'),
   'atk.halo': A('Halo', 'ring'),
-  'atk.grasp': A('Grasp of Threads', 'standing'),
+  'atk.order': A('The Order', 'order'),
+  'atk.two_orders': A('Two Orders', 'orders'),
+  'atk.reel': A('What the Reel Gives Back', 'reelBack'),
+  'atk.grasp': A('Grasp of Threads', 'hand'),
   'atk.mantle_sweep': A('Mantle Sweep', 'reach'),
   'atk.threadfall': A('Threadfall', 'circle'),
+  'atk.fitting': A('The Fitting', 'fitting'),
   // Your Echo: your own Loom, turned on you
   'atk.echo_bolts': A('Your Own Bolts', 'spread'),
   'atk.echo_beam': A('Your Own Beam', 'beam'),

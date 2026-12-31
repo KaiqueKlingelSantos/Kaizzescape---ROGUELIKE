@@ -5,6 +5,7 @@ import type { ThreatView } from '../threatView';
 import { ArchivistStage } from './archivistStage';
 import { HemoraStage } from './hemoraStage';
 import { MorvaneStage } from './morvaneStage';
+import { SovereignStage } from './sovereignStage';
 import { ThornveilStage } from './thornveilStage';
 import { TwinsStage } from './twinsStage';
 import { UnravelerStage } from './unravelerStage';
@@ -43,6 +44,7 @@ export function bossStageFor(t: StageTools): BossStage | null {
     case 'enemy.hemora': return new HemoraStage(t);
     case 'enemy.archivist': return new ArchivistStage(t);
     case 'enemy.unraveler': return new UnravelerStage(t);
+    case 'enemy.sovereign': return new SovereignStage(t);
     default: return null;
   }
 }

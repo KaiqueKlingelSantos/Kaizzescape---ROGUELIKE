@@ -77,7 +77,8 @@ export type RuinsCue = 'adopt' | 'prism' | 'swarm' | 'glyphDraw' | 'glyphFuse' |
 
 /** Void Dimension sound cues (see AudioEngine.voidCue). */
 /** The Prison's Heart: the Mantle tearing open and re-knitting, the throne, the reel and the closing hand. */
-export type HeartCue = 'mantleOpen' | 'mantleKnit' | 'throneDown' | 'throneFall' | 'reel' | 'absorb' | 'handWarn' | 'handLand';
+export type HeartCue = 'mantleOpen' | 'mantleKnit' | 'throneDown' | 'throneFall' | 'reel' | 'absorb' | 'handWarn' | 'handLand'
+  | 'stay' | 'come' | 'go' | 'carried' | 'wornShut' | 'wornTug' | 'wornOut' | 'grasp' | 'threadsBack';
 /** Your Echo and the Void rift (spec C7c). */
 export type EchoCue = 'rift' | 'dash' | 'hesitate';
 /** The Forest (spec C8): the Lantern Stag's Mend and Thornveil's Rootwall, cage and uproot. */
@@ -1125,6 +1126,51 @@ export class AudioEngine {
         if (!this.allow('handland', 1, 1, 0.9)) return;
         this.tone(this.sfxBus, 60, 0.6, { wave: 'sine', gain: 0.15, endFreq: 42, attack: 0.004 });
         this.hiss(this.sfxBus, 0.3, { gain: 0.06, type: 'lowpass', freq: 800, endFreq: 300, attack: 0.004 });
+        break;
+      // The three words, told apart without reading: one note that does not move, two that draw near, two that push away.
+      case 'stay':
+        if (!this.allow('order', 1, 0.3, 1.0)) return;
+        for (const f of [110, 165]) this.tone(this.sfxBus, f, 1.0, { wave: 'triangle', gain: 0.07, attack: 0.02 });
+        break;
+      case 'come':
+        if (!this.allow('order', 1, 0.3, 1.0)) return;
+        for (const [i, f] of [110, 147, 196].entries()) this.tone(this.sfxBus, f, 0.55, { wave: 'triangle', gain: 0.07, delay: i * 0.17, attack: 0.02 });
+        break;
+      case 'go':
+        if (!this.allow('order', 1, 0.3, 1.0)) return;
+        for (const [i, f] of [196, 104].entries()) this.tone(this.sfxBus, f, 0.5, { wave: 'sawtooth', gain: 0.055, endFreq: f * 0.92, filter: 900, delay: i * 0.2, attack: 0.006 });
+        break;
+      case 'carried':
+        if (!this.allow('carried', 1, 0.3, 0.9)) return;
+        // Every thread in the floor stands up at once.
+        this.hiss(this.sfxBus, 0.4, { gain: 0.15, type: 'bandpass', freq: 700, endFreq: 3800, q: 0.9, attack: 0.004 });
+        for (let i = 0; i < 7; i++) this.tone(this.sfxBus, 380 + ((i * 137) % 420), 0.14, { wave: 'triangle', gain: 0.03, endFreq: 900 + i * 60, delay: i * 0.012, attack: 0.002 });
+        this.tone(this.sfxBus, 58, 0.45, { wave: 'sine', gain: 0.16, endFreq: 40, attack: 0.004 });
+        break;
+      case 'wornShut':
+        if (!this.allow('worn', 1, 0.3, 0.9)) return;
+        this.hiss(this.sfxBus, 0.35, { gain: 0.18, type: 'lowpass', freq: 1400, endFreq: 220, attack: 0.02 });
+        this.tone(this.sfxBus, 82, 1.1, { wave: 'triangle', gain: 0.08, endFreq: 76, attack: 0.05 });
+        break;
+      case 'wornTug':
+        if (!this.allow('worntug', 2, 0.05, 0.6)) return;
+        this.hiss(this.sfxBus, 0.12, { gain: 0.12, type: 'bandpass', freq: 900, endFreq: 2200, q: 1.2, attack: 0.004 });
+        break;
+      case 'wornOut':
+        if (!this.allow('wornout', 1, 0.3, 0.9)) return;
+        this.hiss(this.sfxBus, 0.4, { gain: 0.14, type: 'bandpass', freq: 500, endFreq: 1900, q: 0.7, attack: 0.006 });
+        this.tone(this.sfxBus, 131, 0.35, { wave: 'triangle', gain: 0.06, endFreq: 196, attack: 0.006 });
+        break;
+      case 'grasp':
+        if (!this.allow('grasp', 1, 0.3, 1.0)) return;
+        // Cable let go of from above, all of it at once.
+        this.tone(this.sfxBus, 70, 0.5, { wave: 'sine', gain: 0.2, endFreq: 38, attack: 0.003 });
+        this.hiss(this.sfxBus, 0.25, { gain: 0.16, type: 'lowpass', freq: 1200, endFreq: 260, attack: 0.003 });
+        for (let i = 0; i < 5; i++) this.hiss(this.sfxBus, 0.04, { gain: 0.09, type: 'bandpass', freq: 600 + i * 130, q: 3, delay: 0.02 + i * 0.022 });
+        break;
+      case 'threadsBack':
+        if (!this.allow('threadsback', 1, 0.5, 0.8)) return;
+        for (let i = 0; i < 6; i++) this.tone(this.sfxBus, 330 * Math.pow(2, i / 6), 0.12, { wave: 'sine', gain: 0.03, delay: i * 0.13, attack: 0.004 });
         break;
     }
   }

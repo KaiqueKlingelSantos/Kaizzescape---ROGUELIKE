@@ -1,0 +1,10 @@
+(antes, 10 lutas)
+The Hollow Sovereign · 10/10 won in 240 s · 66 s a fight (19 / 24 / 23 by phase)
+  26.2 attacks a minute, 18 % repeat the one before · core open 76 % · resting 10 % · walking 14 % · longest quiet 1.3 s
+    decree             33 % of attacks  hits 0.08 each    10 damage a fight
+    halo               26 % of attacks  hits 0.00 each     0 damage a fight
+    reel               15 % of attacks  hits 0.00 each     0 damage a fight
+    grasp               7 % of attacks  hits 0.00 each     0 damage a fight
+    mantle_sweep       17 % of attacks  hits 0.00 each     0 damage a fight
+    threadfall          2 % of attacks  hits 0.00 each     0 damage a fight
+    (others, ground)  8 hits, 12 damage a fight

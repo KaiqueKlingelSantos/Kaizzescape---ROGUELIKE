@@ -16,6 +16,7 @@ import { cancelTelegraphs, releaseToken } from './enemyAI';
 import { ruleState } from './enemyRules';
 import { DMG_DOT, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket, type EchoEntry, type EchoState, type Shelf } from './types';
 import { closeBook, openBook, tearPage, updatePage } from './library';
+import { dismissCourt, forgive, oweThreads, updateCourt, updateOwed } from './decrees';
 import { releasePatch, rememberSeam, updateSeams } from './seams';
 import { isTwin } from './twins';
 import type { World } from './world';
@@ -92,6 +93,7 @@ export function onBossPhase(world: World, boss: Actor): void {
     case 'echo': beginRepertoire(world, boss); break;
     case 'sovereign':
       // The throne belongs to the Crown even if a phase is ever started from the Mantle (dev staging).
+      forgive(world);
       if (boss.phase === 2) lowerThrone(world, room, isMantle(boss) ? pairPartner(world, boss) ?? boss : boss);
       else if (boss.phase === 3) world.heart.closeTimer = BOSS_RULES.sovereign.close.first;
       break;
@@ -797,7 +799,10 @@ export function updateBossRules(world: World, dt: number): void {
     else if (isTwin(a)) updateTwin(world, a, dt);
     else if (a.rule?.page) updatePage(world, a, dt);
     else if (a.def?.boss?.rules === 'unraveler') updateSeams(world, a, dt);
-    else if (a.ai.state === 'dormant' && isMantle(a)) updateOpenMantle(world, a, dt);
+    else if (isSovereign(a)) {
+      if (a.ai.state === 'dormant' && isMantle(a)) updateOpenMantle(world, a, dt);
+      updateCourt(world, a, dt);
+    }
     else if (isEcho(a)) updateEcho(world, a, dt);
   }
   if (world.rain.left > 0) updateRain(world, dt);
@@ -858,7 +863,9 @@ function updateOpenMantle(world: World, a: Actor, dt: number): void {
   ai.timer -= dt;
   if (ai.timer > 0) return;
   a.hp = a.maxHp;
-  ai.state = 'chase';
+  // It knits itself: whole, but not yet at anybody's service.
+  ai.state = 'transition';
+  ai.timer = BOSS_RULES.sovereign.knit;
   world.events.emit('mantle', { actorId: a.id, x: a.x, y: a.y, open: false });
 }
 
@@ -877,6 +884,7 @@ export function startReel(world: World, duration: number): void {
   const h = world.heart;
   if (!h.ownerId) return;
   h.reel = duration;
+  h.eaten = 0;
   world.events.emit('reel', { x: h.x, y: h.y, radius: BOSS_RULES.sovereign.throne.reelRadius, duration });
 }
 
@@ -884,7 +892,11 @@ function updateHeart(world: World, dt: number): void {
   const h = world.heart;
   const crown = world.actorById(h.ownerId);
   if (!crown || !crown.alive) return;
-  if (h.reel > 0) h.reel = Math.max(0, h.reel - dt);
+  if (h.reel > 0) {
+    h.reel = Math.max(0, h.reel - dt);
+    if (h.reel === 0) oweThreads(world);
+  }
+  updateOwed(world, crown, dt);
   if (h.inset > 0) keepInside(world, crown, h.inset);
   if (h.closeTimer < 0) return;
   h.closeTimer -= dt;
@@ -981,6 +993,7 @@ function freeSpotInside(world: World, x: number, y: number, r: number, x0: numbe
 export function onSovereignKilled(world: World, crown: Actor): void {
   const h = world.heart;
   if (h.ownerId !== crown.id && h.ownerId !== 0) return;
+  dismissCourt(world);
   if (h.walls.length) lowerWax(world, h.walls);
   h.walls.length = 0;
   h.closeTimer = -1;

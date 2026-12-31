@@ -195,6 +195,16 @@ export const BOSS_VOICES: Readonly<Record<string, BossVoice>> = {
   },
 };
 
+/** The Hollow Sovereign's orders, and what it says to whoever it tries on. */
+export const COURT_WORDS = {
+  stay: ['Stay.', 'Fique.'],
+  come: ['Come.', 'Venha.'],
+  go: ['Out.', 'Fora.'],
+  caught: ['Hold still. Let me see.', 'Não se mexa. Deixe eu ver.'],
+  out: ['No. You do not fit, either.', 'Não. Também não serve.'],
+  freed: ['Everyone leaves.', 'Todos vão embora.'],
+} as const satisfies Record<string, Line>;
+
 /** The voice of an enemy: its title's, or null for whoever is not a boss. */
 export function voiceIdOf(enemyId: string | null | undefined): string | null {
   if (!enemyId || !ENEMY_BY_ID.has(enemyId)) return null;

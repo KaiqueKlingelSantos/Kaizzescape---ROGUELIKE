@@ -246,6 +246,7 @@ export class Autopilot {
       inp.moveY = perpendicular ? (ax / ad) * this.strafe + (ay / ad) * 0.3 : ay / ad;
       if (dash) inp.dashPressed = true;
     };
+    if (this.obey()) return;
     for (const s of w.strikes) {
       if (s.angle !== undefined) {
         if (this.slips(s.id)) continue;
@@ -344,6 +345,36 @@ export class Autopilot {
       away(a.x, a.y, a.ai.attack.kind === 'lunge' || a.ai.attack.kind === 'dive' || a.ai.attack.kind === 'bough' || a.ai.attack.kind === 'bellThrow', a.ai.timer < 0.25);
       return;
     }
+  }
+
+  /** The Hollow Sovereign: out of the robe, to the place the order names, clear of the hand and of the robe's run. */
+  private obey(): boolean {
+    const w = this.world, p = w.player, inp = this.input, h = w.heart, S = BOSS_RULES.sovereign;
+    if (h.worn > 0) { inp.dashPressed = this.tickCount % 12 === 0; return true; }
+    const o = h.order, crown = o || h.hand ? w.actorById(h.ownerId) ?? w.actors.find((a) => a.alive && a.ai?.attack?.kind === 'order') : null, left = crown?.ai?.timer ?? 1;
+    const go = (x: number, y: number, dash: boolean): true => {
+      const d = Math.hypot(x - p.x, y - p.y) || 1;
+      inp.moveX = (x - p.x) / d;
+      inp.moveY = (y - p.y) / d;
+      inp.dashPressed = dash;
+      return true;
+    };
+    if (o) {
+      const d = Math.hypot(p.x - o.x, p.y - o.y), wrong = o.word === 'go' ? o.radius + 0.4 - d : d - o.radius + 0.5;
+      if (wrong > 0) return o.word === 'go' ? go(2 * p.x - o.x + 1e-3, 2 * p.y - o.y, left < 0.2) : go(o.x, o.y, left < 0.2);
+    }
+    if (h.hand && Math.hypot(p.x - h.hand.x, p.y - h.hand.y) < S.hand.palm + S.hand.length + 0.6) {
+      const x = h.hand.x - Math.cos(h.hand.angle) * 3, y = h.hand.y - Math.sin(h.hand.angle) * 3;
+      if (Math.hypot(p.x - x, p.y - y) > 0.6) return go(x, y, left < 0.2);
+    }
+    for (const a of w.actors) {
+      if (!a.alive || a.ai?.attack?.kind !== 'fitting' || (a.ai.state !== 'windup' && a.ai.state !== 'active')) continue;
+      const angle = Math.atan2(a.ai.dirY, a.ai.dirX);
+      if (!touchesStrip(p.x, p.y, p.radius + 0.4, a.x, a.y, angle, a.ai.reach + a.radius, a.radius * 2.2)) continue;
+      const nx = -a.ai.dirY, ny = a.ai.dirX, side = (p.x - a.x) * nx + (p.y - a.y) * ny >= 0 ? 1 : -1;
+      return go(p.x + nx * side, p.y + ny * side, a.ai.state === 'active');
+    }
+    return false;
   }
 
   private explore(): void {

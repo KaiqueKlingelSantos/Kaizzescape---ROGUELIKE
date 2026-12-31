@@ -192,6 +192,10 @@ export class AudioBinder {
       ev.on('throne', (e) => a.heartCue(e.lowered ? 'throneDown' : 'throneFall')),
       ev.on('reel', () => a.heartCue('reel')),
       ev.on('reelAbsorb', () => a.heartCue('absorb')),
+      ev.on('order', (e) => { if (e.state === 'given') a.heartCue(e.word); else if (e.state === 'carried') a.heartCue('carried'); }),
+      ev.on('wear', (e) => a.heartCue(e.state === 'caught' ? 'wornShut' : e.state === 'tug' ? 'wornTug' : 'wornOut')),
+      ev.on('grasp', (e) => { if (e.state === 'closes') a.heartCue('grasp'); }),
+      ev.on('reelBack', () => a.heartCue('threadsBack')),
       ev.on('handClose', (e) => a.heartCue(e.landed ? 'handLand' : 'handWarn')),
       ev.on('echo', (e) => {
         if (e.kind === 'dash' || e.kind === 'mirror') a.echoCue('dash');

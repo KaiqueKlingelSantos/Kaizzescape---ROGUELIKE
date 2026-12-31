@@ -73,7 +73,7 @@ describe('Marks for threats outside the screen', () => {
 
   it('every damaging attack is either marked, near its owner, or drawn on the ground where it lands', () => {
     const near = new Set<AttackKind>(['swipe', 'slam', 'implode', 'explode']);
-    const atPlayer = new Set<AttackKind>(['rootSlam', 'echoReplay', 'glyph', 'rootwall', 'surge', 'ruled', 'correction', 'seam', 'patch', 'stitch']);
+    const atPlayer = new Set<AttackKind>(['rootSlam', 'echoReplay', 'glyph', 'rootwall', 'surge', 'ruled', 'correction', 'seam', 'patch', 'stitch', 'order', 'grasp']);
     for (const e of ENEMIES) for (const atk of e.attacks) {
       if (atk.damage <= 0) continue;
       expect([TRAVELLING_KINDS.has(atk.kind), near.has(atk.kind), atPlayer.has(atk.kind)].filter(Boolean), `${e.id} ${atk.id} (${atk.kind})`).toHaveLength(1);

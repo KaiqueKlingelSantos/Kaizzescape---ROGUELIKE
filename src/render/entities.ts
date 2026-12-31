@@ -822,12 +822,15 @@ export class EntityView {
       rig.body.position.y -= v.guardDown * 0.08;
     }
     if (rig.parts.robeL) {
-      v.guardDown += ((a.alive && ai?.state === 'dormant' ? 1 : 0) - v.guardDown) * follow60(6, dt);
+      // Wide when it has fallen open, half when a blow has thrown it open or it runs to put itself on somebody, shut round whoever it caught.
+      const fitting = ai?.attack?.kind === 'fitting' && (ai.state === 'windup' || ai.state === 'active'), open = a.alive && ai?.state === 'dormant' ? 1 : a.alive && a.coreExposed > 0 ? 0.7 : 0;
+      v.guardDown += ((fitting ? (world.heart.worn > 0 ? 0 : 0.55) : open) - v.guardDown) * follow60(fitting ? 14 : 6, dt);
       const k = v.guardDown;
       // The halves swing out sideways like wings, so the hollow shows from the front and the back (C7b review).
       rig.parts.robeL.rotation.set(0, -k * 0.45, -k * 0.85);
       rig.parts.robeR.rotation.set(0, k * 0.45, k * 0.85);
-      rig.parts.hollow.visible = k > 0.15;
+      // The light inside says one thing only: the Crown can be hurt now.
+      rig.parts.hollow.visible = open > 0 && k > 0.15;
       rig.parts.hollow.scale.setScalar(0.4 + 0.6 * k);
     }
     // Executioner's gear: idles slowly, winds up before a charge and races during it.

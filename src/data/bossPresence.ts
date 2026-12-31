@@ -237,11 +237,12 @@ export const BOSS_PRESENCE: Readonly<Record<string, BossPresence>> = {
     rise: { lean: -0.2, y: 0.4, L: [-0.4, 0.7, 0], R: [0.4, 0.7, 0] },
     down: { lean: 0.32, side: 0.1, y: -0.45, L: [-0.1, -0.5, 0.1], R: [0.1, -0.5, 0.1] },
     acts: {
-      // It nods, and that is the sentence.
+      // It sits, hands in its lap, and nods: that is the sentence.
+      order: [{ lean: -0.08, y: -0.5, L: [0.35, -0.7, 0.35], R: [-0.35, -0.7, 0.35] }, { lean: 0.3, y: -0.62, L: [0.35, -0.8, 0.45], R: [-0.35, -0.8, 0.45] }],
+      grasp: [{ lean: -0.16, y: 0.28, L: [0, 0.3, 0.1], R: [0.1, 0.95, 0.3] }, { lean: 0.3, y: -0.22, L: [0, 0, 0.1], R: [-0.2, -0.7, 0.6] }],
       volley: [{ lean: -0.19, y: 0.16, R: [0.1, 0.55, -0.2] }, { lean: 0.24, y: -0.05, R: [-0.2, 0.15, 0.75] }],
       radial: [{ lean: 0.12, y: -0.16, L: [0.45, 0.1, 0.1], R: [-0.45, 0.1, 0.1] }, { lean: -0.1, y: 0.26, L: [-0.55, 0.35, 0], R: [0.55, 0.35, 0] }],
       reel: [{ lean: 0.18, y: 0.05, L: [-0.1, 0.2, 0.7], R: [0.1, 0.2, 0.7] }, { lean: -0.24, y: 0.1, L: [0, 0.25, -0.35], R: [0, 0.25, -0.35] }],
-      rootSlam: [{ lean: -0.16, y: 0.28, L: [0, 0.8, 0.1], R: [0, 0.8, 0.1] }, { lean: 0.3, y: -0.22, L: [0.2, -0.55, 0.4], R: [-0.2, -0.55, 0.4] }],
     },
   },
   // A robe with a loom in it: it goes from edge to edge, like furniture somebody is pushing.
@@ -254,6 +255,8 @@ export const BOSS_PRESENCE: Readonly<Record<string, BossPresence>> = {
     acts: {
       swipe: [{ lean: -0.05, twist: 0.55, ...arms(0.3, 0.75) }, { lean: 0.13, twist: -0.5, ...arms(-1.0, 0.1) }],
       slam: [{ lean: -0.18, ...arms(-1.4, 0.35) }, { lean: 0.24, ...arms(-0.45, 0.1) }],
+      // Sleeves wide, as a robe is held for somebody; then it folds them shut.
+      fitting: [{ lean: -0.14, y: 0.1, ...arms(-0.35, 1.25) }, { lean: 0.3, ...arms(-1.15, 0.15) }],
     },
   },
 };

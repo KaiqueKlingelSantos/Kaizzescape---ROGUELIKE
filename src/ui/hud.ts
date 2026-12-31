@@ -31,7 +31,7 @@ import { REACTIONS, type ReactionId } from '../data/elements';
 import { TRACE_SLIP } from '../data/traces';
 import { tracePrompt, traceTail, traceText } from './traceText';
 import type { LessonDef } from '../data/lessons';
-import { VOICE_TIME, type BossMoment } from '../data/voices';
+import { COURT_WORDS, VOICE_TIME, type BossMoment } from '../data/voices';
 import { bossGreeting, bossLine } from '../narrative/voices';
 import type { Profile } from '../save/save';
 import { VoiceLine } from './voice';
@@ -107,7 +107,7 @@ export class Hud {
   private adoptHinted = false;
   private readHinted = false;
   private pageHinted = false;
-  /** Once-per-floor rule hints (bit flags): Void 1–8, Prison's Heart 16–64, Your Echo 128, Forest 256–2048, the Unraveler 4096. */
+  /** Once-per-floor rule hints (bit flags): Void 1–8, Prison's Heart 16–64, Your Echo 128, Forest 256–2048, the Unraveler 4096, the Sovereign 8192–32768. */
   private voidHints = 0;
   /** Loom slot elements by slot index (the sever mark and the cut slot are classes on them). */
   private slotEls: HTMLElement[] = [];
@@ -417,6 +417,17 @@ export class Hud {
         else this.toast(t('toast.mantleKnit'), 'warn');
       }),
       ev.on('reel', () => this.voidHint(32, 'toast.reel')),
+      ev.on('reelBack', () => this.voidHint(8192, 'toast.reelBack', 'warn')),
+      // The Crown's orders are its voice; the first of each sort says what to do.
+      ev.on('order', (e) => {
+        if (e.state !== 'given') return;
+        this.voice.say(COURT_WORDS[e.word]);
+        if (e.word === 'go') this.voidHint(16384, 'toast.orderGo', 'warn big'); else this.voidHint(32768, 'toast.order', 'warn big');
+      }),
+      ev.on('wear', (e) => {
+        if (e.state === 'caught') this.toast(t('toast.worn', { key: this.input.glyph('dash') }), 'warn big');
+        if (e.state === 'caught' || e.state === 'out' || e.state === 'freed') this.voice.say(COURT_WORDS[e.state]);
+      }),
       ev.on('handClose', (e) => { if (!e.landed) this.voidHint(64, 'toast.handClose'); }),
       // Your Echo: each phase names its rule; the hesitation (its weak point) is explained on the first one.
       ev.on('echo', (e) => {

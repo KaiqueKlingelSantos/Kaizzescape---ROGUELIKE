@@ -208,6 +208,7 @@ export class FxView {
     fxClock.value = this.time;
     this.updateHostileShots(world);
     this.updateZones(world);
+    this.updateThrone(world, dt);
     for (let i = this.transients.length - 1; i >= 0; i--) {
       const t = this.transients[i];
       t.life -= dt;
@@ -294,7 +295,6 @@ export class FxView {
     this.updateGlyphs(world);
     this.updateBubbles(world);
     this.updateThreads(world);
-    this.updateThrone(world);
   }
 
   /**
@@ -370,6 +370,9 @@ export class FxView {
     for (let i = world.bubbles.length; i < this.bubbleDomePool.length; i++) this.bubbleDomePool[i].visible = this.bubbleRimPool[i].visible = false;
   }
 
+  /** How far down the throne has come for an order (0–1). */
+  private seated = 0;
+
   private buildThrone(accent: number): void {
     const T = BOSS_RULES.sovereign.throne;
     const model = throneModel(accent);
@@ -397,7 +400,7 @@ export class FxView {
    * Throne and reel: the throne sways slowly while lowered. During the reel a weave-green ring marks how far the
    * pull reaches (breathing well under 1 Hz) and threads of light run inward to the absorb ring under the seat.
    */
-  private updateThrone(world: World): void {
+  private updateThrone(world: World, dt: number): void {
     const h = world.heart;
     if (!h.ownerId) {
       if (this.throne) this.throne.visible = this.reelRing!.visible = this.absorbRing!.visible = false;
@@ -409,7 +412,9 @@ export class FxView {
     const T = BOSS_RULES.sovereign.throne;
     const throne = this.throne!;
     throne.visible = true;
-    throne.position.set(h.x, 0, h.y);
+    // An order brings the seat down for whoever is not there to sit in it.
+    this.seated += ((h.order ? 1 : 0) - this.seated) * Math.min(1, dt * 7);
+    throne.position.set(h.x, -this.seated * T.sits, h.y);
     throne.rotation.set(0, 0, Math.sin(this.time * 0.6) * 0.03);
     const reeling = h.reel > 0;
     const reel = this.reelRing!;

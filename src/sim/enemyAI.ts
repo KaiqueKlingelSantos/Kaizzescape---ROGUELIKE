@@ -5,6 +5,7 @@ import { applyDamage, canAct, hasStatus, inFront, inflictStatus, makePacket, spe
 import { ELEMENTS } from '../data/elements';
 import { addBubble, drawGlyphs, segmentDistance, startRingWaves, tracePrism } from './arena';
 import { footnote, raisePage, rulePage, schoolDue, strikeOut, warnCorrection } from './library';
+import { beginGrasp, beginOrder, courtMay, courtReady, landGrasp, landOrder, runFitting } from './decrees';
 import { beginPassage, beginPatch, beginStitch, cutPatch, pullStitch, seamReady } from './seams';
 import { landCut, landSever, onArchivistRead, onEchoCast, planRootwall, raiseRootwall, recordMark, severAvailable, startEchoReplay, startReel, startSever } from './bossRules';
 import { explode } from './deliveries';
@@ -215,6 +216,7 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
   else if (ai.hiddenSince < 0) ai.hiddenSince = world.time;
   const waited = !reached && def.archetype !== 'boss' && def.archetype !== 'support' && world.time - ai.hiddenSince > ENEMY_RULES.patience;
   ai.walled = waited || (!reached && d <= closeRange(def) + 1);
+  if (!courtMay(world, a)) return;
   const twin = isTwin(a);
   if (twin) {
     if (!mayAct(world, a)) return;
@@ -237,11 +239,11 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
     if (atk.grimoire && !grimoireTurn(a, atk)) continue;
     if (atk.mimic && (a.rule?.mimic ?? null) !== atk.mimic) continue;
     if (atk.kind === 'sever' && !severAvailable(world)) continue;
-    if (!seamReady(world, a, atk)) continue;
+    if (!seamReady(world, a, atk) || !courtReady(world, a, atk)) continue;
     if (twin && (atk.kind === 'channel' || atk.kind === 'vigil') && !togetherReady(world, a)) continue;
     if (atk.kind === 'mend' && !mendWanted(world, a, atk.radius)) continue;
     if (!reached && SHELTERED_KINDS.has(atk.kind)) continue;
-    if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive' || atk.kind === 'beamSweep' || atk.kind === 'charge' || atk.kind === 'prism' || atk.kind === 'bubble') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
+    if ((atk.kind === 'volley' || atk.kind === 'lunge' || atk.kind === 'dive' || atk.kind === 'beamSweep' || atk.kind === 'charge' || atk.kind === 'prism' || atk.kind === 'bubble' || atk.kind === 'fitting') && !hasLineOfSight(world.map, a.x, a.y, p.x, p.y)) continue;
     OPTIONS[n] = atk;
     WEIGHTS[n] = atk.weight * (d > COMBAT.bossFar ? atk.far ?? 1 : d < COMBAT.bossNear ? atk.near ?? 1 : 1);
     n++;
@@ -287,6 +289,7 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
     case 'swipe': world.events.emit('telegraph', { ...base, kind: 'cone', radius: atk.radius, arcDeg: atk.arcDeg }); break;
     case 'lunge':
     case 'dive': world.events.emit('telegraph', { ...base, kind: 'line', radius: atk.radius, width: a.radius * 2.2 }); break;
+    case 'fitting':
     case 'charge': {
       // The whole path is shown: the charge runs to the first wall (or its max length) and stops there.
       ai.reach = Math.max(0.5, rayReach(world, a.x, a.y, ang, atk.radius + a.radius) - a.radius - 0.1);
@@ -378,6 +381,8 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
       world.events.emit('telegraph', { ...base, actorId: 0, kind: 'line', radius: ai.reach, width: BOSS_RULES.unraveler.cutWidth });
       break;
     }
+    case 'order': beginOrder(world, a, ai); break;
+    case 'grasp': ai.extraTelegraphs = beginGrasp(world, a, ai); break;
     case 'seam': beginPassage(world, a, ai); break;
     case 'patch': ai.extraTelegraphs = beginPatch(world, a, ai); break;
     case 'stitch': ai.extraTelegraphs = beginStitch(world, a, ai); break;
@@ -494,14 +499,14 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
   const atk = ai.attack!;
   ai.state = 'active';
   // A charge ends when its path does.
-  ai.timer = atk.kind === 'charge' ? Math.min(atk.active, ai.reach / ENEMY_RULES.chargeSpeed + 0.15)
+  ai.timer = atk.kind === 'fitting' ? ai.reach / BOSS_RULES.sovereign.fitting.speed : atk.kind === 'charge' ? Math.min(atk.active, ai.reach / ENEMY_RULES.chargeSpeed + 0.15)
     : atk.kind === 'ringWave' && ruleState(a).phrase.length ? phraseTime(a.phase) : atk.active;
   ai.emitTimer = 0;
   ai.emitAngle = Math.atan2(ai.dirY, ai.dirX);
   const baseAngle = ai.emitAngle;
   world.events.emit('enemyStrike', {
     actorId: a.id, by: a.def!.id, kind: atk.kind === 'seam' ? 'swipe' : atk.kind, x: a.x, y: a.y, angle: baseAngle, radius: atk.radius, arcDeg: atk.arcDeg,
-    length: atk.kind === 'charge' ? ai.reach : atk.kind === 'lunge' || atk.kind === 'dive' ? rayReach(world, a.x, a.y, baseAngle, atk.radius) : atk.radius, duration: ai.timer,
+    length: atk.kind === 'charge' || atk.kind === 'fitting' ? ai.reach : atk.kind === 'lunge' || atk.kind === 'dive' ? rayReach(world, a.x, a.y, baseAngle, atk.radius) : atk.radius, duration: ai.timer,
   });
   if (a.trait) onTraitBlow(world, a, atk.damage || (atk.projectile ? 1 : 0));
   switch (atk.kind) {
@@ -595,6 +600,8 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       break;
     }
     case 'rootHunt': startRootHunt(world, a, atk); break;
+    case 'order': landOrder(world, a, atk); break;
+    case 'grasp': landGrasp(world, a, atk); break;
     case 'patch': cutPatch(world, a, ai); break;
     case 'stitch': pullStitch(world, a, atk); break;
     case 'sever': landSever(world, a); break;
@@ -783,6 +790,10 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       }
       break;
     }
+    case 'fitting':
+      ai.timer = runFitting(world, a, ai, dt) ? 0 : Math.max(ai.timer, 1e-3);
+      if (ai.timer <= 0) a.vx = a.vy = 0;
+      break;
     case 'surge':
       a.vx = (ai.dirX * ai.reach) / atk.active;
       a.vy = (ai.dirY * ai.reach) / atk.active;

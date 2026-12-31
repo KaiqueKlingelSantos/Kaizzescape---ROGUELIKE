@@ -499,6 +499,7 @@ export function reelProjectile(world: World, p: Projectile, dt: number): boolean
   const d = length(dx, dy);
   if (d > T.reelRadius) return false;
   if (d <= T.absorbRadius) {
+    h.eaten++;
     world.events.emit('reelAbsorb', { x: p.x, y: p.y });
     world.killProjectile(p);
     return true;

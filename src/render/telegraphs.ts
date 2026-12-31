@@ -63,7 +63,8 @@ void main() {
   } else if (uKind > 3.5) {     // beyond: all of the room but this circle; it closes in from the walls to the circle's edge
     inside = step(uBand, d) * step(uWithin.x, p.x) * step(uWithin.y, -p.y) * step(p.x, uWithin.z) * step(-p.y, uWithin.w);
     edge = (1.0 - smoothstep(0.004, 0.011, d - uBand)) * inside;
-    fill = step(mix(1.45, uBand, uProgress), d);
+    // From the room's farthest corner, so the light moves as soon as the warning starts.
+    fill = step(mix(length(max(abs(uWithin.xy), abs(uWithin.zw))), uBand, uProgress), d);
   } else {                      // ring: angular sweep around the actor (support rings are a thin band)
     inside = step(uBand, d) * step(d, 1.0);
     if (uGapCount > 0.5) {

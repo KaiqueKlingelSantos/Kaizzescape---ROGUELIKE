@@ -235,7 +235,24 @@ export interface HeartState {
    * inside it, so it can never hover over a thread wall where the walls would block every spell aimed at it.
    */
   inset: number;
+  /** The word being carried out and its place (`within`: the part of the room it reaches), the last one said, and the one to say next (staging). */
+  order: { word: OrderWord; x: number; y: number; radius: number; within: readonly [number, number, number, number] } | null;
+  lastWord: OrderWord | null;
+  nextWord: OrderWord | null;
+  /** Where the hand is coming down. */
+  hand: { x: number; y: number; angle: number } | null;
+  /** Seconds the player is still inside the robe, and presses of Dash since it closed. */
+  worn: number;
+  tugs: number;
+  /** Spells the reel has swallowed, threads it owes, when they come loose and their warning. */
+  eaten: number;
+  owed: number;
+  backTimer: number;
+  backId: number;
 }
+
+/** What the Hollow Sovereign can say. */
+export type OrderWord = 'stay' | 'come' | 'go';
 
 /** The page as wide as the room that the Archivist turns over it, and back (sim/library.ts). */
 export interface PageTurn {
@@ -879,6 +896,14 @@ export interface SimEvents {
   reel: { x: number; y: number; radius: number; duration: number };
   /** The throne absorbed a reeled player projectile at (x, y). */
   reelAbsorb: { x: number; y: number };
+  /** After a reel: `count` threads will come loose of the throne in `seconds` s. */
+  reelBack: { x: number; y: number; count: number; seconds: number };
+  /** The Crown gave an order (`seconds` to obey), the room carried it out, or it was withdrawn. */
+  order: { actorId: number; state: 'given' | 'carried' | 'withdrawn'; word: OrderWord; x: number; y: number; radius: number; within: readonly [number, number, number, number]; seconds: number };
+  /** The robe closed on the player, a press of Dash pulled at it, and how they left: thrown out, by their own hand, or dropped. */
+  wear: { actorId: number; state: 'caught' | 'tug' | 'out' | 'freed' | 'dropped'; x: number; y: number };
+  /** The hand of cable comes down from (fromX, fromY), closes, or is withdrawn. */
+  grasp: { actorId: number; state: 'comes' | 'closes' | 'withdrawn'; x: number; y: number; angle: number; fromX: number; fromY: number; seconds: number };
   /** Phase 3: the hand of threads warned ring `ring` (`landed` false) or closed it. */
   handClose: { ring: number; x: number; y: number; landed: boolean };
   /** An actor was moved inside the closing ring before its walls rose. */

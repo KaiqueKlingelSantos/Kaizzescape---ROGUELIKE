@@ -30,12 +30,13 @@ export type AttackKind =
   | 'guard' | 'crescents' | 'bloodRain' | 'watches'
   | 'channel' | 'surge' | 'vigil'
   | 'ruled' | 'correction' | 'pageTurn'
-  | 'seam' | 'patch' | 'stitch';
+  | 'seam' | 'patch' | 'stitch'
+  | 'order' | 'fitting' | 'grasp';
 /** Attacks of a body at arm's length: a wall in between stops them, and none is begun through one (docs/specs/FAIR_COMBAT.md §2). */
 export const SHELTERED_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>(['swipe', 'slam', 'implode', 'explode']);
 /** Attacks that cross the room from their owner: begun outside the screen, they get a mark at its edge (FAIR_COMBAT.md §3). */
 export const TRAVELLING_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>([
-  'volley', 'lunge', 'dive', 'charge', 'beamSweep', 'vineSweep', 'prism', 'cut', 'radial', 'spiral', 'ringWave', 'bough', 'rootHunt', 'lanterns', 'bellThrow', 'resonance', 'hush', 'crescents', 'bloodRain', 'vigil', 'pageTurn',
+  'volley', 'lunge', 'dive', 'charge', 'beamSweep', 'vineSweep', 'prism', 'cut', 'radial', 'spiral', 'ringWave', 'bough', 'rootHunt', 'lanterns', 'bellThrow', 'resonance', 'hush', 'crescents', 'bloodRain', 'vigil', 'pageTurn', 'fitting', 'reel',
 ]);
 export type TokenType = 'melee' | 'ranged' | 'none';
 export type EnemyShape =
@@ -578,10 +579,14 @@ export const ENEMIES: EnemyDef[] = [
         projectile: { speed: 9, radius: 0.32, count: 5, spreadDeg: 44, life: 2.6, color: 0xb8ffc8 } },
       { id: 'atk.halo', kind: 'radial', minRange: 0, maxRange: 22, telegraph: 0.9, active: 0.1, recovery: 0.8, cooldown: 4.4, damage: 10, radius: 0, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3],
         projectile: { speed: 4.6, radius: 0.34, count: 16, spreadDeg: 360, life: 4.6, color: 0xb8ffc8 } },
-      // Phase 2: the throne reels the player's projectiles in for the active window (no damage).
-      { id: 'atk.reel', kind: 'reel', minRange: 0, maxRange: 30, telegraph: 1.0, active: 2.5, recovery: 0.5, cooldown: 8, damage: 0, radius: 7, arcDeg: 0, token: 'none', weight: 5, phases: [2, 3] },
-      // Phase 3: the hand of threads strikes where the player stands.
-      { id: 'atk.grasp', kind: 'rootSlam', minRange: 0, maxRange: 30, telegraph: 1.0, active: 0.12, recovery: 0.9, cooldown: 5, damage: 26, radius: 3.2, arcDeg: 0, token: 'none', weight: 3, repeats: 1, phases: [3], strikeElement: null },
+      // One word, and the room carries it out (sim/decrees.ts). It never warns for less than its telegraph, nor for less than the walk takes.
+      { id: 'atk.order', kind: 'order', minRange: 0, maxRange: 30, telegraph: 1.4, active: 0.15, recovery: 0.8, cooldown: 9, damage: 20, radius: 0, arcDeg: 0, token: 'none', weight: 6, phases: [1, 2] },
+      { id: 'atk.two_orders', kind: 'order', minRange: 0, maxRange: 30, telegraph: 1.4, active: 0.15, recovery: 0.35, finalRecovery: 1.0, chain: 2, cooldown: 11, damage: 20, radius: 0, arcDeg: 0, token: 'none', weight: 6, phases: [3] },
+      // Phase 2: the throne reels the player's projectiles in for the active window, then gives a thread back for each.
+      { id: 'atk.reel', kind: 'reel', minRange: 0, maxRange: 30, telegraph: 1.0, active: 2.5, recovery: 0.5, cooldown: 8, damage: 8, radius: 7, arcDeg: 0, token: 'none', weight: 4, phases: [2, 3],
+        projectile: { speed: 5, radius: 0.32, count: 14, spreadDeg: 360, life: 4, color: 0xb8ffc8 } },
+      // Phase 3: the hand comes down from the throne, wrist, palm and fingers.
+      { id: 'atk.grasp', kind: 'grasp', minRange: 0, maxRange: 30, telegraph: 1.1, active: 0.12, recovery: 0.9, cooldown: 5, damage: 26, radius: 6, arcDeg: 0, token: 'none', weight: 3, phases: [3] },
     ],
   },
   {
@@ -594,6 +599,8 @@ export const ENEMIES: EnemyDef[] = [
       // The sweep throws the Mantle open for its recovery: the Crown can be hit then.
       { id: 'atk.mantle_sweep', kind: 'swipe', minRange: 0, maxRange: 3.6, telegraph: 0.8, active: 0.15, recovery: 1.2, cooldown: 3.2, damage: 20, radius: 4, arcDeg: 140, token: 'none', weight: 3, phases: [1, 2, 3], exposesCore: true },
       { id: 'atk.threadfall', kind: 'slam', minRange: 0, maxRange: 3, telegraph: 0.9, active: 0.1, recovery: 0.9, cooldown: 4, damage: 18, radius: 3, arcDeg: 0, token: 'none', weight: 2, phases: [1, 2, 3] },
+      // It runs open and closes on whoever it meets, to see if they fit (sim/decrees.ts). Open afterwards either way.
+      { id: 'atk.fitting', kind: 'fitting', minRange: 2.5, maxRange: 12, telegraph: 1.0, active: 1, recovery: 1.5, cooldown: 9, damage: 8, radius: 10, arcDeg: 0, token: 'none', weight: 4, phases: [2, 3], exposesCore: true },
     ],
   },
   // ---------------------------------------------------------------- The Void rift (content step C7c)

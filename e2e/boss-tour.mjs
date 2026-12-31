@@ -4,7 +4,7 @@
  *
  *   node e2e/boss-tour.mjs --out <folder> --biome forgotten_forest [--boss enemy.warden] --shots 1:root_slam,3:thorn_ring
  *     [--dist dist] [--port N] [--every 8] [--frames 180] [--quality high] [--scale 1] [--away 6] [--walk]
- *     [--skip 60] [--clip x,y,w,h] [--zoom 1.6]
+ *     [--skip 60] [--clip x,y,w,h] [--zoom 1.6] [--word stay|come|go] [--hud]
  *
  * A shot is `phase:attack`; `phase:!phase` films the change into that phase, `3:!kill` the fall.
  */
@@ -41,7 +41,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 const stage = (fn, ...a) => page.evaluate(([f, args]) => window.__kzs.stage[f](...args), [fn, a]);
 await page.goto(`http://localhost:${PORT}/?debug=1&seed=${arg('seed', 8919)}&biome=biome.${arg('biome', 'forgotten_forest')}`, { waitUntil: 'load' });
 await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
-await page.addStyleTag({ content: '#ui, .hud, .toasts, .toast, .banner { display: none !important; }' });
+if (!process.argv.includes('--hud')) await page.addStyleTag({ content: '#ui, .hud, .toasts, .toast, .banner { display: none !important; }' });
 
 for (const shot of arg('shots', '1:root_slam').split(',')) {
   const [phase, attack] = shot.split(':');
@@ -55,6 +55,7 @@ for (const shot of arg('shots', '1:root_slam').split(',')) {
   await stage('boss', change ? Math.max(1, phase - 1) : Number(phase), SECRET ? 'secret' : 'boss');
   await stage('script', {});
   // The Archivist reads page by page: open the book at the one to film.
+  if (arg('word')) await page.evaluate((word) => { window.__kzs.world().heart.nextWord = word; }, arg('word'));
   const school = ['school_fire', 'school_ice', 'school_storm'].indexOf(attack);
   if (school >= 0) await stage('readFrom', school);
   // Only the chosen attack is ever ready; the hero stands `away` meters off. All in the page: one call a still.

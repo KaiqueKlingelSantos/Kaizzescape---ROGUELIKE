@@ -2,6 +2,15 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — The Hollow Sovereign gives orders and the room obeys (request J)
+
+- **The Crown never strikes.** It sits in the middle and says Stay, Come or Out, and thread rises from every part of the floor the word forbids (`src/sim/decrees.ts`). The time to obey is worked out for somebody walking. Two orders in a row in phase 3.
+- **The Mantle tries the player on** (three presses of Dash get out), the hand of cable has the shape of its hit area, and the reel gives back every spell it swallowed. The Mantle takes no damage for 1.5 s while it knits. Health is unchanged.
+- **The end:** a small wooden chair, the crown on it, and lamplight.
+- The robot learned the answers. Fights: 65 s (66 before); Vessa's no longer pass 400 s.
+- The "all but this circle" warning now starts to fill at once (Hemora's rain too).
+- Verified by: `sovereign`, `sovereign-stage`, the whole unit suite and the bench; films watched. Not verified: nobody played it or heard it. Spec, numbers and scores: `docs/enemy-boss-overhaul/SOBERANO.md`.
+
 ## 2026-12-31 — The proof (request O, stage O7)
 
 - Report with scores, risks and next priorities: `docs/quality-audit/RELATORIO.md`.

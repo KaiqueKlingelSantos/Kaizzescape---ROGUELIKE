@@ -447,12 +447,24 @@ export const BOSS_RULES = {
   sovereign: {
     /** The Mantle at 0 guard falls open for `openTime` s (inert, immune; the Crown is open with its core exposed), then re-knits. */
     openTime: 5,
+    /** Then it knits itself for this long (s): whole, and nothing hurts it. */
+    knit: 1.5,
+    /**
+     * An order: how far (m) the safe place of "Stay" and "Come" reaches, and the forbidden one of "Out" (which always leaves `edge` m
+     * of room around it). Whoever obeys has `react` s and then the walk at `pace` of their speed, `spare` m past the line; no order
+     * takes longer than `longest` s. The Crown goes to its seat at `seat` m/s.
+     */
+    order: { stay: 2.6, come: 3, go: 6.5, edge: 1.6, react: 0.6, pace: 0.87, spare: 0.4, longest: 3.2, seat: 12 },
+    /** The robe's fitting: runs at `speed` m/s, holds for `hold` s, hurts as it closes and as it opens; `tugs` presses of Dash get out before that. */
+    fitting: { speed: 16, hold: 1.2, close: 8, open: 12, tugs: 3, throwTo: 2.6, grace: 0.6 },
+    /** The hand: palm radius (m), and each finger's length, width (m) and angle from the way it points (degrees). */
+    hand: { palm: 1.4, length: 4.6, width: 0.9, fingers: [-84, -36, -12, 12, 36] },
     /**
      * Phase 2 throne (hangs `height` m over the arena center, blocks nothing). Reel: player projectiles within
      * `reelRadius` m turn toward it at `reelTurn` per second (speed kept, capped at `reelMaxSpeed` m/s) and are absorbed
      * within `absorbRadius` m.
      */
-    throne: { height: 2.6, reelRadius: 7, reelTurn: 5, reelMaxSpeed: 16, absorbRadius: 1.0 },
+    throne: { height: 2.6, /** Drawn that much lower (m) while an order lasts. */ sits: 1.75, reelRadius: 7, reelTurn: 5, reelMaxSpeed: 16, absorbRadius: 1.0, /** Threads given back: one a spell swallowed, up to `backMost`, `backWarn` s after the reel. */ backMost: 14, backWarn: 0.9 },
     /** Phase 3 hand: the outermost open ring closes `first` s into the phase, then every `interval` s, warned `warn` s; at most `max` rings. */
     close: { first: 1, interval: 6, warn: 1.5, max: 5 },
   },

@@ -256,6 +256,44 @@ export const BOSS_VOICES: Readonly<Record<string, BossVoice>> = {
       v.tone(440, 2.6, { wave: 'triangle', gain: 0.028, delay: 1.6, attack: 0.9 });
     },
   },
+  // A chair, cable under strain and heavy cloth: everything a king has but the king.
+  'enemy.sovereign': {
+    warn: {
+      volley: (v, s) => { creak(v, 98, 110, s, 0.04); strain(v, s, 262, 1.12, 0.035); },
+      radial: (v, s) => { for (let i = 0; i < 6; i++) v.hiss(0.05, { gain: 0.06, type: 'bandpass', freq: 500 + i * 70, q: 5, delay: (s * (i / 6)) ** 1.1 }); strain(v, s, 196, 1.33, 0.035); },
+      // It sits down.
+      order: (v, s) => { creak(v, 74, 62, Math.min(0.6, s * 0.5), 0.11, 3); v.tone(55, s, { gain: 0.09, attack: 0.05 }); },
+      reel: (v, s) => creak(v, 82, 123, s, 0.07, 2),
+      grasp: (v, s) => { strain(v, s, 98, 0.62, 0.06); strain(v, s, 147, 0.62, 0.04, 0.05); creak(v, 65, 49, s, 0.08, 4); },
+    },
+    phase(v, phase) {
+      creak(v, 55, phase === 2 ? 41 : 82, 1.4, 0.14, 5);
+      for (const f of phase === 2 ? [98, 147] : [87, 131, 185]) v.tone(f, 1.9, { wave: 'triangle', gain: 0.05, attack: 0.25 });
+    },
+    fall(v) {
+      // The cables let go one after another; a small chair is set down; somebody lights a lamp.
+      for (let i = 0; i < 7; i++) v.tone(330 / 2 ** (i / 5), 0.18, { wave: 'triangle', gain: 0.05, endFreq: 90, delay: i * 0.16, attack: 0.002 });
+      v.tone(150, 0.12, { gain: 0.14, endFreq: 95, delay: 1.65, attack: 0.002 });
+      v.tone(170, 0.1, { gain: 0.09, endFreq: 110, delay: 1.78, attack: 0.002 });
+      v.hiss(1.6, { gain: 0.035, type: 'lowpass', freq: 400, endFreq: 700, delay: 2.1, attack: 0.6 });
+      for (const [i, f] of [196, 247, 294].entries()) v.tone(f, 3.0, { gain: 0.04, delay: 2.1 + i * 0.12, attack: 0.7 });
+    },
+  },
+  'enemy.sovereign_mantle': {
+    warn: {
+      swipe: (v, s) => { silk(v, s, 0.16); creak(v, 73, 98, s, 0.05); },
+      slam: (v, s) => { silk(v, s, 0.13); strain(v, s, 131, 1.5, 0.03); },
+      // Held open, for you.
+      fitting: (v, s) => { v.hiss(s, { gain: 0.16, type: 'lowpass', freq: 260, endFreq: 1300, attack: s * 0.7 }); for (let i = 0; i < 6; i++) v.hiss(0.03, { gain: 0.08, type: 'bandpass', freq: 1500 - i * 110, q: 6, delay: (s * i) / 7 }); },
+    },
+    phase(v, phase) { silk(v, 0.9, 0.18); creak(v, phase === 2 ? 65 : 55, 49, 0.9, 0.07, 2); },
+    fall(v) {
+      // Heavy cloth coming down in a heap, and its iron eyelets on the floor.
+      v.hiss(1.2, { gain: 0.16, type: 'lowpass', freq: 900, endFreq: 140, attack: 0.03 });
+      silk(v, 0.7, 0.1);
+      for (let i = 0; i < 4; i++) v.tone(1240 - i * 130, 0.09, { gain: 0.025, delay: 0.45 + i * 0.09, attack: 0.002 });
+    },
+  },
   'enemy.hemora': {
     warn: {
       lunge: (v, s) => { drawn(v, s, 0.12); v.tone(740, s, { gain: 0.03, endFreq: 1110, attack: s * 0.8 }); },
