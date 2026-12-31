@@ -31,7 +31,7 @@ Ordem por certeza e valor. Os blocos 2A e 2B são consertos pequenos, sem mudan�
 Tudo no nível final num mundo só, para servir de régua.
 
 1. Exploração nova da Floresta ligada, depois do seu teste (EXP-1).
-2. Câmera e centro das salas (ART-1, ART-2), aprovados lado a lado.
+2. ~~Câmera e centro das salas (ART-1, ART-2)~~ implementados, aguardando você aprovar.
 3. Tema musical, ambiente e eventos mudos da Floresta e do Lar (AUD-1, 3, 4), com sessão de escuta (AUD-2).
 4. Falas de Thornveil, Garrow, Sel e heróis; os dois personagens refeitos (NAR-2, ART-4); telas do Lar (UX-10).
 5. ~~Traços de elite e primeiras relíquias que mudam ações (ENM-3, BLD-1)~~ implementados, aguardando você jogar.

@@ -14,6 +14,9 @@ export type ArenaFloor = { radius: number; tones?: readonly [number, number]; in
   | { figure: 'heartwood' | 'graves' | 'rose' | 'astrolabe' | 'whirl' }
 );
 
+/** The figure in a fight room's floor (docs/visual-overhaul/BIOME_REDESIGN.md §12), in the stone and light of `dais`. */
+export type HeartFigure = 'wreath' | 'knell' | 'muster' | 'moons' | 'shards';
+
 export interface SurfaceLook {
   /** Loose ground: two tones it drifts between, and what grows on it. */
   earth: readonly [number, number];
@@ -26,6 +29,8 @@ export interface SurfaceLook {
   seam?: { color: number; strength: number };
   /** The great figure set into the boss room's floor (render/arenaFloors.ts). */
   dais?: ArenaFloor;
+  /** The figure at the heart of each fight room (render/heartFloors.ts); needs `dais`. */
+  heart?: HeartFigure;
   /** There is no ground beyond the rooms: a slow sky of clouds and stars lies there instead, unlit and without shadows. */
   abyss?: { deep: number; cloud: number; flare: number; star: number };
   /** Share of stray slabs away from any path (0–1). */
@@ -65,6 +70,7 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     air: 0x18292a,
     shaft: { color: 0xffe2b0, opacity: 0.11 },
     dais: { figure: 'heartwood', radius: 9.8, tones: [0x48483a, 0x7b7862], inlay: { color: 0xa6e86a, strength: 0.42 } },
+    heart: 'wreath',
   },
   // A paved crypt under a skin of bone dust. Candle light is violet and stays low; Black Water draws its own surface.
   'biome.abyssal_catacombs': {
@@ -81,6 +87,7 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     air: 0x2a2334,
     shaft: { color: 0xc9b4ff, opacity: 0.08 },
     dais: { figure: 'graves', radius: 9.4, tones: [0x5a5048, 0x9c9078], inlay: { color: 0xa07cff, strength: 0.45 } },
+    heart: 'knell',
   },
   // A swept parade ground: dressed granite almost everywhere. Ward-fire is blue; torches and blood give the warm light.
   'biome.crimson_citadel': {
@@ -98,6 +105,7 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     air: 0x2e2731,
     shaft: { color: 0xffc8a8, opacity: 0.08 },
     dais: { figure: 'rose', radius: 9.8, tones: [0x54444a, 0xa09896], inlay: { color: 0xb8a27e, strength: 0.32 } },
+    heart: 'muster',
   },
   // An academy hall: inlaid marble almost everywhere. Crystals give the cool light, reading lamps the warm one.
   'biome.arcane_ruins': {
@@ -115,6 +123,7 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     air: 0x262b42,
     shaft: { color: 0xdfe4ff, opacity: 0.09 },
     dais: { figure: 'astrolabe', radius: 9.6, tones: [0x40465c, 0x908e90], inlay: { color: 0x9fb4ff, strength: 0.45 } },
+    heart: 'moons',
   },
   // One great slab, shattered over a light. The cool light is violet; the warm one belongs to lamps that came with their rooms.
   'biome.void_dimension': {
@@ -134,6 +143,7 @@ export const SURFACE_LOOK: Record<string, SurfaceLook> = {
     air: 0x2b2248,
     shaft: { color: 0xc4a4ff, opacity: 0.09 },
     dais: { figure: 'whirl', radius: 9.8, tones: [0x5e5a80, 0x9a96b8], inlay: { color: 0x9a5cff, strength: 0.34 } },
+    heart: 'shards',
   },
   // A floor woven of iron and dark timber, without a light of its own: green falls on it from live threads, amber from the lamps.
   'biome.prison_heart': {

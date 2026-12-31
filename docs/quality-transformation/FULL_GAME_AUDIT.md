@@ -531,6 +531,9 @@ O que preservar: cada mundo tem material, luz, muros e pontos de interesse próp
 - **Impacto no jogador:** Sala de passagem, não lugar.
 - **Solução recomendada:** Peças centrais por bioma, desenhadas junto com as formas de EXP-2.
 - **Critério de aceitação:** Cada sala de luta tem foco reconhecível em miniatura; colisão e avisos intactos.
+- **Situação:** implementado, aguardando você ver. Cada mundo tem uma figura própria no piso das salas de luta: folhas na Floresta, sino nas Catacumbas, escudo na Cidadela, sol e fases da lua nas Ruínas, prato partido no Vazio. A da elite é acesa. É só desenho no piso: nenhuma colisão, nenhum desenho a mais, mesmos mapas (regras em `docs/visual-overhaul/BIOME_REDESIGN.md` §12). Em placa de vídeo real, não medido.
+
+![O centro das salas de luta nos cinco mundos](img/art2-centro-das-salas.jpg)
 
 ### ART-3 · MÉDIO · Mundos de uma cor só
 

@@ -1,4 +1,5 @@
-import type { ArenaFloor } from '../data/surfaces';
+import type { ArenaFloor, HeartFigure } from '../data/surfaces';
+import { heartFloorCode } from './heartFloors';
 
 /**
  * The great figure set into a boss room's floor (docs/visual-overhaul/BIOME_REDESIGN.md §11), as shader code. Every
@@ -216,6 +217,7 @@ ${slabs(d.radius, `  if ( d < 0.95 ) return kzsStone( a, 0.95, 0.5, 0.95 - d, kz
 `)}`,
 };
 
-export function arenaFloorCode(d: ArenaFloor): string {
-  return `${PARS}${(FIGURES[d.figure] as (d: ArenaFloor) => string)(d)}`;
+/** With a `heart`, the world's own paving is `kzsBaseAt` and the fight rooms' figures come between it and the arena's. */
+export function arenaFloorCode(d: ArenaFloor, heart?: HeartFigure): string {
+  return `${PARS}${heart ? heartFloorCode(heart) : ''}${(FIGURES[d.figure] as (d: ArenaFloor) => string)(d)}`;
 }

@@ -3,6 +3,7 @@ import type { Floor } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
 import type { CompositionPlan } from './composition';
 import { landmarkPoint, type Landmark } from './landmarks';
+import type { RoomHeart } from './roomHearts';
 
 /**
  * The ground map of a floor: a small texture over the whole map that the surface shader reads once per pixel.
@@ -18,7 +19,7 @@ const CONTACT_REACH = 1.15;
 
 const isWall = (t: number) => t === Tile.Wall || t === Tile.SecretWall;
 
-export function bakeGroundMap(floor: Floor, plan: CompositionPlan, look: SurfaceLook, lights: readonly GroundLight[], landmarks: readonly Landmark[]): GroundMap {
+export function bakeGroundMap(floor: Floor, plan: CompositionPlan, look: SurfaceLook, lights: readonly GroundLight[], landmarks: readonly Landmark[], hearts: readonly RoomHeart[] = []): GroundMap {
   const { map } = floor;
   const T = TEXELS_PER_TILE;
   const width = map.width * T;
@@ -55,6 +56,8 @@ export function bakeGroundMap(floor: Floor, plan: CompositionPlan, look: Surface
     const p = landmarkPoint(m, 0, 0.8);
     disc(p.x, p.y, m.spec.halfWidth * m.s + 0.8, (i, k) => { paving[i] = Math.max(paving[i], 0.95 * (1 - k * k)); });
   }
+  // The figure at the heart of a fight room is whole nearly to its rim; the ground takes back the rest.
+  for (const h of hearts) disc(h.x, h.y, h.radius + 0.6, (i, k) => { paving[i] = Math.max(paving[i], 0.97 * (1 - k ** 8)); });
   for (const l of lights) disc(l.x, l.y, l.radius, (i, k) => { (l.warm ? warm : cool)[i] += l.strength * (1 - k * k) ** 2; });
 
   // Openness, tile by tile: only the walls within reach of a tile can shade it, and most tiles have none or are one.

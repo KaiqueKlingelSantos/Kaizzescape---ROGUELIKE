@@ -2,6 +2,13 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — A heart for every fight room (ART-2)
+
+- Each of the five worlds has a figure of its own in the floor of its fight and elite rooms (`SurfaceLook.heart`, `src/render/heartFloors.ts`), placed by `planHearts` near the middle on ground free of walls, chasms, water and hazards. An elite's is lit. Spec: `docs/visual-overhaul/BIOME_REDESIGN.md` §12.
+- Paint in the ground shader only: same seeds, same layout, same collision, no draw call.
+- Verified by: unit suite 2 644 passed, 24 skipped; bench 18/18; build; draw budgets on Low and Medium; keyboard 22/22. Looked at in all five worlds, and with telegraphs over the figures in four (not the Void). Frame time in software rendering, Medium, same room: +4 to 7 %. No real GPU measured, nobody played it.
+- The whole browser battery (27 steps, 25 minutes of autopilot included) passed on the commit before this one (`f681147`).
+
 ## 2026-12-31 — Reward cards that answer to the Loom (UX-5)
 
 - `joinLoom` (`src/magic/insight.ts`) finds how an offered sigil would weave a synergy: on an empty peg, by making room before another sigil, or in another's place. Every answer is compiled for real; it never costs a delivery or a synergy.

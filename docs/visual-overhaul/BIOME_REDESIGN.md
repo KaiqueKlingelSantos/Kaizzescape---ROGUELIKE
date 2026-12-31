@@ -259,3 +259,22 @@ Until now five of the six boss rooms had the paving of any other room, so the la
 - Nothing in it looks like a hole. The Unraveler's chasm must stay the only one.
 
 **Acceptance.** Every biome with a boss has a figure, no two the same; a floor without one pays nothing for it; the center is the one the simulation uses; the rules above hold in tests; each arena is looked at empty and in a fight, in color and in gray.
+
+## 12. The heart of a fight room (ART-2)
+
+A fight room's focal piece leans on a wall and its middle was plain paving, so it read as a place to pass through. Each fight and elite room now has a figure set into its floor, smaller than the warden's and in the same stone.
+
+| World | Figure (`SurfaceLook.heart`) | What it says |
+|---|---|---|
+| Forest | `wreath`: seven stone leaves around a hub, earth and moss between them | The shrine-city's sign, half taken back |
+| Catacombs | `knell`: a bell in pale stone inside a band of writing | Every chamber answers to the bell |
+| Citadel | `muster`: a quartered shield in a ring of cut stone | Where the watch falls in |
+| Ruins | `moons`: a sun of sixteen rays, the eight phases of the moon around it | A lesson, drawn on the floor of its classroom |
+| Void | `shards`: three rings of a plate, broken and slid apart, pieces missing | Something whole was here |
+
+**Rules.** Those of §11 hold: paint only (no collider, draw call or triangle), the seed and the layout do not change, its light stays under half of a telegraph's, no lit full circle over 1.5 m in radius, nothing looks like a hole. Besides:
+- It lies wholly on ground that can be walked or built on, never over a wall, chasm, water or hazard, within 3 m of the room's middle; furniture may stand on it. Outer radius 2.3 to 4.2 m, always less than half of the warden's plus a meter, so the last floor stays the largest.
+- An elite's figure is lit; an ordinary fight's has a third of that light.
+- A bell or a shield stands upright on the screen.
+
+**Acceptance.** At least 95 % of fight rooms have one; the five are different; collision and layout are identical; each is looked at in play and can be told apart in a thumbnail.

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { SurfaceLook } from '../data/surfaces';
 import { arenaFloorCode } from './arenaFloors';
 import type { GroundMap } from './groundMap';
+import { MAX_HEARTS, type RoomHeart } from './roomHearts';
 
 /**
  * The environment surface shader (docs/visual-overhaul/ART_DIRECTION_2.md §3, RENDER_BUDGET.md §3): turns flat pieces
@@ -21,8 +22,12 @@ export interface SurfaceShared {
   kzsPulse: { value: number };
   /** Middle of the figure in the boss room's floor (SurfaceLook.dais); only in a biome that has one. */
   kzsDais?: { value: THREE.Vector2 };
+  /** Middle, radius and light of the figure in each fight room (SurfaceLook.heart); only in a biome that has one. */
+  kzsHearts?: { value: THREE.Vector4[] };
 }
 
+/** Light of the figure in an ordinary fight room; an elite's has 1. */
+const HEART_REST = 0.33;
 /** Meters one repeat of the grain texture covers. */
 const GRAIN_SPAN = 8;
 const GRAIN_SIZE = 512;
@@ -88,7 +93,13 @@ function grainTexture(): THREE.DataTexture {
   return grain;
 }
 
-export function surfaceShared(map: GroundMap, tilesW: number, tilesH: number, look: SurfaceLook, dais?: { x: number; y: number }): SurfaceShared {
+/** The shader's list has one length; what is not used lies far away. */
+const heartList = (hearts: readonly RoomHeart[]): THREE.Vector4[] => Array.from({ length: MAX_HEARTS }, (_, i) => {
+  const h = hearts[i];
+  return h ? new THREE.Vector4(h.x, h.y, h.radius, h.lit ? 1 : HEART_REST) : new THREE.Vector4(-1e3, -1e3, 0, 0);
+});
+
+export function surfaceShared(map: GroundMap, tilesW: number, tilesH: number, look: SurfaceLook, dais?: { x: number; y: number }, hearts: readonly RoomHeart[] = []): SurfaceShared {
   const ground = new THREE.DataTexture(map.data, map.width, map.height, THREE.RGBAFormat);
   ground.magFilter = ground.minFilter = THREE.LinearFilter;
   ground.needsUpdate = true;
@@ -101,6 +112,7 @@ export function surfaceShared(map: GroundMap, tilesW: number, tilesH: number, lo
     kzsAir: { value: new THREE.Color(look.air) },
     kzsPulse: { value: 1 },
     ...(look.dais ? { kzsDais: { value: new THREE.Vector2(dais?.x ?? -1e3, dais?.y ?? -1e3) } } : {}),
+    ...(look.heart ? { kzsHearts: { value: heartList(hearts) } } : {}),
   };
 }
 
@@ -173,7 +185,7 @@ const SLAB_OF = {
 /** The ground's paving function, with the boss arena's figure laid over it where the biome has one. */
 const paving = (look: SurfaceLook): string => {
   const field = SLAB_OF[look.laid ?? 'field'];
-  return look.dais ? `${field.replace('kzsSlabAt', 'kzsFieldAt')}\n${arenaFloorCode(look.dais)}` : field;
+  return look.dais ? `${field.replace('kzsSlabAt', look.heart ? 'kzsBaseAt' : 'kzsFieldAt')}\n${arenaFloorCode(look.dais, look.heart)}` : field;
 };
 
 /** Earth, growth and broken paving. The vertex color stays white on plain floor and carries the tint of a hazard tile. */
@@ -181,6 +193,7 @@ const groundColor = (look: SurfaceLook) => /* glsl */ `
 vec2 kUv = vKzsW.xz * ${(1 / GRAIN_SPAN).toFixed(5)};
 vec4 kA = texture2D( kzsGrain, kUv );
 vec4 kB = texture2D( kzsGrain, kUv * 0.29 + 0.37 );
+${look.heart ? 'kzsFindHeart( vKzsW.xz );' : ''}
 kA.rg = kzsSlabAt( kA, vKzsW.xz );
 vec4 kG = texture2D( kzsGround, vKzsW.xz / kzsMapSize );
 float kCover = smoothstep( -0.05, 0.05, kG.b + ( kB.a - 0.5 ) * 0.7 - kA.r * 0.94 - 0.03 );
@@ -200,7 +213,7 @@ diffuseColor.rgb *= mix( ${look.contact.toFixed(3)}, 1.0, kG.a );
 vec3 kLight = kzsCool * kG.r + kzsWarm * kG.g;
 vec3 kOwn = ${vec(look.hazardVein.color)} * ( kHazard * ${look.hazardVein.strength.toFixed(3)} * smoothstep( 0.2, 0.02, kA.g ) * smoothstep( 0.3, 0.65, kB.b ) );
 ${look.seam ? `kOwn += ${vec(look.seam.color)} * ( ${look.seam.strength.toFixed(3)} * ( 1.0 - kHazard ) * kCover * smoothstep( 0.17, 0.03, kA.g ) * smoothstep( 0.46, 0.66, kB.a * 0.75 + kG.r * 0.3 ) );` : ''}
-${look.dais ? `kOwn += ${vec(look.dais.inlay.color)} * ( ${look.dais.inlay.strength.toFixed(3)} * ( 1.0 - kHazard ) * kzsInlay( vKzsW.xz ) * ( 0.55 + 0.9 * kA.b ) );` : ''}`;
+${look.dais ? `kOwn += ${vec(look.dais.inlay.color)} * ( ${look.dais.inlay.strength.toFixed(3)} * ( 1.0 - kHazard ) * ${look.heart ? 'max( kzsInlay( vKzsW.xz ), kzsHeartLight( vKzsW.xz ) )' : 'kzsInlay( vKzsW.xz )'} * ( 0.55 + 0.9 * kA.b ) );` : ''}`;
 
 /** Grain and localized light on painted pieces. Light reaches a wall from the ground in front of it and fades upward. */
 const SOLID_COLOR = /* glsl */ `

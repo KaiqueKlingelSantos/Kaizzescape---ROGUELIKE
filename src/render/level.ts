@@ -34,6 +34,7 @@ import { landmarkPoint, planLandmarks, underLandmark, type Landmark } from './la
 import { buildShafts } from './lightShafts';
 import { applyDrift, hazardPool, skyBelow, type Pool } from './blackWater';
 import { brambleMaterial } from './bramble';
+import { planHearts } from './roomHearts';
 import { applyAbyss, applySurface, surfaceShared, type SurfaceShared } from './surfaceShader';
 
 /** Sculpted ring pieces are bigger, so only this share of the ring's cells carry one; and their height at scale 1 (m). */
@@ -367,7 +368,8 @@ export class LevelView {
     const boss = this.floor.rooms[this.floor.bossRoom];
     // Where the simulation puts a boss room's middle (sim/arena.ts): the center of its center tile.
     const middle = boss && { x: boss.cx + 0.5, y: boss.cy + 0.5 };
-    const shared = surfaceShared(bakeGroundMap(this.floor, this.plan, look, lights, this.landmarks), this.map.width, this.map.height, look, middle);
+    const hearts = look.heart ? planHearts(this.floor) : [];
+    const shared = surfaceShared(bakeGroundMap(this.floor, this.plan, look, lights, this.landmarks, hearts), this.map.width, this.map.height, look, middle, hearts);
     const solid = applySurface(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), shared, look, 'solid');
     return { kit, look, shared, solid, fine: quality !== 'low' };
   }
