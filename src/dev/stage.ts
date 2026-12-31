@@ -162,11 +162,11 @@ export class Stage {
     this.frozen = on;
   }
 
-  /** Runs n fixed steps synchronously (simulation + presentation), then stays frozen if it was. */
-  step(n = 1): void {
+  /** Runs n fixed steps synchronously (simulation + presentation), then stays frozen if it was. `fallen`: goes on after the hero's death, as the game does until the defeat screen. */
+  step(n = 1, fallen = false): void {
     const w = this.world();
     for (let i = 0; i < n; i++) {
-      if (w.gameOver && !w.player.alive) break;
+      if (w.gameOver && !w.player.alive && !fallen) break;
       this.beforeStep(w);
       this.host.stepOnce(this.buildInput(w));
     }
@@ -334,6 +334,12 @@ export class Stage {
   wound(id: number, share: number): void {
     const w = this.world(), a = w.actorById(id);
     if (a) applyDamage(w, a, makePacket({ amount: a.maxHp * share, sourceTeam: w.player.team, sourceX: w.player.x, sourceY: w.player.y, flags: DMG_NO_CRIT }));
+  }
+
+  /** A blow on the hero from the side (dx, dy), worth a share of the hero's health. Immortality must be off. */
+  hurt(share: number, dx: number, dy: number): void {
+    const w = this.world(), p = w.player;
+    applyDamage(w, p, makePacket({ amount: p.maxHp * share, sourceTeam: TEAM_ENEMY, sourceX: p.x + dx, sourceY: p.y + dy, flags: DMG_NO_CRIT }));
   }
 
   /** A foe beside a pillar with the hero in the open next to it, so its next blow is cut by the pillar (FAIR_COMBAT.md §2). */

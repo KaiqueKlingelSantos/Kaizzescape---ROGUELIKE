@@ -1,6 +1,6 @@
 # Polimento do movimento
 
-**Estado:** implementado em 2026-12-26, etapa 7 do pedido. Falta a bateria de testes da etapa 8.
+**Estado:** implementado em 2026-12-26, etapa 7 do pedido. A bateria da etapa 8 está em `QA.md`.
 
 ## 1. Movimento entre os passos (CMB-5)
 

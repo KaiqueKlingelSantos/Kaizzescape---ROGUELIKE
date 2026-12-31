@@ -131,6 +131,16 @@ describe('Damage pipeline', () => {
     expect(w.gameOver).toBe(true);
     expect(ev.playerDeath).toEqual([{ revived: true }, { revived: false }]);
   });
+
+  it('the flash of the blow that fells the hero goes out during the fall (KZS-108)', () => {
+    const w = makeWorld();
+    applyDamage(w, w.player, makePacket({ amount: 1e6, sourceTeam: TEAM_ENEMY, sourceX: w.player.x + 1, sourceY: w.player.y }));
+    expect(w.gameOver).toBe(true);
+    expect(w.player.flash).toBeGreaterThan(0);
+    step(w, 120);
+    expect(w.player.flash).toBeLessThanOrEqual(0);
+    expect(w.player.invuln).toBeLessThanOrEqual(0);
+  });
 });
 
 describe('Enemy fairness rules', () => {

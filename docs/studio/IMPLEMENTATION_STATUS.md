@@ -63,4 +63,5 @@ As of 2026-12-31. Status words are defined in `QUALITY_GATES.md` §1.
 | J | Common enemies: body and voice for 27, new rules for 13 | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/enemy-boss-overhaul/INIMIGOS_COMUNS.md`; `tests/creature-poses.test.ts`, `tests/creature-tactics.test.ts`; nobody played or heard it |
 | J | Final check of the ten encounters, with scores | PARCIAL | `docs/enemy-boss-overhaul/PLAYTEST_REPORT.md`; the machine's part is done, the playing and listening part needs a person |
 | H | The sign of a blow on a boss; the glyph's fuse | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/combat-overhaul/COMBAT_ART_DIRECTION.md`; `tests/struck.test.ts`; six bosses filmed, nobody played it |
+| I | Final check of the movement, 16 cases | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/character-movement/QA.md`; KZS-108 fixed; nobody played it |
 | H | Deaths by element | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/combat-overhaul/COMBAT_ART_DIRECTION.md`; `tests/undoing.test.ts`; filmed, nobody played it |

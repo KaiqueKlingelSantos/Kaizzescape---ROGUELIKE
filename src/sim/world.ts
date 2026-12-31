@@ -14,7 +14,7 @@ import type { TileMap } from '../world/tilemap';
 import { updateDeliveries } from './deliveries';
 import { cancelTelegraphs, interruptMend, updateEnemies, releaseToken } from './enemyAI';
 import { FlowField } from './flowField';
-import { createPlayerState, updatePlayer, type PlayerState } from './player';
+import { createPlayerState, settlePlayer, updatePlayer, type PlayerState } from './player';
 import { updateProjectiles } from './projectiles';
 import { createProps, updateProps, type Prop } from './props';
 import { GearRules } from './gear';
@@ -540,7 +540,7 @@ export class World {
     if (this.player.alive) {
       this.gear.update(dt);
       updatePlayer(this, input, dt);
-    }
+    } else settlePlayer(this.player, dt);
     updateTraits(this, dt);
     updateWeave(this, dt);
     updateEnemies(this, dt);

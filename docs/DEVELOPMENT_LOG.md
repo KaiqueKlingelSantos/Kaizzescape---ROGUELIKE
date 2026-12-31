@@ -2,11 +2,19 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Final check of the movement (request I, stage 8)
+
+- Six heroes filmed in twelve or more movements each, 22 common enemies, every boss, and ten enemies at once. Report: `docs/character-movement/QA.md`.
+- **KZS-108 fixed:** the hero fell washed out in white. The flash of the fatal blow never ran down.
+- The new hero models did not spoil the steps: resting feet slide as in the earlier reports (within 0.05 m/s).
+- `e2e/move-tour.mjs` gained the scenes `hurt`, `hurtRun`, `fall` and `crowd`, and waits for the authored hero.
+- Verified by: unit suite 2 615 passed, 23 skipped; bench 18/18; build; keyboard run in the browser; films watched. Nobody played it; five common enemies were not filmed alone.
+
 ## 2026-12-31 — A blow shows on a boss where it falls (request H, stages 5 and 6)
 
 - A boss's weave opens in veins of the element's color where it was struck, holds while blows keep coming, and closes. The flash over its body is gone: it put the core out at every hit (KZS-107).
 - An enemy glyph speeds up while its fuse burns, instead of jumping to another angle.
-- The combat visual audit has no open finding of its own left; what remains is people playing.
+- The findings the audit gave to stages 5 and 6 are closed. Whether the game shows its recharge between casts well enough (CA-3) was not looked at again.
 - Verified by: unit suite 2 614 passed, 23 skipped; bench 18/18; build; draw budget low and medium; creature programs; films of six bosses watched. Not filmed: the glyph, the Twins, the Echo.
 
 ## 2026-12-31 — Final check of the fights, and deaths by element (request J stage 8, request H stage 5)

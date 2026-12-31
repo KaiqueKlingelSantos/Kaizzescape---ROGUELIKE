@@ -42,6 +42,12 @@ const SCENES = {
   standcast: { run: [[2, { aimDx: 5, aimDy: 0 }], [34, { aimDx: 5, aimDy: 0, castHeld: true }]] },
   spin: { run: [[4, { aimDx: 5, aimDy: 0 }], [44, { aimDx: -5, aimDy: 1 }]], every: 4 },
   dash: { skip: 20, run: [[4, { ...E, aimDx: 5, aimDy: 0 }], [1, { ...E, aimDx: 5, aimDy: 0, dashPressed: true }], [31, { ...E, aimDx: 5, aimDy: 0 }]] },
+  // Struck from the front while standing, from behind while running, and struck down.
+  hurt: { run: [[36, { aimDx: 5, aimDy: 0 }]], at: { 6: ['hurt', 0.2, 2, 0] } },
+  hurtRun: { skip: 20, run: [[36, { ...E, aimDx: 5, aimDy: 0 }]], at: { 6: ['hurt', 0.2, -2, 0] } },
+  fall: { run: [[90, { aimDx: 5, aimDy: 0 }]], every: 6, at: { 6: ['hurt', 9, 2, 0] } },
+  // Many at once: they walk in from both sides, strike, and get in each other's way.
+  crowd: { crowd: ['thornling', 'thornling', 'thornling', 'duskstalker', 'duskstalker', 'barkhide', 'sporecaster', 'shaman', 'gloomwing', 'bramblebomb'], run: [[240, {}]], every: 20, zoom: 1.5 },
   // Foes walking to the hero, from the side so their steps show.
   thornling: { foe: 'enemy.thornling', run: [[48, {}]], every: 4 },
   barkhide: { foe: 'enemy.barkhide', run: [[72, {}]], every: 6 },
@@ -115,10 +121,12 @@ const report = {};
 for (const id of ONLY) {
   const s = SCENES[id];
   await visit(s.biome ?? 'forgotten_forest', s.echo);
+  // Not the simple stand-in that plays while the file loads.
+  if (await stage('heroReady', `char.${HERO}`) !== 'authored') errors.push(`${id}: ${HERO} is the stand-in`);
   await stage('start', `char.${HERO}`);
   await stage('freeze', true);
   await stage('quality', 'low');
-  await stage('setGod', true);
+  await stage('setGod', !Object.values(s.at ?? {}).some((a) => a[0] === 'hurt'));
   await stage('zoom', s.zoom ?? ZOOM);
   const foe = s.foe || s.boss;
   const from = s.from ?? [s.skip ? -3.4 : -1.6, 0];
@@ -126,6 +134,7 @@ for (const id of ONLY) {
   else if (s.pair) { await stage('shift', 3, 0); await stage('spawn', s.pair[0], -4.5, -1.8); await stage('spawn', s.pair[1], -4.5, 1.8); await stage('step', 70); }
   else if (s.boss) await stage('boss', s.boss);
   if (s.foe) { await stage('shift', 3, 0); await stage('spawn', s.foe, -6.5, 0); await stage('step', s.skip ?? 70); }
+  if (s.crowd) for (const [i, who] of s.crowd.entries()) await stage('spawn', `enemy.${who}`, i % 2 ? 5 : -5, (i >> 1) * 1.4 - 2.8);
   if (!foe) {
   await stage('script', { aimDx: s.run[0][1].aimDx, aimDy: s.run[0][1].aimDy });
   await stage('shift', ...from);
@@ -153,7 +162,8 @@ for (const id of ONLY) {
         left = every;
       }
       left--;
-      if (s.at?.[f]) await page.evaluate((what) => {
+      if (Array.isArray(s.at?.[f])) await stage(...s.at[f]);
+      else if (s.at?.[f]) await page.evaluate((what) => {
         const w = window.__kzs.world(), boss = w.actors.find((a) => a.alive && a.def?.archetype === 'boss');
         if (what === 'slay') {
           const foe = w.actors.find((a) => a.alive && a.def);
@@ -163,12 +173,20 @@ for (const id of ONLY) {
         }
         if (what === 'phase') { boss.hp = boss.maxHp * 0.66; w.rooms.beginBossPhase(boss); } else w.killActor(boss);
       }, s.at[f]);
-      await stage('step', 1);
+      await stage('step', 1, true);
       if (!foe) feet.push(await page.evaluate(() => { const p = window.__kzs.world().player; return { x: p.x, y: p.y, facing: p.facing, bones: window.__kzs.stage.body() }; }));
     }
   }
   report[id] = feet;
-  console.log(`${id}: ${still} stills`);
+  // How fast a foot that rests on the floor slides over it (every toe within 4 cm of its lowest point: at a run the heel never comes down), m/s.
+  let slid = 0, n = 0;
+  for (const side of ['L', 'R']) {
+    const at = feet.map((k) => Object.entries(k.bones ?? {}).find(([b]) => b === `toe_${side}`)?.[1]);
+    if (!at.every(Boolean)) continue;
+    const low = Math.min(...at.map((p) => p[1]));
+    for (let k = 1; k < at.length; k++) if (at[k][1] < low + 0.04 && at[k - 1][1] < low + 0.04) { slid += Math.hypot(at[k][0] - at[k - 1][0], at[k][2] - at[k - 1][2]) * 60; n++; }
+  }
+  console.log(`${id}: ${still} stills${n ? `, a resting foot slides ${(slid / n).toFixed(2)} m/s` : ''}`);
 }
 writeFileSync(path.join(OUT, 'feet.json'), JSON.stringify(report));
 if (errors.length) { console.log('ERRORS', errors.slice(0, 5)); process.exitCode = 1; }

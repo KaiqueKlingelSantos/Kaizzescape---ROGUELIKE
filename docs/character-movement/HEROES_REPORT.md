@@ -67,6 +67,6 @@ jogo, então isso é menos de 0,2 % de um quadro a 60. Nenhum desenho a mais.
 
 ## O que falta ver
 
-- Dano e morte não foram filmados. Placa de vídeo real, controle físico e a sensação de quem joga também não.
+- Dano e morte foram filmados depois, em `QA.md`. Placa de vídeo real, controle físico e a sensação de quem joga também não.
 - O chão das capturas é plano; o jogo não tem rampas.
 - De lado, a perna da Vessa aparece pela fenda do vestido. No clipe antigo ela já aparecia; continua assim por escolha.

@@ -59,6 +59,12 @@ export function createPlayerState(stats: PlayerStats): PlayerState {
   };
 }
 
+/** What a blow leaves on the hero, its flash and its grace, wears off with time: also while they fall. */
+export function settlePlayer(p: Actor, dt: number): void {
+  if (p.invuln > 0) p.invuln -= dt;
+  if (p.flash > 0) p.flash -= dt;
+}
+
 export function updatePlayer(world: World, input: SimInput, dt: number): void {
   const p = world.player;
   const ps = world.ps;
@@ -67,8 +73,7 @@ export function updatePlayer(world: World, input: SimInput, dt: number): void {
     p.hp = Math.min(stats.maxHp, p.hp * (stats.maxHp / p.maxHp));
     p.maxHp = stats.maxHp;
   }
-  if (p.invuln > 0) p.invuln -= dt;
-  if (p.flash > 0) p.flash -= dt;
+  settlePlayer(p, dt);
   if (ps.noManaCooldown > 0) ps.noManaCooldown -= dt;
   ps.mana = Math.min(stats.maxMana, ps.mana + stats.manaRegen * world.gear.regenMul() * dt);
 
