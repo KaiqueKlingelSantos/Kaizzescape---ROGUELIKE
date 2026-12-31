@@ -6,6 +6,8 @@ import { chestLook } from '../data/chests';
 import { LootView } from './lootView';
 import { BossFraming } from './bossFraming';
 import { SYNERGY_VFX } from '../data/spellVfx';
+import { getRelic } from '../data/relics';
+import { DEED_VFX, relicOf } from '../data/relicVfx';
 import { getSynergy } from '../data/synergies';
 import type * as THREE from 'three';
 import { type CameraDistance, biomeLook, FEEDBACK, hdrFor, POST, VFX, type BiomeLook, type RoomMood, UI_TOKENS, ROLE_COLORS } from '../data/artDirection';
@@ -78,6 +80,8 @@ export interface FeelSettings {
 
 /** Seconds between two showings of the same synergy's name. */
 const SYNERGY_NAME_EVERY = 4;
+/** Seconds before a relic says its name again: enough to learn it, too seldom to become noise. */
+const DEED_NAME_EVERY = 12;
 /** Seconds between two names of the same reaction: closer than this they would be written over each other. */
 const REACTION_NAME_EVERY = 0.7;
 const STORM_THREAD: readonly ElementId[] = ['gravity', 'lightning'];
@@ -90,6 +94,8 @@ const OUT_OF = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] } as const;
 /** Seconds the hero's blood takes to reach a shrine: it lands as the drop falls (render/shrines.ts). */
 const GIVE = 0.3;
 
+/** What the Prism Core hands from one foe to the next goes along a thread of light. */
+const HANDED_THREAD: readonly ElementId[] = ['light', 'nature'];
 /** The arc that comes back to its caster (Debt Current) is blood with the charge in it. */
 const RETURN_THREAD: readonly ElementId[] = ['lightning', 'blood'];
 
@@ -339,6 +345,14 @@ export class WorldView {
       if (!v || w.time - (this.synergyNamed.get(e.id) ?? -SYNERGY_NAME_EVERY) < SYNERGY_NAME_EVERY) return;
       this.synergyNamed.set(e.id, w.time);
       this.numbers.spawn(e.x, e.y, 0, { text: contentName(e.id, getSynergy(e.id).name), color: hexToCss(v.color), lift: SYNERGY_NAME_LIFT });
+    }));
+    s.push(ev.on('deed', (e) => {
+      this.vfx.deed(e);
+      if (e.kind === 'contagion') this.strands.chain([e, { x: e.toX, y: e.toY }], HANDED_THREAD);
+      const id = relicOf(e.kind);
+      if (w.time - (this.synergyNamed.get(id) ?? -DEED_NAME_EVERY) < DEED_NAME_EVERY) return;
+      this.synergyNamed.set(id, w.time);
+      this.numbers.spawn(e.x, e.y, 0, { text: contentName(id, getRelic(id).name), color: hexToCss(DEED_VFX[e.kind].color), lift: SYNERGY_NAME_LIFT });
     }));
     s.push(ev.on('beam', (e) => {
       this.strands.lance(e.segments, e.width, e.elements, e.gain);

@@ -103,18 +103,21 @@ export function returnCurrent(world: World, from: Actor, extraFoes: number, mana
   world.events.emit('synergy', { id: 'syn.debt_current', x: from.x, y: from.y, toX: p.x, toY: p.y, value: mana });
 }
 
-/** Ashen Mirror: the lance's path keeps burning. */
-export function leaveLines(world: World, segments: readonly BeamSegment[], packet: DamagePacket, life: number): void {
+/**
+ * Ashen Mirror: the lance's path keeps burning. `share` of the packet's damage goes in each burn; `synergy` names who is
+ * announced (null: the caller says it, as the Ember Heart's trail does).
+ */
+export function leaveLines(world: World, segments: readonly BeamSegment[], packet: DamagePacket, life: number, share: number = SYNERGY.lineDamage, synergy: string | null = 'syn.ashen_mirror'): void {
   const { lines } = world.weave;
   if (lines.length === 0) world.weave.lineTimer = SYNERGY.lineTick;
   for (const s of segments) {
     if (length(s.x1 - s.x0, s.y1 - s.y0) < SYNERGY.lineWidth) continue;
     if (lines.length >= SYNERGY.maxLines) lines.shift();
     lines.push({
-      ...s, life, maxLife: life,
-      packet: makePacket({ amount: packet.amount * SYNERGY.lineDamage, sourceTeam: packet.sourceTeam, elements: ['fire'], potency: packet.potency, lifesteal: packet.lifesteal, flags: DMG_NO_CRIT }),
+      ...s, life, maxLife: life, trail: synergy === null,
+      packet: makePacket({ amount: packet.amount * share, sourceTeam: packet.sourceTeam, elements: ['fire'], potency: packet.potency, lifesteal: packet.lifesteal, flags: DMG_NO_CRIT }),
     });
-    world.events.emit('synergy', { id: 'syn.ashen_mirror', x: s.x0, y: s.y0, toX: s.x1, toY: s.y1, value: life });
+    if (synergy) world.events.emit('synergy', { id: synergy, x: s.x0, y: s.y0, toX: s.x1, toY: s.y1, value: life });
   }
 }
 

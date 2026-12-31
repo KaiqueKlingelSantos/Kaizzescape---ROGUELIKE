@@ -404,7 +404,12 @@ export class GearRules {
   /** Health taken from damage, whatever took it: one ceiling a second for all of it together. */
   steal(amount: number): void {
     const { player: p, stats } = this.world;
-    const heal = Math.min(this.stealLeft, amount, (p.maxHp - p.hp) / (stats.healMul || 1));
+    const taken = Math.min(this.stealLeft, amount);
+    const heal = Math.min(taken, (p.maxHp - p.hp) / (stats.healMul || 1));
+    if (taken > heal && this.world.deeds.thirsty) {
+      this.stealLeft -= taken - heal;
+      this.world.deeds.onSpareHealing((taken - heal) * stats.healMul);
+    }
     if (heal <= 0) return;
     this.stealLeft -= heal;
     this.world.healPlayer(heal, true);

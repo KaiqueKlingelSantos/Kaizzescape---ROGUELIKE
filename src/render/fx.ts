@@ -5,12 +5,14 @@ import { hdrFor, ROLE_COLORS } from '../data/artDirection';
 import { shotOf, type ThreatShot } from '../data/threatVfx';
 import { threatShotGeometry } from './threatShots';
 import { BOSS_RULES, ENEMY_RULES, SYNERGY } from '../data/balance';
+import { SPLINTER } from '../data/boltVfx';
+import { DEED_VFX } from '../data/relicVfx';
 import { SYNERGY_VFX } from '../data/spellVfx';
 import { ISO } from './isoCamera';
 import { TEAM_ENEMY } from '../sim/types';
 import { bondOf } from '../sim/eliteTraits';
 import type { World } from '../sim/world';
-import type { ParticleSystem } from './particles';
+import { SHAPE, type ParticleSystem } from './particles';
 import { disposeTree } from './dispose';
 import { fieldSheet, fxClock, fxMaterial, glyphSheet, waveSheet } from './fxMaterials';
 
@@ -275,7 +277,7 @@ export class FxView {
   }
 
   private updateZones(world: World): void {
-    // Burning lines (Ashen Mirror): the field sheet stretched along the lance's path, with a few rising embers.
+    // Burning lines (Ashen Mirror, Ember Heart): the field sheet stretched along the lance's path, with a few rising embers.
     world.weave.lines.forEach((l, i) => {
       const m = this.lineMesh(i);
       const dx = l.x1 - l.x0;
@@ -285,11 +287,12 @@ export class FxView {
       m.rotation.y = -Math.atan2(dy, dx);
       m.scale.set(Math.hypot(dx, dy) / 2 + 0.2, 1, SYNERGY.lineWidth * 1.25);
       const mat = m.material as THREE.MeshBasicMaterial;
-      mat.color.copy(hdr(EMBER_COLOR, 1.3));
+      const color = l.trail ? DEED_VFX.emberTrail.color : EMBER_COLOR;
+      mat.color.copy(hdr(color, 1.3));
       mat.opacity = 0.8 * Math.min(1, l.life * 1.5);
       if (Math.random() < 0.5) {
         const k = Math.random();
-        this.particles.emit(l.x0 + dx * k, l.y0 + dy * k, 0.1, 0, 0, 0.9 + Math.random(), EMBER_COLOR, 0.6, 0.14, 0.03, -1, 1, 1.7);
+        this.particles.emit(l.x0 + dx * k, l.y0 + dy * k, 0.1, 0, 0, 0.9 + Math.random() * (l.trail ? 2 : 1), color, 0.6, l.trail ? 0.3 : 0.14, 0.03, -1, 1, 1.7, l.trail ? SHAPE[SPLINTER.fire] : 0);
       }
     });
     for (let i = world.weave.lines.length; i < this.linePool.length; i++) this.linePool[i].visible = false;

@@ -4,7 +4,7 @@ import { EXPLORE_DEFAULT } from '../data/exploration';
 import { EXPEDITION } from '../data/hearth';
 import { getBoon, type BoonDef } from '../data/props';
 import { activeRunPlan, floorSeed, type FloorPlan } from '../data/runPlan';
-import { getRelic, relicCategory, RELICS, type PlayerStats, type RelicCategory, type StatModifier } from '../data/relics';
+import { getRelic, relicCategory, RELICS, type DeedId, type PlayerStats, type RelicCategory, type StatModifier } from '../data/relics';
 import { getGear, type GearSlot, type GearSource, type StrikeForm, type Virtues } from '../data/gear';
 import { LOOT_SIGILS, RARITIES, getSigil, type Rarity, type SigilDef } from '../data/sigils';
 import { getPath, onPath, pathsOf } from '../data/sigilPaths';
@@ -106,6 +106,8 @@ export class RunState {
   /** The rules awake in what is worn, and how the hero strikes with it. */
   virtues!: Virtues;
   strike!: StrikeForm;
+  /** What the relics held do when the hero acts (sim/deeds.ts). */
+  deeds: ReadonlySet<DeedId> = new Set();
   /** The blows of the weapon in hand, or null for bare hands. */
   moves: Moveset | null = null;
   /** The element rolled into the weapon, if any: the end of a sequence carries it. */
@@ -271,6 +273,7 @@ export class RunState {
     this.strike = strikeOf(this.worn, this.virtues);
     this.moves = movesOf(this.worn, this.virtues);
     this.weaponElement = elementOf(this.worn.weapon);
+    this.deeds = new Set(this.relics.flatMap((id) => getRelic(id).deed ?? []));
     this.stats = finalStats(this);
     return this.stats;
   }

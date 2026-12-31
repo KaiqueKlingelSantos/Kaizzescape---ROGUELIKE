@@ -10,6 +10,7 @@ import type { RewardType } from '../world/dungeon';
 import type { GearSlot, WeaponClass } from '../data/gear';
 import type { BlowShape } from '../data/movesets';
 import type { Strength } from './swing';
+import type { DeedEventKind } from './deeds';
 import type { GearEventKind } from './gear';
 import type { GearItem } from './gearItems';
 
@@ -463,8 +464,9 @@ export interface Wound {
   element: ElementId | null;
 }
 
-/** A burning line on the ground (Ashen Mirror). */
+/** A burning line on the ground: a lance's path (Ashen Mirror) or a dash's (`trail`, the Ember Heart). */
 export interface EmberLine extends BeamSegment {
+  trail: boolean;
   life: number;
   maxLife: number;
   packet: DamagePacket;
@@ -781,6 +783,8 @@ export interface SimEvents {
   gearChanged: { slot: GearSlot };
   /** A weapon's or a piece's rule did something worth showing (sim/gear.ts). */
   gear: { kind: GearEventKind; x: number; y: number; value: number };
+  /** A relic's deed was done at (x, y), towards (toX, toY) where it has a way; `value` is its radius, seconds or mana (sim/deeds.ts). */
+  deed: { kind: DeedEventKind; x: number; y: number; value: number; toX: number; toY: number };
   playerDeath: { revived: boolean };
   telegraph: TelegraphShape;
   telegraphCancel: { id: number };

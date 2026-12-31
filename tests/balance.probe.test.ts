@@ -25,6 +25,7 @@ import { loomOf, simulateLoom, type LoomSimOptions } from './loomSim';
  *    (`-thrifty`: nothing is ever bought).
  *  - progress:         what each kind of permanent purchase is worth.
  *  - relics:           what each relic adds to three Looms.
+ *  - deeds-<hero>:     whole expeditions with each relic that acts, its deed on and off (docs/balance/RELIQUIAS_QUE_AGEM.md).
  *  - stack:            the most damage and healing eight relics can pile up.
  *  - heroes:           the six in the same Loom and in their own.
  *  - builds:           eleven ways of playing at three moments of a run, on dummies and against that world's boss.
@@ -120,6 +121,26 @@ it.skipIf(!part.startsWith('worlds-'))('balance probe: worlds', () => {
     const rows = Array.from({ length: RUNS }, (_, i) => play(makeExpeditionRun(profile, hero, 500 + i * 7919, seam.biomeId)));
     const m = (f: (r: Played) => number) => mean(rows.map(f));
     say(`  ${name.padEnd(18)}${seam.biomeId.slice(6).padEnd(20)}${num((100 * rows.filter((r) => r.won).length) / RUNS, 4)} %${num(m((r) => r.seconds))} s  lost ${num(m((r) => r.lost), 5, 2)} (boss ${num(m((r) => r.bossLost), 4, 2)}, ground ${num(m((r) => r.ground), 4, 2)})  boss ${num(m((r) => r.boss), 4)} s  healed ${num(m((r) => r.healed), 5, 2)}  gold ${num(m((r) => r.earned), 4)}  relics ${num(m((r) => r.relics), 4, 1)}  ${tally(rows.filter((r) => !r.won).map((r) => r.killer.split(':')[1]))}`);
+  }
+  flush();
+}, LONG);
+
+it.skipIf(!part.startsWith('deeds-'))('balance probe: relic deeds', () => {
+  const hero = `char.${part.split('-')[1]}`;
+  const seams = SEAMS.filter((x) => (process.env.KZS_BALANCE_WORLD ?? 'catacombs,citadel').split(',').some((k) => x.biomeId.includes(k)));
+  say(`${hero}, ${RUNS} expeditions in each of ${seams.map((s) => s.biomeId.slice(6)).join(' and ')}, the relic held from the start: without its deed > with it`);
+  for (const r of RELICS.filter((x) => x.deed)) {
+    const [off, on] = [false, true].map((acts) => {
+      const rows = seams.flatMap((seam) => Array.from({ length: RUNS }, (_, i) => {
+        const run = makeExpeditionRun(usual(seam.tier), hero, 500 + i * 7919, seam.biomeId);
+        if (!acts) Object.defineProperty(run, 'deeds', { get: () => new Set(), set: () => {} });
+        run.addRelic(r.id);
+        return { ...play(run), kills: run.kills };
+      }));
+      const kills = rows.reduce((n, x) => n + x.kills, 0);
+      return { won: (100 * rows.filter((x) => x.won).length) / rows.length, pace: rows.reduce((n, x) => n + x.seconds, 0) / kills, lost: rows.reduce((n, x) => n + x.lost, 0) / rows.reduce((n, x) => n + x.seconds, 0) * 60, boss: mean(rows.filter((x) => x.boss > 0).map((x) => x.boss)) };
+    });
+    say(`  ${r.name.padEnd(20)} won ${num(off.won, 4)} > ${num(on.won, 3)} %   seconds a kill ${num(off.pace, 5, 2)} > ${num(on.pace, 5, 2)}   bars lost a minute ${num(off.lost, 5, 2)} > ${num(on.lost, 5, 2)}   boss ${num(off.boss)} > ${num(on.boss)} s`);
   }
   flush();
 }, LONG);

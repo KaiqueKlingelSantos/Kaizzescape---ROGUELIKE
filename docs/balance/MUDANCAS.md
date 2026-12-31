@@ -70,6 +70,10 @@ Tesouro, um conjunto de ouro, empatava com a lendária Bigorna Estelar. **Result
 
 Medidas em `medicoes/equilibrio-chefes/`; explicação em [POLIMENTO.md](../enemy-boss-overhaul/POLIMENTO.md) §3.
 
+## Relíquias que mudam a jogada (BLD-1)
+Doze relíquias ganharam um feito; nenhum número antigo mudou. **Motivo:** o maior prêmio de um andar pedia a mesma jogada de antes.
+**Medido:** no máximo cerca de 6 % no tempo por inimigo. Regras, números e limites em [RELIQUIAS_QUE_AGEM.md](RELIQUIAS_QUE_AGEM.md).
+
 ## O que foi avaliado e ficou como estava
 | Item | Por quê |
 |---|---|

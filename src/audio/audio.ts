@@ -4,6 +4,7 @@ import { InstrumentBank } from './instrumentBank';
 import { OpeningMusic } from './openingMusic';
 import { Soundtrack, type MusicCue } from './soundtrack';
 import type { WeaponClass } from '../data/gear';
+import type { DeedEventKind } from '../sim/deeds';
 import type { GearEventKind } from '../sim/gear';
 import type { DoorVoice } from '../data/doors';
 import type { SealVoice } from '../data/secrets';
@@ -659,6 +660,28 @@ export class AudioEngine {
       case 'tide': this.hiss(b, 0.5, { gain: 0.08, type: 'lowpass', freq: 400, endFreq: 1500, attack: 0.12 }); this.tone(b, 523, 0.35, { wave: 'sine', gain: 0.04, endFreq: 659 }); break;
       case 'converged': this.tone(b, 659, 0.16, { wave: 'sine', gain: 0.03 }); this.tone(b, 988, 0.2, { wave: 'sine', gain: 0.022, delay: 0.05 }); break;
       case 'reactionMana': this.tone(b, 880, 0.18, { wave: 'sine', gain: 0.03, endFreq: 1175 }); break;
+    }
+  }
+
+  /** A relic's deed: one short figure each, below spells and warnings. */
+  deed(kind: DeedEventKind): void {
+    if (!this.allow(`deed-${kind}`, 1, 0.1, 0.4)) return;
+    const b = this.sfxBus;
+    switch (kind) {
+      case 'dashRoot': for (const [i, f] of [420, 610, 350].entries()) this.hiss(b, 0.06, { gain: 0.08, type: 'bandpass', freq: f, q: 6, delay: i * 0.035 }); break; // vines drawn tight
+      case 'bell': for (const [r, g] of [[1, 0.075], [2.4, 0.035], [3.9, 0.015]]) this.tone(b, 330 * r, 0.9 / Math.sqrt(r), { wave: 'sine', gain: g }); break;
+      case 'star': this.tone(b, 1568, 0.34, { wave: 'sine', gain: 0.035, endFreq: 392 }); break;
+      case 'starLands': this.tone(b, 120, 0.3, { wave: 'triangle', gain: 0.14, endFreq: 48 }); this.tone(b, 988, 0.35, { wave: 'triangle', gain: 0.03 }); break; // the hammer, and its ring
+      case 'unmake': this.tone(b, 1318, 0.12, { wave: 'sine', gain: 0.035, endFreq: 659 }); break;
+      case 'grail': this.hiss(b, 0.35, { gain: 0.11, type: 'lowpass', freq: 900, endFreq: 180 }); this.tone(b, 98, 0.35, { wave: 'sine', gain: 0.13, endFreq: 55 }); break;
+      case 'grailFull': for (const [i, f] of [330, 415, 494].entries()) this.tone(b, f, 0.5, { wave: 'sine', gain: 0.03, attack: 0.05, delay: i * 0.05 }); break;
+      case 'contagion': for (const [i, f] of [784, 932, 1109].entries()) this.tone(b, f, 0.1, { wave: 'triangle', gain: 0.025, delay: i * 0.03 }); break;
+      case 'undertow': this.tone(b, 62, 0.4, { wave: 'sine', gain: 0.12, endFreq: 110, attack: 0.12 }); this.hiss(b, 0.3, { gain: 0.05, type: 'lowpass', freq: 200, endFreq: 900, attack: 0.15 }); break;
+      case 'dashEcho': for (const d of [0, 0.12, 0.24]) this.tone(b, 740, 0.16, { wave: 'sine', gain: 0.04 - d * 0.1, delay: d }); break;
+      case 'emberTrail': this.hiss(b, 0.45, { gain: 0.08, type: 'bandpass', freq: 700, endFreq: 2200, q: 0.8, attack: 0.04 }); break;
+      case 'shatter': for (const [i, f] of [2637, 3136, 2093].entries()) this.tone(b, f, 0.09, { wave: 'triangle', gain: 0.03, delay: i * 0.02 }); this.hiss(b, 0.12, { gain: 0.08, type: 'highpass', freq: 4500 }); break;
+      case 'recoil': this.tone(b, 82, 0.13, { wave: 'sine', gain: 0.17, endFreq: 52 }); this.tone(b, 74, 0.18, { wave: 'sine', gain: 0.12, endFreq: 46, delay: 0.12 }); break;
+      case 'critDash': this.tone(b, 587, 0.1, { wave: 'triangle', gain: 0.04, endFreq: 880 }); break;
     }
   }
 

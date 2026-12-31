@@ -1,5 +1,6 @@
 import type { EliteTraitId } from '../data/eliteTraits';
-import { applyDamage, makePacket } from '../combat/damage';
+import { applyDamage, inflictStatus, makePacket } from '../combat/damage';
+import type { StatusId } from '../data/elements';
 import { BOSS_RULES, ROOMS } from '../data/balance';
 import type { QualityPreset } from '../data/quality';
 import { getSigil, SIGILS } from '../data/sigils';
@@ -9,7 +10,7 @@ import { EMPTY_INPUT, type SimInput, type World } from '../sim/world';
 import { ruleState } from '../sim/enemyRules';
 import { place } from '../world/traces';
 import { Rng } from '../core/rng';
-import { DMG_NO_CRIT, TEAM_ENEMY, TEAM_PLAYER } from '../sim/types';
+import { DMG_GUARANTEED_CRIT, DMG_NO_CRIT, TEAM_ENEMY, TEAM_PLAYER } from '../sim/types';
 import type { Actor, Interactable } from '../sim/types';
 import type { DoorDef, Room, RoomType } from '../world/dungeon';
 import { Tile } from '../world/tilemap';
@@ -330,10 +331,16 @@ export class Stage {
     return w.spawnEnemy(enemyId, p.x + dx, p.y + dy, { elite, room: w.rooms.current, trait }).id;
   }
 
-  /** One plain hit from the hero on a foe, worth `share` of its health before armor. */
-  wound(id: number, share: number): void {
+  /** One plain hit from the hero on a foe, worth `share` of its health before armor; `crit` makes it a critical one. */
+  wound(id: number, share: number, crit = false): void {
     const w = this.world(), a = w.actorById(id);
-    if (a) applyDamage(w, a, makePacket({ amount: a.maxHp * share, sourceTeam: w.player.team, sourceX: w.player.x, sourceY: w.player.y, flags: DMG_NO_CRIT }));
+    if (a) applyDamage(w, a, makePacket({ amount: a.maxHp * share, sourceTeam: w.player.team, sourceX: w.player.x, sourceY: w.player.y, flags: crit ? DMG_GUARANTEED_CRIT : DMG_NO_CRIT }));
+  }
+
+  /** Puts a status on a foe. */
+  inflict(id: number, status: StatusId, seconds: number, stacks = 0): void {
+    const w = this.world(), a = w.actorById(id);
+    if (a) inflictStatus(w, a, status, seconds, stacks);
   }
 
   /** A blow on the hero from the side (dx, dy), worth a share of the hero's health. Immortality must be off. */

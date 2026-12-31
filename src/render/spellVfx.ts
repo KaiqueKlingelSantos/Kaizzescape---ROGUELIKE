@@ -1,6 +1,9 @@
 import { hdrFor, VFX } from '../data/artDirection';
 import { ELEMENTS, type ElementId, type ReactionId } from '../data/elements';
 import { ELEMENT_VFX, HIT_READS, RAW_VFX, REACTION_VFX, SYNERGY_VFX, type ElementVfx, type EmitterSpec, type TrailSpec } from '../data/spellVfx';
+import { DEED_RULES } from '../data/relics';
+import { DEED_VFX } from '../data/relicVfx';
+import type { DeedEventKind } from '../sim/deeds';
 import { vestigeOf } from '../data/blastVfx';
 import { MOTES, SPLINTER, SPLINTER_SCALE } from '../data/boltVfx';
 import { lookOf, PALETTE, unionOf, type Union } from '../data/harmony';
@@ -219,6 +222,102 @@ export class SpellVfx {
         break;
       case 'rune':
         this.fx.hexMark(e.toX, e.toY, Math.max(0.7, e.value * 1.4), v.color, v.hdr, v.life, 'glyph');
+        break;
+    }
+  }
+
+  /** What a relic's deed shows (data/relicVfx.ts): hollow at the center, so the foes in it stay readable. */
+  deed(e: { kind: DeedEventKind; x: number; y: number; toX: number; toY: number; value: number }): void {
+    const v = DEED_VFX[e.kind], p = this.particles, rnd = Math.random;
+    const hdr = hdrFor(v.color, v.hdr), n = Math.max(1, Math.round(v.count * p.density));
+    const dx = e.toX - e.x, dy = e.toY - e.y;
+    switch (v.motion) {
+      case 'briars': // stand up around who was caught and lean in
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), r = e.value + 0.4 + (i % 3) * 0.12;
+          p.emit(e.x + c * r, e.y + s * r, 0.05, -c * 1.1 - s * 0.9, -s * 1.1 + c * 0.9, 3.4 - (i % 3) * 0.8, v.color, v.life * (0.8 + rnd() * 0.3), v.size, v.size * 0.75, 0, 4.5, hdr, SHAPE[SPLINTER.nature]);
+        }
+        break;
+      case 'toll': // two rings leave as one stroke and its hum
+        this.fx.shockwave(e.x, e.y, e.value, v.color, false, false, false, v.hdr);
+        this.fx.shockwave(e.x, e.y, e.value * 0.6, v.color, false, false, false, v.hdr * 0.6);
+        p.ring(e.x, e.y, 0.9, 0.7, v.color, n, { out: e.value / v.life, up: 0, life: v.life, size: v.size, endSize: 0.03, drag: 1.5 }, hdr);
+        break;
+      case 'fallingStar': {
+        // It comes down in the time the rule gives it, over a mark as wide as it strikes.
+        const fall = DEED_RULES.star.delay, from = 7;
+        this.fx.hexMark(e.x, e.y, e.value, v.color, v.hdr * 0.7, fall + 0.15, 'glyph');
+        for (let i = 0; i < n; i++) {
+          const k = i / n; // a head, then its tail
+          p.emit(e.x, e.y, from + k * 2.2, 0, 0, -(from + k * 2.2) / fall, v.color, fall, v.size * (2.2 - 1.6 * k), v.size * (1.4 - k), 0, 0, hdr * (1 - k * 0.6));
+        }
+        break;
+      }
+      case 'hammer':
+        this.fx.shockwave(e.x, e.y, e.value, v.color, false, true, false, v.hdr);
+        p.star(e.x, e.y, 0.3, v.color, 5, e.value * 6, v.life, v.size, 7, hdr, rnd());
+        p.star(e.x, e.y, 0.3, v.color, 5, e.value * 3.5, v.life, v.size * 0.8, 7, hdr, rnd());
+        for (let i = 0; i < n; i++) p.emit(e.x, e.y, 0.2, (rnd() - 0.5) * 6, (rnd() - 0.5) * 6, 4 + rnd() * 3, v.color, v.life * (0.8 + rnd() * 0.5), v.size * 0.6, 0.03, 14, 0.5, hdr);
+        break;
+      case 'unravel': // the shot comes apart into threads that reach the hero
+        for (let i = 0; i < n; i++) {
+          const life = v.life * (0.7 + (0.5 * i) / n);
+          p.emit(e.x + (rnd() - 0.5) * 0.4, e.y + (rnd() - 0.5) * 0.4, 0.9 + rnd() * 0.3, dx / life + (rnd() - 0.5) * 2, dy / life + (rnd() - 0.5) * 2, 0.2, v.color, life, v.size, v.size * 0.3, 0, 0, hdr);
+        }
+        break;
+      case 'spill':
+        this.fx.shockwave(e.x, e.y, e.value, v.color, false, true, false, v.hdr);
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + rnd() * 0.3, sp = e.value * (1.6 + rnd() * 0.9);
+          p.emit(e.x + Math.cos(a) * 0.4, e.y + Math.sin(a) * 0.4, 1, Math.cos(a) * sp, Math.sin(a) * sp, 2 + rnd() * 1.5, v.color, v.life * (0.7 + rnd() * 0.4), v.size, v.size * 0.5, 11, 1, hdr, SHAPE[SPLINTER.blood]);
+        }
+        break;
+      case 'brim': // drops rise around the hero and hang
+        p.ring(e.x, e.y, 0.2, 0.6, v.color, n, { out: -0.15, up: 2.4, life: v.life, size: v.size, drag: 1.8, tangent: 0.9 }, hdr);
+        break;
+      case 'handOver':
+        for (let i = 0; i < n; i++) {
+          const life = v.life * (0.6 + (0.4 * i) / n), side = ((i % 3) - 1) * 1.6;
+          p.emit(e.x, e.y, 1, dx / life - (dy / (e.value || 1)) * side, dy / life + (dx / (e.value || 1)) * side, 0.6, v.color, life, v.size, v.size * 0.6, 1.5, 0, hdr);
+        }
+        p.ring(e.toX, e.toY, 0.3, 0.7, v.color, Math.ceil(n * 0.7), { out: -0.6, up: 0.8, life: v.life * 1.4, size: v.size * 0.8, drag: 1 }, hdr);
+        break;
+      case 'drawIn':
+        p.ring(e.x, e.y, 0.3, e.value, v.color, n, { out: -(e.value * 0.9) / v.life, tangent: 3, up: 0, life: v.life, size: v.size, endSize: 0.04, drag: 0 }, hdr);
+        this.fx.hexMark(e.x, e.y, 0.8, v.color, v.hdr, v.life, 'ripple');
+        break;
+      case 'afterimage': // a figure of threads stands where the hero was, until the echo leaves
+        for (let i = 0; i < n; i++) {
+          const a = rnd() * Math.PI * 2, r = 0.22 + rnd() * 0.12;
+          p.emit(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, 0.15 + (1.55 * i) / n, 0, 0, 0.15, v.color, v.life, v.size, v.size * 0.6, 0, 0, hdr);
+        }
+        this.fx.hexMark(e.x, e.y, 0.6, v.color, v.hdr, v.life, 'glyph');
+        break;
+      case 'embers': // FxView keeps the line burning
+        for (let i = 0; i < n; i++) {
+          const k = (i + rnd()) / n;
+          p.emit(e.x + dx * k, e.y + dy * k, 0.1, 0, 0, 1.2 + rnd() * 1.8, v.color, v.life * (0.6 + rnd() * 0.4), v.size, v.size * 0.3, -1.5, 1.2, hdr, SHAPE[SPLINTER.fire]);
+        }
+        break;
+      case 'shards':
+        this.fx.shockwave(e.x, e.y, e.value, v.color, false, false, false, v.hdr);
+        p.star(e.x, e.y, 0.5, v.color, 7, e.value * 5, v.life, v.size, 6, hdr, rnd());
+        for (let i = 0; i < n; i++) {
+          const a = rnd() * Math.PI * 2, sp = e.value * (1.4 + rnd());
+          p.emit(e.x, e.y, 0.7, Math.cos(a) * sp, Math.sin(a) * sp, 2.5 + rnd() * 1.5, v.color, v.life * (0.7 + rnd() * 0.4), v.size, v.size * 0.5, 12, 0.6, hdr, SHAPE[SPLINTER.ice]);
+        }
+        break;
+      case 'heartbeat': // two beats, the second smaller
+        this.fx.shockwave(e.x, e.y, e.value, v.color, false, false, false, v.hdr);
+        this.fx.shockwave(e.x, e.y, e.value * 0.55, v.color, false, false, false, v.hdr);
+        p.ring(e.x, e.y, 0.7, 0.5, v.color, n, { out: e.value * 2.4, up: 0, life: v.life, size: v.size, endSize: 0.04, drag: 3 }, hdr);
+        break;
+      case 'spark':
+        for (let i = 0; i < n; i++) {
+          const life = v.life * (0.7 + (0.3 * i) / n);
+          p.emit(e.x, e.y, 0.8, dx / life, dy / life, 0.8 - i * 0.1, v.color, life, v.size, v.size * 0.3, 0, 0, hdr);
+        }
+        p.ring(e.toX, e.toY, 0.1, 0.5, v.color, 6, { out: 0.8, up: 0.3, life: v.life, size: v.size * 0.8, drag: 2 }, hdr);
         break;
     }
   }

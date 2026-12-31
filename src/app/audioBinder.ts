@@ -100,6 +100,7 @@ export class AudioBinder {
       ev.on('strikeHit', (e) => a.weaponHit(e.weapon, e.heavy || e.ender)),
       ev.on('blowBurst', (e) => a.blowBurst(e.kind)),
       ev.on('gear', (e) => a.gearMoment(e.kind)),
+      ev.on('deed', (e) => a.deed(e.kind)),
       ev.on('gearDropped', (e) => a.loot(RARITIES.indexOf(e.rarity))),
       ev.on('gearTaken', (e) => { if (!e.worn) a.gear(RARITIES.indexOf(e.item.rarity), false); }),
       ev.on('gearChanged', (e) => { const it = world.run.worn[e.slot]; a.gear(it ? RARITIES.indexOf(it.rarity) : 0, !!it); }),

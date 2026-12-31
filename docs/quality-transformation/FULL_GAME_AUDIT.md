@@ -357,6 +357,7 @@ O que preservar: o Tear é profundo e medido; sinergias, caminhos e traços dos 
 - **Impacto no jogador:** O prêmio da sala mais difícil não muda como se joga.
 - **Solução recomendada:** Eventos simples (ao avançar, ao matar, ao recarregar) e 10 a 12 relíquias que os usam, começando pelas dos chefes.
 - **Critério de aceitação:** ≥ 25 % das relíquias mudam uma ação, com teste cada, e o portão de balanceamento do Tear continua passando.
+- **Situação:** implementado, aguardando validação. 12 de 42 (29 %), `docs/balance/RELIQUIAS_QUE_AGEM.md`.
 
 ### BLD-2 · MÉDIO · Sigilos parecidos demais
 

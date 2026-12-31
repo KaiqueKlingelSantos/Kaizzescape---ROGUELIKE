@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Relics that change play (BLD-1)
+
+- Twelve of 42 relics carry a deed, a rule set off by what the player does: `src/sim/deeds.ts`, numbers in `DEED_RULES`. Old numbers, prices and drop chances are untouched; nothing new in the save.
+- Each deed has its own motion, sound, name in the world and beat of its HUD chip; a full Crimson Grail keeps its chip lit.
+- Measured with robots, deed on and off in paired expeditions: at most about 6 % in seconds per kill.
+- New tools: `e2e/deed-tour.mjs` (stops when the game opens another world than the one asked for) and `probe:balance -- deeds-<hero>`.
+- Verified by: unit suite 2 633 passed, 24 skipped; bench 18/18; build; keyboard run in the browser 22/22; films in three worlds, Portuguese cards at two sizes. Nobody played it or heard it. The rest of the browser battery was not run.
+
 ## 2026-12-31 — Final check of the movement (request I, stage 8)
 
 - Six heroes filmed in twelve or more movements each, 22 common enemies, every boss, and ten enemies at once. Report: `docs/character-movement/QA.md`.

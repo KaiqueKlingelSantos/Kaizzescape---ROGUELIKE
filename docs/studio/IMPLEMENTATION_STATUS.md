@@ -65,3 +65,4 @@ As of 2026-12-31. Status words are defined in `QUALITY_GATES.md` §1.
 | H | The sign of a blow on a boss; the glyph's fuse | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/combat-overhaul/COMBAT_ART_DIRECTION.md`; `tests/struck.test.ts`; six bosses filmed, nobody played it |
 | I | Final check of the movement, 16 cases | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/character-movement/QA.md`; KZS-108 fixed; nobody played it |
 | H | Deaths by element | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/combat-overhaul/COMBAT_ART_DIRECTION.md`; `tests/undoing.test.ts`; filmed, nobody played it |
+| E3 | Twelve relics that change play (BLD-1) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/balance/RELIQUIAS_QUE_AGEM.md`; `tests/relic-deeds.test.ts`; filmed in three worlds, nobody played or heard it |

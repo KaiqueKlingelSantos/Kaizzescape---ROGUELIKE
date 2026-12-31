@@ -8,6 +8,8 @@ import { bossBarHp, crownGuarded } from '../sim/bossRules';
 import { STATUS_COLOR, STATUS_IDS, type StatusId } from '../data/elements';
 import { HERO_ASSET_BY_CHARACTER } from '../data/heroAssets';
 import { getRelic } from '../data/relics';
+import { relicOf } from '../data/relicVfx';
+import type { DeedEventKind } from '../sim/deeds';
 import { getSigil } from '../data/sigils';
 import type { Unsubscribe } from '../core/events';
 import type { InputManager } from '../input/input';
@@ -171,6 +173,10 @@ export class Hud {
   private lastAfford = -1;
   private lastGold = -1;
   private relicCount = -1;
+  /** The Crimson Grail is full: its chip stays lit until a cast spills it. */
+  private grailLit = false;
+  /** When each relic's chip last beat, in the time of the world. */
+  private readonly beatAt = new Map<string, number>();
   private dashCount = -1;
   private bossId = -1;
   /** The current boss's short name (before the first comma) for the phase toast. */
@@ -265,6 +271,8 @@ export class Hud {
     this.compiledRef = null;
     this.lastGold = -1;
     this.relicCount = -1;
+    this.grailLit = false;
+    this.beatAt.clear();
     this.dashCount = -1;
     this.bossId = -1;
     this.promptId = null;
@@ -296,6 +304,7 @@ export class Hud {
       }),
       // The Void rift is the floor's secret wall once the rift is open (spec C7c).
       ev.on('secretRevealed', () => this.toast(t(world.floor.rift ? 'toast.riftOpen' : 'toast.secret'), world.floor.rift ? 'warn big' : 'good')),
+      ev.on('deed', (e) => this.relicActs(e.kind, world.time)),
       ev.on('noMana', () => {
         this.mana.pulse('short');
         if (this.noManaToast <= 0) { this.toast(t('toast.noMana'), 'warn'); this.noManaToast = 2.5; }
@@ -497,6 +506,22 @@ export class Hud {
     this.subs.length = 0;
     this.world = null;
     this.threats.clear();
+  }
+
+  private chipOf(id: string): Element | null {
+    return this.relicRow.querySelector(`[data-relic="${id}"]`);
+  }
+
+  /** The chip of a relic that has just acted beats once; several deeds in one moment are one beat. */
+  private relicActs(kind: DeedEventKind, now: number): void {
+    const id = relicOf(kind);
+    if (now - (this.beatAt.get(id) ?? -1) < 0.3) return;
+    this.beatAt.set(id, now);
+    const chip = this.chipOf(id);
+    if (!chip) return;
+    chip.classList.remove('acts');
+    void (chip as HTMLElement).offsetWidth; // restart the CSS animation
+    chip.classList.add('acts');
   }
 
   toast(text: string, kind = ''): void {
@@ -780,6 +805,11 @@ export class Hud {
       this.relicCount = run.relics.length;
       clear(this.relicRow);
       for (const id of run.relics) this.relicRow.append(relicChip(id, 'relic-chip', {}, run.relics));
+      this.grailLit = false;
+    }
+    if (this.grailLit !== world.deeds.brimming) {
+      this.grailLit = world.deeds.brimming;
+      this.chipOf(relicOf('grail'))?.classList.toggle('ready', this.grailLit);
     }
 
     // Loom bar.

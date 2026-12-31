@@ -314,6 +314,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   if (fromPlayer && target.team !== TEAM_PLAYER) {
     onPlayerHitEnemy(world, target, amount, p);
     world.gear.onHit(amount, crit, p);
+    if (crit) world.deeds.onCrit(target);
   }
 
   if (fromPlayer) {
@@ -338,6 +339,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
 
   if (fromPlayer && target.rule?.linkOwner) applyLinkShares(world, target.id);
   if (target.hp <= 0) world.killActor(target);
+  if (crit && fromPlayer && !target.alive) world.deeds.onCritKill(target);
   return amount;
 }
 

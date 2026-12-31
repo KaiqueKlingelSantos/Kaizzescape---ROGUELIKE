@@ -17,6 +17,7 @@ import { FlowField } from './flowField';
 import { createPlayerState, settlePlayer, updatePlayer, type PlayerState } from './player';
 import { updateProjectiles } from './projectiles';
 import { createProps, updateProps, type Prop } from './props';
+import { RelicDeeds } from './deeds';
 import { GearRules } from './gear';
 import { Swing } from './swing';
 import { createGround, updateGround, type Ground } from './ground';
@@ -80,6 +81,8 @@ export class World {
   readonly weave: WeaveState = createWeaveState();
   /** The rules of the weapon and of what is worn (sim/gear.ts). */
   readonly gear: GearRules = new GearRules(this);
+  /** What the relics held do when the hero acts (sim/deeds.ts). */
+  readonly deeds: RelicDeeds = new RelicDeeds(this);
   /** What the hero's weapon is doing (sim/swing.ts). */
   readonly swing: Swing = new Swing(this);
   time = 0;
@@ -365,6 +368,7 @@ export class World {
     this.events.emit('playerHurt', { amount, hp: this.player.hp });
     this.events.emit('shake', { trauma: Math.min(0.5, 0.15 + amount / 60) });
     this.gear.onHurt(amount, dot);
+    if (!dot) this.deeds.onHurt();
     if (!dot) this.swing.onHurt(amount);
   }
 
@@ -374,6 +378,7 @@ export class World {
     const before = this.player.hp;
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount);
     const healed = this.player.hp - before;
+    this.deeds.onSpareHealing(amount - healed);
     if (!silent && healed > 0.5) this.events.emit('heal', { x: this.player.x, y: this.player.y, amount: healed });
   }
 
@@ -397,6 +402,7 @@ export class World {
     a.ai.state = 'stagger';
     if (boss) a.coreExposed = Math.max(a.coreExposed, COMBAT.bossStaggerTime);
     this.events.emit('stagger', { actorId: a.id, x: a.x, y: a.y });
+    this.deeds.onStagger(a);
   }
 
   clampBossDamage(target: Actor, amount: number): number {
@@ -467,6 +473,7 @@ export class World {
     onEnemyKilled(this, a);
     onTraitDeath(this, a);
     this.gear.onKill(a);
+    this.deeds.onKill(a);
     if (a.elite) this.rooms.onEliteKilled(a);
     if (boss) this.rooms.onBossKilled(a);
   }
@@ -539,6 +546,7 @@ export class World {
 
     if (this.player.alive) {
       this.gear.update(dt);
+      this.deeds.update();
       updatePlayer(this, input, dt);
     } else settlePlayer(this.player, dt);
     updateTraits(this, dt);

@@ -181,6 +181,7 @@ function startDash(world: World, input: SimInput): void {
   world.events.emit('playerDash', { x: p.x, y: p.y, dirX: ps.dashDirX, dirY: ps.dashDirY });
   onDashStart(world);
   world.gear.onDashStart();
+  world.deeds.onDashStart();
   world.swing.onDash();
 }
 
@@ -196,6 +197,7 @@ function updateDash(world: World, dt: number): void {
   ps.dashTime -= dt;
   if (ps.dashTime <= 0) settleAfterDash(world, p, ps.dashDirX, ps.dashDirY, ps.dashStartX, ps.dashStartY);
   onDashTick(world);
+  world.deeds.onDashTick();
   const reach = dashContactReach(world);
   if (reach > 0) {
     const near = world.queryTeamInto(TEAM_ENEMY, p.x, p.y, p.radius + reach, dashScratch);
@@ -246,6 +248,7 @@ function tryCast(world: World): void {
   const scale = beginCast(world, plan) * world.gear.beginCast(cast, held);
   spawnCast(world, cast, ox, oy, ps.aimDirX, ps.aimDirY, scale);
   endCast(world);
+  world.deeds.onCast(cast);
   if (world.stats.echoChance > 0 && world.rngCombat.next() < world.stats.echoChance) {
     world.addTimer(0.22, () => spawnCast(world, cast, world.player.x, world.player.y, world.ps.aimDirX, world.ps.aimDirY, 0.8));
   }
