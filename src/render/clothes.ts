@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { GEAR_SLOTS } from '../data/gear';
 import { WORN_LOOK } from '../data/gearVfx';
 import type { WornGear } from '../sim/gearItems';
@@ -18,7 +19,7 @@ export class Clothes {
   private file: WornModels | null = null;
   private t: number = WORN_LOOK.sweep.time;
 
-  constructor(private readonly rig: HeroRig, private readonly uniforms: ActorUniforms) {}
+  constructor(private readonly rig: HeroRig, private readonly uniforms: ActorUniforms, /** Everything it wears sinks into this color (Your Echo). */ private readonly sunk?: number) {}
 
   /** `file`: null until the hero's clothes have loaded, and forever if they never do. */
   update(dt: number, worn: WornGear, file: WornModels | null): void {
@@ -37,6 +38,7 @@ export class Clothes {
     if (!file) { undress(this.rig); return; }
     if (!first && SHOWN.every((s) => worn[s]?.def === before[s]?.def && worn[s]?.rarity === before[s]?.rarity)) return;
     dress(this.rig, file, SHOWN.flatMap((s): WornPiece[] => (worn[s] ? [{ def: worn[s].def, rarity: worn[s].rarity }] : [])), this.uniforms);
+    if (this.sunk !== undefined) (this.rig.materials[this.rig.materials.length - 1] as THREE.MeshStandardMaterial).color.setHex(this.sunk);
     if (!first) this.t = 0;
   }
 }

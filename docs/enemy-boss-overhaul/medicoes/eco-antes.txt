@@ -1,0 +1,11 @@
+Your Echo · 10/10 won in 240 s · 42 s a fight (13 / 15 / 15 by phase)
+  15.0 attacks a minute, 25 % repeat the one before · core open 56 % · resting 50 % · walking 6 % · longest quiet 1.4 s
+    echo_bolts         60 % of attacks  hits 0.00 each     0 damage a fight
+    echo_glyphs        20 % of attacks  hits 0.00 each     0 damage a fight
+    echo_chain         20 % of attacks  hits 0.00 each     0 damage a fight
+    echo_beam         never used
+    echo_burst        never used
+    echo_field        never used
+    echo_wisps        never used
+    echo_orbit        never used
+    (others, ground)  7 hits, 11 damage a fight

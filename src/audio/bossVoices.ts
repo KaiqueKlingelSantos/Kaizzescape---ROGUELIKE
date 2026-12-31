@@ -130,6 +130,13 @@ const ripCloth = (v: Voices, s: number, gain: number): void => {
   for (let i = 0; i < 6; i++) v.hiss(0.03, { gain: gain * 0.9, type: 'highpass', freq: 2200 + ((i * 611) % 1500), delay: (s * (i + 0.3 * (i % 3))) / 7 });
 };
 
+/** A sound of the hero's run backwards: it swells out of nothing and stops dead where it would have begun. */
+const back = (v: Voices, f: number, to: number, s: number, gain: number, wave: 'sine' | 'triangle' | 'sawtooth' = 'triangle', delay = 0): void => v.tone(f, s, { wave, gain, endFreq: to, delay, attack: s * 0.94 });
+/** Two of the same person: one note and the same note, not quite, beating against it. */
+const twice = (v: Voices, f: number, s: number, gain: number, delay = 0): void => { for (const r of [1, 1.018]) v.tone(f * r, s, { gain, delay, attack: s * 0.4 }); };
+/** Air drawn in to where the hand is. */
+const inhale = (v: Voices, s: number, gain: number, from: number, to: number): void => v.hiss(s, { gain, type: 'bandpass', freq: from, endFreq: to, q: 1.3, attack: s * 0.92 });
+
 export const BOSS_VOICES: Readonly<Record<string, BossVoice>> = {
   'enemy.warden': {
     warn: {
@@ -231,7 +238,30 @@ export const BOSS_VOICES: Readonly<Record<string, BossVoice>> = {
       v.tone(392, 2.4, { wave: 'triangle', gain: 0.03, delay: 2.7, attack: 0.5 });
     },
   },
-  // Two blades, cloth giving way and thread drawn until it sings.
+  // Everything the hero sounds like, backwards, and never alone: a note and the same note a hair away.
+  'enemy.echo': {
+    warn: {
+      volley: (v, s) => { back(v, 392, 523, s, 0.06); twice(v, 262, s, 0.035); },
+      beamSweep: (v, s) => { back(v, 220, 440, s, 0.07); inhale(v, s, 0.07, 700, 2400); twice(v, 220, s, 0.03); },
+      rootSlam: (v, s) => { back(v, 131, 87, s, 0.11); inhale(v, s, 0.1, 900, 180); twice(v, 131, s, 0.04); },
+      glyph: (v, s) => { for (const [i, f] of [523, 440, 349].entries()) back(v, f, f, s * 0.3, 0.05, 'triangle', s * i * 0.28); twice(v, 175, s, 0.035); },
+      spiral: (v, s) => { back(v, 294, 370, s, 0.05); back(v, 370, 294, s, 0.05); inhale(v, s, 0.06, 400, 1100); },
+      weapon: (v, s) => { inhale(v, s, 0.13, 2600, 520); twice(v, 196, s, 0.04); },
+      // It is not here; then the feet of somebody who already came this way.
+      steps: (v, s) => { twice(v, 165, s, 0.05); for (let i = 0; i < 4; i++) v.hiss(0.1, { gain: 0.05 + i * 0.012, type: 'bandpass', freq: 460, endFreq: 760, q: 1.6, attack: 0.085, delay: s * (0.3 + i * 0.16) }); },
+      hands: (v, s) => { for (const [i, f] of [262, 330, 392].entries()) twice(v, f, s * 0.6, 0.026, s * i * 0.18); inhale(v, s, 0.05, 1200, 2600); },
+    },
+    phase(v, phase) { twice(v, phase === 2 ? 131 : 98, 1.6, 0.09); back(v, 262, 392, 1.3, 0.06); inhale(v, 1.3, 0.12, 300, 2200); },
+    fall(v) {
+      // The two notes come together at last, and are one; a door, softly.
+      v.tone(262, 2.2, { gain: 0.07, attack: 0.05 });
+      v.tone(267, 2.2, { gain: 0.07, endFreq: 262, attack: 0.05 });
+      for (let i = 0; i < 4; i++) v.hiss(0.07, { gain: 0.05, type: 'bandpass', freq: 700, endFreq: 420, q: 1.6, delay: 0.6 + i * 0.4 });
+      v.tone(82, 0.7, { gain: 0.12, endFreq: 62, delay: 2.75, attack: 0.004 });
+      v.hiss(0.25, { gain: 0.06, type: 'lowpass', freq: 500, endFreq: 120, delay: 2.75 });
+    },
+  },
+  // Two blades, cloth giving way and thread inhale until it sings.
   'enemy.unraveler': {
     warn: {
       cut: (v, s) => { whet(v, s, 0.08); strain(v, s, 330, 1.35, 0.035); },

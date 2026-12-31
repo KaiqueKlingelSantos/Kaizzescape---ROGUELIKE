@@ -3,6 +3,7 @@ import type { World } from '../../sim/world';
 import type { ParticleSystem } from '../particles';
 import type { ThreatView } from '../threatView';
 import { ArchivistStage } from './archivistStage';
+import { EchoStage } from './echoStage';
 import { HemoraStage } from './hemoraStage';
 import { MorvaneStage } from './morvaneStage';
 import { SovereignStage } from './sovereignStage';
@@ -25,6 +26,8 @@ export interface StageTools {
   particles: ParticleSystem;
   threats: ThreatView;
   trauma(amount: number): void;
+  /** The hero being played, still, with an arm thrown out (render/shade.ts). A new shape each time: whoever asks frees it. */
+  shade(): THREE.BufferGeometry;
 }
 
 /** Two fights on one floor: its boss and the ones behind the secret wall. */
@@ -43,7 +46,7 @@ export function bossStageFor(t: StageTools): BossStage | null {
     case 'enemy.morvane': return new Both([new MorvaneStage(t), new TwinsStage(t)]);
     case 'enemy.hemora': return new HemoraStage(t);
     case 'enemy.archivist': return new ArchivistStage(t);
-    case 'enemy.unraveler': return new UnravelerStage(t);
+    case 'enemy.unraveler': return t.world.floor.rift ? new Both([new UnravelerStage(t), new EchoStage(t)]) : new UnravelerStage(t);
     case 'enemy.sovereign': return new SovereignStage(t);
     default: return null;
   }

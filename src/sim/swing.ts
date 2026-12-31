@@ -207,6 +207,8 @@ export class Swing {
     this.next = heavy ? 0 : (this.next + 1) % this.set!.combo.length;
     this.spent = !heavy;
     this.serial++;
+    this.world.ps.actSerial++;
+    this.world.ps.actElement = null;
     this.angle = this.world.player.facing;
     this.enter('wind');
   }

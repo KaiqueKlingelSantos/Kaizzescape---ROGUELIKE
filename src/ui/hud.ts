@@ -434,6 +434,8 @@ export class Hud {
         if (e.kind === 'repertoire') this.toast(t(e.phase >= 3 ? 'toast.echoMirror' : e.phase === 2 ? 'toast.echoPrevious' : 'toast.echoLoom'), 'warn big');
         else if (e.kind === 'hesitate') this.voidHint(128, 'toast.echoHesitate');
       }),
+      ev.on('steps', (e) => { if (e.state === 'gone') this.voidHint(65536, 'toast.echoSteps', 'warn big'); }),
+      ev.on('hands', (e) => { if (e.state === 'raised' && e.index === 0) this.voidHint(131072, 'toast.echoHands', 'warn big'); }),
       // Forest: the Mend, the cage and the uproot explain themselves once per floor; so does the first snuffed lantern.
       ev.on('mend', (e) => {
         if (e.state === 'start') this.voidHint(256, 'toast.mend');

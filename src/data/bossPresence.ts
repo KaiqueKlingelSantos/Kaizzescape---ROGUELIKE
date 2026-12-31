@@ -273,6 +273,10 @@ export const ECHO_POSES: BossPoses = {
     rootSlam: [{ lean: -0.2, y: 0.05 }, { lean: 0.28, y: -0.1 }],
     glyph: [{ lean: 0.2, twist: 0.25, y: -0.12 }, { lean: -0.05, twist: -0.3 }],
     spiral: [{ lean: 0.12, twist: 0.6, y: -0.08 }, { lean: -0.1, twist: -0.35, y: 0.03 }],
+    // With the weapon the arms say it all; on the player's steps it runs bent low; it raises its hands and stands back from them.
+    weapon: [{ lean: -0.05, y: -0.05 }, { lean: 0.12, y: -0.06 }],
+    steps: [{ lean: 0.1, y: -0.08 }, { lean: 0.34, y: -0.12 }],
+    hands: [{ lean: -0.14, y: 0.07 }, { lean: -0.08, y: 0.04 }],
   },
 };
 

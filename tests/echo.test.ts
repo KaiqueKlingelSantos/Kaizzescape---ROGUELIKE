@@ -109,12 +109,12 @@ describe('Your Echo: data', () => {
   });
 
   it('has one copy per delivery kind, each telegraphed 0.7 s or more and dealing at most 16 per hit', () => {
-    const kinds = def.attacks.map((a) => a.mimic);
-    expect([...kinds].sort()).toEqual([...DELIVERY_KINDS].sort());
+    const copies = def.attacks.filter((a) => a.mimic);
+    expect(copies.map((a) => a.mimic).sort()).toEqual([...DELIVERY_KINDS].sort());
     for (const atk of def.attacks) {
       expect(atk.telegraph, atk.id).toBeGreaterThanOrEqual(0.7);
       expect(atk.damage, atk.id).toBeLessThanOrEqual(16);
-      expect(atk.phases, atk.id).toEqual([1, 2, 3]);
+      if (atk.mimic) expect(atk.phases, atk.id).toEqual([1, 2, 3]);
     }
   });
 });

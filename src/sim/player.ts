@@ -1,5 +1,6 @@
 import { castDelayOf } from '../magic/compiler';
 import { ENEMY_RULES, FEEL, LOOM } from '../data/balance';
+import type { ElementId } from '../data/elements';
 import type { PlayerStats } from '../data/relics';
 import { applyDamage, canAct, makePacket, speedFactor } from '../combat/damage';
 import { length, moveTowards } from '../core/math';
@@ -44,13 +45,16 @@ export interface PlayerState {
   noManaCooldown: number;
   /** Dashes started this floor (Your Echo's phase 3 watches it to copy each dash). */
   dashSerial: number;
+  /** Casts and blows this floor, and the element of the last (Your Echo watches them). */
+  actSerial: number;
+  actElement: ElementId | null;
 }
 
 export function createPlayerState(stats: PlayerStats): PlayerState {
   return {
     mana: stats.maxMana, dashCharges: stats.dashCharges, dashRechargeTimer: 0, dashTime: 0, dashDirX: 0, dashDirY: 1,
     dashStartX: 0, dashStartY: 0, dashHits: new Set(), strikeCooldown: 0, castCooldown: 0, recharge: 0, rechargeTotal: 1, castIndex: 0,
-    bufferDash: 0, bufferStrike: 0, bufferCast: 0, aimDirX: 0, aimDirY: 1, hazardTimer: 0, noManaCooldown: 0, dashSerial: 0,
+    bufferDash: 0, bufferStrike: 0, bufferCast: 0, aimDirX: 0, aimDirY: 1, hazardTimer: 0, noManaCooldown: 0, dashSerial: 0, actSerial: 0, actElement: null,
   };
 }
 
@@ -239,6 +243,9 @@ function tryCast(world: World): void {
   if (world.stats.echoChance > 0 && world.rngCombat.next() < world.stats.echoChance) {
     world.addTimer(0.22, () => spawnCast(world, cast, world.player.x, world.player.y, world.ps.aimDirX, world.ps.aimDirY, 0.8));
   }
+  const threw = cast.nodes[cast.nodes.length - 1]?.elements;
+  ps.actSerial++;
+  ps.actElement = threw?.length ? threw[threw.length - 1] : null;
   world.events.emit('cast', {
     x: ox, y: oy, dirX: ps.aimDirX, dirY: ps.aimDirY,
     kinds: cast.nodes.map((n) => n.kind), elements: [...new Set(cast.nodes.flatMap((n) => n.elements))], mana: manaCost,

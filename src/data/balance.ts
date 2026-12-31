@@ -476,10 +476,22 @@ export const BOSS_RULES = {
      * A dash shorter than `minDistance` (no room either side) is not taken.
      */
     dash: { distance: 4.5, duration: 0.2, cooldown: 3, minDistance: 2 },
+    /** The player's weapon: from up to `from` m it comes in first, to `near` of its reach, at `speed` m/s; the ground it will cover is shown as it sets off, and the warning is that much longer. */
+    weapon: { from: 7.5, near: 0.7, speed: 24 },
     /** Seconds it stands still after every dash: no attacks, core exposed (+60%). */
     hesitate: 0.8,
     /** Phase 3: it copies a player dash `delay` s later, at most once per `minGap` s. */
     mirror: { delay: 0.25, minGap: 1 },
+    /** The way the player came: the last `seconds` of it, run at `speed` m/s; under `least` m, or starting less than `clear` m from them, there is nothing to repeat. */
+    steps: { seconds: 2.6, speed: 14, least: 3, clear: 2, /** It is at the start this long (s) before it runs. */ rise: 0.45 },
+    /**
+     * Places the player threw or struck from: up to `max`, `apart` m from one another, `clear`..`far` m from the player, not
+     * older than `memory` s. Their gaps are the player's own, kept within `beat`. Each shows where it throws `aim` s before
+     * it does; one the player comes within `touch` m of comes apart.
+     */
+    hands: { max: 3, least: 2, apart: 2, clear: 2.5, far: 13, memory: 14, beat: [0.15, 0.6], aim: 0.45, touch: 1.3, lineLength: 4, lineWidth: 0.7 },
+    /** Phase 3: it stands as far off as the player has (evened over `over` s), within `range` m, `slack` m either way. */
+    keep: { over: 2.5, range: [2.5, 9], slack: 0.8 },
     /** Achievement that opens the rift (the Hollow Sovereign defeated in any run). */
     unlockAchievement: 'ach.sovereign_slain',
   },

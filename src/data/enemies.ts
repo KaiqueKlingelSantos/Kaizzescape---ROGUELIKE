@@ -31,12 +31,14 @@ export type AttackKind =
   | 'channel' | 'surge' | 'vigil'
   | 'ruled' | 'correction' | 'pageTurn'
   | 'seam' | 'patch' | 'stitch'
-  | 'order' | 'fitting' | 'grasp';
+  | 'order' | 'fitting' | 'grasp'
+  /** Your Echo: the weapon the player carries, the way the player came, the places the player threw from. */
+  | 'weapon' | 'steps' | 'hands';
 /** Attacks of a body at arm's length: a wall in between stops them, and none is begun through one (docs/specs/FAIR_COMBAT.md §2). */
 export const SHELTERED_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>(['swipe', 'slam', 'implode', 'explode']);
 /** Attacks that cross the room from their owner: begun outside the screen, they get a mark at its edge (FAIR_COMBAT.md §3). */
 export const TRAVELLING_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>([
-  'volley', 'lunge', 'dive', 'charge', 'beamSweep', 'vineSweep', 'prism', 'cut', 'radial', 'spiral', 'ringWave', 'bough', 'rootHunt', 'lanterns', 'bellThrow', 'resonance', 'hush', 'crescents', 'bloodRain', 'vigil', 'pageTurn', 'fitting', 'reel',
+  'volley', 'lunge', 'dive', 'charge', 'beamSweep', 'vineSweep', 'prism', 'cut', 'radial', 'spiral', 'ringWave', 'bough', 'rootHunt', 'lanterns', 'bellThrow', 'resonance', 'hush', 'crescents', 'bloodRain', 'vigil', 'pageTurn', 'fitting', 'reel', 'steps', 'hands',
 ]);
 export type TokenType = 'melee' | 'ranged' | 'none';
 export type EnemyShape =
@@ -625,6 +627,11 @@ export const ENEMIES: EnemyDef[] = [
         projectile: { speed: 6, radius: 0.32, count: 3, spreadDeg: 120, life: 4, color: 0xc8b0ff } },
       { id: 'atk.echo_chain', kind: 'volley', minRange: 0, maxRange: 18, telegraph: 0.7, active: 0.1, recovery: 0.7, cooldown: 1.8, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 1, phases: [1, 2, 3], mimic: 'chain',
         projectile: { speed: 14, radius: 0.26, count: 3, spreadDeg: 6, life: 1.6, color: 0xc8b0ff } },
+      // It repeats what the player did (sim/habits.ts): the weapon carried, the way walked, the places thrown from.
+      { id: 'atk.echo_weapon', kind: 'weapon', minRange: 0, maxRange: 7.5, telegraph: 0.7, active: 0.14, recovery: 0.9, cooldown: 4.5, damage: 14, radius: 0, arcDeg: 0, token: 'none', weight: 2.2, phases: [1, 2, 3], strikeElement: null },
+      { id: 'atk.echo_steps', kind: 'steps', minRange: 0, maxRange: 30, telegraph: 0.9, active: 1, recovery: 0.8, cooldown: 8, damage: 14, radius: 0, arcDeg: 0, token: 'none', weight: 1.4, phases: [1, 2, 3], strikeElement: null },
+      { id: 'atk.echo_hands', kind: 'hands', minRange: 0, maxRange: 30, telegraph: 0.9, active: 1, recovery: 0.8, cooldown: 7, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 1.6, phases: [2, 3], strikeElement: null,
+        projectile: { speed: 10, radius: 0.3, count: 3, spreadDeg: 14, life: 2.2, color: 0xc8b0ff } },
     ],
   },
 ];

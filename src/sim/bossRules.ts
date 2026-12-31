@@ -17,6 +17,7 @@ import { ruleState } from './enemyRules';
 import { DMG_DOT, DMG_REACTION, TEAM_ENEMY, type Actor, type DamagePacket, type EchoEntry, type EchoState, type Shelf } from './types';
 import { closeBook, openBook, tearPage, updatePage } from './library';
 import { dismissCourt, forgive, oweThreads, updateCourt, updateOwed } from './decrees';
+import { noHabits, updateHabits, watchPlayer } from './habits';
 import { releasePatch, rememberSeam, updateSeams } from './seams';
 import { isTwin } from './twins';
 import type { World } from './world';
@@ -1062,6 +1063,7 @@ export function echoState(world: World, a: Actor): EchoState {
   rule.echo = {
     current, previous, both: interleave(current, previous), index: 0, element: null, castsSinceDash: 0, dashReadyAt: 0,
     dashDirX: 0, dashDirY: 0, dashSpeed: 0, seenDash: world.ps.dashSerial, mirrorAt: -1, mirrorDirX: 0, mirrorDirY: 0, lastMirrorAt: -99,
+    ...noHabits(), seenAct: world.ps.actSerial,
   };
   beginRepertoire(world, a);
   return rule.echo;
@@ -1098,8 +1100,7 @@ export function onEchoCast(world: World, a: Actor): void {
 }
 
 /** Free walking distance from the Echo along a direction, up to the dash distance (0.1 m steps). */
-function dashReach(world: World, a: Actor, dx: number, dy: number): number {
-  const max = BOSS_RULES.echo.dash.distance;
+export function dashReach(world: World, a: Actor, dx: number, dy: number, max: number = BOSS_RULES.echo.dash.distance): number {
   const walk = world.map.walkablePredicate;
   let d = 0;
   while (d + 0.1 <= max && world.map.circleFree(a.x + dx * (d + 0.1), a.y + dy * (d + 0.1), a.radius, walk)) d += 0.1;
@@ -1143,10 +1144,26 @@ function dashAfterCast(world: World, a: Actor, st: EchoState): void {
   st.dashReadyAt = world.time + 0.5; // boxed in: try again shortly
 }
 
+/** The hesitation: it stands still, cannot attack, and its core is open. */
+function hesitate(world: World, a: Actor, st: EchoState): void {
+  const ai = a.ai!, { hesitate: rest } = BOSS_RULES.echo;
+  ai.state = 'hesitate';
+  ai.attack = null;
+  ai.timer = rest;
+  a.coreExposed = rest;
+  world.events.emit('bossCore', { exposed: true });
+  world.events.emit('echo', { actorId: a.id, kind: 'hesitate', x: a.x, y: a.y, dirX: st.dashDirX, dirY: st.dashDirY, phase: a.phase, delivery: null, element: null });
+}
+
 function updateEcho(world: World, a: Actor, dt: number): void {
   const cfg = BOSS_RULES.echo;
   const st = echoState(world, a);
   const ai = a.ai!;
+  watchPlayer(world, a, st, dt);
+  if (updateHabits(world, a, st, dt)) {
+    hesitate(world, a, st);
+    return;
+  }
   // Phase 3 copies each player dash a moment later (at most once per `minGap`).
   if (world.ps.dashSerial !== st.seenDash) {
     st.seenDash = world.ps.dashSerial;
@@ -1160,12 +1177,7 @@ function updateEcho(world: World, a: Actor, dt: number): void {
     moveActor(world.map, a, st.dashDirX * st.dashSpeed * dt, st.dashDirY * st.dashSpeed * dt);
     ai.timer -= dt;
     if (ai.timer <= 0) {
-      // The hesitation: it stands still, cannot attack, and its core is open.
-      ai.state = 'hesitate';
-      ai.timer = cfg.hesitate;
-      a.coreExposed = cfg.hesitate;
-      world.events.emit('bossCore', { exposed: true });
-      world.events.emit('echo', { actorId: a.id, kind: 'hesitate', x: a.x, y: a.y, dirX: st.dashDirX, dirY: st.dashDirY, phase: a.phase, delivery: null, element: null });
+      hesitate(world, a, st);
     }
     return;
   }

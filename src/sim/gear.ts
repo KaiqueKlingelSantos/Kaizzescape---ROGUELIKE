@@ -135,6 +135,8 @@ export class GearRules {
     const { player: p, ps, stats } = w;
     const form = w.run.strike;
     ps.strikeCooldown = form.cooldown / stats.strikeSpeed / this.tempo();
+    ps.actSerial++;
+    ps.actElement = null;
     const blow: Blow = { ...BARE_BLOW, reach: form.reach };
     const s = this.open(blow, 1);
     const half = (form.arcDeg * Math.PI) / 360;

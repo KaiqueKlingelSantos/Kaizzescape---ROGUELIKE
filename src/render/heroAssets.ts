@@ -140,7 +140,8 @@ function shareSkeleton(meshes: readonly THREE.SkinnedMesh[]): void {
 }
 
 /** The Echo's edge: thickness (m) and light; and the dusk that the hero's own colors sink into. */
-const EDGE = 0.018, EDGE_LIGHT = 0.5, DUSK = 0x68648c;
+const EDGE = 0.018, EDGE_LIGHT = 0.5;
+export const DUSK = 0x68648c;
 /** One edge per hero file, freed with it. */
 const edges = new WeakMap<HeroTemplate, THREE.BufferGeometry>();
 function edgeOf(t: HeroTemplate, body: THREE.BufferGeometry): THREE.BufferGeometry {

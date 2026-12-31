@@ -6,7 +6,7 @@
 export const ANSWERS = [
   'reach', 'line', 'circle', 'standing', 'spread', 'single', 'ring', 'spiral', 'gap', 'beam', 'prism', 'glyph', 'pull', 'latch', 'flee',
   'rootHunt', 'rootwall', 'vine', 'spokes', 'bellBack', 'bands', 'hush', 'marks', 'wax', 'vigil', 'surge', 'crescents', 'rain',
-  'ruled', 'turnBack', 'page', 'seam', 'patch', 'stitch', 'order', 'orders', 'fitting', 'hand', 'reelBack',
+  'ruled', 'turnBack', 'page', 'seam', 'patch', 'stitch', 'order', 'orders', 'fitting', 'hand', 'reelBack', 'yourWeapon', 'yourSteps', 'yourHands',
   'traitWick', 'traitTrail', 'traitEcho',
   'left_fire', 'left_poison', 'left_blood', 'left_other', 'ground', 'object',
 ] as const;
@@ -122,4 +122,7 @@ export const ATTACK_TEXT: Readonly<Record<string, { name: string; answer: Answer
   'atk.echo_glyphs': A('Your Own Mines', 'glyph'),
   'atk.echo_orbit': A('Your Own Orbit', 'spiral'),
   'atk.echo_chain': A('Your Own Chain', 'spread'),
+  'atk.echo_weapon': A('Your Own Weapon', 'yourWeapon'),
+  'atk.echo_steps': A('Your Own Steps', 'yourSteps'),
+  'atk.echo_hands': A('Your Own Hands', 'yourHands'),
 };

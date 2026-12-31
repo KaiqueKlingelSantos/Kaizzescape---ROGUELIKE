@@ -32,7 +32,7 @@ import { approach, follow60 } from './gait';
 import { HeroAnimator } from './heroAnimator';
 import { buildGearDrop, carried, sculptGear } from './gearModels';
 import { ELITE_TRAITS } from '../data/eliteTraits';
-import { heroRim, instantiateEcho, instantiateHero, type HeroRig, type HeroTemplate } from './heroAssets';
+import { DUSK as ECHO_DUSK, heroRim, instantiateEcho, instantiateHero, type HeroRig, type HeroTemplate } from './heroAssets';
 import { buildHero } from './heroes';
 import { buildActorModel } from './actorModels';
 import type { ParticleSystem } from './particles';
@@ -46,6 +46,8 @@ import { poseThornveil } from './bosses/thornveilPose';
 import { disposeRig, disposeTree } from './dispose';
 import { HeroWeapon } from './heroWeapon';
 import { Clothes } from './clothes';
+import { throwingShade } from './shade';
+import { echoAway, EchoSwing } from './echoSwing';
 import { dress, type WornModels } from './wornGear';
 import { programsOf } from './samplePrograms';
 
@@ -156,6 +158,8 @@ interface ActorView {
    * recoil skip it (animation guidelines §5).
    */
   animator: HeroAnimator | null;
+  /** Your Echo with the player's weapon. */
+  swing: EchoSwing | null;
   /** What the hero wears, on the hero who fights. */
   clothes: Clothes | null;
   /** Your Echo's body in its blows, and the state it was in on the last frame. */
@@ -357,14 +361,15 @@ export class EntityView {
     }
     const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, grown: 0.3, lamps: 3, lampLight: new Float32Array(3), tollSide: 1, gearSpeed: 0.6, cage: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, deathHold: 0, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
       accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, blowX: 0, blowY: 0, blow: 0, blowT: 99, blowColor: 0xffffff, dazed: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
-      clothes: null,
+      clothes: null, swing: null,
       animator: authored ? new HeroAnimator(authored, a.id, { gait: GAITS[this.heroTemplate!.entry.hero], hover: HOVERS[this.heroTemplate!.entry.hero] }) : null,
       poser: authored && echo ? new BossPoser(ECHO_POSES) : null, lastAct: '',
       motion: gait ? new CreatureMotion(gait, rig, a.def!.speed, a.id, CREATURE_FALLS[a.def!.shape]) : null };
-    if (isPlayer && v.animator && authored) {
+    if (v.animator && authored) {
       v.animator.weapon = HeroWeapon.of(authored.root, authored.body);
       if (v.animator.weapon) this.group.add(v.animator.weapon.group);
-      v.clothes = new Clothes(authored, uniforms);
+      v.clothes = new Clothes(authored, uniforms, echo ? ECHO_DUSK : undefined);
+      if (echo) { v.swing = new EchoSwing(); v.animator.weapon?.sink(ECHO_DUSK, a.def!.accent, uniforms); }
     }
     this.actors.set(a.id, v);
     return v;
@@ -375,6 +380,11 @@ export class EntityView {
     const t = this.heroTemplate;
     if (!t) return null;
     return a.def ? instantiateEcho(t, a.def.color, a.def.accent) : instantiateHero(t, 1, this.playerAccent);
+  }
+
+  /** The player as a still shape, an arm thrown out. */
+  shade(): THREE.BufferGeometry {
+    return throwingShade(this.heroTemplate, this.heroId);
   }
 
   /** An actor's model while it is shown (tests and dev tools). */
@@ -599,6 +609,13 @@ export class EntityView {
     }
     this.carry(world.run.worn.weapon?.def ?? null, world.player.id, world.hub);
     this.actors.get(world.player.id)?.clothes?.update(dt, world.run.worn, this.clothes());
+    for (const a of world.actors) {
+      const v = a.def?.shape === 'echo' ? this.actors.get(a.id) : undefined;
+      if (!v?.clothes) continue;
+      // Whatever the player has on, it has on.
+      v.clothes.update(dt, world.run.worn, this.clothes());
+      v.animator!.weapon?.wield(world.run.worn.weapon?.def ?? null, false);
+    }
     if (this.castPending || this.strikePending) {
       const pv = this.actors.get(world.player.id);
       if (pv && this.castPending) {
@@ -688,7 +705,7 @@ export class EntityView {
     if (v.dying <= 0) rig.root.position.y = -passageDepth(a);
     // Facing: models are authored facing +z; sim facing is an angle in the x/y plane.
     // An armed hero turns with the blow while it lands, and all the way round in a spinning one.
-    const weapon = isPlayer && v.animator?.weapon?.armed ? v.animator.weapon : null, swing = weapon ? world.swing : null;
+    const weapon = v.animator?.weapon?.armed ? v.animator.weapon : null, swing = !weapon ? null : isPlayer ? world.swing : v.swing!.read(world, a);
     const landing = swing !== null && (swing.phase === 'active' || (swing.phase === 'recover' && swing.part < 0.4));
     if (weapon) rig.root.rotation.y -= weapon.spin;
     const targetYaw = Math.PI / 2 - (landing ? swing.angle : a.facing);
@@ -750,8 +767,9 @@ export class EntityView {
       rig.body.rotation.z += at[1];
       rig.body.rotation.y = at[2] + v.poser.shake;
       rig.body.position.y += at[3];
-      if (act.state === 'active' && v.lastAct === 'windup') anim!.trigger('cast');
-      anim!.raise(act.state === 'windup' ? Math.min(1, anticipation / RAISED) : 0);
+      const throws = ai?.attack?.kind !== 'weapon' && ai?.attack?.kind !== 'steps';
+      if (throws && act.state === 'active' && v.lastAct === 'windup') anim!.trigger('cast');
+      anim!.raise(throws && act.state === 'windup' ? Math.min(1, anticipation / RAISED) : 0);
       v.lastAct = act.state;
     }
     if (!isPlayer) this.poseBlow(v, dt, frozen);
@@ -768,9 +786,10 @@ export class EntityView {
     const spawnK = ai && ai.state === 'spawning' ? 1 - Math.max(0, ai.timer) / COMBAT.spawnPortalTime : 1;
     // Hero proportions: the player renders a little larger than a same-radius enemy (hitbox unchanged).
     const base = isPlayer || v.poser ? ACTOR_LOOK.playerScale : a.radius / a.def!.radius;
+    const away = a.rule?.echo?.steps ? echoAway(a) : 0;
     if (v.dying <= 0) {
       rig.root.scale.setScalar(base * (0.6 + 0.4 * spawnK) * (1 + anticipation * 0.08));
-      v.uniforms.uKzsDissolve.value = spawnK < 1 ? 1 - spawnK : 0;
+      v.uniforms.uKzsDissolve.value = spawnK < 1 ? 1 - spawnK : away;
     }
     const dissolving = v.uniforms.uKzsDissolve.value > 0.02;
     for (const o of rig.outlines) o.visible = !dissolving;

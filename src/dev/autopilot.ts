@@ -4,6 +4,7 @@ import type { GearItem } from '../sim/gearItems';
 import { BOSS_RULES } from '../data/balance';
 import { pathsOf } from '../data/sigilPaths';
 import { hasLineOfSight, touchesStrip } from '../sim/motion';
+import { echoWeapon } from '../sim/habits';
 import { inRootPatch, inRingGap } from '../sim/arena';
 import { crownGuarded } from '../sim/bossRules';
 import { FlowField } from '../sim/flowField';
@@ -337,6 +338,26 @@ export class Autopilot {
         inp.moveX = nx * side;
         inp.moveY = ny * side;
         inp.dashPressed = a.ai.timer < 0.2;
+        return;
+      }
+      if (kind === 'steps') {
+        // Off the way it is about to run: straight across the stretch underfoot.
+        const s = a.rule?.echo?.steps;
+        for (let i = 2; s && i < s.path.length; i += 2) {
+          const x = s.path[i - 2], y = s.path[i - 1], angle = Math.atan2(s.path[i + 1] - y, s.path[i] - x);
+          if (!touchesStrip(p.x, p.y, p.radius + 0.3, x, y, angle, Math.hypot(s.path[i] - x, s.path[i + 1] - y), a.radius * 2)) continue;
+          const nx = -Math.sin(angle), ny = Math.cos(angle), side = (p.x - x) * nx + (p.y - y) * ny >= 0 ? 1 : -1;
+          inp.moveX = nx * side;
+          inp.moveY = ny * side;
+          inp.dashPressed = a.ai.timer < 0.2;
+          return;
+        }
+        continue;
+      }
+      if (kind === 'weapon') {
+        const b = echoWeapon(w), from = a.rule?.echo?.lunge ?? a, x = b.shape === 'circle' ? a.ai.aimX : from.x, y = b.shape === 'circle' ? a.ai.aimY : from.y;
+        if (Math.hypot(x - p.x, y - p.y) > b.reach + p.radius + 0.3) continue;
+        away(x, y, b.shape === 'line', a.ai.timer < 0.25);
         return;
       }
       if (kind === 'wall' || kind === 'channel' || kind === 'vigil') continue;

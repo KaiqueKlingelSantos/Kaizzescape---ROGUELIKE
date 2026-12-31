@@ -80,7 +80,7 @@ export type RuinsCue = 'adopt' | 'prism' | 'swarm' | 'glyphDraw' | 'glyphFuse' |
 export type HeartCue = 'mantleOpen' | 'mantleKnit' | 'throneDown' | 'throneFall' | 'reel' | 'absorb' | 'handWarn' | 'handLand'
   | 'stay' | 'come' | 'go' | 'carried' | 'wornShut' | 'wornTug' | 'wornOut' | 'grasp' | 'threadsBack';
 /** Your Echo and the Void rift (spec C7c). */
-export type EchoCue = 'rift' | 'dash' | 'hesitate';
+export type EchoCue = 'rift' | 'dash' | 'hesitate' | 'steps' | 'broken';
 /** The Forest (spec C8): the Lantern Stag's Mend and Thornveil's Rootwall, cage and uproot. */
 export type ForestCue = 'mendStart' | 'mendHeal' | 'mendSnuff' | 'rootRise' | 'rootWither' | 'rootBurn' | 'cageOpen' | 'uproot';
 export type VoidCue = 'implode' | 'swallow' | 'spit' | 'link' | 'bubble' | 'bubblePop' | 'cut' | 'riftClose' | 'severMark' | 'severCut' | 'severRestore';
@@ -1189,6 +1189,16 @@ export class AudioEngine {
         // The player's dash whoosh, darker and with a reversed swell.
         this.hiss(this.sfxBus, 0.2, { gain: 0.08, type: 'bandpass', freq: 700, endFreq: 2200, q: 1.5, attack: 0.12 });
         this.tone(this.sfxBus, 196, 0.2, { wave: 'triangle', gain: 0.03, endFreq: 131, attack: 0.1 });
+        break;
+      case 'steps':
+        if (!this.allow('echosteps', 1, 0.4, 0.8)) return;
+        // Footfalls heard backwards: each swells and stops short, closer and closer.
+        for (let i = 0; i < 7; i++) this.hiss(this.sfxBus, 0.11, { gain: 0.05 + i * 0.008, type: 'bandpass', freq: 420 + (i % 2) * 90, endFreq: 760, q: 1.6, attack: 0.09, delay: 0.42 + i * 0.12 - i * i * 0.004 });
+        break;
+      case 'broken':
+        if (!this.allow('echobroken', 2, 0.08, 0.5)) return;
+        this.hiss(this.sfxBus, 0.22, { gain: 0.07, type: 'highpass', freq: 1400, endFreq: 3600, attack: 0.01 });
+        this.tone(this.sfxBus, 659, 0.3, { wave: 'triangle', gain: 0.03, endFreq: 988, attack: 0.01 });
         break;
       case 'hesitate':
         if (!this.allow('echohesitate', 1, 0.4, 0.7)) return;

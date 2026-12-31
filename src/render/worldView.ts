@@ -169,7 +169,7 @@ export class WorldView {
     this.blasts = new BlastView(this.particles);
     this.threats = new ThreatView(this.particles);
     this.bolts = new BoltView(this.particles);
-    this.stage = bossStageFor({ world, particles: this.particles, threats: this.threats, trauma: (n) => r.iso.addTrauma(n) });
+    this.stage = bossStageFor({ world, particles: this.particles, threats: this.threats, trauma: (n) => r.iso.addTrauma(n), shade: () => this.entities.shade() });
     this.fields = new FieldView(this.particles);
     this.vfx = new SpellVfx(this.particles, this.fx);
     this.traits = new TraitView(world, this.particles, this.fx);
@@ -305,6 +305,14 @@ export class WorldView {
       if (e.kind === 'swipe') this.threats.slash(w, e.x, e.y, e.angle, e.radius, e.arcDeg, matter);
       else if (e.kind === 'lunge' || e.kind === 'dive' || e.kind === 'charge') this.threats.dash(e.x, e.y, e.angle, e.length, (w.actorById(e.actorId)?.radius ?? 0.5) * 2.2, e.duration, matter);
       else if (e.kind === 'volley' || e.kind === 'radial') this.threats.scatter(matter, e.x + Math.cos(e.angle) * 0.6, e.y + Math.sin(e.angle) * 0.6, 0.25);
+    }));
+    // Your Echo with the player's weapon: over the ground it was warned of.
+    s.push(ev.on('echoBlow', (e) => {
+      const matter = matterOf('enemy.echo');
+      if (e.shape === 'arc') this.threats.slash(w, e.x, e.y, e.angle, e.reach, e.arcDeg, matter);
+      else if (e.shape === 'line') this.threats.dash(e.x, e.y, e.angle, e.reach, e.width * 2, 0.12, matter);
+      else this.threats.burst(w, e.x, e.y, e.reach, matter);
+      this.blow(e.x, e.y, e.reach);
     }));
     s.push(ev.on('reaction', (e) => {
       this.vfx.reaction(e.id, e.x, e.y, e.radius, e.color);
@@ -880,11 +888,6 @@ export class WorldView {
     for (const a of w.actors) {
       if (!a.alive || a.team !== TEAM_ENEMY) continue;
       if (a.status.time[STATUS_INDEX.burning] > 0 && Math.random() < dt * 8) this.particles.emit(a.x, a.y, 0.8, 0, 0, 1.6, 0xff6a1f, 0.4, 0.22, 0, -2, 2, 2.4);
-      // Your Echo's dash leaves a short afterimage: a column of its rim color that hangs, then fades.
-      if (a.ai?.state === 'dash') {
-        const color = a.def!.accent;
-        for (let k = 0; k < 5; k++) this.particles.emit(a.x, a.y, 0.25 + k * 0.35, 0, 0, 0, color, 0.26, 0.55, 0.12, 0, 0.5, 0.9);
-      }
     }
     const ppm = this.r.height / (ISO.viewHeight / this.r.iso.zoom) * this.r.renderer.getPixelRatio();
     this.particles.setScale(ppm);

@@ -201,6 +201,12 @@ export class AudioBinder {
         if (e.kind === 'dash' || e.kind === 'mirror') a.echoCue('dash');
         else if (e.kind === 'hesitate') a.echoCue('hesitate');
       }),
+      ev.on('steps', (e) => { if (e.state === 'rise') a.echoCue('steps'); }),
+      ev.on('hands', (e) => {
+        if (e.state === 'shot') a.threat('loose', matterOf('enemy.echo'));
+        else if (e.state === 'broken') a.echoCue('broken');
+      }),
+      ev.on('echoBlow', () => a.threat('swing', matterOf('enemy.echo'))),
       ev.on('mend', (e) => a.forestCue(e.state === 'start' ? 'mendStart' : e.state === 'heal' ? 'mendHeal' : 'mendSnuff')),
       ev.on('bossCore', (e) => {
         if (e.exposed && world.actors.some((x) => x.alive && x.def?.boss?.rules === 'warden')) a.forestCue('cageOpen');

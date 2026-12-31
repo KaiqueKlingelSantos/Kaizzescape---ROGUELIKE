@@ -9,6 +9,7 @@ import {
 import { updateTrait } from './eliteTraits';
 import type { World } from './world';
 import { settleActor } from './motion';
+import { forgetHabits } from './habits';
 import { meltRoomWax, onArchivistKilled, onSovereignKilled, onUnravelerKilled, onWardenKilled } from './bossRules';
 import { interruptMend } from './enemyAI';
 
@@ -56,6 +57,7 @@ export function onEnemyKilled(world: World, a: Actor): void {
   if (def.boss?.rules === 'warden') onWardenKilled(world, a);
   if (def.boss?.rules === 'archivist') onArchivistKilled(world, a);
   if (def.boss?.rules === 'unraveler') onUnravelerKilled(world, a);
+  if (def.boss?.rules === 'echo') forgetHabits(world, a);
   if (def.boss?.rules === 'sovereign' && def.boss.role !== 'mantle') onSovereignKilled(world, a);
   if (def.weaves) unlinkAll(world, a);
   if (def.swarmBound) {

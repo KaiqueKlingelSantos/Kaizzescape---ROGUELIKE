@@ -168,6 +168,13 @@ export interface EchoEntry {
   element: ElementId | null;
 }
 
+/** A place the player threw or struck from. */
+export interface EchoSpot { x: number; y: number; at: number; element: ElementId | null }
+/** A shade of the player at such a place: it throws at `fireAt` (world time), and shows where from `id` on (0: not yet). */
+export interface EchoHand { x: number; y: number; element: ElementId | null; fireAt: number; angle: number; id: number; up: boolean }
+/** The way the player came: points (x, y) in order, metres walked at each, where the Echo was, and how far it has run (-1: not there yet). */
+export interface EchoSteps { path: number[]; at: number[]; fromX: number; fromY: number; run: number }
+
 /** Your Echo's rule state (bossRules.ts): repertoires from two Looms, the rotation and the dash. */
 export interface EchoState {
   /** The player's Loom when the fight started, the previous run's Loom, and both interleaved (phase 3). */
@@ -191,6 +198,18 @@ export interface EchoState {
   mirrorDirX: number;
   mirrorDirY: number;
   lastMirrorAt: number;
+  /** What it has seen of the player (sim/habits.ts): the way walked (x, y; a ring of samples), the places thrown from, the distance kept. */
+  trail: Float32Array;
+  trailHead: number;
+  trailCount: number;
+  spots: EchoSpot[];
+  seenAct: number;
+  keep: number;
+  /** The steps being repeated, and the hands raised. */
+  steps: EchoSteps | null;
+  /** Coming in with the weapon: where it will strike from (null: it is there). */
+  lunge: { x: number; y: number } | null;
+  hands: EchoHand[];
 }
 
 /** A time bubble (Broken Hourglass): slows the player and the player's projectiles inside it. */
@@ -704,6 +723,12 @@ export interface SimEvents {
    * `mirror` (phase 3: a copy of the player's dash), `hesitate` (the still moment after a dash).
    */
   echo: { actorId: number; kind: 'repertoire' | 'cast' | 'dash' | 'mirror' | 'hesitate'; x: number; y: number; dirX: number; dirY: number; phase: number; delivery: DeliveryKind | null; element: ElementId | null };
+  /** Your Echo repeats the player's steps: it leaves (`gone`), stands where they began (`rise`), has run them (`end`) or was stopped (`stopped`). `path`: x, y of each corner. */
+  steps: { actorId: number; state: 'gone' | 'rise' | 'end' | 'stopped'; x: number; y: number; path: readonly number[]; seconds: number };
+  /** A shade of the player: raised where they threw from, showing where it will throw (`aims`), throwing, come apart, or gone with the Echo's balance. */
+  hands: { actorId: number; state: 'raised' | 'aims' | 'shot' | 'broken' | 'gone'; index: number; x: number; y: number; angle: number; element: ElementId | null; seconds: number };
+  /** Your Echo strikes with the player's weapon: what it covers. */
+  echoBlow: { actorId: number; weapon: WeaponClass | null; shape: BlowShape; x: number; y: number; angle: number; reach: number; arcDeg: number; width: number };
   /** The Weave strike, with the shape it covered: an arc, or a line when `width` is above 0. `strong`: a readied blade. */
   playerStrike: { x: number; y: number; angle: number; hits: number; weapon: WeaponClass | null; reach: number; arcDeg: number; width: number; strong: boolean };
   /** A blow begins to deal damage: what it covers, and for how long (`active` s; 0: at once). */

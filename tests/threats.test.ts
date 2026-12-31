@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMIES, TRAVELLING_KINDS, type AttackKind } from '../src/data/enemies';
 import { IsoCamera } from '../src/render/isoCamera';
+import { echoState } from '../src/sim/bossRules';
 import type { Actor } from '../src/sim/types';
 import type { World } from '../src/sim/world';
 import { MAX_THREATS, findThreats, makeThreats, type EdgeBox } from '../src/ui/threats';
@@ -63,6 +64,17 @@ describe('Marks for threats outside the screen', () => {
     expect(out[0].progress).toBe(1);
   });
 
+  it('for the shades of Your Echo it marks the shade that will throw, not the Echo', () => {
+    const { w, cam, out } = scene();
+    const a = foe(w, cam, 'enemy.echo', 'hands', 3), hand = (m: number, up: boolean) => ({ x: w.player.x + cam.right.x * m, y: w.player.y + cam.right.y * m, element: null, fireAt: w.time + 0.5, angle: 0, id: 0, up });
+    const st = echoState(w, a);
+    st.hands = [hand(4, true), hand(30, false)];
+    expect(findThreats(w, cam, W, H, BOX, out)).toBe(0);
+    st.hands = [hand(4, true), hand(30, true)];
+    expect(findThreats(w, cam, W, H, BOX, out)).toBe(1);
+    expect(out[0].x).toBeCloseTo(BOX.right, 3);
+  });
+
   it('shows the four most urgent, most urgent first', () => {
     const { w, cam, out } = scene();
     const left = [0.9, 0.2, 0.7, 0.1, 0.5, 0.4];
@@ -73,7 +85,7 @@ describe('Marks for threats outside the screen', () => {
 
   it('every damaging attack is either marked, near its owner, or drawn on the ground where it lands', () => {
     const near = new Set<AttackKind>(['swipe', 'slam', 'implode', 'explode']);
-    const atPlayer = new Set<AttackKind>(['rootSlam', 'echoReplay', 'glyph', 'rootwall', 'surge', 'ruled', 'correction', 'seam', 'patch', 'stitch', 'order', 'grasp']);
+    const atPlayer = new Set<AttackKind>(['rootSlam', 'echoReplay', 'glyph', 'rootwall', 'surge', 'ruled', 'correction', 'seam', 'patch', 'stitch', 'order', 'grasp', 'weapon']);
     for (const e of ENEMIES) for (const atk of e.attacks) {
       if (atk.damage <= 0) continue;
       expect([TRAVELLING_KINDS.has(atk.kind), near.has(atk.kind), atPlayer.has(atk.kind)].filter(Boolean), `${e.id} ${atk.id} (${atk.kind})`).toHaveLength(1);

@@ -7,6 +7,7 @@ import { addBubble, drawGlyphs, segmentDistance, startRingWaves, tracePrism } fr
 import { footnote, raisePage, rulePage, schoolDue, strikeOut, warnCorrection } from './library';
 import { beginGrasp, beginOrder, courtMay, courtReady, landGrasp, landOrder, runFitting } from './decrees';
 import { beginPassage, beginPatch, beginStitch, cutPatch, pullStitch, seamReady } from './seams';
+import { beginSteps, beginWeapon, habitReady, handsTime, keptRange, landWeapon, raiseHands, runSteps, stepsTime } from './habits';
 import { landCut, landSever, onArchivistRead, onEchoCast, planRootwall, raiseRootwall, recordMark, severAvailable, startEchoReplay, startReel, startSever } from './bossRules';
 import { explode } from './deliveries';
 import { damageMulOf, imposedElement, isFleeing, playerHeld, ruleState, spendCharges, startLatch, stealEchoes } from './enemyRules';
@@ -239,6 +240,7 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
     if (atk.grimoire && !grimoireTurn(a, atk)) continue;
     if (atk.mimic && (a.rule?.mimic ?? null) !== atk.mimic) continue;
     if (atk.kind === 'sever' && !severAvailable(world)) continue;
+    if (a.rule?.echo && !habitReady(world, a, atk, d)) continue;
     if (!seamReady(world, a, atk) || !courtReady(world, a, atk)) continue;
     if (twin && (atk.kind === 'channel' || atk.kind === 'vigil') && !togetherReady(world, a)) continue;
     if (atk.kind === 'mend' && !mendWanted(world, a, atk.radius)) continue;
@@ -264,6 +266,7 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
   ai.last = atk.id;
   // Your Echo sets the copied element before any strike or packet of this cast is made.
   if (atk.mimic && a.def?.boss?.rules === 'echo') onEchoCast(world, a);
+  else if (a.rule?.echo) a.rule.echo.element = null;
   ai.state = 'windup';
   ai.hitDone = false;
   ai.extraTelegraphs = 0;
@@ -381,6 +384,9 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
       world.events.emit('telegraph', { ...base, actorId: 0, kind: 'line', radius: ai.reach, width: BOSS_RULES.unraveler.cutWidth });
       break;
     }
+    case 'weapon': beginWeapon(world, a, ai); break;
+    case 'steps': ai.extraTelegraphs = beginSteps(world, a, ai); break;
+    case 'hands': raiseHands(world, a, ai); break;
     case 'order': beginOrder(world, a, ai); break;
     case 'grasp': ai.extraTelegraphs = beginGrasp(world, a, ai); break;
     case 'seam': beginPassage(world, a, ai); break;
@@ -473,7 +479,7 @@ function burstHit(world: World, a: Actor, atk: AttackDef): void {
   if (p.alive && length(p.x - a.x, p.y - a.y) <= atk.radius + p.radius && canReach(world.map, a.x, a.y, p)) applyDamage(world, p, enemyPacket(a, atk));
 }
 
-export function spawnEnemyProjectiles(world: World, a: Actor, atk: AttackDef, baseAngle: number, spreadTotalDeg: number, count = atk.projectile!.count): void {
+export function spawnEnemyProjectiles(world: World, a: Actor, atk: AttackDef, baseAngle: number, spreadTotalDeg: number, count = atk.projectile!.count, x = a.x, y = a.y): void {
   const spec = atk.projectile!;
   const n = count;
   const full = spreadTotalDeg >= 360;
@@ -485,9 +491,9 @@ export function spawnEnemyProjectiles(world: World, a: Actor, atk: AttackDef, ba
     const t = n === 1 ? 0 : full ? i / n : i / (n - 1) - 0.5;
     const ang = baseAngle + (full ? t * Math.PI * 2 : t * (spreadTotalDeg * Math.PI) / 180);
     world.spawnProjectile({
-      team: TEAM_ENEMY, x: a.x + Math.cos(ang) * (a.radius + 0.2), y: a.y + Math.sin(ang) * (a.radius + 0.2),
+      team: TEAM_ENEMY, x: x + Math.cos(ang) * (a.radius + 0.2), y: y + Math.sin(ang) * (a.radius + 0.2),
       vx: Math.cos(ang) * spec.speed, vy: Math.sin(ang) * spec.speed, radius: spec.radius, life: spec.life,
-      homing: spec.homing ?? 0, shape: 'orb', color, tint, by: a.def!.id, boss: a.def!.archetype === 'boss', packet: enemyPacket(a, atk),
+      homing: spec.homing ?? 0, shape: 'orb', color, tint, by: a.def!.id, boss: a.def!.archetype === 'boss', packet: enemyPacket(a, atk, x, y),
     });
   }
 }
@@ -500,7 +506,7 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
   ai.state = 'active';
   // A charge ends when its path does.
   ai.timer = atk.kind === 'fitting' ? ai.reach / BOSS_RULES.sovereign.fitting.speed : atk.kind === 'charge' ? Math.min(atk.active, ai.reach / ENEMY_RULES.chargeSpeed + 0.15)
-    : atk.kind === 'ringWave' && ruleState(a).phrase.length ? phraseTime(a.phase) : atk.active;
+    : atk.kind === 'steps' ? stepsTime(a) : atk.kind === 'hands' ? handsTime(world, a) : atk.kind === 'ringWave' && ruleState(a).phrase.length ? phraseTime(a.phase) : atk.active;
   ai.emitTimer = 0;
   ai.emitAngle = Math.atan2(ai.dirY, ai.dirX);
   const baseAngle = ai.emitAngle;
@@ -600,6 +606,7 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       break;
     }
     case 'rootHunt': startRootHunt(world, a, atk); break;
+    case 'weapon': landWeapon(world, a, ai, atk); break;
     case 'order': landOrder(world, a, atk); break;
     case 'grasp': landGrasp(world, a, atk); break;
     case 'patch': cutPatch(world, a, ai); break;
@@ -765,6 +772,7 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       }
       break;
     }
+    case 'steps': runSteps(world, a, ai, atk, dt); break;
     case 'charge': {
       a.vx = ai.dirX * ENEMY_RULES.chargeSpeed;
       a.vy = ai.dirY * ENEMY_RULES.chargeSpeed;
@@ -894,7 +902,7 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
   // Thornveil uprooted (phase 3): its own speed and range band from data (BossConfig.uproot).
   const up = def.boss?.uproot;
   const uprooted = up !== undefined && a.phase >= up.phase;
-  const band = uprooted ? up.preferredRange : def.preferredRange;
+  const band = uprooted ? up.preferredRange : a.rule?.echo ? keptRange(a, def.preferredRange) : def.preferredRange;
   let minR = band[0];
   let maxR = band[1];
   const fleeing = isFleeing(a);

@@ -1,6 +1,6 @@
 import { TRAVELLING_KINDS } from '../data/enemies';
 import type { IsoCamera } from '../render/isoCamera';
-import { TEAM_ENEMY, type Actor } from '../sim/types';
+import { TEAM_ENEMY, type Actor, type EchoHand } from '../sim/types';
 import type { World } from '../sim/world';
 import { h } from './dom';
 
@@ -38,6 +38,7 @@ function urgency(a: Actor): number {
 
 const FOE = { x: 0, y: 0 };
 const HERO = { x: 0, y: 0 };
+const NONE: readonly EchoHand[] = [];
 /** Height (m) of the point that counts as the foe: about its chest. */
 const CHEST = 0.8;
 
@@ -47,8 +48,7 @@ export function findThreats(world: World, cam: IsoCamera, width: number, height:
   for (const a of world.actors) {
     const progress = urgency(a);
     if (progress < 0 || (n === out.length && progress <= out[n - 1].progress)) continue;
-    cam.toScreen(a.x, a.y, CHEST, width, height, FOE);
-    if (FOE.x >= 0 && FOE.x <= width && FOE.y >= 0 && FOE.y <= height) continue;
+    if (seen(a, cam, width, height)) continue;
     // Insertion into the short sorted list; the slot that falls off the end is reused.
     let i = n < out.length ? n++ : n - 1;
     const slot = out[i];
@@ -59,6 +59,19 @@ export function findThreats(world: World, cam: IsoCamera, width: number, height:
     toEdge(world, cam, width, height, box, slot);
   }
   return n;
+}
+
+const onScreen = (cam: IsoCamera, x: number, y: number, width: number, height: number): boolean => {
+  cam.toScreen(x, y, CHEST, width, height, FOE);
+  return FOE.x >= 0 && FOE.x <= width && FOE.y >= 0 && FOE.y <= height;
+};
+
+/** True when all this attack comes from is on the screen; else `FOE` is where it comes from (Your Echo throws from its shades). */
+function seen(a: Actor, cam: IsoCamera, width: number, height: number): boolean {
+  if (a.ai!.attack!.kind !== 'hands') return onScreen(cam, a.x, a.y, width, height);
+  const hands = a.rule?.echo?.hands ?? NONE;
+  for (let i = 0; i < hands.length; i++) if (hands[i].up && !onScreen(cam, hands[i].x, hands[i].y, width, height)) return false;
+  return true;
 }
 
 /** Where the line from the hero to `FOE` leaves the box. */

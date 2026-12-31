@@ -316,6 +316,7 @@ All bosses have three phases with a new rule per phase and a weak point readable
   - Copies reuse the existing enemy attack views, recolored by the copied element.
   - HUD toasts (EN and PT-BR): the Echo casts your Loom (fight start), it remembers your last run (phase 2), it copies your dash (phase 3), and the first hesitation ("it hesitates after a dash: strike").
   - Procedural cues for the rift opening, the Echo's dash and its hesitation.
+  - Since the combat identity work: the Echo also strikes with the equipped weapon's area, runs the player's last steps, throws from where the player threw (phases 2 and 3) and wears what the player wears; rules in `docs/enemy-boss-overhaul/SEU_ECO.md`.
   - Capture sheets in `docs/visual/c7c/`.
 
 **As built in C7c (the Void rift and Your Echo; differences from the design above, decided during implementation):**

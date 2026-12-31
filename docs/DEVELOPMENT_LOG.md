@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Your Echo does what you did (request J)
+
+- **Three habits** (`src/sim/habits.ts`): it strikes over the ground of the weapon you carry, runs the way you walked in the last 2.6 s, and from phase 2 raises shades that throw from where you threw, in your rhythm. Phase 3 keeps the distance you keep. Damage is fixed; level, rarity, relics and health are never copied.
+- **It wears what you wear**, weapon and clothes sunk in shadow, and strikes with the weapon's own gesture. Footprints, shades in the element you threw, silhouettes behind it as it runs; at the end a door, the prints going to it, and it shuts.
+- A shade off the screen gets the threat mark at the edge.
+- The robot's fights: 40 s (42 before), 6 % repeats (25 % before), six attacks used instead of three.
+- Verified by: `echo-habits`, `echo-stage`, the whole unit suite (2 556 passed, 23 skipped), bench 18/18, build, expedition smoke 14/14, draw budget on low and medium with the rift; films watched with three heroes. Not run: the full browser battery, autopilot and desktop. Nobody played it or heard it. Spec, numbers and scores: `docs/enemy-boss-overhaul/SEU_ECO.md`.
+
 ## 2026-12-31 — The Hollow Sovereign gives orders and the room obeys (request J)
 
 - **The Crown never strikes.** It sits in the middle and says Stay, Come or Out, and thread rises from every part of the floor the word forbids (`src/sim/decrees.ts`). The time to obey is worked out for somebody walking. Two orders in a row in phase 3.

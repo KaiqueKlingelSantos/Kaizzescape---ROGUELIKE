@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getGear, type WeaponClass } from '../data/gear';
 import { HAND_MOTION as H, WEAPON_MOTION, type BlowPath, type Pose, type Stance, type WeaponMotion } from '../data/swingPoses';
 import type { Swing } from '../sim/swing';
+import { applyActorShader, type ActorUniforms } from './actorShader';
 import { gearMaterial, handGeometry } from './gearModels';
 
 /**
@@ -53,6 +54,9 @@ function mix(a: Pose, b: Pose, k: number, out: Loose): void {
 const ease = (k: number): number => k * k * (3 - 2 * k);
 /** Turns the short way. */
 const near = (from: number, to: number): number => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/** What it reads of a blow. */
+export type SwingView = Pick<Swing, 'phase' | 'serial' | 'gathered' | 't' | 'part' | 'heavy' | 'step' | 'blow' | 'angle'>;
 
 export class HeroWeapon {
   readonly group = new THREE.Group();
@@ -151,12 +155,20 @@ export class HeroWeapon {
     this.meshes[1].visible = out && this.kind === 'dagger';
   }
 
+  /** The weapon as a shadow of itself (Your Echo): its colors sunk in `dusk`, a little light of `glow`, and it goes and comes with the body. */
+  sink(dusk: number, glow: number, uniforms: ActorUniforms): void {
+    applyActorShader(this.steel, uniforms);
+    this.steel.color.setHex(dusk);
+    this.steel.emissive.setHex(glow);
+    this.steel.emissiveIntensity = 0.22;
+  }
+
   onCast(): void {
     this.castT = 0;
   }
 
   /** Reads the blow and works out where the weapon should be; before the body is placed, since a blow may turn it. */
-  step(dt: number, swing: Swing | null): void {
+  step(dt: number, swing: SwingView | null): void {
     this.castT += dt;
     const M = this.motion;
     if (!M || this.away) { this.w = 0; this.spin = 0; return; }
