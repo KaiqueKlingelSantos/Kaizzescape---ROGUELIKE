@@ -88,18 +88,18 @@ export interface HearthUpgrade {
 }
 
 export const HEARTH_UPGRADES: readonly HearthUpgrade[] = [
-  // The Forge (Garrow Vane, the Threadsmith): gear, capped vertical power.
+  // The Forge (Garrow Vane, the Threadsmith): gear, capped vertical power. Few levels, each one felt (PRG-4).
   {
-    id: 'forge.thread_mail', vendor: 'forge', name: 'Thread Mail', description: 'Take 3% less damage per level.',
-    effect: { kind: 'stats', modifiers: [{ stat: 'damageTakenMul', op: 'mul', value: 0.97 }] }, costs: [30, 60, 100], traversal: true,
+    id: 'forge.thread_mail', vendor: 'forge', name: 'Thread Mail', description: 'Take 9% less damage.',
+    effect: { kind: 'stats', modifiers: [{ stat: 'damageTakenMul', op: 'mul', value: 0.91 }] }, costs: [190], traversal: true,
   },
   {
-    id: 'forge.honed_needle', vendor: 'forge', name: 'Honed Needle', description: '+4 strike damage per level.',
-    effect: { kind: 'stats', modifiers: [{ stat: 'strikeDamage', op: 'add', value: 4 }] }, costs: [25, 50, 80], traversal: true,
+    id: 'forge.honed_needle', vendor: 'forge', name: 'Honed Needle', description: '+6 strike damage per level.',
+    effect: { kind: 'stats', modifiers: [{ stat: 'strikeDamage', op: 'add', value: 6 }] }, costs: [35, 120], traversal: true,
   },
   {
-    id: 'forge.tempered_reservoir', vendor: 'forge', name: 'Tempered Reservoir', description: '+10 max mana per level.',
-    effect: { kind: 'stats', modifiers: [{ stat: 'maxMana', op: 'add', value: 10 }] }, costs: [40, 80], traversal: true,
+    id: 'forge.tempered_reservoir', vendor: 'forge', name: 'Tempered Reservoir', description: '+20 max mana.',
+    effect: { kind: 'stats', modifiers: [{ stat: 'maxMana', op: 'add', value: 20 }] }, costs: [120], traversal: true,
   },
   {
     id: 'forge.loom_brace', vendor: 'forge', name: 'Loom Brace', description: '+1 Loom slot (8 at most).',

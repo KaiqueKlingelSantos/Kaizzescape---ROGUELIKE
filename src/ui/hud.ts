@@ -528,7 +528,7 @@ export class Hud {
     if (this.toastList.some((x) => x.text === text && x.life > 1.6)) return;
     const el = h('div', { class: `toast ${kind}`, text });
     this.toasts.append(el);
-    this.toastList.push({ el, life: kind.includes('big') ? 3 : 2.4, text });
+    this.toastList.push({ el, life: kind.includes('bought') ? 7 : kind.includes('big') ? 3 : 2.4, text });
     while (this.toastList.length > 4) this.toastList.shift()!.el.remove();
   }
 

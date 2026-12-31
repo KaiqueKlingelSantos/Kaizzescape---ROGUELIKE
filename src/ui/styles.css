@@ -370,6 +370,7 @@ p { margin: 0; }
 .toast { padding: var(--sp-2) var(--sp-4); --hem: var(--bone-dim); background: var(--weave), linear-gradient(180deg, transparent calc(100% - 0.22rem), var(--hem) calc(100% - 0.22rem) calc(100% - 0.1rem), transparent calc(100% - 0.1rem)), rgba(19, 18, 27, 0.94); clip-path: polygon(0 0, 100% 0, calc(100% - 0.35rem) 17%, 100% 34%, calc(100% - 0.35rem) 51%, 100% 68%, calc(100% - 0.35rem) 85%, 100% 100%, 0 100%, 0.35rem 83%, 0 66%, 0.35rem 49%, 0 32%, 0.35rem 15%); font-weight: 600; font-size: var(--fs-body); animation: toast-in var(--normal) var(--ease); max-width: 100%; text-align: center; }
 .toast.warn { --hem: var(--danger); color: #ffd0d8; }
 .toast.good { --hem: var(--ok); }
+.toast.bought { white-space: pre-line; line-height: 1.6; }
 .toast.boon { --hem: #d0a8ff; }
 /* What went into the bag: the hem says how rare, and a rare one's cloth is cut to a point and written larger. */
 .toast.t-common { --hem: var(--r-common); }

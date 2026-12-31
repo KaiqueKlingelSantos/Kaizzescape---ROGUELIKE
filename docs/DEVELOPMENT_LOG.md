@@ -2,6 +2,12 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Permanent purchases that are felt (PRG-4)
+
+- The Forge's three stat upgrades: eight levels of 3–9 % became four of 9 % or more. Same 465 Echoes, same full power. Save v7 returns every Echo of a level that no longer exists.
+- The first journey after a purchase tells it, one line each, with the hero's value before and after.
+- Measured with robots that buy the cheapest thing first, 48 new profiles per hero, before → after. The Heart at the first try: Kaizz 92 → 90 %, Brann 94 → 79 %. Traversal won: 95 → 97 % and 96 → 94 %. Three other price orders gave Brann 75–83 %, so the drop is real: the old small levels gave cheap power early, and the joined ones arrive later. Full power and total price are the same. Accepted: 79–90 % is inside the 67–92 % the balance report shows for the six heroes there. A player who buys what they need, and not the cheapest thing, was not measured.
+
 ## 2026-12-31 — Play a floor again by its seed (PRG-2, first half)
 
 - A cleared seam offers "Use a seed": typed, pasted, pressed, or one of the last three played there. The run rebuilds the floor and pays nothing, also when left and continued.

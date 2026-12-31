@@ -87,13 +87,16 @@ Boot → Menu (backdrop: the Hearth) ─Play→ Weavers' Hearth (last hero playe
 
 | Id | Name | Effect per level | Levels | Cost per level |
 |---|---|---|---|---|
-| `forge.thread_mail` | Thread Mail | damage taken ×0.97 | 3 | 30 / 60 / 100 |
-| `forge.honed_needle` | Honed Needle | strike damage +4 | 3 | 25 / 50 / 80 |
-| `forge.tempered_reservoir` | Tempered Reservoir | max mana +10 | 2 | 40 / 80 |
+| `forge.thread_mail` | Thread Mail | damage taken ×0.91 | 1 | 190 |
+| `forge.honed_needle` | Honed Needle | strike damage +6 | 2 | 35 / 120 |
+| `forge.tempered_reservoir` | Tempered Reservoir | max mana +20 | 1 | 120 |
 | `forge.loom_brace` | Loom Brace | Loom slots +1, up to 8 in total (no effect on Ilunë, and the screen says so) | 1 | 180 |
 
 - **Total:** 645 Echoes.
-- **Maxed vertical power:** damage taken ×0.913, strike +12, mana +20, one slot.
+- **Maxed vertical power:** damage taken ×0.91, strike +12, mana +20, one slot.
+- **Few levels, each one felt (PRG-4, 2026-12-31):** the three stat upgrades had eight levels of 3 % to 9 %; they have four, none under 9 %. Same total price and same full power (damage taken 0.913 → 0.91). Save v7 converts: what was paid buys the joined levels it covers, every other Echo comes back, and the Hearth says so once.
+- **The first visit can buy:** the first Needle level costs less than the smallest first victory pays (37 Echoes).
+- **A purchase is told where it counts:** the first journey after it opens with one line per purchase, with this hero's value before and after (`takeNews`, `boughtText`), stars of the Constellation included. Told once.
 
 ### 4.3 The Peddler (Sel Marrow): expedition supplies, options over power
 

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { CHARACTERS } from '../src/data/characters';
 import { CONTENT_PT } from '../src/data/contentText';
 import { EXPEDITION, HEARTH_UPGRADES, SEAMS, TRAVERSAL } from '../src/data/hearth';
-import { seamState, upgradePreview } from '../src/meta/hearth';
-import type { RunFacts } from '../src/meta/progression';
+import { buyUpgrade, seamState, takeNews, upgradePreview } from '../src/meta/hearth';
+import { buyNode, CONSTELLATION, type RunFacts } from '../src/meta/progression';
 import { settleRun, makeExpeditionRun, makeTraversalRun } from '../src/meta/runSetup';
 import { checksum, defaultProfile, MemoryStore, SaveStore, type Profile } from '../src/save/save';
 import type { RunState } from '../src/sim/run';
 import { nextFloorWorld, worldForRun } from '../src/sim/floorFlow';
-import { upgradeLabel, upgradeValueText } from '../src/ui/hearthText';
+import { boughtText, upgradeLabel, upgradeValueText } from '../src/ui/hearthText';
 
 const FOREST = 'biome.forgotten_forest';
 const facts = (run: RunState, victory: boolean): RunFacts => ({ run, victory, secretsFound: 0, flawlessRooms: 0, shrinesAccepted: 0, maxGold: 0, loomFilled: false });
@@ -19,9 +19,9 @@ describe('Starting a run from the Hearth', () => {
     const bare = makeTraversalRun(p, 'char.kaizz', 1).getStats();
     p.hearth = { 'forge.honed_needle': 2, 'forge.thread_mail': 1, 'forge.tempered_reservoir': 1, 'forge.loom_brace': 1, 'shop.purse': 2, 'shop.catalyst': 1, 'shop.pathfinder': 1 };
     for (const run of [makeTraversalRun(p, 'char.kaizz', 1), makeExpeditionRun(p, 'char.kaizz', 1, FOREST)]) {
-      expect(run.getStats().strikeDamage).toBe(bare.strikeDamage + 8);
-      expect(run.getStats().maxMana).toBe(bare.maxMana + 10);
-      expect(run.getStats().damageTakenMul).toBeCloseTo(bare.damageTakenMul * 0.97, 6);
+      expect(run.getStats().strikeDamage).toBe(bare.strikeDamage + 12);
+      expect(run.getStats().maxMana).toBe(bare.maxMana + 20);
+      expect(run.getStats().damageTakenMul).toBeCloseTo(bare.damageTakenMul * 0.91, 6);
       expect(run.loom.length).toBe(7);
       expect(run.gold).toBe(50);
       expect(run.fusionCatalysts).toBe(1);
@@ -169,6 +169,43 @@ describe('What the Hearth shows before a purchase', () => {
       const v = upgradePreview(p, 'forge.loom_brace', c.id);
       expect(v.after === v.before, c.id).toBe(c.loomSlots >= EXPEDITION.maxLoomSlots);
     }
+  });
+});
+
+describe('What was bought since the last journey (PRG-4)', () => {
+  it('is told once, as the values this hero had and has now', () => {
+    const p = defaultProfile();
+    p.echoes = 1000;
+    expect(buyNode(p, 'node.kindled')).toBe(true);
+    buyUpgrade(p, 'forge.honed_needle');
+    buyUpgrade(p, 'forge.honed_needle');
+    const strike = CHARACTERS[0].stats.strikeDamage;
+    expect(takeNews(p, 'char.kaizz')).toEqual([{ id: 'node.kindled' }, { id: 'forge.honed_needle', before: strike, after: strike + 12 }]);
+    expect(takeNews(p, 'char.kaizz')).toEqual([]);
+  });
+
+  it('reads as one line for everything sold, with both values where there are any', () => {
+    expect(boughtText({ id: 'forge.honed_needle', before: 16, after: 28 })).toMatch(/^Honed Needle: .+ 16 → 28$/);
+    expect(boughtText({ id: 'node.kindled' })).toBe('Kindled Thread: +10 max health.');
+    for (const id of [...HEARTH_UPGRADES.map((u) => u.id), ...CONSTELLATION.map((n) => n.id)]) {
+      const p = defaultProfile();
+      if (id.startsWith('node.')) p.newlyBought.push(id);
+      else { p.echoes = 1000; buyUpgrade(p, id); }
+      const told = takeNews(p, 'char.kaizz');
+      expect(told, id).toHaveLength(1);
+      expect(boughtText(told[0]), id).not.toMatch(/undefined|NaN|0 → 0/);
+    }
+  });
+
+  it('a purchase that was refused is no news; news survives a save, and an id nobody knows does not', () => {
+    const p = defaultProfile();
+    expect(buyUpgrade(p, 'forge.honed_needle') || buyNode(p, 'node.kindled')).toBe(false);
+    expect(p.newlyBought).toEqual([]);
+    p.newlyBought = ['node.kindled', 'node.gone', 'forge.loom_brace'];
+    p.hearth['forge.loom_brace'] = 1;
+    const saves = new SaveStore(new MemoryStore());
+    saves.save(p);
+    expect(takeNews(saves.load(), 'char.kaizz').map((n) => n.id)).toEqual(['node.kindled', 'forge.loom_brace']);
   });
 });
 

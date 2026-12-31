@@ -72,3 +72,4 @@ As of 2026-12-31. Status words are defined in `QUALITY_GATES.md` §1.
 | E4 | Floor, walls and backdrop in three values (ART-3) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/quality-transformation/FULL_GAME_AUDIT.md` ART-3; `e2e/values.mjs --check`; the owner has not seen it |
 | E4 | More kinds of wave in worlds 2 to 5 (ENM-4) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/GROUP_FIGHTS.md`; `tests/encounters.test.ts`; robot only, no person has played it |
 | E4 | Typed seeds (PRG-2, first half) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/HUB_AND_PROGRESSION.md` §6b; `tests/seeds.test.ts`, `e2e/seeds.mjs`; levels wait for the owner |
+| E4 | Permanent purchases that are felt (PRG-4) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/HUB_AND_PROGRESSION.md` §4.2; `tests/hearth.test.ts`, `tests/run-setup.test.ts`, `tests/meta.test.ts` (save v7), `e2e/purchases.mjs`; needs players |

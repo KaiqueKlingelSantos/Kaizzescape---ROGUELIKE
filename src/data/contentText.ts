@@ -14,9 +14,9 @@ export interface ContentText {
 
 export const CONTENT_PT: Readonly<Record<string, ContentText>> = {
   // The Hearth's gear and supplies
-  'forge.thread_mail': { name: 'Malha de Fios', description: 'Receba 3% menos dano por nível.' },
-  'forge.honed_needle': { name: 'Agulha Afiada', description: '+4 de dano do golpe por nível.' },
-  'forge.tempered_reservoir': { name: 'Reservatório Temperado', description: '+10 de mana máxima por nível.' },
+  'forge.thread_mail': { name: 'Malha de Fios', description: 'Receba 9% menos dano.' },
+  'forge.honed_needle': { name: 'Agulha Afiada', description: '+6 de dano do golpe por nível.' },
+  'forge.tempered_reservoir': { name: 'Reservatório Temperado', description: '+20 de mana máxima.' },
   'forge.loom_brace': { name: 'Reforço do Tear', description: '+1 espaço no Tear (8 no máximo).' },
   'shop.purse': { name: 'Bolsa do Viajante', description: 'Comece cada jornada com mais 25 de ouro por nível.' },
   'shop.catalyst': { name: 'Catalisador Reserva', description: 'Comece cada jornada com um catalisador de fusão.' },

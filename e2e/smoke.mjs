@@ -536,7 +536,7 @@ async function expeditionFlow(browser) {
   await page.waitForTimeout(200);
   const level = await page.locator('[data-upgrade="forge.honed_needle"]').getAttribute('data-level');
   const after = await profile();
-  check('the Forge sells a level at its price', level === '1' && after.echoes === paid - 25, `level ${level}, ${paid} → ${after.echoes} Echoes`);
+  check('the Forge sells a level at its price', level === '1' && after.echoes === paid - 35, `level ${level}, ${paid} → ${after.echoes} Echoes`);
   await page.click('[data-upgrade="forge.loom_brace"]', { force: true });
   await page.waitForTimeout(200);
   const kept0 = await profile();

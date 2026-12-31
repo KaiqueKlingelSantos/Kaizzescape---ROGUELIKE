@@ -6,7 +6,7 @@ import { EXPEDITION, expeditionPlan, HEARTH_UPGRADE_BY_ID, HEARTH_UPGRADES, SEAM
 import { activeRunPlan, RUN_PLAN } from '../src/data/runPlan';
 import {
   buyUpgrade, catchUpKit, completeExpedition, enterSeam, expeditionKit, hearthModifiers, seamOpen, seamState, traversalKit,
-  traversalOpen, upgradeCost, upgradeLevel,
+  traversalOpen, upgradeCost, upgradeLevel, upgradePreview,
 } from '../src/meta/hearth';
 import { riftOpenFor } from '../src/meta/progression';
 import { defaultProfile, type Profile } from '../src/save/save';
@@ -118,40 +118,50 @@ describe('Hearth upgrades (spec §4.2–§4.3)', () => {
     const total = (vendor: string) => HEARTH_UPGRADES.filter((u) => u.vendor === vendor).reduce((s, u) => s + u.costs.reduce((a, b) => a + b, 0), 0);
     expect(total('forge')).toBe(645);
     expect(total('peddler')).toBe(430);
-    expect(HEARTH_UPGRADE_BY_ID.get('forge.thread_mail')!.costs).toEqual([30, 60, 100]);
+    expect(HEARTH_UPGRADE_BY_ID.get('forge.thread_mail')!.costs).toEqual([190]);
     expect(HEARTH_UPGRADE_BY_ID.get('forge.loom_brace')!.costs).toEqual([180]);
     expect(new Set(HEARTH_UPGRADES.map((u) => u.id)).size).toBe(HEARTH_UPGRADES.length);
   });
 
-  it('a purchase needs the Echoes, pays the next level price and stops at the cap', () => {
-    const p = defaultProfile();
-    p.echoes = 29;
-    expect(buyUpgrade(p, 'forge.thread_mail')).toBe(false);
-    expect(upgradeLevel(p, 'forge.thread_mail')).toBe(0);
-    expect(p.echoes).toBe(29);
-    p.echoes = 1000;
-    expect(upgradeCost(p, 'forge.thread_mail')).toBe(30);
-    expect(buyUpgrade(p, 'forge.thread_mail')).toBe(true);
-    expect(upgradeCost(p, 'forge.thread_mail')).toBe(60);
-    expect(buyUpgrade(p, 'forge.thread_mail')).toBe(true);
-    expect(buyUpgrade(p, 'forge.thread_mail')).toBe(true);
-    expect(upgradeLevel(p, 'forge.thread_mail')).toBe(3);
-    expect(p.echoes).toBe(1000 - 190);
-    expect(upgradeCost(p, 'forge.thread_mail')).toBeNull();
-    expect(buyUpgrade(p, 'forge.thread_mail')).toBe(false);
-    expect(p.echoes).toBe(810);
-    expect(buyUpgrade(p, 'shop.unknown')).toBe(false);
-    expect(p.echoes).toBe(810);
+  it('no Forge step is a small one: every level moves its value by 9 % or more (PRG-4)', () => {
+    for (const up of HEARTH_UPGRADES.filter((u) => u.effect.kind === 'stats')) {
+      const p = defaultProfile();
+      for (let l = 0; l < up.costs.length; l++) {
+        p.hearth[up.id] = l;
+        const { before, after } = upgradePreview(p, up.id, 'char.kaizz');
+        expect(Math.abs(after! - before) / before, `${up.id} ${l + 1}`).toBeGreaterThanOrEqual(0.0899);
+      }
+    }
   });
 
-  it('Forge modifiers stack per level into the run stats (×0.97³ damage taken, +12 strike, +20 mana)', () => {
+  it('a purchase needs the Echoes, pays the next level price and stops at the cap', () => {
+    const p = defaultProfile();
+    p.echoes = 34;
+    expect(buyUpgrade(p, 'forge.honed_needle')).toBe(false);
+    expect(upgradeLevel(p, 'forge.honed_needle')).toBe(0);
+    expect(p.echoes).toBe(34);
+    p.echoes = 1000;
+    expect(upgradeCost(p, 'forge.honed_needle')).toBe(35);
+    expect(buyUpgrade(p, 'forge.honed_needle')).toBe(true);
+    expect(upgradeCost(p, 'forge.honed_needle')).toBe(120);
+    expect(buyUpgrade(p, 'forge.honed_needle')).toBe(true);
+    expect(upgradeLevel(p, 'forge.honed_needle')).toBe(2);
+    expect(p.echoes).toBe(1000 - 155);
+    expect(upgradeCost(p, 'forge.honed_needle')).toBeNull();
+    expect(buyUpgrade(p, 'forge.honed_needle')).toBe(false);
+    expect(p.echoes).toBe(845);
+    expect(buyUpgrade(p, 'shop.unknown')).toBe(false);
+    expect(p.echoes).toBe(845);
+  });
+
+  it('Forge modifiers stack per level into the run stats (×0.91 damage taken, +12 strike, +20 mana)', () => {
     const p = defaultProfile();
     p.echoes = 10_000;
     for (let i = 0; i < 3; i++) { buyUpgrade(p, 'forge.thread_mail'); buyUpgrade(p, 'forge.honed_needle'); buyUpgrade(p, 'forge.tempered_reservoir'); }
-    expect(upgradeLevel(p, 'forge.tempered_reservoir')).toBe(2);
+    expect(upgradeLevel(p, 'forge.tempered_reservoir')).toBe(1);
     const base = CHARACTER_BY_ID.get('char.kaizz')!.stats;
     const s: PlayerStats = applyModifiers(base, hearthModifiers(p));
-    expect(s.damageTakenMul).toBeCloseTo(base.damageTakenMul * 0.97 ** 3, 9);
+    expect(s.damageTakenMul).toBeCloseTo(base.damageTakenMul * 0.91, 9);
     expect(s.strikeDamage).toBe(base.strikeDamage + 12);
     expect(s.maxMana).toBe(base.maxMana + 20);
     const run = new RunState(1, 'char.kaizz', hearthModifiers(p), [], 0, expeditionPlan(FOREST));

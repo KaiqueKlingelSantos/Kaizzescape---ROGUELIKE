@@ -1,7 +1,9 @@
 import { BIOME_BY_ID } from '../data/biomes';
-import { HEARTH_STATION_BY_ID, TRAVERSAL, type HearthUpgrade } from '../data/hearth';
+import { HEARTH_STATION_BY_ID, HEARTH_UPGRADE_BY_ID, TRAVERSAL, type HearthUpgrade } from '../data/hearth';
 import { HERO_STATS } from './heroStats';
-import { contentName, t, type StringKey } from './i18n';
+import type { Bought } from '../meta/hearth';
+import { NODE_BY_ID } from '../meta/progression';
+import { contentDescription, contentName, t, type StringKey } from './i18n';
 
 const KIND_KEY: Record<'forge' | 'peddler' | 'starTable' | 'hall' | 'codex', StringKey> = {
   forge: 'station.forge',
@@ -53,4 +55,15 @@ export function upgradeLabel(up: HearthUpgrade): string {
 export function upgradeValueText(up: HearthUpgrade, value: number): string {
   if (up.effect.kind === 'stats' && up.effect.modifiers[0].stat === 'damageTakenMul') return `${(value * 100).toFixed(1).replace(/\.0$/, '')}%`;
   return String(Math.round(value));
+}
+
+/** What a purchase changed, in one line: the value this hero had and has now, or else what it does. */
+export function boughtText(b: Bought): string {
+  const up = HEARTH_UPGRADE_BY_ID.get(b.id);
+  if (up && b.before !== undefined && b.after !== undefined && b.after !== b.before && (up.effect.kind === 'stats' || up.effect.kind === 'loomSlot' || up.effect.kind === 'startGold')) {
+    return `${contentName(up.id, up.name)}: ${upgradeLabel(up)} ${upgradeValueText(up, b.before)} → ${upgradeValueText(up, b.after)}`;
+  }
+  const def = up ?? NODE_BY_ID.get(b.id);
+  if (!def) throw new Error(`Nothing is sold as ${b.id}`);
+  return `${contentName(def.id, def.name)}: ${contentDescription(def.id, def.description)}`;
 }

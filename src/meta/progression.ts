@@ -60,6 +60,7 @@ export function buyNode(profile: Profile, id: string): boolean {
   if (!node || nodeState(profile, node) !== 'available' || profile.echoes < node.cost) return false;
   profile.echoes -= node.cost;
   profile.constellation.push(id);
+  profile.newlyBought.push(id);
   return true;
 }
 

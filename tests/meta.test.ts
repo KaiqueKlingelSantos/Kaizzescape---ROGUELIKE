@@ -3,6 +3,7 @@ import { ACHIEVEMENTS, applyRun, buyCharacter, buyNode, CONSTELLATION, metaModif
 import { SIGILS } from '../src/data/sigils';
 import { RunState } from '../src/sim/run';
 import { readFileSync } from 'node:fs';
+import { HEARTH_UPGRADE_BY_ID } from '../src/data/hearth';
 import { checksum, defaultProfile, MemoryStore, SAVE_VERSION, SaveStore } from '../src/save/save';
 
 describe('Save system', () => {
@@ -42,7 +43,7 @@ describe('Save system', () => {
     const body = JSON.stringify(v1data);
     store.setItem('kaizzescape.profile', JSON.stringify({ format: 'kzs', version: 1, savedAt: '2026-01-01', checksum: checksum(body), data: v1data }));
     const loaded = new SaveStore(store).load();
-    expect(SAVE_VERSION).toBe(6);
+    expect(SAVE_VERSION).toBe(7);
     expect(loaded.echoes).toBe(33);
     expect(loaded.history).toEqual([]);
     expect(loaded.settings.music).toBe(0.2);
@@ -135,11 +136,30 @@ describe('Save v3 (Hearth progress, spec §5)', () => {
     p.biomesCleared.push('biome.forgotten_forest');
     p.biomeBest['biome.forgotten_forest'] = 412.5;
     p.seamsEntered.push('biome.forgotten_forest', 'biome.abyssal_catacombs');
-    p.hearth['forge.thread_mail'] = 2;
+    p.hearth['forge.honed_needle'] = 2;
     p.lastCharacter = 'char.brann';
     const saves = new SaveStore(new MemoryStore());
     saves.save(p);
     expect(saves.load()).toEqual(p);
+  });
+
+  it('v7: the Forge joined its small levels, and every Echo of a level that no longer exists comes back', () => {
+    const old = { 'forge.thread_mail': [30, 60, 100], 'forge.honed_needle': [25, 50, 80], 'forge.tempered_reservoir': [40, 80] };
+    for (const [id, costs] of Object.entries(old)) {
+      let paid = 0;
+      for (let level = 1; level <= costs.length; level++) {
+        paid += costs[level - 1];
+        const data = { ...defaultProfile(), echoes: 7, hearth: { [id]: level, 'forge.loom_brace': 1 } } as unknown as Record<string, unknown>;
+        const store = new MemoryStore();
+        put(store, 'kaizzescape.profile', 6, data);
+        const p = new SaveStore(store).load();
+        const kept = HEARTH_UPGRADE_BY_ID.get(id)!.costs.slice(0, p.hearth[id] ?? 0).reduce((a, b) => a + b, 0);
+        expect(kept + p.echoes - 7, `${id} ${level}`).toBe(paid);
+        expect(p.echoesReturned, `${id} ${level}`).toBe(paid - kept);
+        expect(p.hearth['forge.loom_brace']).toBe(1);
+        if (level === costs.length) expect(p.echoesReturned, `${id} was full and stays full`).toBe(0);
+      }
+    }
   });
 
   it('migrates a fresh v2 profile without inventing progress', () => {
@@ -200,7 +220,7 @@ describe('Save v3 (Hearth progress, spec §5)', () => {
     expect(loaded.biomesCleared).toEqual(['biome.forgotten_forest']);
     expect(loaded.seamsEntered).toEqual(['biome.forgotten_forest']);
     expect(loaded.biomeBest).toEqual({ 'biome.abyssal_catacombs': 120 });
-    expect(loaded.hearth).toEqual({ 'forge.thread_mail': 3, 'forge.honed_needle': 2 });
+    expect(loaded.hearth).toEqual({ 'forge.thread_mail': 1, 'forge.honed_needle': 1 }); // two of the old levels: see v7
     expect(loaded.lastCharacter).toBeNull();
   });
 });

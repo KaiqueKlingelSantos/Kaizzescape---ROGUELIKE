@@ -514,6 +514,7 @@ O que preservar: sem monetização nem sorte no progresso permanente, efeito exa
 - **Impacto no jogador:** Compra que não se sente não é prêmio.
 - **Solução recomendada:** Juntar passos pequenos em menos melhorias visíveis.
 - **Critério de aceitação:** Em teste, a maioria sabe dizer o que a última compra mudou.
+- **Situação:** implementada, aguardando pessoas. A Forja tinha oito níveis de 3 % a 9 %; agora tem quatro, nenhum abaixo de 9 %, com o mesmo preço total e a mesma força no fim. A primeira jornada depois de uma compra diz, numa linha para cada, o valor de antes e o de agora. Quem já tinha níveis antigos recebe de volta todo Eco que não virou nível novo. As estrelas da Constelação não mudaram de valor. Um robô que compra sempre o mais barato chega ao Coração um pouco mais fraco do que antes (Brann vence de primeira 79 % das vezes, eram 94 %; Kaizz 90 %, eram 92 %). O critério pede jogadores e não foi medido.
 
 ## 14. Direção artística
 

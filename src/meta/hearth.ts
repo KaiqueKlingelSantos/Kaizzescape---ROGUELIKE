@@ -5,7 +5,7 @@ import { floorKindOf } from '../data/runPlan';
 import { applyModifiers, type StatKey, type StatModifier } from '../data/relics';
 import type { Profile } from '../save/save';
 import type { RunKit } from '../sim/run';
-import { metaModifiers } from './progression';
+import { metaModifiers, NODE_BY_ID } from './progression';
 
 /**
  * The Weavers' Hearth rules (spec `docs/specs/HUB_AND_PROGRESSION.md` §4): which seams are open, what a cleared
@@ -94,6 +94,7 @@ export function buyUpgrade(profile: Profile, id: string): boolean {
   if (cost === null || profile.echoes < cost) return false;
   profile.echoes -= cost;
   profile.hearth[id] = upgradeLevel(profile, id) + 1;
+  profile.newlyBought.push(id);
   return true;
 }
 
@@ -122,6 +123,26 @@ export function upgradePreview(profile: Profile, id: string, heroId: string): Up
     return e.kind === 'startGold' ? e.amount * l : l;
   };
   return { before: value(level), after: level < up.costs.length ? value(level + 1) : null };
+}
+
+/** Something bought since the last journey; `before` and `after` when it moved a value of this hero. */
+export interface Bought {
+  id: string;
+  before?: number;
+  after?: number;
+}
+
+/** Takes the purchases not told yet, each upgrade once with the whole of its change. An id no longer sold is dropped. */
+export function takeNews(profile: Profile, heroId: string): Bought[] {
+  const ids = profile.newlyBought;
+  profile.newlyBought = [];
+  return [...new Set(ids)].flatMap((id): Bought[] => {
+    if (NODE_BY_ID.has(id)) return [{ id }];
+    if (!HEARTH_UPGRADE_BY_ID.has(id)) return [];
+    const level = Math.max(0, upgradeLevel(profile, id) - ids.filter((x) => x === id).length);
+    const old: Profile = { ...profile, hearth: { ...profile.hearth, [id]: level } };
+    return [{ id, before: upgradePreview(old, id, heroId).before, after: upgradePreview(profile, id, heroId).before }];
+  });
 }
 
 /** Owned upgrades with their levels, in catalog order. */

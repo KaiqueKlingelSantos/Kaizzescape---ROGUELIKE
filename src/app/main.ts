@@ -19,7 +19,7 @@ import { Autopilot } from '../dev/autopilot';
 import { Stage } from '../dev/stage';
 import { cloneBindings, InputManager } from '../input/input';
 import { PAD_AIM, padAim } from '../input/padAim';
-import { enterSeam, seamOpen, traversalOpen } from '../meta/hearth';
+import { enterSeam, seamOpen, takeNews, traversalOpen } from '../meta/hearth';
 import { characterUnlocked } from '../meta/progression';
 import { dressAtHome, makeExpeditionRun, makeHearthRun, makeTraversalRun, resumeRun, settleOpenRun, settleRun } from '../meta/runSetup';
 import type { SavedNotes } from '../save/openRun';
@@ -70,7 +70,7 @@ import { CodexScreen, type CodexShelf } from '../ui/chronicles/codex';
 import { chapterName } from '../ui/chronicles/pages';
 import { startPassage, type Passage } from '../ui/chronicles/passage';
 import { HeroRevealScreen } from '../ui/chronicles/reveal';
-import { seamTargetName } from '../ui/hearthText';
+import { boughtText, seamTargetName } from '../ui/hearthText';
 import { SanctumScreen, type SanctumTab } from '../ui/sanctum';
 import type { HeroPortrayal, UiContext } from '../ui/context';
 import { uiRootPx } from '../ui/scale';
@@ -629,6 +629,15 @@ class App implements UiContext {
     this.input.gameplayEnabled = true;
     this.input.flush();
     this.announceFloor(this.session!.world);
+    this.tellPurchases(run.character.id);
+  }
+
+  /** The first journey after a purchase says what it changed: the Forge is far from the fight where it counts. */
+  private tellPurchases(heroId: string): void {
+    if (!this.profile.newlyBought.length) return;
+    const news = takeNews(this.profile, heroId);
+    this.saveProfile();
+    if (news.length) this.hud.toast(news.map(boughtText).join('\n'), 'good bought');
   }
 
   private beginHearth(characterId: string, atStation?: string): void {
@@ -651,6 +660,11 @@ class App implements UiContext {
     this.hud.toast(contentName(biome.id, biome.name), 'good big');
     this.platform.setPresence(contentName(biome.id, biome.name));
     this.greetNewHeroes();
+    if (this.profile.echoesReturned > 0) {
+      this.hud.toast(t('toast.echoesReturned', { n: this.profile.echoesReturned }), 'good bought');
+      this.profile.echoesReturned = 0;
+      this.saveProfile();
+    }
   }
 
   /** Builds the next floor from the same RunState and presents it, keeping the run tracker. */

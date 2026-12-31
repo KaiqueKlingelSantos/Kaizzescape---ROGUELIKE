@@ -19,7 +19,7 @@ import { chapterOf } from '../narrative/chapters';
  * back to the backup, then to a fresh profile, never crashing on corrupt data. Migrations run in order.
  */
 export { checksum };
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 const KEY = 'kaizzescape.profile';
 const BACKUP_KEY = 'kaizzescape.profile.bak';
 /** A save written by a newer version of the game, set aside before this version writes its own. */
@@ -99,6 +99,10 @@ export interface Profile {
   seamsEntered: string[];
   /** Hearth upgrade id → level bought (absent: 0). */
   hearth: Record<string, number>;
+  /** What was bought since the last journey, in order: the next one tells it as it starts (meta/hearth.ts takeNews). */
+  newlyBought: string[];
+  /** Echoes a migration gave back, until the Hearth has said so. */
+  echoesReturned: number;
   /** The hero of the last run started, preselected on the hero select; null before the first run. */
   lastCharacter: string | null;
   /** What the codex knows (spec docs/chronicles/CHRONICLES_SPEC.md §5). */
@@ -144,7 +148,7 @@ export function defaultProfile(language: Language = 'en'): Profile {
   return {
     echoes: 0, totalEchoes: 0, runs: 0, wins: 0, bestTime: 0, totalKills: 0, unlockedCharacters: ['char.kaizz'],
     constellation: [], discoveredSigils: [], discoveredRelics: [], achievements: [], history: [],
-    biomesCleared: [], biomeBest: {}, seamsEntered: [], hearth: {}, lastCharacter: null,
+    biomesCleared: [], biomeBest: {}, seamsEntered: [], hearth: {}, newlyBought: [], echoesReturned: 0, lastCharacter: null,
     chronicles: { read: [], seen: [], heroesRevealed: [], bosses: [], creatures: [], secrets: [], traces: [], heroRuns: {} }, openRun: null, arsenal: emptyArsenal(), lessons: [], openingSeen: false, settings: defaultSettings(language),
   };
 }
@@ -207,6 +211,24 @@ const MIGRATIONS: Record<number, Migration> = {
   },
   // v5 had no weapons or equipment: heroes start with empty hands, exactly as they played.
   5: (d) => ({ ...d, arsenal: { items: [], filings: 0, serial: 0, loadouts: {} } }),
+  // v6 sold the Forge's gear in small levels. What was paid buys the joined levels it covers; the rest comes back. The
+  // prices are frozen here: later ones must not change what an old save is owed.
+  6: (d) => {
+    const old: Record<string, number[]> = { 'forge.thread_mail': [30, 60, 100], 'forge.honed_needle': [25, 50, 80], 'forge.tempered_reservoir': [40, 80] };
+    const joined: Record<string, number[]> = { 'forge.thread_mail': [190], 'forge.honed_needle': [35, 120], 'forge.tempered_reservoir': [120] };
+    const hearth: Record<string, unknown> = { ...((d.hearth ?? {}) as Record<string, unknown>) };
+    let back = 0;
+    for (const id of Object.keys(old)) {
+      const had = hearth[id];
+      if (typeof had !== 'number' || !Number.isFinite(had)) continue;
+      let paid = old[id].slice(0, Math.max(0, Math.floor(had))).reduce((a, b) => a + b, 0), level = 0;
+      while (level < joined[id].length && paid >= joined[id][level]) paid -= joined[id][level++];
+      hearth[id] = level;
+      back += paid;
+    }
+    const echoes = typeof d.echoes === 'number' && Number.isFinite(d.echoes) ? d.echoes : 0;
+    return { ...d, hearth, echoes: echoes + back, echoesReturned: back };
+  },
 };
 
 /**
@@ -377,6 +399,8 @@ function sanitize(d: Record<string, unknown>): Profile {
     biomeBest: sanitizeBest(d.biomeBest),
     seamsEntered: unique(strs(d.seamsEntered, []).filter((id) => SEAM_BY_BIOME.has(id))),
     hearth: sanitizeHearth(d.hearth),
+    newlyBought: strs(d.newlyBought, []).slice(0, 64),
+    echoesReturned: count(d.echoesReturned),
     lastCharacter: typeof d.lastCharacter === 'string' && CHARACTER_BY_ID.has(d.lastCharacter) ? d.lastCharacter : null,
     chronicles: sanitizeChronicles(d.chronicles),
     openRun: sanitizeOpenRun(d.openRun),
