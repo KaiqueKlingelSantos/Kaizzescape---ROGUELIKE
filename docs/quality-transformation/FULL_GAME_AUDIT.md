@@ -281,6 +281,7 @@ O que preservar: quase todo inimigo depois da Floresta tem uma regra própria qu
 - **Impacto no jogador:** Salas grandes e vazias; "mais difícil" vira "mais vida". É a maior distância para a referência de qualidade.
 - **Solução recomendada:** Orçamento que cresce por bioma, composições autorais, inimigos baratos, onda 2 quando resta um. Exige nova medição de dificuldade.
 - **Critério de aceitação:** Média ≥ 3 inimigos por onda e < 15 % de ondas de um só nos biomas 2 a 5.
+- **Situação:** critério atingido. Em 60 andares por mundo, 7 % das ondas têm um inimigo só nos mundos 2 a 5, e a média é de 3,3 a 4,8 inimigos por onda.
 
 ### ENM-2 · ALTO · A pressão não sobe ao longo do jogo
 
@@ -371,6 +372,7 @@ O que preservar: o Tear é profundo e medido; sinergias, caminhos e traços dos 
 - **Impacto no jogador:** Parte das ofertas parece repetida.
 - **Solução recomendada:** Uma regra própria para um de cada par.
 - **Critério de aceitação:** Cada entrega tem uma frase que não vale para nenhuma outra.
+- **Situação:** implementado, aguardando você jogar. Runa Meteoro cai um instante depois e castiga mais quem está bem no meio; as faíscas da Coroa esperam em volta de você e saltam uma vez cada; o Chicote junta quem amarrou, lado a lado. A força de cada uma ficou na faixa que tinha (`docs/specs/LOOM_2.md` §7). Os modificadores que só mudam um número continuam assim.
 
 ### BLD-3 · MÉDIO · Tears iniciais muito diferentes em força
 
@@ -402,6 +404,7 @@ O que preservar: gerador com semente, validado em 2.400 andares; a Floresta (8 i
 - **Impacto no jogador:** A diferença entre três dos cinco mundos é só a decoração.
 - **Solução recomendada:** 2 a 4 formas próprias por bioma: muralhas na Cidadela, chão quebrado nas Ruínas, ilhas no Vazio.
 - **Critério de aceitação:** Nenhum par de biomas divide um mapa em 400 sementes; ≥ 95 % das salas de luta com forma própria.
+- **Situação:** nenhum par de mundos divide um mapa em 60 andares por mundo; cada mundo tem formas próprias (pedido dos mapas, `docs/world-map-overhaul/`). Aguardando você jogar.
 
 ### EXP-3 · ALTO · O mapa esconde o que há nas portas
 
@@ -708,6 +711,7 @@ O que preservar: simulação separada da apresentação, tipos estritos, 1.421 t
 - **Impacto no jogador:** Som por cima de outros programas.
 - **Solução recomendada:** Silenciar ao esconder, com opção.
 - **Critério de aceitação:** Som suspenso em 1 s e de volta sem falha.
+- **Situação:** feito: o som para quando a aba ou a janela some e volta junto com ela (`src/audio/audio.ts`). A opção de manter ligado não existe.
 
 ### STB-5 · MÉDIO · Primeiro "Jogar" pode esperar 4 s sem sinal
 

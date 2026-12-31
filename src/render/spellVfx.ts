@@ -424,6 +424,12 @@ export class SpellVfx {
     if (union) this.vestige(union, x, y, 0.9, 2, 0.3);
   }
 
+  /** A lash draws its foes to (x, y): a ring that closes there (LOOM_2 §7). */
+  drawnTogether(x: number, y: number, element: ElementId | null): void {
+    const color = this.color(element, PALETTE.raw.main), reach = 1.5, life = 0.32;
+    this.particles.ring(x, y, 0.5, reach, color, Math.max(6, Math.round(14 * this.particles.density)), { out: -(reach * 0.9) / life, tangent: 2, up: 0, life, size: 0.13, endSize: 0.04, drag: 0 }, hdrFor(color, 1.6));
+  }
+
   /** `n` pieces of what two elements leave together, around a point, in the pair's own motion. */
   private vestige(union: Union, x: number, y: number, h: number, n: number, radius: number): void {
     const d = vestigeOf(union), P = this.particles, rnd = Math.random, hdr = d.shape === 'smoke' ? d.hdr : hdrFor(d.color, d.hdr);

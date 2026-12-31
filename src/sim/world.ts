@@ -33,7 +33,7 @@ import { detachLatch, onEnemyKilled, updateEnemyRules } from './enemyRules';
 import type { RunState } from './run';
 import {
   StatusSet, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER,
-  type Actor, type AIState, type AreaZone, type DamagePacket, type GlyphTrap, type GroundStrike, type HeartState, type Interactable, type Orbital,
+  type Actor, type AIState, type AreaZone, type DamagePacket, type GlyphTrap, type GroundStrike, type HeartState, type Interactable, type Fall, type Orbital,
   type Pickup, type PickupKind, type Projectile, type RingWave, type RootPatch, type SeverState, type SimEvents, type Summon, type TimeBubble, type Trap, type Wound,
 } from './types';
 import { DELIVERY_KINDS, type DeliveryKind } from '../data/sigils';
@@ -95,6 +95,9 @@ export class World {
   readonly areas: AreaZone[] = [];
   readonly traps: Trap[] = [];
   readonly orbitals: Orbital[] = [];
+  /** When the next waiting spark may leap (Crown of Sparks). */
+  leapReady = 0;
+  readonly falls: Fall[] = [];
   readonly summons: Summon[] = [];
   readonly strikes: GroundStrike[] = [];
   /** The last group of ground strikes that hit the player (GroundStrike.group). */

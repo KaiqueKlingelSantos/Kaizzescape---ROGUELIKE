@@ -38,6 +38,11 @@ const SCENES = {
   blast: { loom: ['element.fire', 'rune_burst'], foes: FOES, aim: 4.4, on: 'explosion' },
   rawblast: { loom: ['rune_burst'], foes: FOES, aim: 4.4, on: 'explosion' },
   meteor: { loom: ['element.fire', 'meteor_rune'], foes: FOES, aim: 4.4, on: 'explosion' },
+  // The three sigils with a rule of their own (docs/specs/LOOM_2.md §7).
+  fall: { loom: ['element.fire', 'meteor_rune'], foes: FOES, aim: 4.4, on: 'blastFalls' },
+  rawfall: { loom: ['meteor_rune'], foes: FOES, aim: 4.4, on: 'blastFalls' },
+  crown: { loom: ['element.lightning', 'crown_of_sparks'], foes: [[3.6, 0], [3.8, 1.2], [4.2, -1]], aim: 4.4, on: 'sparkLeap' },
+  lash: { loom: ['element.nature', 'weave_lash'], foes: [[3, -1.6], [3, 1.4], [4.6, 0.2], [4, -2.2]], aim: 3, on: 'gathered' },
   arcane: { loom: ['element.arcane', 'rune_burst'], foes: FOES, aim: 4.4, on: 'explosion' },
   ice: { loom: ['element.ice', 'rune_burst'], foes: FOES, aim: 4.4, on: 'explosion' },
   lance: { loom: ['element.fire', 'prism_lance'], foes: FOES, aim: 4.4, on: 'beam' },

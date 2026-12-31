@@ -163,6 +163,11 @@ export class BoltView {
       this.push(o.x, o.y, o.angle + (Math.PI / 2) * spin, Math.max(-BOLT.bend.max, Math.min(BOLT.bend.max, spin / (2 * o.orbitRadius))), Math.min(BOLT.tail.max, Math.abs(o.angularSpeed) * o.orbitRadius * BOLT.tail.seconds),
         BOLT_BUILD.orbit, leadNumber(els), kinNumber(els), seedOf(o.id), o.radius, (o.angle * o.orbitRadius) / o.radius, 0, Math.min(1, o.life * 3));
     }
+    // A rune on its way down gains speed. The sheet lies flat, so its tail points up the screen (the camera's yaw is fixed).
+    for (let i = 0; i < world.falls.length; i++) {
+      const f = world.falls[i], els = f.packet.elements, k = 1 - f.timer / f.time, left = 1 - k * k, back = left * BOLT.fall.back * Math.SQRT1_2;
+      this.push(f.x - back, f.y - back, Math.PI / 4, 0, BOLT.fall.tail * (0.4 + 0.6 * k), BOLT_BUILD.heavy, leadNumber(els), kinNumber(els), seedOf(f.id), BOLT.fall.radius, k * BOLT.fall.from, 0, Math.min(1, k * 6), HEIGHT + left * BOLT.fall.from);
+    }
     for (let i = 0; i < world.summons.length; i++) {
       // It faces the way it drifts, its tail swept back by the same drift.
       const f = world.summons[i], last = (this.drift[i] ??= { id: 0, x: 0, y: 0, angle: 0, way: 0 });

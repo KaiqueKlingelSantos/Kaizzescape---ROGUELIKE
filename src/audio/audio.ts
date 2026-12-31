@@ -497,6 +497,22 @@ export class AudioEngine {
     this.hiss(this.sfxBus, 0.4, { gain: 0.1, type: 'bandpass', freq: 800, endFreq: 4000, attack: 0.1 });
   }
 
+  /** The three sigils with a rule of their own (LOOM_2 §7): a rune comes down, a spark lets go, a lash draws tight. */
+  sigilRule(kind: 'fall' | 'leap' | 'gather', duration = 0): void {
+    if (!this.allow(`rule-${kind}`, kind === 'leap' ? 3 : 2, 0.05, 0.4)) return;
+    const b = this.sfxBus;
+    if (kind === 'fall') {
+      this.tone(b, 880, duration, { wave: 'sine', gain: 0.035, endFreq: 165, attack: duration * 0.4 });
+      this.hiss(b, duration, { gain: 0.05, type: 'bandpass', freq: 2600, endFreq: 420, q: 1.2, attack: duration * 0.7 });
+    } else if (kind === 'leap') {
+      this.tone(b, 1175, 0.08, { wave: 'triangle', gain: 0.03, endFreq: 1760 });
+      this.hiss(b, 0.05, { gain: 0.04, type: 'highpass', freq: 3800 });
+    } else {
+      this.tone(b, 196, 0.22, { wave: 'triangle', gain: 0.07, endFreq: 294, attack: 0.05 });
+      for (const d of [0, 0.045, 0.09]) this.hiss(b, 0.05, { gain: 0.06, type: 'bandpass', freq: 900 + d * 9000, q: 6, delay: d });
+    }
+  }
+
   /** A synergy did something (LOOM_2 §3): short, and quieter than a reaction. */
   synergy(id: string): void {
     if (!this.allow(id, 1, 0.12, 0.3)) return;

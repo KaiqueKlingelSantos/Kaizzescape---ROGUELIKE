@@ -27,6 +27,8 @@ export const BOLT = {
   /** The end of a shot: seconds, reach (m) as a base plus collision radii, what a shot that only ran out keeps of it, and the
    *  radius under which an explosion event is just that (it draws no blast of its own). */
   end: { life: 0.3, base: 0.5, perRadius: 1.7, spent: 0.55, cap: 48, small: 0.8 },
+  /** A rune on its way down: height it comes from (m), its size and tail (m), and how far back it starts on the ground. */
+  fall: { from: 9, radius: 0.5, tail: 2.8, back: 1.6 },
   /** Dust under a heavy shot: one puff every so many meters. */
   dust: 0.9,
   hdr: { hot: 1.1, reduced: 0.9 },

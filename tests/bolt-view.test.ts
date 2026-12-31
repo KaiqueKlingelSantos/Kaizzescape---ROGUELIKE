@@ -19,7 +19,7 @@ const shot = (o: Partial<Projectile> = {}): Projectile => ({
 }) as Projectile;
 /** A floor of open tiles from 0 to 20 with a pillar at (10, 10) and nothing outside. */
 const map = { solidAt: (x: number, y: number) => x < 0 || y < 0 || x >= 20 || y >= 20 || (Math.floor(x) === 10 && Math.floor(y) === 10) };
-const world = (o: Partial<World> = {}): World => ({ map, projectiles: [], orbitals: [], summons: [], areas: [], traps: [], player: { x: -9, y: -9 }, activeProjectiles: 0, ...o }) as unknown as World;
+const world = (o: Partial<World> = {}): World => ({ map, projectiles: [], orbitals: [], falls: [], summons: [], areas: [], traps: [], player: { x: -9, y: -9 }, activeProjectiles: 0, ...o }) as unknown as World;
 const fly = (w: World, view: BoltView, frames: number, steer?: (p: Projectile) => void) => {
   for (let i = 0; i < frames; i++) {
     for (const p of w.projectiles) if (p.active) { steer?.(p); p.x += p.vx * DT; p.y += p.vy * DT; p.life -= DT; }
@@ -77,6 +77,17 @@ describe('BoltView', () => {
     const alone = new BoltView(new ParticleSystem(64));
     fly(world({ projectiles: [shot({ packet: packet('fire', 'fire') })] }), alone, 1);
     expect(at(alone, 'aLook')[2]).toBe(0);
+  });
+
+  it('a falling rune comes down on its mark, faster and faster', () => {
+    const view = new BoltView(new ParticleSystem(8)), fall = { id: 4, x: 5, y: 6, timer: 0.7, time: 0.7, packet: packet('fire') };
+    const w = world({ falls: [fall] as unknown as World['falls'] }), heights: number[] = [];
+    let last: number[] = [];
+    for (const left of [0.7, 0.35, 0]) { fall.timer = left; view.update(DT, w); last = at(view, 'aAt'); heights.push(last[1]); }
+    expect(heights[0] - heights[1]).toBeLessThan((heights[1] - heights[2]) * 0.5);
+    expect(last[0]).toBeCloseTo(5);
+    expect(last[2]).toBeCloseTo(6);
+    expect(heights[2]).toBeLessThan(1.5);
   });
 
   it('a familiar is drawn in the matter it shoots', () => {

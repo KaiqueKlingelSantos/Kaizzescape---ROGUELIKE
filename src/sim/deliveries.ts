@@ -6,7 +6,7 @@ import { canReach, moveActor, rayFreeDistance, distToSegment, touchesStrip } fro
 import { commandedFoe, leaveLines, returnCurrent, swallowShots } from './synergies';
 import { hitPropsCircle, hitPropsSegment } from './props';
 import { touchGround, touchGroundLine } from './ground';
-import { DMG_SUMMON, TEAM_ENEMY, TEAM_PLAYER, type AreaZone, type BeamSegment, type DamagePacket, type Orbital, type Projectile } from './types';
+import { DMG_SUMMON, TEAM_ENEMY, TEAM_PLAYER, type Actor, type AreaZone, type BeamSegment, type DamagePacket, type Orbital, type Projectile } from './types';
 import type { World } from './world';
 import { length } from '../core/math';
 
@@ -19,6 +19,8 @@ export interface ExplodeOptions {
   splits?: number;
   /** Hits every team (enemy exploders hurt their allies too). */
   hitsAll?: boolean;
+  /** Within `radius` m of the middle the damage counts `mul` times (Meteor Rune). */
+  heart?: { radius: number; mul: number };
   /** The enemy (definition id) that blows up, for its look and sound. */
   by?: string;
 }
@@ -46,7 +48,7 @@ export function explode(world: World, x: number, y: number, radius: number, pack
     if (!canReach(world.map, x, y, t)) continue;
     struck = true;
     const d = length(t.x - x, t.y - y);
-    const falloff = d <= radius * 0.5 ? 1 : 1 - 0.4 * ((d - radius * 0.5) / (radius * 0.5));
+    const falloff = opts.heart && d <= opts.heart.radius ? opts.heart.mul : d <= radius * 0.5 ? 1 : 1 - 0.4 * ((d - radius * 0.5) / (radius * 0.5));
     applyDamage(world, t, { ...packet, amount: packet.amount * falloff, sourceX: x, sourceY: y, root: packet.root || !!opts.root });
   }
   // After the blows, so a critical among them keeps its own (longer) stop.
@@ -62,7 +64,7 @@ export function explode(world: World, x: number, y: number, radius: number, pack
         const cx = x + Math.cos(a) * radius * 0.95;
         const cy = y + Math.sin(a) * radius * 0.95;
         if (world.map.solidAt(cx, cy)) continue;
-        explode(world, cx, cy, radius * 0.55, { ...packet, amount: packet.amount * COMBAT.splitDamage }, color, { ...opts, splits: 0 });
+        explode(world, cx, cy, radius * 0.55, { ...packet, amount: packet.amount * COMBAT.splitDamage }, color, { ...opts, splits: 0, heart: undefined });
       }
     });
   }
@@ -143,6 +145,8 @@ export function castChain(
     return;
   }
   const globalHit = new Set<number>();
+  // Whoever is drawn to the middle is not also pushed off it.
+  const blow = stats.gather ? { ...packet, knockback: 0 } : packet;
   let extraFoes = 0;
   let last = candidates[0].e;
   for (let c = 0; c < Math.min(copies, candidates.length); c++) {
@@ -152,26 +156,77 @@ export function castChain(
     globalHit.add(current.id);
     const points = [{ x: ox, y: oy }, { x: current.x, y: current.y }];
     let amount = packet.amount;
-    applyDamage(world, current, { ...packet, sourceX: ox, sourceY: oy });
+    applyDamage(world, current, { ...blow, sourceX: ox, sourceY: oy });
     for (let j = 0; j < jumps; j++) {
       const next = world.nearestEnemyOf(TEAM_PLAYER, current.x, current.y, jumpRange, hit);
       if (!next || !canReach(world.map, current.x, current.y, next)) break;
       amount *= 0.9;
       hit.add(next.id);
       points.push({ x: next.x, y: next.y });
-      applyDamage(world, next, { ...packet, amount, sourceX: current.x, sourceY: current.y });
+      applyDamage(world, next, { ...blow, amount, sourceX: current.x, sourceY: current.y });
       current = next;
     }
     for (let k = 1; k < points.length; k++) {
       hitPropsSegment(world, points[k - 1].x, points[k - 1].y, points[k].x, points[k].y, 0, packet.amount, packet.elements);
       touchGroundLine(world, points[k - 1].x, points[k - 1].y, points[k].x, points[k].y, packet.elements);
     }
+    if (stats.gather && hit.size > 1) gatherFoes(world, hit, stats.gather, packet.elements);
     extraFoes += hit.size - 1;
     last = current;
     world.events.emit('chainArc', { points, elements: packet.elements });
     if (node.mods.detonate) scheduleDetonation(world, current.x, current.y, packet, color, node.mods.areaMul);
   }
   if (node.effects.returnMana > 0) returnCurrent(world, last, extraFoes, node.effects.returnMana);
+}
+
+/** External speed is worn off at this rate (enemyAI.ts), so this many m/s carry a body one meter. */
+const PER_METER = 9;
+
+/** Weave Lash: pulls the foes `ids` toward the middle between them, `share` of the way; weight resists. */
+function gatherFoes(world: World, ids: ReadonlySet<number>, share: number, elements: readonly ElementId[]): void {
+  const tied: Actor[] = [];
+  let x = 0, y = 0;
+  for (const id of ids) {
+    const a = world.actorById(id);
+    if (!a?.alive || !a.def) continue;
+    tied.push(a);
+    x += a.x;
+    y += a.y;
+  }
+  if (tied.length < 2) return;
+  x /= tied.length;
+  y /= tied.length;
+  for (const a of tied) {
+    // They end up around the middle, side by side: the more of them, the wider that circle.
+    const dx = x - a.x, dy = y - a.y, d = length(dx, dy), way = Math.min(d * share, d - a.radius * Math.sqrt(tied.length));
+    if (way <= 0) continue;
+    const speed = (way * PER_METER * (1 - a.def!.knockbackResist)) / d;
+    a.kx += dx * speed;
+    a.ky += dy * speed;
+  }
+  world.events.emit('gathered', { x, y, from: tied.map((a) => ({ x: a.x, y: a.y })), elements });
+}
+
+/** Meteor Rune: a blast that comes down on (x, y) after a moment. */
+export function dropBlast(world: World, x: number, y: number, node: CastNode, packet: DamagePacket, color: number): void {
+  const fall = node.delivery.stats!.fall!;
+  const radius = node.delivery.stats!.radius * node.mods.areaMul, heart = fall.heart * node.mods.areaMul;
+  world.falls.push({
+    id: world.nextId(), x, y, timer: fall.time, time: fall.time, radius, heart, heartMul: fall.heartMul,
+    root: node.effects.rootOnBlast, splits: node.mods.splits, detonate: node.mods.detonate, areaMul: node.mods.areaMul, color, packet,
+  });
+  world.events.emit('blastFalls', { x, y, heart, time: fall.time, element: leadOf(packet.elements), color });
+}
+
+function updateFalls(world: World, dt: number): void {
+  for (let i = world.falls.length - 1; i >= 0; i--) {
+    const f = world.falls[i];
+    f.timer -= dt;
+    if (f.timer > 0) continue;
+    world.falls.splice(i, 1);
+    explode(world, f.x, f.y, f.radius, f.packet, f.color, { root: f.root, splits: f.splits, heart: { radius: f.heart, mul: f.heartMul } });
+    if (f.detonate) scheduleDetonation(world, f.x, f.y, f.packet, f.color, f.areaMul);
+  }
 }
 
 export function spawnArea(world: World, x: number, y: number, node: CastNode, packet: DamagePacket, color: number): void {
@@ -217,12 +272,13 @@ export function spawnOrbitals(world: World, node: CastNode, packet: DamagePacket
       id: world.nextId(), ownerId: world.player.id, angle: (i / capped) * Math.PI * 2 + world.time * 2,
       angularSpeed: s.speed * node.mods.speedMul, orbitRadius: s.range * (1 + (node.mods.areaMul - 1) * 0.5),
       radius: s.radius * node.mods.areaMul, life: s.lifetime * node.mods.lifetimeMul, rehit: s.tick, lastHit: new Map(), homing: node.mods.homing,
-      splits: node.mods.splits, detonate: node.mods.detonate, areaMul: node.mods.areaMul, color, shape: s.shape, packet, x: world.player.x, y: world.player.y,
+      splits: node.mods.splits, detonate: node.mods.detonate, areaMul: node.mods.areaMul, leap: s.leap ?? 0, color, shape: s.shape, packet, x: world.player.x, y: world.player.y,
     });
   }
 }
 
 export function updateDeliveries(world: World, dt: number): void {
+  updateFalls(world, dt);
   updateAreas(world, dt);
   updateTraps(world, dt);
   updateOrbitals(world, dt);
@@ -311,7 +367,11 @@ function updateOrbitals(world: World, dt: number): void {
     o.angle += o.angularSpeed * dt;
     o.x = owner.x + Math.cos(o.angle) * o.orbitRadius;
     o.y = owner.y + Math.sin(o.angle) * o.orbitRadius;
-    for (const e of world.queryTeam(TEAM_ENEMY, o.x, o.y, o.radius)) {
+    if (o.leap > 0 && o.life > 0 && leapAtFoe(world, o)) {
+      world.orbitals.splice(i, 1);
+      continue;
+    }
+    if (o.leap === 0) for (const e of world.queryTeam(TEAM_ENEMY, o.x, o.y, o.radius)) {
       const last = o.lastHit.get(e.id) ?? -99;
       if (world.time - last < o.rehit) continue;
       o.lastHit.set(e.id, world.time);
@@ -332,6 +392,21 @@ function updateOrbitals(world: World, dt: number): void {
   }
 }
 
+/** Seconds between two sparks of the crown, so that they do not all spend themselves on one foe. */
+const LEAP_PAUSE = 0.05;
+const LEAP_HOMING = 9;
+
+/** Crown of Sparks: the spark goes for the nearest foe in its reach that no wall hides. */
+function leapAtFoe(world: World, o: Orbital): boolean {
+  if (world.time < world.leapReady) return false;
+  const target = world.nearestEnemyOf(TEAM_PLAYER, o.x, o.y, o.leap);
+  if (!target || target.ai?.state === 'spawning' || !canReach(world.map, o.x, o.y, target)) return false;
+  world.leapReady = world.time + LEAP_PAUSE;
+  launchShard(world, o.x, o.y, o.angle, o, target);
+  world.events.emit('sparkLeap', { x: o.x, y: o.y, element: leadOf(o.packet.elements) });
+  return true;
+}
+
 /** A shard hits an object at the pace it hits a foe (`rehit`), so a slow orbit is not a grinder. */
 function hitPropsOrbital(world: World, o: Orbital): void {
   if (world.propsLeft === 0 || world.time - (o.lastHit.get(PROP_HIT) ?? -99) < o.rehit) return;
@@ -345,13 +420,14 @@ function hitPropsOrbital(world: World, o: Orbital): void {
   }
 }
 
-function launchShard(world: World, x: number, y: number, angle: number, o: { homing: number; splits: number; color: number; packet: DamagePacket; radius: number }): void {
-  const target = world.nearestEnemyOf(TEAM_PLAYER, x, y, 12);
+function launchShard(world: World, x: number, y: number, angle: number, o: { homing: number; splits: number; color: number; packet: DamagePacket; radius: number; detonate?: boolean; areaMul?: number }, at?: Actor): void {
+  const target = at ?? world.nearestEnemyOf(TEAM_PLAYER, x, y, 12);
   const dir = target ? Math.atan2(target.y - y, target.x - x) : angle + Math.PI / 2;
   const speed = 18;
   world.spawnProjectile({
     team: TEAM_PLAYER, x, y, vx: Math.cos(dir) * speed, vy: Math.sin(dir) * speed, radius: o.radius, life: 1.4,
-    homing: o.homing, splits: o.splits, shape: 'shard', color: o.color, packet: { ...o.packet },
+    // A spark was let go at one foe: it follows that foe's step.
+    homing: at ? Math.max(o.homing, LEAP_HOMING) : o.homing, splits: o.splits, detonate: at ? !!o.detonate : false, areaMul: o.areaMul, shape: 'shard', color: o.color, packet: { ...o.packet },
   });
 }
 

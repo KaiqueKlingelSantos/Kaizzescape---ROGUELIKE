@@ -568,6 +568,25 @@ export interface Trap {
   rootOnBlast: boolean;
 }
 
+/** A rune on its way down (Meteor Rune): where it lands and what it does there. */
+export interface Fall {
+  id: number;
+  x: number;
+  y: number;
+  /** Seconds left, of `time`. */
+  timer: number;
+  time: number;
+  radius: number;
+  heart: number;
+  heartMul: number;
+  root: boolean;
+  splits: number;
+  detonate: boolean;
+  areaMul: number;
+  color: number;
+  packet: DamagePacket;
+}
+
 export interface Orbital {
   id: number;
   ownerId: number;
@@ -583,6 +602,8 @@ export interface Orbital {
   detonate: boolean;
   /** Widens what it leaves behind (Expansion). */
   areaMul: number;
+  /** It waits, and leaps once at a foe this near (m); 0 for one that cuts what it touches. */
+  leap: number;
   color: number;
   shape: VisualShape;
   packet: DamagePacket;
@@ -747,6 +768,12 @@ export interface SimEvents {
   /** A synergy did something, from (x, y) to (toX, toY); `value` is the mana, radius or seconds it was worth. */
   synergy: { id: string; x: number; y: number; toX: number; toY: number; value: number };
   beam: { segments: BeamSegment[]; elements: readonly ElementId[]; width: number; gain?: number };
+  /** A lash drew the foes at `from` toward (x, y). */
+  gathered: { x: number; y: number; from: ReadonlyArray<{ x: number; y: number }>; elements: readonly ElementId[] };
+  /** A blast of the hero's is on its way down and lands in `time` s. */
+  blastFalls: { x: number; y: number; heart: number; time: number; element: ElementId | null; color: number };
+  /** A waiting spark went for a foe. */
+  sparkLeap: { x: number; y: number; element: ElementId | null };
   chainArc: { points: Array<{ x: number; y: number }>; elements: readonly ElementId[] };
   status: { targetId: number; status: StatusId };
   playerHurt: { amount: number; hp: number };

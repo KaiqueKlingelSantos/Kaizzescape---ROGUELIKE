@@ -118,7 +118,7 @@ Added only where a question had no answer; nothing new is on screen when it has 
 |---|---|
 | What does this sigil do? | Its tooltip, as before; with a path, the tooltip shows the path and the changed numbers |
 | In what order is it compiled? | The numbered pegs, the threads between them and the notes under them, as before |
-| Which combinations are possible? | **"Within reach"**, in the Loom: at most two moves with a sigil from the bag that weave a synergy, as "*Frost Nova*: put *Ice* in slot 2". Each move is tried in the real compiler; it is shown only if it loses no delivery and no synergy. **"Reactions"**: the reactions the elements in the Loom can set off between them; the recipe and its effect are in the tooltip |
+| Which combinations are possible? | **"Within reach"**, in the Loom: at most two moves with a sigil from the bag that weave a synergy, as "*Frost Nova*: put *Ice* in slot 2", or "before *Rune Burst*" when it has to come first. Each is a button that makes the move. The reward cards say the same and show the place in the player's own Loom. Each move is tried in the real compiler; it is shown only if it loses no delivery and no synergy. **"Reactions"**: the reactions the elements in the Loom can set off between them; the recipe and its effect are in the tooltip |
 | Why did a synergy wake up? | Each active synergy names the cast and the slots that wove it. In the fight its name appears over the foe, as before |
 | What is active on the enemy? | Small icons over the foe's health bar, one per status, four at most, shape and color. Under a boss's bar: the names, with stacks |
 | What does a cast cost? | Mana and delay, as before, plus **health** (Blood Tithe). In the fight, a cast that cannot be paid turns grey; one that Vessa would pay with health gets a red line instead; with Ilunë's fusion ready, the two casts that fuse are judged by their joint price |
@@ -181,3 +181,29 @@ A path moves a Loom sideways, not up: the gate of §1 holds. The largest typical
 What the table cannot show: *Hall of Mirrors* earns its price near walls, which this empty arena does not have; *Undertow* gathers foes for the next cast; *Bulwark* stops shots.
 
 **Acceptance** (`tests/sigil-paths.test.ts`). Every path changes the shape of the delivery and never only its damage; on one foe at most 1.4 times the plain sigil, in no scene more than 2.4 times; for each two paths of a sigil, each is better than the other somewhere; it reaches its own delivery and no sibling in the cast; a modifier of the same kind still adds up; once, held sigils only, ends with fusion; the knot appears once per floor and only opens an offered path.
+
+## 7. Three sigils that were copies of another (BLD-2)
+
+Three pairs shared one mechanic and differed only in numbers. One of each pair now has a rule of its own; Rune Burst, Orbit Shards, Arc Chain, every fusion and every path stay as they were.
+
+| Sigil | Rule | What it asks of the player | Its twin, for contrast |
+|---|---|---|---|
+| **Meteor Rune** | Falls 0.7 s after the cast on the point aimed at. Within 1.1 m of its heart it deals 1.3 times its damage. | Aim where the foe will be, or hold it there first | Rune Burst: at once, the same damage over half its circle |
+| **Crown of Sparks** | Five sparks wait around the hero for up to 6 s. Each leaps once at a foe that comes within 2.6 m of it, a moment apart. | Cast ahead of the fight, and let them come | Orbit Shards: cut whatever they touch while they last |
+| **Weave Lash** | Draws together every foe it tied, up to three quarters of the way to the middle between them, and leaves them side by side. Weight resists, a boss does not move, one foe alone stays put. | Tie a crowd up, then strike it where it stands | Arc Chain: reaches farther and leaves them where they are |
+
+**Rules.** Modifiers, elements and synergies apply as to any sigil of the same delivery: a fallen rune scatters and detonates where it lands, a spark that leaps carries homing, splits and the delayed blast; a spark whose time runs out does what an orbital does then. Waiting sparks stop shots, as orbitals do. Nothing is drawn through a wall. No draw from any random stream is added.
+
+**Balance.** The target is the strength each had (its damage per second alone, against one foe and in the six situations of §6), not more: these are three common finds, not three rewards. Damage per second alone, before → after:
+
+| Situation | Meteor Rune | Crown of Sparks | Weave Lash |
+|---|---|---|---|
+| One foe | 62 → 68 | 49 → 89 | 19 → 19 |
+| Six, together | 345 → 303 | 98 → 90 | 91 → 91 |
+| Six, walking | 269 → 286 | 50 → 89 | 84 → 90 |
+| Surrounded | 137 → 130 | 0 → 88 | 96 → 96 |
+
+The Crown gives the same whatever stands near it, so it gains on one foe and loses where its sparks used to cut a whole crowd over and over: with heavy modifiers it now deals about half of what it did to a pack (1 034 → 498 in the strongest case tried) and serves more kinds of fight. Its cast takes 0.06 s longer. Over 800 random Looms the median moved by +2 %, −5 % and 0 % (one foe, pack, walking pack) and the strongest did not change; the strongest Meteor Rune Looms gained about 14 % on one still foe and lost about 8 % on a pack.
+
+**Acceptance.** `tests/own-rules.test.ts` holds each rule; `npm run probe:loom -- random best` keeps the median within 5 % and adds no Loom above the strongest; each is seen and heard in play; texts in both languages say the rule in one sentence.
+

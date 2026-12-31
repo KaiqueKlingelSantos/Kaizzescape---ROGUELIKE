@@ -362,6 +362,14 @@ export class WorldView {
       this.strands.chain(e.points, e.elements);
       for (let i = 1; i < e.points.length; i++) this.vfx.touch(e.points[i].x, e.points[i].y, e.elements);
     }));
+    // Where a rune will land: its heart, where it strikes hardest, for as long as it falls.
+    s.push(ev.on('blastFalls', (e) => this.fx.hexMark(e.x, e.y, e.heart, e.color, 1, e.time, 'glyph')));
+    // A lash draws its foes together: one thread from each to the middle.
+    s.push(ev.on('gathered', (e) => {
+      for (const p of e.from) this.strands.chain([p, e], e.elements);
+      this.vfx.drawnTogether(e.x, e.y, leadOf(e.elements));
+    }));
+    s.push(ev.on('sparkLeap', (e) => this.vfx.touch(e.x, e.y, e.element ? [e.element] : [])));
     s.push(ev.on('telegraph', (t) => this.telegraphs.add(t)));
     s.push(ev.on('telegraphCancel', (t) => this.telegraphs.cancel(t.id)));
     s.push(ev.on('kill', (k) => {

@@ -35,6 +35,12 @@ export interface DeliveryStats {
   root?: boolean;
   /** Summons stay where they are placed instead of following the caster. */
   anchored?: boolean;
+  /** Explosions come down `time` s after the cast; within `heart` m of the middle they deal `heartMul` times the damage. */
+  fall?: { time: number; heart: number; heartMul: number };
+  /** Orbitals wait, and each leaps once at a foe that comes within this many meters of it. */
+  leap?: number;
+  /** Chains draw the foes they tied together: the share of the way to the middle between them. */
+  gather?: number;
 }
 
 /** Additive/multiplicative contributions of one modifier sigil. */
@@ -137,8 +143,8 @@ const DELIVERIES: SigilDef[] = [
     description: 'A bolt that weaves side to side, sweeping a wider lane.',
     stats: { damage: 10, speed: 17, radius: 0.24, lifetime: 1.3, range: 0, tick: 0, count: 0, shape: 'orb' }, builtIn: { wave: 0.9 } }),
   d({ id: 'sigil.meteor_rune', name: 'Meteor Rune', rarity: 'rare', mana: 26, castDelay: 0.24, starter: false, tags: ['explosion'], delivery: 'explosion',
-    description: 'Calls down a heavy rune at the target point: a huge, slow blast.',
-    stats: { damage: 46, speed: 0, radius: 3.2, lifetime: 0.12, range: 10, tick: 0, count: 0, shape: 'burst' } }),
+    description: 'Calls down a heavy rune that lands a moment later in a huge blast. Whoever stands at its heart takes 30% more.',
+    stats: { damage: 40, speed: 0, radius: 3.2, lifetime: 0.12, range: 10, tick: 0, count: 0, shape: 'burst', fall: { time: 0.7, heart: 1.1, heartMul: 1.3 } } }),
   d({ id: 'sigil.gravity_well', name: 'Gravity Well', rarity: 'rare', mana: 20, castDelay: 0.14, starter: false, tags: ['area', 'pull'], delivery: 'area',
     description: 'A field that drags enemies to its center while it hurts them.',
     stats: { damage: 4, speed: 0, radius: 3, lifetime: 3, range: 9, tick: 0.35, count: 0, shape: 'field', pull: 3.2 } }),
@@ -148,12 +154,12 @@ const DELIVERIES: SigilDef[] = [
   d({ id: 'sigil.bramble_totem', name: 'Bramble Totem', rarity: 'rare', mana: 22, castDelay: 0.18, starter: false, tags: ['summon'], delivery: 'summon',
     description: 'Plants a totem where you stand that fires at enemies until it withers (max 3).',
     stats: { damage: 8, speed: 0.55, radius: 0.18, lifetime: 10, range: 10, tick: 0, count: 1, shape: 'wisp', anchored: true } }),
-  d({ id: 'sigil.crown_of_sparks', name: 'Crown of Sparks', rarity: 'uncommon', mana: 14, castDelay: 0.08, starter: true, tags: ['orbital'], delivery: 'orbital',
-    description: 'Five quick sparks spin close around you.',
-    stats: { damage: 5, speed: 6.5, radius: 0.22, lifetime: 4, range: 1.3, tick: 0.25, count: 5, shape: 'shard' } }),
+  d({ id: 'sigil.crown_of_sparks', name: 'Crown of Sparks', rarity: 'uncommon', mana: 14, castDelay: 0.14, starter: true, tags: ['orbital'], delivery: 'orbital',
+    description: 'Five sparks wait around you. Each one leaps at a foe that comes near, once.',
+    stats: { damage: 8, speed: 6.5, radius: 0.22, lifetime: 6, range: 1.3, tick: 0.25, count: 5, shape: 'shard', leap: 2.6 } }),
   d({ id: 'sigil.weave_lash', name: 'Weave Lash', rarity: 'common', mana: 8, castDelay: 0.03, starter: true, tags: ['chain'], delivery: 'chain',
-    description: 'A short whip of thread that jumps to five nearby foes.',
-    stats: { damage: 9, speed: 0, radius: 3.2, lifetime: 0.2, range: 5, tick: 0, count: 5, shape: 'arc' } }),
+    description: 'A short whip of thread that ties up to six nearby foes and draws them together.',
+    stats: { damage: 9, speed: 0, radius: 3.2, lifetime: 0.2, range: 5, tick: 0, count: 5, shape: 'arc', gather: 0.75 } }),
   d({ id: 'sigil.arc_chain', name: 'Arc Chain', rarity: 'common', mana: 10, castDelay: 0.06, starter: true, tags: ['chain'], delivery: 'chain',
     description: 'Strikes the nearest foe in front of you and jumps between enemies.',
     stats: { damage: 11, speed: 0, radius: 4.5, lifetime: 0.2, range: 7.5, tick: 0, count: 3, shape: 'arc' } }),

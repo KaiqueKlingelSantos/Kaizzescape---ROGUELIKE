@@ -3,7 +3,7 @@ import { LOOM } from '../data/balance';
 import { PALETTE } from '../data/harmony';
 import { makePacket } from '../combat/damage';
 import type { CastNode, CompiledCast } from '../magic/compiler';
-import { castBeam, castChain, explode, scheduleDetonation, shotScale, spawnArea, spawnOrbitals, spawnSummon, spawnTrap } from './deliveries';
+import { castBeam, castChain, dropBlast, explode, scheduleDetonation, shotScale, spawnArea, spawnOrbitals, spawnSummon, spawnTrap } from './deliveries';
 import { rayFreeDistance } from './motion';
 import { TEAM_PLAYER, type DamagePacket } from './types';
 import type { World } from './world';
@@ -124,6 +124,10 @@ export function spawnNode(world: World, node: CastNode, ox: number, oy: number, 
         const x = target.x + Math.cos(a) * ring;
         const y = target.y + Math.sin(a) * ring;
         if (world.map.solidAt(x, y)) continue;
+        if (stats.fall) {
+          dropBlast(world, x, y, node, { ...packet, knockback: 5 }, color);
+          continue;
+        }
         explode(world, x, y, stats.radius * mods.areaMul, { ...packet, knockback: 5 }, color, { root: node.effects.rootOnBlast, splits: mods.splits });
         if (mods.detonate) scheduleDetonation(world, x, y, packet, color, mods.areaMul);
       }

@@ -2,6 +2,13 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Three sigils stop being copies (BLD-2)
+
+- Meteor Rune falls 0.7 s after the cast and strikes hardest at its heart; the sparks of the Crown wait and leap once each; Weave Lash draws together the foes it tied. Rules are data (`fall`, `leap`, `gather` in `DeliveryStats`); their twins and the fusions did not change.
+- Seen in the Forest (`e2e/combat-tour.mjs --only fall,rawfall,crown,lash`). The film showed the lash stacking four foes into one body when cast again and again, which the first tests missed; now they end side by side, with a test. The mark of the falling rune first covered the wall and the void beyond it; now it is only its heart.
+- Strength before and after: `docs/specs/LOOM_2.md` §7. Three new sounds, heard by nobody.
+- The audit now says what was measured for ENM-1, EXP-2 and STB-4, which earlier work had already met.
+
 ## 2026-12-31 — A heart for every fight room (ART-2)
 
 - Each of the five worlds has a figure of its own in the floor of its fight and elite rooms (`SurfaceLook.heart`, `src/render/heartFloors.ts`), placed by `planHearts` near the middle on ground free of walls, chasms, water and hazards. An elite's is lit. Spec: `docs/visual-overhaul/BIOME_REDESIGN.md` §12.

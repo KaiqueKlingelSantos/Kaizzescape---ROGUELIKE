@@ -87,6 +87,9 @@ export class AudioBinder {
         if (how === 'beam') a.threatBeam(matterOf(e.by), e.duration);
         else if (how) a.threat(how, matterOf(e.by));
       }),
+      ev.on('blastFalls', (e) => a.sigilRule('fall', e.time)),
+      ev.on('sparkLeap', () => a.sigilRule('leap')),
+      ev.on('gathered', () => a.sigilRule('gather')),
       ev.on('loomRecharge', (e) => {
         // Only while the button is held: the same moment the floor shows the blast gathering.
         const blast = world.castHeld ? world.run.compiled.casts[0]?.nodes.find((n) => n.kind === 'explosion') : undefined;
