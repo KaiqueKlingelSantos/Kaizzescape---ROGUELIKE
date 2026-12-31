@@ -1,3 +1,4 @@
+import type { EliteTraitId } from '../data/eliteTraits';
 import { EventBus } from '../core/events';
 import { QueryBuffer, SpatialHash } from '../core/spatialHash';
 import { streamFor, type Rng } from '../core/rng';
@@ -24,6 +25,7 @@ import { createWeaveState, updateWeave, type WeaveState } from './synergies';
 import { createTraitState, updateTraits, type TraitState } from './traits';
 import { updateArena } from './arena';
 import { cycleSeverMark, rulePreventsDeath, severMarking, updateBossRules } from './bossRules';
+import { giveTrait, onTraitDeath, traitOf } from './eliteTraits';
 import { detachLatch, onEnemyKilled, updateEnemyRules } from './enemyRules';
 import type { RunState } from './run';
 import {
@@ -114,6 +116,8 @@ export class World {
   readonly heart: HeartState = { ownerId: 0, x: 0, y: 0, reel: 0, closes: 0, closeTimer: -1, walls: [], inset: 0 };
   /** Living enemies that swallow projectiles (Light Devourers), refreshed every tick; `swallowerCount` are valid. */
   readonly swallowers: Actor[] = [];
+  /** The living elite whose bond shields its allies (refreshed every tick). */
+  bond: Actor | null = null;
   swallowerCount = 0;
   /** Cast nodes fired on this floor per delivery kind (the Archivist copies the most used one). */
   readonly deliveryUse = Object.fromEntries(DELIVERY_KINDS.map((k) => [k, 0])) as Record<DeliveryKind, number>;
@@ -216,6 +220,7 @@ export class World {
       facing: Math.PI / 2, hp: 1, maxHp: 1, poise: 1, maxPoise: 1, armor: 0, status: new StatusSet(), flash: 0,
       invuln: 0, reactionCd: 0, elite: false, damageMul: 1, speedMul: 1, roomIndex: -1, summonerId: 0, summonCount: 0,
       ai: null, phase: 1, coreExposed: 0, rule: null, splitChild: false, rally: 0,
+      trait: null, traitN: 0, traitT: 0, traitX: x, traitY: y,
     };
     this.actors.push(a);
     this.byId.set(a.id, a);
@@ -226,7 +231,7 @@ export class World {
    * `grace`: spawn without a portal and act after this many seconds (death splits); otherwise the portal
    * time is the grace period.
    */
-  spawnEnemy(defId: string, x: number, y: number, opts: { elite?: boolean; room?: number; summonerId?: number; grace?: number } = {}): Actor {
+  spawnEnemy(defId: string, x: number, y: number, opts: { elite?: boolean; room?: number; summonerId?: number; grace?: number; trait?: EliteTraitId } = {}): Actor {
     const def = getEnemy(defId);
     const elite = !!opts.elite;
     const a = this.createActor(TEAM_ENEMY, x, y, def.radius * (elite ? ELITE_AFFIX.sizeMul : 1));
@@ -240,6 +245,10 @@ export class World {
     a.damageMul = (elite ? ELITE_AFFIX.damageMul : 1) * this.run.floorDamageMul();
     a.roomIndex = opts.room ?? this.map.roomAt(x, y);
     a.summonerId = opts.summonerId ?? 0;
+    if (elite) {
+      giveTrait(a, opts.trait ?? traitOf(def, this.floor.seed, a.roomIndex));
+      this.events.emit('eliteMet', { actorId: a.id, trait: a.trait! });
+    }
     a.ai = createAI(this.rngAi.next());
     if (opts.grace !== undefined) a.ai.timer = opts.grace;
     else this.events.emit('spawnPortal', { x, y, duration: COMBAT.spawnPortalTime, elite });
@@ -426,7 +435,7 @@ export class World {
     if (a.elite) {
       this.run.elitesKilled++;
       this.requestHitStop(FEEL.hitStopKillElite);
-    }
+    } else if (!boss) this.requestHitStop(FEEL.hitStopKill);
     // A boss falling is the biggest beat of a floor: its hit stop ignores the rate limit (art bible §8.2).
     if (boss) this.requestHitStop(FEEL.hitStopBossKill, true);
     if (a.summonerId) {
@@ -440,6 +449,7 @@ export class World {
     if (a.elite) this.events.emit('spoils', { x: a.x, y: a.y, tier: 'elite', color: def.accent });
     if (this.rngCombat.next() < (a.elite ? 0.6 : 0.06)) this.dropPickup('heal', a.x, a.y, 12);
     onEnemyKilled(this, a);
+    onTraitDeath(this, a);
     this.gear.onKill(a);
     if (a.elite) this.rooms.onEliteKilled(a);
     if (boss) this.rooms.onBossKilled(a);

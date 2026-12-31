@@ -1,3 +1,4 @@
+import { ELITE_TRAITS } from '../data/eliteTraits';
 import { BIOME_BY_ID } from '../data/biomes';
 import { chestLook } from '../data/chests';
 import type { AudioEngine } from '../audio/audio';
@@ -150,6 +151,9 @@ export class AudioBinder {
         else if (e.raised && world.biome.id !== 'biome.crimson_citadel' && world.biome.id !== 'biome.arcane_ruins') a.wax();
       }),
       ev.on('guarded', () => a.citadel('clang')),
+      ev.on('eliteStep', () => a.voidCue('riftClose')),
+      // The three blows that undo a knot, and the threads closing again.
+      ev.on('eliteKnot', (e) => (e.left === 0 ? a.voidCue('cut') : e.left === ELITE_TRAITS.knot.hits ? a.voidCue('link') : a.citadel('clang'))),
       ev.on('chargeImpact', () => a.citadel('wallSlam')),
       ev.on('latch', (e) => a.citadel(e.drain > 0 ? 'drain' : e.attached ? 'latch' : 'unlatch')),
       ev.on('rally', () => a.citadel('rally')),

@@ -8,7 +8,8 @@ import { BossFraming } from './bossFraming';
 import { SYNERGY_VFX } from '../data/spellVfx';
 import { getSynergy } from '../data/synergies';
 import type * as THREE from 'three';
-import { type CameraDistance, biomeLook, FEEDBACK, hdrFor, POST, VFX, type BiomeLook, type RoomMood, UI_TOKENS } from '../data/artDirection';
+import { type CameraDistance, biomeLook, FEEDBACK, hdrFor, POST, VFX, type BiomeLook, type RoomMood, UI_TOKENS, ROLE_COLORS } from '../data/artDirection';
+import { ELITE_TRAITS } from '../data/eliteTraits';
 import { ELEMENTS, STATUS_INDEX, type ElementId } from '../data/elements';
 import { BOSS_RULES } from '../data/balance';
 import type { Unsubscribe } from '../core/events';
@@ -378,6 +379,20 @@ export class WorldView {
     s.push(ev.on('spawnPortal', (p) => {
       this.particles.burst(p.x, p.y, 0.1, p.elite ? 0xffc94a : 0xb36bff, { count: p.elite ? 40 : 24, speed: 2.2, life: p.duration, size: 0.28, flat: 1, drag: 1, gravity: -2.5 }, 2.2);
       this.fx.shockwave(p.x, p.y, 1.1, p.elite ? 0xffc94a : 0xb36bff, false, false);
+    }));
+    // Thrown off balance: a pale ring breaks from under the foe, apart from the flash of a hit.
+    s.push(ev.on('stagger', (e) => {
+      const r = this.radiusOf(e.actorId);
+      this.particles.ring(e.x, e.y, 0.5, r + 0.2, 0xfff0c8, 14, { out: 4, up: 1.6, life: 0.32, size: 0.15, drag: 4 }, 2);
+      this.fx.shockwave(e.x, e.y, r + 0.7, 0xfff0c8, false, false);
+    }));
+    s.push(ev.on('eliteKnot', (e) => {
+      const tied = e.left === ELITE_TRAITS.knot.hits, r = this.radiusOf(e.actorId) + 0.4;
+      this.particles.ring(e.x, e.y, 0.9, r, ROLE_COLORS.spawnPortalElite, e.left ? 10 : 26, { out: tied ? -1.5 : e.left ? 2 : 5, up: 0.8, life: 0.4, size: 0.16, drag: 3 }, 1.8);
+      if (!e.left) this.fx.shockwave(e.x, e.y, r + 1, ROLE_COLORS.spawnPortalElite, false, false);
+    }));
+    s.push(ev.on('eliteStep', (e) => {
+      for (const [x, y] of [[e.x, e.y], [e.toX, e.toY]]) this.particles.ring(x, y, 0.8, 0.5, ROLE_COLORS.spawnPortalElite, 18, { out: 3, up: 1.5, life: 0.4, size: 0.2, drag: 3 }, 1.8);
     }));
     s.push(ev.on('playerDash', (d) => {
       this.blow(d.x, d.y, 1.2);

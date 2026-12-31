@@ -89,6 +89,11 @@ export function updatePlayer(world: World, input: SimInput, dt: number): void {
   p.facing = Math.atan2(ps.aimDirY, ps.aimDirX);
 
   ps.bufferDash = input.dashPressed ? FEEL.inputBuffer : ps.bufferDash - dt;
+  // A dash lasts longer than the buffer: a press made during it waits for its end.
+  if (ps.dashTime > dt) {
+    if (ps.bufferDash > 0) ps.bufferDash = FEEL.inputBuffer;
+    if (ps.bufferStrike > 0) ps.bufferStrike = FEEL.inputBuffer;
+  }
   // A press made during a blow is kept until the blow lets it through (sim/swing.ts).
   const { swing } = world;
   if (swing.holdsDash() && ps.bufferDash > 0) ps.bufferDash = FEEL.inputBuffer;

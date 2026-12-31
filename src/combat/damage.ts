@@ -1,5 +1,6 @@
 import { ELEMENTS, REACTIONS, STATUS_INDEX, type ElementId, type ReactionDef, type StatusId } from '../data/elements';
 import { COMBAT, FEEL } from '../data/balance';
+import { onTraitHit, traitShare } from '../sim/eliteTraits';
 import type { World } from '../sim/world';
 import { length } from '../core/math';
 import { onPlayerHitEnemy } from '../sim/traits';
@@ -255,7 +256,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   if (hasStatus(target, 'vulnerable')) taken += 0.4;
   if (fromPlayer && (hasStatus(target, 'chilled') || hasStatus(target, 'frozen'))) taken += world.stats.chilledBonus;
   if (target.coreExposed > 0) taken += 0.6;
-  if (fromPlayer) taken *= world.gear.damageMul(p);
+  if (fromPlayer) taken *= world.gear.damageMul(p) * traitShare(world, target);
   if (target === world.player) taken *= takenShare(world.stats, p.elements.length > 0, world.gear.bracedMul());
   const luck = (crit ? p.critMul : 1) * taken;
   let amount = p.amount * luck * resistMul * (1 - target.armor);
@@ -296,6 +297,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
   // Apply.
   target.hp -= amount;
   if (target === world.player) world.noteWound(p, primary);
+  if (fromPlayer && target.trait) onTraitHit(world, target, p);
   if (fromPlayer && target.def) {
     if (target.def.boss?.rules === 'archivist') onArchivistHit(world, target, amount, p);
     if (target.def.adopts) onAdoptingHit(world, target, p);

@@ -176,6 +176,7 @@ export function castChain(
 
 export function spawnArea(world: World, x: number, y: number, node: CastNode, packet: DamagePacket, color: number): void {
   const s = node.delivery.stats!;
+  if (world.areas.length >= COMBAT.areaCap) world.areas.shift();
   world.areas.push({
     id: world.nextId(), x, y, radius: s.radius * node.mods.areaMul, life: s.lifetime * node.mods.lifetimeMul, maxLife: s.lifetime * node.mods.lifetimeMul, tick: s.tick,
     tickTimer: 0, growth: node.effects.areaGrowth, homing: node.mods.homing > 0 ? 1.5 : 0, detonate: node.mods.detonate,
@@ -286,7 +287,9 @@ function updateTraps(world: World, dt: number): void {
         if (!world.map.solidAt(nx, ny)) { t.x = nx; t.y = ny; }
       }
     }
-    const triggered = t.armTime <= 0 && world.queryTeam(TEAM_ENEMY, t.x, t.y, t.triggerRadius).some((e) => e.ai?.state !== 'spawning');
+    // One trap too many sets off the oldest.
+    const crowded = i < world.traps.length - COMBAT.trapCap;
+    const triggered = t.armTime <= 0 && (crowded || world.queryTeam(TEAM_ENEMY, t.x, t.y, t.triggerRadius).some((e) => e.ai?.state !== 'spawning'));
     if (triggered) {
       explode(world, t.x, t.y, t.blastRadius, t.packet, t.color, { root: t.rootOnBlast, splits: t.splits });
       world.traps.splice(i, 1);
@@ -406,7 +409,7 @@ function updateStrikes(world: World, dt: number): void {
       world.events.emit('explosion', { x: s.x, y: s.y, radius: s.radius, color: 0xb6ff4a, element: s.element, enemy: true, by: s.by });
       hitPropsCircle(world, s.x, s.y, s.radius, s.damage, s.element ? [s.element] : [], s.x, s.y);
     }
-    world.events.emit('shake', { trauma: s.group ? 0.1 : 0.2 });
+    world.events.emit('shake', { trauma: s.group || s.radius < 1.3 ? 0.1 : 0.2 });
     for (const t of world.queryEnemiesOfTeam(s.team, s.x, s.y, s.radius + (strip ? s.width! : 0))) {
       if (strip && !touchesStrip(t.x, t.y, t.radius, s.x, s.y, s.angle!, s.radius, s.width!)) continue;
       if (s.group && t === world.player) {

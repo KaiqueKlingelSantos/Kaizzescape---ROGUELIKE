@@ -1,7 +1,7 @@
 import { STATUS_INDEX, type ElementId, type ReactionDef } from '../data/elements';
 import { COMBAT, FEEL, SYNERGY } from '../data/balance';
 import type { World } from '../sim/world';
-import { DMG_GUARANTEED_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC, type Actor } from '../sim/types';
+import { DMG_GUARANTEED_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, DMG_SHOCK_ARC, TEAM_PLAYER, type Actor } from '../sim/types';
 import { applyDamage, hasStatus, makePacket, type QueuedReaction } from './damage';
 import { length } from '../core/math';
 import { onReaction } from '../sim/traits';
@@ -95,6 +95,8 @@ function resolveGroup(world: World, r: ReactionDef, team: number): void {
 
 /** Steam stuns, then leaves the foe alone for a while: burning it and chilling it in turn must not hold it for good. */
 function steamStun(a: Actor): void {
+  // The hero never loses the controls to a reaction: nothing on the floor would have warned of it.
+  if (a.team === TEAM_PLAYER) return;
   const i = STATUS_INDEX.stunned;
   if (a.status.power[i] > 0) return;
   const time = a.def?.archetype === 'boss' ? 0.25 : 0.7;

@@ -6,6 +6,7 @@ import {
   DMG_DOT, DMG_LINKED, DMG_NO_CRIT, DMG_NO_REACT, DMG_NO_STATUS, DMG_REACTION, TEAM_ENEMY, TEAM_PLAYER,
   type Actor, type DamagePacket, type Projectile, type RuleState,
 } from './types';
+import { updateTrait } from './eliteTraits';
 import type { World } from './world';
 import { settleActor } from './motion';
 import { meltRoomWax, onArchivistKilled, onSovereignKilled, onUnravelerKilled, onWardenKilled } from './bossRules';
@@ -175,8 +176,10 @@ function refreshRally(world: World, bearer: Actor): void {
 
 export function updateEnemyRules(world: World, dt: number): void {
   world.swallowerCount = 0;
+  world.bond = null;
   for (const a of world.actors) {
     if (!a.alive || a.team !== TEAM_ENEMY) continue;
+    if (a.trait) updateTrait(world, a, dt);
     if (a.def?.rallies && a.ai && a.ai.state !== 'spawning') refreshRally(world, a);
     if (a.def?.swallows && a.ai && a.ai.state !== 'spawning') world.swallowers[world.swallowerCount++] = a;
     if (a.def?.weaves && a.ai && a.ai.state !== 'spawning') updateWeaver(world, a, dt);

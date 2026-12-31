@@ -131,7 +131,24 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'ach.first_fusion', name: 'Two Threads, One Knot', description: 'Make a fusion at a Fusion Loom.', echoes: 10, test: (f) => f.run.fusionsMade.length >= 1 },
   { id: 'ach.full_set', name: 'Matched Set', description: 'Own all three relics of a set in one run.', echoes: 15, test: (f) => setProgress(f.run.relics).some((s) => s.owned >= 3) },
   { id: 'ach.cursed', name: 'Willing Burden', description: 'Carry a cursed relic.', echoes: 5, test: (f) => f.run.relics.some((id) => getRelic(id).category === 'cursed') },
+  // One for every boss, for every hero and for the Traversal. They pay no Echoes: what the Hearth sells is priced without them.
+  ...([
+    ['ach.morvane_slain', 'Silent Bell', 'Defeat Morvane, the Drowned Bellringer.', ['enemy.morvane']],
+    ['ach.twins_slain', 'Both Wicks Out', 'Defeat Ember and Tallow, the Wax Twins.', ['enemy.wax_ember', 'enemy.wax_tallow']],
+    ['ach.hemora_slain', 'Broken Rapier', 'Defeat Lady Hemora, the Crimson Castellan.', ['enemy.hemora']],
+    ['ach.unraveler_slain', 'Loose End', 'Defeat the Unraveler.', ['enemy.unraveler']],
+    ['ach.echo_slain', 'Only One of You', 'Defeat Your Echo beyond the rift.', ['enemy.echo']],
+  ] as const).map(([id, name, description, bosses]): AchievementDef => ({ id, name, description, echoes: 0, test: (f, p) => bosses.every((b) => felled(f, p, b)) })),
+  { id: 'ach.traversal', name: 'Six Seams', description: 'Win the Traversal, from the Forest to the Heart.', echoes: 0, test: (_f, p) => p.wins >= 1 },
+  ...CHARACTERS.map((c): AchievementDef => ({
+    id: `ach.hero_${c.id.slice(5)}`, name: `${c.name}'s Thread`, description: `Win a journey with ${c.name}.`, echoes: 0, test: (f) => f.victory && f.run.character.id === c.id,
+  })),
 ];
+
+/** Beaten in this journey or, as the codex remembers, in one before it. */
+function felled(f: RunFacts, p: Profile, boss: string): boolean {
+  return f.run.bossesDefeated.includes(boss) || !!f.bossesFelled?.includes(boss) || p.chronicles.bosses.includes(boss);
+}
 
 /**
  * Echoes from a run: rooms, elites, every boss and every floor (defeat still pays, so every run is meaningful),

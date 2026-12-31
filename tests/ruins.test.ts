@@ -326,6 +326,7 @@ describe('Faceless Scribe: glyph traps', () => {
     for (let k = 0; k < 3; k++) drawGlyphs(w, s, { ...draw, glyphs: 3 }, room.cx - 5.5 + k * 4, room.cy - 5.5, 0, strike());
     expect(w.glyphs.filter((g) => g.ownerId === s.id)).toHaveLength(ENEMY_RULES.glyph.maxPerOwner);
     const ev = record(w, ['glyph']);
+    w.hitStopEnabled = false; // the pause of a kill is not what is timed here
     applyDamage(w, s, packet(1e6));
     step(w, 1);
     expect(w.glyphs).toHaveLength(0);

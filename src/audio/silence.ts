@@ -17,6 +17,7 @@ export const SILENT: Partial<Record<keyof SimEvents, string>> = {
   arenaChanged: 'the warning before it and what raises or melts it are heard',
   hitStop: 'an instruction to the picture',
   shake: 'an instruction to the picture',
+  eliteMet: 'its arrival is heard, and its rule is read',
   victory: 'the results have their own music',
   fusionFailed: 'the loom answers with the refusal sound of every screen',
   enemyBeam: 'the enemy strike that begins it carries its sound for as long as it lasts',

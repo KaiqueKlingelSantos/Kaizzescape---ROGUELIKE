@@ -7,6 +7,7 @@ import { BOSS_RULES, ENEMY_RULES, SYNERGY } from '../data/balance';
 import { SYNERGY_VFX } from '../data/spellVfx';
 import { ISO } from './isoCamera';
 import { TEAM_ENEMY } from '../sim/types';
+import { bondOf } from '../sim/eliteTraits';
 import type { World } from '../sim/world';
 import type { ParticleSystem } from './particles';
 import { disposeTree } from './dispose';
@@ -424,13 +425,13 @@ export class FxView {
     }
   }
 
-  /** Weaver links: a pale thread sags from each weaver to every enemy it shields (lines reuse one material variant). */
+  /** Weaver links and an elite's bond: a pale thread sags from its owner to every enemy it shields (lines reuse one material variant). */
   private updateThreads(world: World): void {
     let n = 0;
     for (const a of world.actors) {
+      if (!a.alive || a.ai?.state === 'spawning') continue;
       const ownerId = a.rule?.linkOwner;
-      if (!a.alive || !ownerId) continue;
-      const o = world.actorById(ownerId);
+      const o = ownerId ? world.actorById(ownerId) : bondOf(world, a);
       if (!o || !o.alive) continue;
       let line = this.threadPool[n];
       if (!line) {
@@ -452,7 +453,7 @@ export class FxView {
         arr[k * 3 + 2] = o.y + (a.y - o.y) * t;
       }
       attr.needsUpdate = true;
-      (line.material as THREE.LineBasicMaterial).color.copy(hdr(o.def?.accent ?? 0xe8dcff, 1.5));
+      (line.material as THREE.LineBasicMaterial).color.copy(hdr(o.elite ? ROLE_COLORS.spawnPortalElite : o.def?.accent ?? 0xe8dcff, 1.5));
       n++;
     }
     for (let i = n; i < this.threadPool.length; i++) this.threadPool[i].visible = false;

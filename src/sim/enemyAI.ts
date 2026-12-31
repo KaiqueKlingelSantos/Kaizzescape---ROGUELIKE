@@ -13,6 +13,7 @@ import { cued, isTwin, landSurge, lightWax, mayAct, raiseChannel, raiseScreens, 
 import { canReach, hasLineOfSight, moveActor, slideAlongWalls, touchesStrip } from './motion';
 import { hitPropsArc, hitPropsCircle, hitPropsSegment, shatterPropsAround } from './props';
 import { DMG_NO_STATUS, TEAM_ENEMY, type Actor, type AIState } from './types';
+import { onTraitBlow } from './eliteTraits';
 import type { World } from './world';
 import { breakHush, dragBell, phraseTime, planHush, planPhrase, startPhrase, startResonance } from './bellAttacks';
 import { answer, nextWatch, packHeld, startRain, surround, throwCrescents, warnRain } from './duel';
@@ -501,6 +502,7 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
     actorId: a.id, by: a.def!.id, kind: atk.kind === 'seam' ? 'swipe' : atk.kind, x: a.x, y: a.y, angle: baseAngle, radius: atk.radius, arcDeg: atk.arcDeg,
     length: atk.kind === 'charge' ? ai.reach : atk.kind === 'lunge' || atk.kind === 'dive' ? rayReach(world, a.x, a.y, baseAngle, atk.radius) : atk.radius, duration: ai.timer,
   });
+  if (a.trait) onTraitBlow(world, a, atk.damage || (atk.projectile ? 1 : 0));
   switch (atk.kind) {
     case 'seam':
     case 'swipe':

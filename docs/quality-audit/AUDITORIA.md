@@ -40,7 +40,7 @@ Nada está **crítico**: nenhum defeito impede jogar do começo ao fim.
 
 **Resolvidos (27):** UX-1 a 5 · CMB-1, 2, 4, 5 · ENM-1, 2 · BOS-1, 2, 4 · BLD-3 · EXP-2, 3, 5, 6 · NAR-1, 3 · ART-2 · AUD-3 · STB-1 a 4.
 **Em parte (9):** UX-9 · ENM-4 · BOS-3 · BLD-1 · EXP-4 · NAR-2 · PRG-1 · ART-3, 5.
-**Abertos (26):** UX-6, 7, 8, 10 · CMB-3, 6 · ENM-3 · BLD-2 · EXP-1 · PRG-2, 3, 4 · ART-1, 4 · AUD-1, 2, 4, 5 · PRF-1 a 5 · STB-5 · ENG-1, 2.
+**Abertos no dia da auditoria (26; o que cada etapa fechou está no relatório final):** UX-6, 7, 8, 10 · CMB-3, 6 · ENM-3 · BLD-2 · EXP-1 · PRG-2, 3, 4 · ART-1, 4 · AUD-1, 2, 4, 5 · PRF-1 a 5 · STB-5 · ENG-1, 2.
 
 ## Prioridades
 

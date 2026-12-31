@@ -529,7 +529,7 @@ export class ResultScreen implements Screen {
       : null;
     const achievements = outcome.newAchievements.length
       ? h('div', { class: 'col', style: { alignItems: 'center' } }, h('div', { class: 'section-title', text: t('result.achievements') }),
-        h('div', { class: 'ach-list' }, ...outcome.newAchievements.map((a) => h('span', { class: 'ach-pill' }, icon('star'), `${contentName(a.id, a.name)} · +${a.echoes}`))))
+        h('div', { class: 'ach-list' }, ...outcome.newAchievements.map((a) => h('span', { class: 'ach-pill' }, icon('star'), `${contentName(a.id, a.name)}${a.echoes ? ` · +${a.echoes}` : ''}`))))
       : null;
     const unlocks = outcome.newCharacters.length
       ? h('div', { class: 'col', style: { alignItems: 'center' } }, h('div', { class: 'section-title', text: t('result.unlocks') }),

@@ -31,6 +31,7 @@ import { GAITS, HOVERS } from '../data/gait';
 import { approach, follow60 } from './gait';
 import { HeroAnimator } from './heroAnimator';
 import { buildGearDrop, carried, sculptGear } from './gearModels';
+import { ELITE_TRAITS } from '../data/eliteTraits';
 import { heroRim, instantiateEcho, instantiateHero, type HeroRig, type HeroTemplate } from './heroAssets';
 import { buildHero } from './heroes';
 import { buildActorModel } from './actorModels';
@@ -54,6 +55,7 @@ const FROST = new THREE.Color(0xcfe8ff);
 /** Grimoire glow per school of the Archivist's reads (Fire, Ice, Storm), in data order. */
 export const SCHOOL_GLOW = [0xff8a3a, 0x8fdcff, 0xd8f0ff];
 
+const DASH_INDICES = 36;
 /** Flat ring of `dashes` arcs at `radius` (width `w`), lying on the ground plane. */
 function dashedRing(radius: number, w: number, dashes: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
@@ -62,6 +64,10 @@ function dashedRing(radius: number, w: number, dashes: number): THREE.BufferGeom
   const g = mergeGeometries(parts)!;
   g.rotateX(-Math.PI / 2);
   return g;
+}
+
+function flatRing(inner: number, outer: number): THREE.BufferGeometry {
+  return new THREE.RingGeometry(inner, outer, 32).rotateX(-Math.PI / 2);
 }
 
 /**
@@ -330,9 +336,12 @@ export class EntityView {
       this.group.add(bar);
     }
     if (a.elite) {
-      const g = new THREE.RingGeometry(a.radius * 1.1, a.radius * 1.35, 32);
-      g.rotateX(-Math.PI / 2);
-      aura = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.6, 0.4), transparent: true, opacity: 0.8, depthWrite: false }));
+      // The ring under an elite says its trait: three knots, a bond's reach, a blow that comes twice.
+      const g = a.trait === 'knot' ? dashedRing(a.radius * 1.5, a.radius * 0.32, ELITE_TRAITS.knot.hits)
+        : a.trait === 'bond' ? mergeGeometries([dashedRing(ELITE_TRAITS.bond.radius, 0.07, 24), dashedRing(a.radius * 1.35, a.radius * 0.25, 1)])!
+          : a.trait === 'echo' ? mergeGeometries([flatRing(a.radius * 1.1, a.radius * 1.3), flatRing(a.radius * 1.6, a.radius * 1.7)])!
+            : flatRing(a.radius * 1.1, a.radius * 1.35);
+      aura = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.16, 0.3), transparent: true, opacity: 0.8, depthWrite: false }));
       this.group.add(aura);
     }
     const gait = isPlayer ? undefined : gaitOf(a.def!);
@@ -654,6 +663,8 @@ export class EntityView {
     const rig = v.rig;
     const isPlayer = a.id === world.player.id;
     const inv = 1 / Math.max(dt, 1e-4);
+    // A step through a seam is no stride: the body arrives still.
+    if (Math.abs(a.x - v.lastX) + Math.abs(a.y - v.lastY) > 2.5) { v.lastX = a.x; v.lastY = a.y; }
     const moved = Math.hypot(a.x - v.lastX, a.y - v.lastY) * inv;
     const prevSpeed = v.speed;
     const follow = follow60(12, dt);
@@ -947,8 +958,9 @@ export class EntityView {
     }
     if (v.aura) {
       v.aura.position.set(a.x, 0.04, a.y);
-      v.aura.rotation.y = this.time;
+      v.aura.rotation.y = this.time * (a.trait === 'bond' ? 0.2 : 1);
       v.aura.visible = a.alive;
+      if (a.trait === 'knot') v.aura.geometry.setDrawRange(0, a.traitN * DASH_INDICES);
     }
     if (v.bar && v.barFill) {
       const show = a.alive && a.hp < a.maxHp && a.team === TEAM_ENEMY;

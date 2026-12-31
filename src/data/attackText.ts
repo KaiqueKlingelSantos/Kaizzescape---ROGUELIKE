@@ -7,6 +7,7 @@ export const ANSWERS = [
   'reach', 'line', 'circle', 'standing', 'spread', 'single', 'ring', 'spiral', 'gap', 'beam', 'prism', 'glyph', 'pull', 'latch', 'flee',
   'rootHunt', 'rootwall', 'vine', 'spokes', 'bellBack', 'bands', 'hush', 'marks', 'wax', 'vigil', 'surge', 'crescents', 'rain',
   'ruled', 'turnBack', 'page', 'seam', 'patch', 'stitch',
+  'traitWick', 'traitTrail', 'traitEcho',
   'left_fire', 'left_poison', 'left_blood', 'left_other', 'ground', 'object',
 ] as const;
 export type AnswerId = (typeof ANSWERS)[number];
@@ -14,6 +15,10 @@ export type AnswerId = (typeof ANSWERS)[number];
 const A = (name: string, answer: AnswerId) => ({ name, answer });
 
 export const ATTACK_TEXT: Readonly<Record<string, { name: string; answer: AnswerId }>> = {
+  // What an elite carries (data/eliteTraits.ts)
+  'trait.wick': A('Last Wick', 'traitWick'),
+  'trait.trail': A('Live Trail', 'traitTrail'),
+  'trait.echo': A('Echoing Blow', 'traitEcho'),
   // The Forgotten Forest
   'atk.thorn_swipe': A('Thorn Swipe', 'reach'),
   'atk.spore_volley': A('Spore Volley', 'spread'),

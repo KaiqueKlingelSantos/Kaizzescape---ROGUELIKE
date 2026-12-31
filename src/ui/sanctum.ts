@@ -179,7 +179,7 @@ export class SanctumScreen implements Screen {
         h('div', { class: 'col', style: { gap: 'var(--sp-0)' } },
           h('b', { text: contentName(a.id, a.name) }),
           h('span', { class: 'small muted', text: contentDescription(a.id, a.description) }),
-          h('span', { class: 'small', style: { color: 'var(--accent)' }, text: t('sanctum.achievementReward', { n: a.echoes }) }),
+          ...(a.echoes ? [h('span', { class: 'small', style: { color: 'var(--accent)' }, text: t('sanctum.achievementReward', { n: a.echoes }) })] : []),
         ),
       ));
     }

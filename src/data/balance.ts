@@ -18,9 +18,11 @@ export const FEEL = {
   hurtInvuln: 0.5,
   hitStopCrit: 0.035,
   /** An explosion that connects, by its size: seconds at a radius of 1 m, and the most. */
-  hitStopBlastPerMeter: 0.011,
+  hitStopBlastPerMeter: 0.01,
   hitStopBlastMax: 0.04,
   hitStopBlastFrom: 1.6,
+  /** A common foe falling. A plain hit has none: with one, a fight would stand still 3.5 % of the time (AUDITORIA.md, CMB-3). */
+  hitStopKill: 0.02,
   hitStopKillElite: 0.07,
   hitStopReaction: 0.045,
   hitStopBossPhase: 0.16,
@@ -66,6 +68,9 @@ export const COMBAT = {
   globalProjectileCap: 1800,
   /** Shards alive at once; a new ring replaces the oldest ones. Every live shard is drawn (render/fx.ts). */
   orbitalCap: 96,
+  /** Fields and traps on the floor at once: past it the oldest field fades and the oldest armed trap goes off. */
+  areaCap: 40,
+  trapCap: 16,
 } as const;
 
 /** Limits and prices of the synergies that change what a spell does (docs/specs/LOOM_2.md §3; rules in sim/synergies.ts). */

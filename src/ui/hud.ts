@@ -3,6 +3,7 @@ import { BOSS_RULES, FEEL, PICKUPS, ROOMS } from '../data/balance';
 import { getBoon } from '../data/props';
 import { bossTitleOf, getEnemy } from '../data/enemies';
 import { getEvent } from '../data/events';
+import type { EliteTraitId } from '../data/eliteTraits';
 import { bossBarHp, crownGuarded } from '../sim/bossRules';
 import { STATUS_COLOR, STATUS_IDS, type StatusId } from '../data/elements';
 import { HERO_ASSET_BY_CHARACTER } from '../data/heroAssets';
@@ -140,6 +141,9 @@ export class Hud {
   private readonly rechargeLabel = h('div', { class: 'recharge-label' });
   private readonly boss = h('div', { class: 'boss' });
   private readonly bossName = h('div', { class: 'boss-name' });
+  /** The elite in this fight: what its trait is called and the rule it plays by. */
+  private readonly elite = h('div', { class: 'elite', 'data-hud': 'elite' });
+  private eliteId = 0;
   private readonly bossBar = new ResourceBar('boss-hp', true);
   /** What the player's elements left on the boss: names with stacks, rebuilt only when they change. */
   private readonly bossStatus = h('div', { class: 'statuses boss-status' });
@@ -206,7 +210,7 @@ export class Hud {
     this.bossBar.root.append(h('div', { class: 'stud end', style: { left: '0' } }), h('div', { class: 'stud end', style: { left: '100%' } }), ...this.studs);
     this.vitals.append(h('div', { class: 'medal' }, this.face), h('div', { class: 'vital-bars' }, this.hp.root, this.mana.root, h('div', { class: 'hud-sub' }, this.dashPips, this.revive, this.statuses, this.boons)));
     this.boss.append(this.bossName, this.bossBar.root, this.bossPhase, this.bossStatus);
-    this.top.append(this.boss, this.toasts);
+    this.top.append(this.elite, this.boss, this.toasts);
     this.root = h('div', { id: 'hud' },
       this.vignette,
       this.hurt,
@@ -271,6 +275,7 @@ export class Hud {
     this.speaker = null;
     this.prompt.classList.remove('visible');
     this.endSlip();
+    this.showElite(0, null);
     this.dropNews();
     const ev = world.events;
     this.subs.push(
@@ -336,6 +341,7 @@ export class Hud {
           this.bossSays(e.phase === 2 ? 'phase2' : 'phase3', VOICE_TIME.afterPhase);
         }
       }),
+      ev.on('eliteMet', (e) => this.showElite(e.actorId, e.trait)),
       ev.on('traceFound', (e) => this.showSlip(e.id, e.mark)),
       ev.on('roomLocked', () => this.endSlip()),
       ev.on('interactPrompt', (e) => { this.promptId = e.id; this.lastPromptText = ''; }),
@@ -624,6 +630,12 @@ export class Hud {
     if (profile) this.voice.say(bossLine(this.speaker, moment, profile.runs), wait);
   }
 
+  private showElite(id: number, trait: EliteTraitId | null): void {
+    this.eliteId = id;
+    this.elite.classList.toggle('visible', !!trait);
+    if (trait) this.elite.replaceChildren(h('b', { text: t(`elite.${trait}`) }), h('span', { text: t(`elite.${trait}.rule`) }));
+  }
+
   private endSlip(): void {
     this.slipLeft = 0;
     this.slip.classList.remove('visible');
@@ -781,6 +793,8 @@ export class Hud {
       this.loomBar.classList.toggle('recharging', recharge > 0);
       this.rechargeOverlay.style.setProperty('--p', String(recharge / 1000));
     }
+
+    if (this.eliteId && !world.actorById(this.eliteId)) this.showElite(0, null);
 
     // Boss bar.
     if (this.boss.classList.contains('visible')) {

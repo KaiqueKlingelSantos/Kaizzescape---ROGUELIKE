@@ -2,6 +2,15 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Elites play by a rule, and small rules of a fight (request O, stage O5)
+
+- **Six elite traits** (`src/data/eliteTraits.ts`, `src/sim/eliteTraits.ts`): Last Wick, Double Knot, Bond, Seamstep, Live Trail, Echoing Blow. One per elite, from its own stream of the seed. The HUD names the trait and states its rule for as long as the elite stands; every new harm is a ground warning of at least 0.9 s and has its answer on the defeat screen. Health, damage, gold and drops are unchanged. Numbers before and after: `docs/enemy-boss-overhaul/ELITES.md`.
+- **A 0.02 s pause when a common foe falls.** A pause on every hit was measured and refused: a fight would stand still up to 3.5 % of the time. Now 2.2–2.9 %.
+- **Presses during a dash** wait for its end; a **reaction against the hero** never takes the controls away; **fields and traps** are capped at 40 and 16 (the oldest armed trap goes off); a **stagger** has its own ring of light.
+- **Twelve achievements** (29 in all): every boss, every hero, the Traversal. They pay no Echoes.
+- Three existing tests that kill a foe and count ticks now turn the kill pause off; what they check did not change.
+- Tools: `e2e/elites.mjs` (pictures and checks of the six traits), `tests/elite.probe.test.ts` (opt-in measurements).
+
 ## 2026-12-31 — Bosses and keepers speak (request O, stage O4)
 
 - The eight bosses have 92 written lines and Garrow Vane and Sel Marrow 56, in English and Portuguese, with conditions (`src/data/voices.ts`, `src/narrative/voices.ts`, spec `docs/quality-audit/VOZES.md`). A boss greets a stranger, a loser, a winner or an old acquaintance; speaks at each phase, as it falls, and on the defeat screen when it was the one. The Twins also speak when one goes out and when she is lit again. The keepers react to who ended the last journey, to a win, an escape, three defeats, the hero, the purse and a purchase.

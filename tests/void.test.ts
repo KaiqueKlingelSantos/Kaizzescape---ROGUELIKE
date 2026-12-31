@@ -418,6 +418,7 @@ describe('Broken Hourglass: time bubbles', () => {
     // The AI path is covered above; the cap itself is checked on three quick bubbles.
     for (let i = 0; i < 3; i++) addBubble(w, a, w.player.x + i, w.player.y, ENEMY_RULES.bubble.radius);
     expect(w.bubbles.filter((b) => b.ownerId === a.id)).toHaveLength(ENEMY_RULES.bubble.maxPerOwner);
+    w.hitStopEnabled = false; // the pause of a kill is not what is timed here
     applyDamage(w, a, packet(1e9));
     step(w, 2);
     expect(w.bubbles).toHaveLength(0);

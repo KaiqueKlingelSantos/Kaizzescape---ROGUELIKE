@@ -1,3 +1,4 @@
+import type { EliteTraitId } from '../data/eliteTraits';
 import type { Toll } from './bellAttacks';
 import type { SynergyEffects } from '../data/synergies';
 import type { ElementId, ReactionId, StatusId } from '../data/elements';
@@ -352,6 +353,12 @@ export interface Actor {
   splitChild: boolean;
   /** Seconds left on a Standard-Bearer's rally (refreshed every tick while in its aura). */
   rally: number;
+  /** An elite's trait (data/eliteTraits.ts) and its state: knot blows left or the share of health of the next step, a timer, a place. */
+  trait: EliteTraitId | null;
+  traitN: number;
+  traitT: number;
+  traitX: number;
+  traitY: number;
 }
 
 export interface DamagePacket {
@@ -705,6 +712,10 @@ export interface SimEvents {
   telegraph: TelegraphShape;
   telegraphCancel: { id: number };
   spawnPortal: { x: number; y: number; duration: number; elite: boolean };
+  /** An elite arrives with its trait; its knot was struck, undone (0) or tied again; it stepped to the place it had marked. */
+  eliteMet: { actorId: number; trait: EliteTraitId };
+  eliteKnot: { actorId: number; x: number; y: number; left: number };
+  eliteStep: { actorId: number; x: number; y: number; toX: number; toY: number };
   enemyAttack: { actorId: number; kind: string; x: number; y: number };
   /** The warning is over and the attack lands: the numbers its hit test uses. `length` is how far it goes (reach, or the way of a lunge). */
   enemyStrike: { actorId: number; by: string; kind: AttackKind; x: number; y: number; angle: number; radius: number; arcDeg: number; length: number; duration: number };

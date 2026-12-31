@@ -12,7 +12,8 @@ import { setLanguage } from '../src/ui/i18n';
 
 const wound = (w: Partial<Wound>): Wound => ({ cause: null, by: null, attack: null, element: null, ...w });
 const LANGS = ['en', 'pt'] as const;
-const hurting = ENEMIES.flatMap((d) => d.attacks.filter((a) => a.damage > 0).map((a) => [d.id, a.id] as const));
+const TRAITS = (['wick', 'trail', 'echo'] as const).map((t) => `trait.${t}`);
+const hurting = [...ENEMIES.flatMap((d) => d.attacks.filter((a) => a.damage > 0).map((a) => [d.id, a.id] as const)), ...TRAITS.map((t) => ['enemy.barkhide', t] as const)];
 
 afterEach(() => setLanguage('en'));
 
@@ -31,7 +32,7 @@ describe('The cause of a defeat', () => {
   });
 
   it('no attack text is left without an attack', () => {
-    const ids = new Set(ENEMIES.flatMap((d) => d.attacks.map((a) => a.id)));
+    const ids = new Set([...ENEMIES.flatMap((d) => d.attacks.map((a) => a.id)), ...TRAITS]);
     for (const id of Object.keys(ATTACK_TEXT)) expect(ids.has(id), id).toBe(true);
     const used = new Set(Object.values(ATTACK_TEXT).map((x) => x.answer));
     for (const a of ANSWERS) expect(used.has(a) || a.startsWith('left_') || a === 'ground' || a === 'object', a).toBe(true);

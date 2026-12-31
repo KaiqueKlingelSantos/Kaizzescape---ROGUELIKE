@@ -91,6 +91,7 @@ describe('Standard-Bearer: rally', () => {
     expect(far.rally).toBe(0);
     const base = hostilePacket(far, { id: 'atk.test', damage: 10 }).amount;
     expect(hostilePacket(near, { id: 'atk.test', damage: 10 }).amount).toBeCloseTo(base * ENEMY_RULES.rally.damageMul, 6);
+    w.hitStopEnabled = false; // the pause of a kill is not what is timed here
     applyDamage(w, bearer, hit(1e6, bearer.x, bearer.y));
     expect(bearer.alive).toBe(false);
     step(w, Math.ceil(ENEMY_RULES.rally.linger / DT) + 1);

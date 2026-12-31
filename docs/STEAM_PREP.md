@@ -8,7 +8,7 @@
 |---|---|---|
 | Platform abstraction | `src/platform/platform.ts` (`PlatformServices`) | Done. Gameplay and UI call only this interface. |
 | Local implementation | `NullPlatform` | Done. Makes no network calls. |
-| Achievement set with stable IDs (17) | `src/meta/progression.ts` (`ach.*`) | Done locally; designed to map 1:1 to Steam achievement API names |
+| Achievement set with stable IDs (29) | `src/meta/progression.ts` (`ach.*`) | Done locally; designed to map 1:1 to Steam achievement API names |
 | Cheated-run guard | `App.finishRun` | Done. Autopilot, god-mode and `?debug` runs never call `unlockAchievement`; verified by E2E. |
 | Versioned, checksummed save with backup + migrations | `src/save/save.ts` | Done. A single small profile is a good fit for Steam Cloud (Auto-Cloud). |
 | Full gamepad support with device glyphs | `src/input/input.ts` | Done, verified with a virtual standard-mapping pad in E2E. Not yet verified on a physical pad or Steam Deck. |
@@ -25,7 +25,7 @@
    - `setPresence`: rich presence with localization tokens;
    - Steam Cloud: profile file under the user data directory, then Auto-Cloud config in Steamworks.
    - If the Steam client is not running, fall back to `NullPlatform` behavior. Never crash.
-4. **Achievements in Steamworks:** create the 17 `ach.*` entries (names and descriptions in EN and PT-BR, icons 64×64 locked and unlocked). Icons must be original art.
+4. **Achievements in Steamworks:** create the 29 `ach.*` entries (names and descriptions in EN and PT-BR, icons 64×64 locked and unlocked). Icons must be original art.
 5. **Steam Input:** publish a default controller configuration (gamepad template). The game reads the standard Gamepad API; check Steam Deck glyph mapping.
 6. **Steam Deck compatibility review:**
    - default to 1280×800 with legible text;
