@@ -60,3 +60,4 @@ As of 2026-12-31. Status words are defined in `QUALITY_GATES.md` §1.
 | 6 | Shorter floor changes, automatic quality, notice of a wait | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/quality-audit/TECNICA.md`; no real graphics card |
 | 6 | Garbage in combat under 10 MB per 30 s | PARCIAL | 27 MB, 17 MB once warm; `npm run probe:alloc` |
 | 7 | Whole-game audit and polish (request O) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/quality-audit/RELATORIO.md`, with scores and open points |
+| J | Common enemies: body and voice for 27, new rules for 13 | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/enemy-boss-overhaul/INIMIGOS_COMUNS.md`; `tests/creature-poses.test.ts`, `tests/creature-tactics.test.ts`; nobody played or heard it |

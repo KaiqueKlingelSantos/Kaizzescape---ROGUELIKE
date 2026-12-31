@@ -20,6 +20,8 @@ import type { World } from './world';
 import { breakHush, dragBell, phraseTime, planHush, planPhrase, startPhrase, startResonance } from './bellAttacks';
 import { answer, nextWatch, packHeld, startRain, surround, throwCrescents, warnRain } from './duel';
 import { startLanterns, startRootHunt } from './rootAttacks';
+import { bannerWanted, plantBanner, plantSpore, rootRow, wetFloor } from './leavings';
+import { liftVeil, onPackBlow, onTacticWindup, standStep, tacticMay } from './tactics';
 import { length } from '../core/math';
 
 /**
@@ -98,6 +100,8 @@ function updateEnemy(world: World, a: Actor, ai: AIState, dt: number): void {
   }
 
   if (a.rally > 0) a.rally -= dt;
+  if (ai.veil > dt) ai.veil -= dt;
+  else liftVeil(world, a, ai);
   if (ai.state === 'dormant') return; // snuffed Wax Twin: bossRules owns its timer
   if (ai.state === 'latched') return; // gargoyle riding the player: enemyRules owns it
   if (ai.state === 'dash' || ai.state === 'hesitate') return; // Your Echo's dash and hesitation: bossRules owns them
@@ -218,6 +222,7 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
   const waited = !reached && def.archetype !== 'boss' && def.archetype !== 'support' && world.time - ai.hiddenSince > ENEMY_RULES.patience;
   ai.walled = waited || (!reached && d <= closeRange(def) + 1);
   if (!courtMay(world, a)) return;
+  if (def.tactic && !tacticMay(world, a, ai, reached)) return;
   const twin = isTwin(a);
   if (twin) {
     if (!mayAct(world, a)) return;
@@ -237,6 +242,8 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
     if (d < atk.minRange || d > atk.maxRange) continue;
     if (atk.phases && !atk.phases.includes(a.phase)) continue;
     if (atk.kind === 'summon' && a.summonCount >= (atk.summonCap ?? (isBoss(a) ? 6 : 4))) continue;
+    if (atk.kind === 'summon' && def.swarmBound && ruleState(a).belly < 1) continue;
+    if (atk.kind === 'plant' && !bannerWanted(world, a)) continue;
     if (atk.grimoire && !grimoireTurn(a, atk)) continue;
     if (atk.mimic && (a.rule?.mimic ?? null) !== atk.mimic) continue;
     if (atk.kind === 'sever' && !severAvailable(world)) continue;
@@ -264,6 +271,7 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
   if (!continuing) ai.chainLeft = (atk.chain ?? 1) - 1;
   ai.attack = atk;
   ai.last = atk.id;
+  if (a.def!.tactic) onTacticWindup(world, a, ai);
   // Your Echo sets the copied element before any strike or packet of this cast is made.
   if (atk.mimic && a.def?.boss?.rules === 'echo') onEchoCast(world, a);
   else if (a.rule?.echo) a.rule.echo.element = null;
@@ -289,7 +297,14 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
   ai.telegraphId = world.nextId();
   const base = { id: ai.telegraphId, x: a.x, y: a.y, angle: ang, duration: ai.timer, actorId: a.id, width: 0, arcDeg: 0, radius: 0, sheltered: SHELTERED_KINDS.has(atk.kind) };
   switch (atk.kind) {
-    case 'swipe': world.events.emit('telegraph', { ...base, kind: 'cone', radius: atk.radius, arcDeg: atk.arcDeg }); break;
+    case 'swipe':
+      if (atk.sweeps) ai.sweep = world.rngAi.next() < 0.5 ? -1 : 1;
+      world.events.emit('telegraph', { ...base, kind: 'cone', radius: atk.radius, arcDeg: atk.arcDeg, sweep: atk.sweeps ? ai.sweep : undefined });
+      break;
+    case 'summon':
+      world.events.emit('telegraph', { ...base, kind: 'ring', radius: a.radius + 0.7 });
+      if (atk.shown) ai.extraTelegraphs = showPlaces(world, a, atk, ai.timer);
+      break;
     case 'lunge':
     case 'dive': world.events.emit('telegraph', { ...base, kind: 'line', radius: atk.radius, width: a.radius * 2.2 }); break;
     case 'fitting':
@@ -514,11 +529,12 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
     actorId: a.id, by: a.def!.id, kind: atk.kind === 'seam' ? 'swipe' : atk.kind, x: a.x, y: a.y, angle: baseAngle, radius: atk.radius, arcDeg: atk.arcDeg,
     length: atk.kind === 'charge' || atk.kind === 'fitting' ? ai.reach : atk.kind === 'lunge' || atk.kind === 'dive' ? rayReach(world, a.x, a.y, baseAngle, atk.radius) : atk.radius, duration: ai.timer,
   });
+  if (a.def!.tactic === 'pack') onPackBlow(world, a, ai, atk);
   if (a.trait) onTraitBlow(world, a, atk.damage || (atk.projectile ? 1 : 0));
   switch (atk.kind) {
     case 'seam':
     case 'swipe':
-      hitPlayerIfInCone(world, a, atk);
+      if (!atk.sweeps) hitPlayerIfInCone(world, a, atk);
       hitPropsArc(world, a.x, a.y, atk.radius, baseAngle, (atk.arcDeg * Math.PI) / 360, atk.damage);
       break;
     case 'slam':
@@ -526,7 +542,9 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       world.events.emit('shake', { trauma: 0.25 });
       burstHit(world, a, atk);
       hitPropsCircle(world, a.x, a.y, atk.radius, atk.damage, [], a.x, a.y);
+      if (atk.row) rootRow(world, a, atk);
       break;
+    case 'plant': ruleState(a); plantBanner(world, a); break;
     case 'explode':
       explode(world, a.x, a.y, atk.radius, enemyPacket(a, atk), a.def!.accent, { hitsAll: true, by: a.def!.id });
       world.killActor(a);
@@ -535,6 +553,7 @@ function beginActive(world: World, a: Actor, ai: AIState): void {
       // A Light Devourer spits one more orb per swallowed projectile (and spends its charges).
       const count = spendCharges(world, a, atk.projectile!.count);
       spawnEnemyProjectiles(world, a, atk, baseAngle, atk.projectile!.spreadDeg * (count - 1), count);
+      if (atk.spore) plantSpore(world, a);
       break;
     }
     case 'radial': spawnEnemyProjectiles(world, a, atk, baseAngle, 360); break;
@@ -664,9 +683,45 @@ function summonMinions(world: World, a: Actor, atk: AttackDef): void {
   // A capped summon tops its pack back up to the cap (Hemora's hounds); others always call their full count.
   const count = atk.summonCap !== undefined ? Math.min(atk.summonCount ?? 1, atk.summonCap - a.summonCount) : (atk.summonCount ?? 1);
   if (count <= 0) return;
-  if (atk.surrounds) surround(world, a, atk.summonId!, count, atk.surrounds);
+  if (a.def!.swarmBound) ruleState(a).belly = 0;
+  if (atk.shown) comeUp(world, a, atk.summonId!, count);
+  else if (atk.surrounds) surround(world, a, atk.summonId!, count, atk.surrounds);
   else summonAround(world, a, atk.summonId!, count);
   world.events.emit('summon', { actorId: a.id, enemyId: atk.summonId!, count, x: a.x, y: a.y });
+}
+
+/** Chooses where the called will come up and marks it (a support warning: it hurts nobody). Returns the marks drawn; their ids follow `telegraphId`. */
+function showPlaces(world: World, a: Actor, atk: AttackDef, seconds: number): number {
+  const { places } = ruleState(a), count = atk.summonCount ?? 1;
+  let n = 0;
+  for (let i = 0; i < count; i++) {
+    const ang = world.rngAi.next() * Math.PI * 2;
+    for (let tries = 0; tries < 8; tries++) {
+      const r = a.radius + 1.4 + (tries % 4) * 0.4, x = a.x + Math.cos(ang + tries) * r, y = a.y + Math.sin(ang + tries) * r;
+      if (!standsFree(world, a, x, y) || (n > 0 && length(places[0] - x, places[1] - y) < 1.4)) continue;
+      places[n * 2] = x;
+      places[n * 2 + 1] = y;
+      n++;
+      world.events.emit('telegraph', { id: world.nextId(), kind: 'circle', x, y, radius: ENEMY_RULES.shownRadius, angle: 0, arcDeg: 360, width: 0, duration: seconds, actorId: 0, support: true });
+      break;
+    }
+  }
+  places.length = n * 2;
+  return n;
+}
+
+/** Inside the summoner's room: past a closed door the player could not reach it and the room would never clear. */
+const standsFree = (world: World, a: Actor, x: number, y: number): boolean =>
+  world.map.roomAt(x, y) === a.roomIndex && world.map.circleFree(x, y, 0.5, (t) => world.map.isWalkableTile(t));
+
+/** The called come up where the marks said, as long as the ground there is still free. */
+function comeUp(world: World, a: Actor, enemyId: string, count: number): void {
+  const { places } = ruleState(a);
+  for (let i = 0; i < Math.min(count, places.length / 2); i++) {
+    if (!standsFree(world, a, places[i * 2], places[i * 2 + 1])) continue;
+    world.spawnEnemy(enemyId, places[i * 2], places[i * 2 + 1], { room: a.roomIndex, summonerId: a.id });
+    a.summonCount++;
+  }
 }
 
 /** Spawns `count` enemies on free tiles around `a`, counted as its summons (boss rules call this too). */
@@ -677,8 +732,7 @@ export function summonAround(world: World, a: Actor, enemyId: string, count: num
       const r = a.radius + 1.2 + tries * 0.4;
       const x = a.x + Math.cos(ang + tries) * r;
       const y = a.y + Math.sin(ang + tries) * r;
-      // Inside the summoner's room: past a closed door the player could not reach it and the room would never clear.
-      if (world.map.roomAt(x, y) !== a.roomIndex || !world.map.circleFree(x, y, 0.5, (t) => world.map.isWalkableTile(t))) continue;
+      if (!standsFree(world, a, x, y)) continue;
       world.spawnEnemy(enemyId, x, y, { room: a.roomIndex, summonerId: a.id });
       a.summonCount++;
       break;
@@ -772,6 +826,11 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       }
       break;
     }
+    case 'swipe':
+      a.vx *= 0.8;
+      a.vy *= 0.8;
+      if (atk.sweeps) lash(world, a, ai, atk);
+      break;
     case 'steps': runSteps(world, a, ai, atk, dt); break;
     case 'charge': {
       a.vx = ai.dirX * ENEMY_RULES.chargeSpeed;
@@ -834,6 +893,11 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       ai.emitAngle = Math.atan2(ai.dirY, ai.dirX) + ai.sweep * (progress - 0.5) * ((atk.arcDeg * Math.PI) / 180);
       // Beams stop at walls and obstacles; vines sweep over them (unchanged Thornveil rule).
       const reach = atk.kind !== 'vineSweep' ? rayReach(world, a.x, a.y, ai.emitAngle, atk.radius) : atk.radius;
+      if (atk.wets && (ai.emitTimer -= dt) <= 0) {
+        const W = ENEMY_RULES.wet, far = W.at[Math.floor((atk.active - ai.timer) / W.every) % W.at.length];
+        ai.emitTimer += W.every;
+        if (far < reach) wetFloor(world, a, a.x + Math.cos(ai.emitAngle) * far, a.y + Math.sin(ai.emitAngle) * far);
+      }
       if (atk.kind === 'vigil') a.facing = ai.emitAngle;
       if (isTwin(a)) lightWax(world, a.x + Math.cos(ai.emitAngle) * reach, a.y + Math.sin(ai.emitAngle) * reach);
       if ((world.tick & 1) === 0) {
@@ -859,6 +923,18 @@ function updateActive(world: World, a: Actor, ai: AIState, dt: number): void {
       a.vy *= 0.8;
   }
   if (ai.timer <= 0) beginRecover(world, a, ai);
+}
+
+/** A swipe that turns across its cone the way the warning showed: it hits as it passes the hero, once. */
+function lash(world: World, a: Actor, ai: AIState, atk: AttackDef): void {
+  const p = world.player, arc = (atk.arcDeg * Math.PI) / 180, line = (0.5 - Math.max(0, ai.timer) / atk.active) * arc;
+  a.facing = Math.atan2(ai.dirY, ai.dirX) + ai.sweep * line * 0.6;
+  if (ai.hitDone || length(p.x - a.x, p.y - a.y) > atk.radius + p.radius) return;
+  const off = Math.atan2(p.y - a.y, p.x - a.x) - Math.atan2(ai.dirY, ai.dirX), side = Math.atan2(Math.sin(off), Math.cos(off)) * ai.sweep;
+  const L = ENEMY_RULES.lash;
+  if (Math.abs(side) > arc / 2 + 0.15 || side > line + L.ahead || side < line - L.behind || !canReach(world.map, a.x, a.y, p)) return;
+  ai.hitDone = true;
+  applyDamage(world, p, enemyPacket(a, atk));
 }
 
 function beginRecover(world: World, a: Actor, ai: AIState): void {
@@ -902,7 +978,7 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
   // Thornveil uprooted (phase 3): its own speed and range band from data (BossConfig.uproot).
   const up = def.boss?.uproot;
   const uprooted = up !== undefined && a.phase >= up.phase;
-  const band = uprooted ? up.preferredRange : a.rule?.echo ? keptRange(a, def.preferredRange) : def.preferredRange;
+  const band = uprooted ? up.preferredRange : a.rule?.echo ? keptRange(a, def.preferredRange) : def.rallies && a.rule && a.rule.bannerUntil > world.time ? ENEMY_RULES.rally.fightRange : def.preferredRange;
   let minR = band[0];
   let maxR = band[1];
   const fleeing = isFleeing(a);
@@ -911,7 +987,10 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
   if (fleeing) { minR = ENEMY_RULES.thiefFleeRange[0]; maxR = ENEMY_RULES.thiefFleeRange[1]; }
   let mx = 0;
   let my = 0;
-  if (d > maxR || (ai.walled && !fleeing)) {
+  if (ai.orbit && !ai.walled && !fleeing && standStep(ai, dx, dy, d, tmp)) {
+    mx = tmp.x;
+    my = tmp.y;
+  } else if (d > maxR || (ai.walled && !fleeing)) {
     if (def.flying || !world.flow.directionOf(a, tmp)) { tmp.x = dx / d; tmp.y = dy / d; }
     mx = tmp.x;
     my = tmp.y;
@@ -949,7 +1028,7 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
   }
   const base = uprooted ? up.speed : def.speed * (isBoss(a) && a.phase >= 3 ? 1.25 : 1);
   const speed = base * a.speedMul * speedFactor(a) * (fleeing ? ENEMY_RULES.thiefFleeSpeedMul : 1)
-    * (a.rally > 0 ? ENEMY_RULES.rally.speedMul : 1);
+    * (a.rally > 0 ? ENEMY_RULES.rally.speedMul : 1) * (ai.veil > 0 ? ENEMY_RULES.tactics.flank.veilSpeed : 1);
   const k = Math.min(1, dt * 8);
   a.vx += (mx * speed - a.vx) * k;
   a.vy += (my * speed - a.vy) * k;

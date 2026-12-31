@@ -223,9 +223,12 @@ describe('Bibliophage: paper swarm', () => {
     const b = placeEnemy(w, 'enemy.bibliophage', room.cx + 6.5, room.cy + 0.5, room.index);
     const ev = record(w, ['summon']);
     let first = 0;
+    let culled = false;
     let most = 0;
     for (let t = 0; t < 60 * 40; t++) {
       step(w, 1);
+      // It calls again only when at most two still fly (INIMIGOS_COMUNS.md §3): two are taken from the first swarm.
+      if (first && !culled) { culled = true; for (const bird of birds(w, b).slice(0, 2)) w.killActor(bird); }
       const n = birds(w, b).length;
       if (!first && n) first = n;
       most = Math.max(most, n);

@@ -36,6 +36,17 @@ function toadstool(at: Vec3, up: Vec3, h: number, r: number, cap: number, stalk:
   return stand(join([top, stem]), at, up, Math.abs(up[2]) > 0.8 ? [0, 1, 0] : [0, 0, 1]);
 }
 
+/** What a Sporecaster plants: a ring of young caps crowding a swollen one, on a mat of threads. Radius about 0.6. */
+export function sporePatch(): THREE.BufferGeometry {
+  const parts = [toadstool([0, 0.02, 0], [0.05, 1, 0.03], 0.3, 0.24, 0xc78ac0, 0xd9caa8, 5)];
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.05 + 0.3, d = 0.3 + (i % 3) * 0.07, c = Math.cos(a), s = Math.sin(a);
+    parts.push(toadstool([c * d, 0.01, s * d], [c * 0.4, 1, s * 0.4], 0.12 + (i % 2) * 0.06, 0.1 + (i % 3) * 0.02, i % 2 ? 0xe9c792 : 0xc78ac0, 0xd9caa8, i + 1));
+    parts.push(finish(strand([[c * 0.1, 0.03, s * 0.1], [c * 0.42 - s * 0.08, 0.03, s * 0.42 + c * 0.08], [c * 0.68, 0, s * 0.68]], [0.05, 0.03, 0.005], { sides: 4, rings: 3 }), fade(0xd9caa8, 0x7d6a72, (p) => Math.hypot(p.x, p.z) * 1.4), 60));
+  }
+  return join(parts);
+}
+
 /** A pad of moss lying over `at` with its top toward `up`: a low, lumpy mat whose edge hangs down in ragged tongues. */
 function mossPad(at: Vec3, up: Vec3, rx: number, rz: number, hang: number, color: number, seed: number, n = 12): THREE.BufferGeometry {
   const hand = new Hand(seed);

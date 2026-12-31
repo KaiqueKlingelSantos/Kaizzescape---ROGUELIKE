@@ -4,6 +4,8 @@ Pillars: 1 Spellcraft freedom (loot and fusions) · 3 Every run different (5 bio
 Milestone: moves the project from the M2 vertical slice toward M4 content alpha.
 Source: the owner approved the concept canvas "KAIZZESCAPE — Conceitos de heróis, mobs e chefes" ("ficou bom os artefatos, pode acrescentar tudo") and the Kaizz H1 redesign sheet, asked for "até 6 heróis", and asked for loot variety "como combinação de skills".
 
+> **2026-12-31:** thirteen common enemies follow new rules (`docs/enemy-boss-overhaul/INIMIGOS_COMUNS.md`, which wins over this text): the Standard-Bearer rallies from a planted banner, the Bibliophage calls only with a full belly, and so on.
+
 ## 1. Problem
 
 - The three heroes share one recolored model and differ only in stats and starting Loom.

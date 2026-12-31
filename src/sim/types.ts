@@ -65,6 +65,19 @@ export interface AIState {
   /** World time since which a wall hides the player from it (-1 while it sees them), and whether it now walks around that wall. */
   hiddenSince: number;
   walled: boolean;
+  /** Its stand around the hero (sim/tactics.ts): whether it has one, the angle and how far away (m). */
+  orbit: boolean;
+  orbitAngle: number;
+  orbitRadius: number;
+  /** World times: since when it waits for its opening (-1: it does not), until when it was called to answer, and until when it holds. */
+  waitSince: number;
+  calledUntil: number;
+  holdUntil: number;
+  /** The blow in hand answers a mate's. */
+  answering: boolean;
+  /** Seconds of shadow left (Duskstalker), and whether it already went into the shadow since its last blow. */
+  veil: number;
+  veiled: boolean;
   /** Chained attacks: links left after the current one. */
   chainLeft: number;
   /** Extra telegraphs of the current attack, with the ids right after `telegraphId` (a prism beam's segments). */
@@ -132,6 +145,14 @@ export interface RuleState {
   linkTimer: number;
   /** Unthreaded Weaver: time to its next link pulse. */
   linkPulse: number;
+  /** Unthreaded Weaver: the ally being drawn in (0: none), for how much longer, and the world time of the next pull. */
+  tugId: number;
+  tugLeft: number;
+  tugAt: number;
+  /** Bibliophage: how full its belly is (0 to 1). Standard-Bearer: world time its planted banner ends. Shown summons: where they come up (x, y each). */
+  belly: number;
+  bannerUntil: number;
+  places: number[];
   /** Light Devourer: projectiles swallowed since its last volley. */
   charges: number;
   /** Your Echo: its repertoires, rotation and dash (null for every other actor, and until its first tick). */
@@ -161,6 +182,10 @@ export interface RootPatch {
   radius: number;
   life: number;
 }
+
+/** What a common enemy left on the floor (sim/leavings.ts): one slot of a fixed pool, free when `life` ≤ 0. `span`: the life it began with; `beat`: time to a spore's next pulse. */
+export type LeavingKind = 'spore' | 'wet' | 'banner';
+export interface Leaving { id: number; kind: LeavingKind; x: number; y: number; radius: number; life: number; span: number; ownerId: number; beat: number; damage: number }
 
 /** One entry of Your Echo's repertoire: a delivery it copies and the element it carries (null: raw). */
 export interface EchoEntry {
@@ -215,6 +240,8 @@ export interface EchoState {
 /** A time bubble (Broken Hourglass): slows the player and the player's projectiles inside it. */
 export interface TimeBubble {
   id: number;
+  /** The warning of its falling sand (0: not yet). */
+  sandId: number;
   ownerId: number;
   x: number;
   y: number;
@@ -899,6 +926,12 @@ export interface SimEvents {
   /** Damage shared along a weaver's thread: `targetId` was hit, `count` allies took a share. */
   linkShare: { targetId: number; x: number; y: number; count: number };
   /** A time bubble formed or popped. */
+  /** Something was left on the floor, or is gone. */
+  leaving: { id: number; kind: LeavingKind; x: number; y: number; radius: number; laid: boolean };
+  /** A Duskstalker goes into the shadow or comes out of it. */
+  veil: { actorId: number; x: number; y: number; on: boolean };
+  /** An Unthreaded Weaver starts to draw a hurt ally in by its thread. */
+  tug: { ownerId: number; targetId: number; x: number; y: number };
   bubble: { id: number; x: number; y: number; radius: number; formed: boolean };
   /** Chasm tiles opened (`opened`) or closed (map indices). */
   rift: { tiles: number[]; opened: boolean };

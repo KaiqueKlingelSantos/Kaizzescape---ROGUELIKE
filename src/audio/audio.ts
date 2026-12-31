@@ -84,7 +84,7 @@ export type HeartCue = 'mantleOpen' | 'mantleKnit' | 'throneDown' | 'throneFall'
 export type EchoCue = 'rift' | 'dash' | 'hesitate' | 'steps' | 'broken';
 /** The Forest (spec C8): the Lantern Stag's Mend and Thornveil's Rootwall, cage and uproot. */
 export type ForestCue = 'mendStart' | 'mendHeal' | 'mendSnuff' | 'rootRise' | 'rootWither' | 'rootBurn' | 'cageOpen' | 'uproot';
-export type VoidCue = 'implode' | 'swallow' | 'spit' | 'link' | 'bubble' | 'bubblePop' | 'cut' | 'riftClose' | 'severMark' | 'severCut' | 'severRestore';
+export type VoidCue = 'implode' | 'swallow' | 'spit' | 'link' | 'bubble' | 'bubblePop' | 'cut' | 'tug' | 'riftClose' | 'severMark' | 'severCut' | 'severRestore';
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -884,6 +884,41 @@ export class AudioEngine {
    * slam, the gargoyle's latch (grab, drain pulse, release), the banner rally, Hemora's coagulating cape and guard
    * break, her hounds, and the blood maze (walls rising, then each shrink step).
    */
+  /** What common enemies do besides striking: hide in the shadow, plant a banner or a spore. */
+  creatureCue(kind: 'veil' | 'unveil' | 'planted' | 'bannerFalls' | 'spore'): void {
+    if (!this.ready) return;
+    switch (kind) {
+      case 'veil':
+        if (!this.allow('veil', 2, 0.15, 0.7)) return;
+        // A breath drawn in backwards, and padded feet going round behind.
+        this.hiss(this.sfxBus, 0.42, { gain: 0.08, type: 'bandpass', freq: 1500, endFreq: 320, q: 1.4, attack: 0.3 });
+        for (let i = 0; i < 3; i++) this.tone(this.sfxBus, 96 - i * 8, 0.07, { wave: 'sine', gain: 0.07, endFreq: 60, delay: 0.3 + i * 0.13 });
+        break;
+      case 'unveil':
+        if (!this.allow('unveil', 2, 0.15, 0.3)) return;
+        this.hiss(this.sfxBus, 0.2, { gain: 0.07, type: 'bandpass', freq: 500, endFreq: 1700, q: 1.3 });
+        break;
+      case 'planted':
+        if (!this.allow('planted', 1, 0.3, 0.8)) return;
+        // Iron into stone, then the cloth snapping open.
+        this.tone(this.sfxBus, 88, 0.3, { wave: 'sine', gain: 0.18, endFreq: 48, attack: 0.002 });
+        this.tone(this.sfxBus, 540, 0.18, { wave: 'triangle', gain: 0.04, attack: 0.002 });
+        this.hiss(this.sfxBus, 0.12, { gain: 0.11, type: 'highpass', freq: 1400 });
+        this.hiss(this.sfxBus, 0.3, { gain: 0.08, type: 'lowpass', freq: 1300, endFreq: 380, delay: 0.14 });
+        break;
+      case 'bannerFalls':
+        if (!this.allow('bannerFalls', 1, 0.3, 0.6)) return;
+        this.hiss(this.sfxBus, 0.45, { gain: 0.07, type: 'lowpass', freq: 900, endFreq: 240, attack: 0.08 });
+        this.tone(this.sfxBus, 150, 0.16, { wave: 'triangle', gain: 0.07, endFreq: 90, delay: 0.3 });
+        break;
+      case 'spore':
+        if (!this.allow('sporeLaid', 2, 0.1, 0.3)) return;
+        this.tone(this.sfxBus, 210, 0.14, { wave: 'sine', gain: 0.07, endFreq: 330 });
+        this.hiss(this.sfxBus, 0.16, { gain: 0.05, type: 'lowpass', freq: 700, endFreq: 1500, delay: 0.04 });
+        break;
+    }
+  }
+
   citadel(kind: CitadelCue): void {
     if (!this.ready) return;
     switch (kind) {
@@ -1035,6 +1070,12 @@ export class AudioEngine {
   voidCue(kind: VoidCue): void {
     if (!this.ready) return;
     switch (kind) {
+      case 'tug':
+        if (!this.allow('tug', 1, 0.3, 0.5)) return;
+        // A string wound tight, then let go into the pull.
+        this.tone(this.sfxBus, 330, 0.3, { wave: 'triangle', gain: 0.06, endFreq: 620, attack: 0.01 });
+        this.hiss(this.sfxBus, 0.35, { gain: 0.05, type: 'bandpass', freq: 900, endFreq: 2400, q: 3, delay: 0.05 });
+        break;
       case 'implode':
         if (!this.allow('implode', 2, 0.3, 0.6)) return;
         // Air drawn inward over the 1 s windup: a rising, tightening rush that the burst (explosion cue) ends.

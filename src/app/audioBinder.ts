@@ -186,6 +186,10 @@ export class AudioBinder {
       ev.on('shelves', (e) => a.ruins(e.step === 0 ? 'shelves' : e.step > 0 ? 'shelfStep' : 'shelfFall')),
       ev.on('swallow', (e) => a.voidCue(e.released ? 'spit' : 'swallow')),
       ev.on('link', (e) => { if (e.linked) a.voidCue('link'); }),
+      ev.on('tug', () => a.voidCue('tug')),
+      ev.on('veil', (e) => a.creatureCue(e.on ? 'veil' : 'unveil')),
+      // The wet is many drops a sweep: the beam that leaves it is what is heard.
+      ev.on('leaving', (e) => { if (e.kind === 'banner') a.creatureCue(e.laid ? 'planted' : 'bannerFalls'); else if (e.kind === 'spore' && e.laid) a.creatureCue('spore'); }),
       ev.on('bubble', (e) => a.voidCue(e.formed ? 'bubble' : 'bubblePop')),
       ev.on('cut', () => a.voidCue('cut')),
       ev.on('rift', (e) => { if (!e.opened) a.voidCue('riftClose'); }),

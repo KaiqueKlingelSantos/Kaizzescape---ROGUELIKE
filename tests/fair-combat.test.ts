@@ -139,7 +139,8 @@ describe('The ground tells the truth', () => {
       for (const x of a.def!.attacks) if (x.id !== atk) setCooldown(w, a.ai!, x.id, 1e6);
       const ev = record(w, ['telegraph']);
       step(w, 60 * 4);
-      const shapes = ev.telegraph as TelegraphShape[];
+      // Its own blows: what one leaves behind (a Barkhide's row of roots) stops at the wall by itself.
+      const shapes = (ev.telegraph as TelegraphShape[]).filter((s) => s.actorId === a.id);
       expect(shapes.length, id).toBeGreaterThan(0);
       expect(shapes.every((s) => s.sheltered === true), id).toBe(true);
     }

@@ -8,7 +8,7 @@ import {
 } from './types';
 import { updateTrait } from './eliteTraits';
 import type { World } from './world';
-import { settleActor } from './motion';
+import { moveActor, settleActor } from './motion';
 import { forgetHabits } from './habits';
 import { meltRoomWax, onArchivistKilled, onSovereignKilled, onUnravelerKilled, onWardenKilled } from './bossRules';
 import { interruptMend } from './enemyAI';
@@ -18,11 +18,11 @@ import { interruptMend } from './enemyAI';
  * - death splits (`onDeath`: the Vertebra Crawler falls apart into two halves that never split again);
  * - the Echo Thief, which steals Echoes on contact, flees, and escapes with them unless killed in time
  *   (killing it returns `thiefRefundMul` × what it took);
- * - the Standard-Bearer's rally aura (+damage, +speed to allies near it, never to itself or a boss);
+ * - the Standard-Bearer's rally (+damage, +speed to allies near its planted banner, never to itself or a boss);
  * - the Gargoyle's latch: its dive grabs the player, drains HP over time and heals it, until a dash,
  *   enough damage, its timer or a stun knocks it off;
  * - the Wandering Glyph's element adoption (it resists the element of the last direct player hit that carried one);
- * - the Bibliophage's swarm, which falls with it;
+ * - the Bibliophage's belly, which fills only while few of its birds fly, and its swarm, which falls with it;
  * - the Unthreaded Weaver's threads (linked allies share player damage) and the Light Devourer's swallowing;
  * - the Lantern Stag's Mend interrupt (damage during the windup).
  */
@@ -31,7 +31,7 @@ export function ruleState(a: Actor): RuleState {
     marks: [], phrase: [], hush: 0, parried: false, counter: false, watch: 0, held: 0, escapeTimer: 0, snuffedAt: -1, puddleTimer: 0, extinguished: false, walls: [], cueUntil: -1,
     latchTimer: 0, drainTimer: 0, latchHp: 0, coag: 0, coagAt: -99, breakReadyAt: 0,
     adopted: a.def?.adopts ?? null, path: [], pathCount: 0, readIndex: 0, readDamage: 0, readId: 0, school: 0, mimic: null, shelves: [], torn: 0, noteId: 0, line: { x: 0, y: 0, angle: 0, length: 0 }, page: null, seams: [], sewn: [], patch: null, exit: { x: 0, y: 0, at: 0 },
-    linkOwner: 0, linkTimer: 0, linkPulse: 0, charges: 0, echo: null,
+    linkOwner: 0, linkTimer: 0, linkPulse: 0, tugId: 0, tugLeft: 0, tugAt: 0, belly: ENEMY_RULES.belly.start, bannerUntil: 0, places: [], charges: 0, echo: null,
     mendDamage: 0, mendId: 0, wallAxis: 0, wallTiles: [], wallEnd: 0, wallRaised: [], wallPending: [], trailX: 0, trailY: 0, trailSet: false,
   });
 }
@@ -163,17 +163,23 @@ function updateLatch(world: World, a: Actor, dt: number): void {
 
 const RALLY_NEAR = new QueryBuffer<Actor>();
 
-/** Every living Standard-Bearer refreshes the rally on allies within its radius (never on itself or a boss). */
-function refreshRally(world: World, bearer: Actor): void {
+/** A Standard-Bearer's planted banner at (x, y) keeps the rally on allies inside its circle (never on the bearer or a boss). */
+export function rallyAround(world: World, bearer: Actor, x: number, y: number): void {
   const R = ENEMY_RULES.rally;
-  const near = world.queryTeamInto(TEAM_ENEMY, bearer.x, bearer.y, R.radius, RALLY_NEAR);
+  const near = world.queryTeamInto(TEAM_ENEMY, x, y, R.radius, RALLY_NEAR);
   for (let i = 0; i < near.count; i++) {
     const o = near.items[i];
     if (o === bearer || !o.alive || o.def?.archetype === 'boss') continue;
-    if (Math.hypot(o.x - bearer.x, o.y - bearer.y) > R.radius) continue;
+    if (Math.hypot(o.x - x, o.y - y) > R.radius) continue;
     if (o.rally <= 0) world.events.emit('rally', { actorId: o.id, x: o.x, y: o.y });
     o.rally = Math.max(o.rally, R.linger);
   }
+}
+
+/** A Bibliophage swallows pages again only once its swarm is nearly gone; it lets go of the next one when full (enemyAI). */
+function fillBelly(a: Actor, dt: number): void {
+  const B = ENEMY_RULES.belly, st = ruleState(a);
+  if (st.belly < 1 && a.summonCount <= B.birds) st.belly = Math.min(1, st.belly + dt / B.fill);
 }
 
 export function updateEnemyRules(world: World, dt: number): void {
@@ -182,7 +188,7 @@ export function updateEnemyRules(world: World, dt: number): void {
   for (const a of world.actors) {
     if (!a.alive || a.team !== TEAM_ENEMY) continue;
     if (a.trait) updateTrait(world, a, dt);
-    if (a.def?.rallies && a.ai && a.ai.state !== 'spawning') refreshRally(world, a);
+    if (a.def?.swarmBound && a.ai && a.ai.state !== 'spawning') fillBelly(a, dt);
     if (a.def?.swallows && a.ai && a.ai.state !== 'spawning') world.swallowers[world.swallowerCount++] = a;
     if (a.def?.weaves && a.ai && a.ai.state !== 'spawning') updateWeaver(world, a, dt);
     if (a.rule && a.rule.linkOwner) updateLink(world, a, dt);
@@ -243,6 +249,7 @@ const SHARE: Actor[] = [];
 /** The weaver's link pulse: every `interval` s it threads the nearest allies within `radius` (never bosses or weavers). */
 function updateWeaver(world: World, weaver: Actor, dt: number): void {
   const st = ruleState(weaver);
+  tugThread(world, weaver, st, dt);
   st.linkPulse -= dt;
   if (st.linkPulse > 0) return;
   const L = ENEMY_RULES.link;
@@ -271,6 +278,31 @@ function updateWeaver(world: World, weaver: Actor, dt: number): void {
     if (fresh) world.events.emit('link', { ownerId: weaver.id, targetId: o.id, linked: true });
   }
 }
+
+/** A badly hurt ally on the weaver's thread is drawn to her side, one at a time (never in the middle of a blow). */
+function tugThread(world: World, weaver: Actor, st: RuleState, dt: number): void {
+  const G = ENEMY_RULES.link.tug;
+  if (!st.tugId) {
+    if (world.time < st.tugAt || !canAct(weaver)) return;
+    for (const o of world.actors) {
+      if (!o.alive || o.rule?.linkOwner !== weaver.id || o.hp >= o.maxHp * G.below || !tuggable(o)) continue;
+      if (Math.hypot(o.x - weaver.x, o.y - weaver.y) <= G.to + 1) continue;
+      st.tugId = o.id;
+      st.tugLeft = G.time;
+      st.tugAt = world.time + G.every;
+      world.events.emit('tug', { ownerId: weaver.id, targetId: o.id, x: o.x, y: o.y });
+      break;
+    }
+    return;
+  }
+  const o = world.actorById(st.tugId);
+  st.tugLeft -= dt;
+  const dx = o ? weaver.x - o.x : 0, dy = o ? weaver.y - o.y : 0, d = Math.hypot(dx, dy);
+  if (!o || st.tugLeft <= 0 || d <= G.to || o.rule?.linkOwner !== weaver.id || !tuggable(o)) { st.tugId = 0; return; }
+  moveActor(world.map, o, (dx / d) * G.speed * dt, (dy / d) * G.speed * dt, o.def?.flying);
+}
+
+const tuggable = (o: Actor): boolean => o.ai?.state === 'chase' || o.ai?.state === 'recover' || o.ai?.state === 'stagger';
 
 function unlink(world: World, a: Actor): void {
   const st = a.rule!;

@@ -259,8 +259,9 @@ export const ENEMY_RULES = {
   thiefFleeRange: [9, 14] as readonly [number, number],
   thiefFleeSpeedMul: 1.15,
   thiefRefundMul: 2,
-  /** Standard-Bearer: allies within `radius` m deal `damageMul` × damage and move `speedMul` × faster; the rally lingers `linger` s. */
-  rally: { radius: 5, damageMul: 1.25, speedMul: 1.15, linger: 0.3 },
+  /** Standard-Bearer: allies within `radius` m of its planted banner deal `damageMul` × damage and move `speedMul` × faster; the rally lingers `linger` s.
+   * The banner stands `bannerLife` s, `plantAhead` m in front; meanwhile the bearer fights with the pole, at `fightRange`. */
+  rally: { radius: 5, damageMul: 1.25, speedMul: 1.15, linger: 0.3, bannerLife: 9, plantAhead: 0.7, fightRange: [0, 1.7] as readonly [number, number] },
   /** Gear Executioner: charge speed (m/s); the charge stops one step before a wall. */
   chargeSpeed: 11,
   /** Bloodletter Gargoyle: latch length, drain per tick and tick interval, damage that knocks it off, dive lockout after. */
@@ -287,9 +288,14 @@ export const ENEMY_RULES = {
    * breaks beyond `breakRange` m. A linked ally hit by the player keeps `keep` of the damage; the rest is split evenly
    * among the other living allies on the same thread.
    */
-  link: { interval: 5, duration: 6, radius: 7, breakRange: 10, maxLinks: 3, keep: 0.5 },
+  link: {
+    interval: 5, duration: 6, radius: 7, breakRange: 10, maxLinks: 3, keep: 0.5,
+    /** An ally under `below` of its health is drawn in at `speed` m/s to `to` m from her, for `time` s at most, one every `every` s. */
+    tug: { below: 0.4, speed: 5, to: 2, time: 1.6, every: 3 },
+  },
   /** Broken Hourglass: a `radius` m time bubble for `life` s; inside, the player moves × `moveMul` and player projectiles fly × `projectileMul`. */
-  bubble: { radius: 3, life: 5, moveMul: 0.55, projectileMul: 0.5, maxPerOwner: 2 },
+  /** ... and as it ends, its sand falls in the whole circle, warned `sandWarn` s (a slowed hero still walks out from the middle). */
+  bubble: { radius: 3, life: 5, moveMul: 0.55, projectileMul: 0.5, maxPerOwner: 2, sandWarn: 1.2, sandDamage: 10 },
   /**
    * Lantern Stag's Mend: allies (never itself, never a boss) within the attack's radius heal `healFraction` of their max
    * HP when the windup ends; it only starts while one of them is below `woundedBelow` of its max HP. Damage taken during
@@ -297,6 +303,29 @@ export const ENEMY_RULES = {
    * cancels it: the stag staggers `interruptStagger` s and the Mend goes on its full cooldown.
    */
   mend: { healFraction: 0.3, woundedBelow: 0.9, interruptFraction: 0.2, dotWeight: 0.5, interruptStagger: 1 },
+  /** Barkhide's slam: `count` roots `step` m apart from `after` m past the slam's edge, each warned `warn` s, `every` s apart; together they hurt once. */
+  rootRow: { count: 4, step: 1.35, after: 0.3, radius: 0.95, warn: 0.55, every: 0.1, damage: 10 },
+  /** Drowned Lamplighter: the beam drops wet `every` s, at one of `at` m from it; it slows the hero for `life` s, at most `max` on the floor. */
+  wet: { radius: 0.9, life: 3, moveMul: 0.7, max: 12, every: 0.17, at: [2.6, 4.3, 6] as readonly number[] },
+  /** Sporecaster: a spore where the hero stood pulses `pulses` times, `every` s apart, each warned `warn` s. */
+  spore: { radius: 1.3, warn: 0.9, every: 1.2, pulses: 2, damage: 6, maxPerOwner: 2 },
+  /** Bibliophage: its belly starts this full, takes `fill` s to fill, and fills only while at most `birds` of its birds fly. */
+  belly: { start: 0.6, fill: 6, birds: 2 },
+  /** Hollow Shaman: the circles that show where the called come up (m). */
+  shownRadius: 0.75,
+  /** Vertebra Crawler: how wide the lash is as it turns (rad): ahead of its line and behind it. */
+  lash: { ahead: 0.12, behind: 0.5 },
+  /** Where common enemies stand around the hero and when they may strike (sim/tactics.ts). `near`: how much farther than its stand one may be to walk to it (m). */
+  tactics: {
+    near: 6,
+    /** A called mate has `answer` s to begin, `beat` s after the call; after an answer the pack holds `breath` s. */
+    pack: { answer: 0.5, beat: 0.08, breath: 0.6 },
+    /** Behind is more than `behindDeg` from the aim. Watched for `watched` s it fades for `veil` s at `veilSpeed` ×; after `patience` s it attacks from anywhere. Hit in the shadow: `daze` s. */
+    flank: { radius: 4.2, behindDeg: 70, watched: 2.5, veil: 1.4, veilSpeed: 1.6, patience: 6, daze: 0.8 },
+    surround: { radius: 3, patience: 1.2 },
+    /** Behind an ally `least` to `most` m from the hero, `behind` m farther than it, never nearer than `radius`. */
+    cover: { least: 1.5, most: 11, behind: 2.2, radius: 6.5 },
+  },
 } as const;
 
 export const BOSS_RULES = {

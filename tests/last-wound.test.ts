@@ -5,7 +5,7 @@ import { TEAM_ENEMY, type Actor } from '../src/sim/types';
 import type { World } from '../src/sim/world';
 import { Tile } from '../src/world/tilemap';
 import { bossArena } from './bossArena';
-import { makeWorld, readyEnemy, step } from './helpers';
+import { LEFT_BLOWS, makeWorld, readyEnemy, step } from './helpers';
 
 /** What hurt the hero last (docs/quality-audit/AUDITORIA.md, O3): every defeat can name its cause. */
 
@@ -40,7 +40,7 @@ describe('The last wound', () => {
     const a: Actor = readyEnemy(w, id, backs ? 1.4 : 3);
     if (backs) a.speedMul = 0; // it would walk away from its close blow
     a.maxHp = a.hp = 1e6;
-    const own = new Set(a.def!.attacks.map((x) => x.id));
+    const own = new Set([...a.def!.attacks.map((x) => x.id), ...Object.keys(LEFT_BLOWS).filter((x) => LEFT_BLOWS[x] === id)]);
     let blows = 0;
     watch(w, 60 * 25, () => {
       blows++;

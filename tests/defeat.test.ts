@@ -6,6 +6,7 @@ import { ENEMIES } from '../src/data/enemies';
 import { PROPS } from '../src/data/props';
 import type { Wound } from '../src/sim/types';
 import { defeatCause } from '../src/ui/defeat';
+import { LEFT_BLOWS } from './helpers';
 import { setLanguage } from '../src/ui/i18n';
 
 /** What the defeat screen says (docs/quality-audit/AUDITORIA.md, O3: "Toda derrota mostra a causa"). */
@@ -13,7 +14,7 @@ import { setLanguage } from '../src/ui/i18n';
 const wound = (w: Partial<Wound>): Wound => ({ cause: null, by: null, attack: null, element: null, ...w });
 const LANGS = ['en', 'pt'] as const;
 const TRAITS = (['wick', 'trail', 'echo'] as const).map((t) => `trait.${t}`);
-const hurting = [...ENEMIES.flatMap((d) => d.attacks.filter((a) => a.damage > 0).map((a) => [d.id, a.id] as const)), ...TRAITS.map((t) => ['enemy.barkhide', t] as const)];
+const hurting = [...ENEMIES.flatMap((d) => d.attacks.filter((a) => a.damage > 0).map((a) => [d.id, a.id] as const)), ...TRAITS.map((t) => ['enemy.barkhide', t] as const), ...Object.entries(LEFT_BLOWS).map(([atk, by]) => [by, atk] as const)];
 
 afterEach(() => setLanguage('en'));
 
@@ -32,7 +33,7 @@ describe('The cause of a defeat', () => {
   });
 
   it('no attack text is left without an attack', () => {
-    const ids = new Set([...ENEMIES.flatMap((d) => d.attacks.map((a) => a.id)), ...TRAITS]);
+    const ids = new Set([...ENEMIES.flatMap((d) => d.attacks.map((a) => a.id)), ...TRAITS, ...Object.keys(LEFT_BLOWS)]);
     for (const id of Object.keys(ATTACK_TEXT)) expect(ids.has(id), id).toBe(true);
     const used = new Set(Object.values(ATTACK_TEXT).map((x) => x.answer));
     for (const a of ANSWERS) expect(used.has(a) || a.startsWith('left_') || a === 'ground' || a === 'object', a).toBe(true);

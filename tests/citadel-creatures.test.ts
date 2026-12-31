@@ -12,7 +12,7 @@ import { triangles } from '../src/render/sculpt';
  */
 interface Creature { id: string; parts: string[]; top: number; maxTriangles: number; reach?: { x: number; front: number; back: number }; floats?: boolean }
 const CREATURES: Creature[] = [
-  { id: 'enemy.standard_bearer', parts: ['staff'], top: 2.7, maxTriangles: 3600 },
+  { id: 'enemy.standard_bearer', parts: ['staff', 'standard'], top: 2.7, maxTriangles: 3600 },
   { id: 'enemy.shieldbearer', parts: ['shield'], top: 1.8, maxTriangles: 3600 },
   { id: 'enemy.executioner', parts: ['armL', 'armR', 'spin'], top: 2.3, maxTriangles: 4500 },
   { id: 'enemy.gargoyle', parts: ['wingL', 'wingR'], top: 2.1, maxTriangles: 3000, floats: true },
@@ -67,7 +67,8 @@ describe('Citadel creatures', () => {
     expect(Object.keys(r.parts).sort()).toEqual([...parts].sort());
     expect(r.top).toBeCloseTo(top, 5);
     const all = meshes(r.root);
-    expect(all.length).toBeLessThanOrEqual(7 + (id === 'enemy.executioner' ? 3 : 0));
+    // The Executioner's wheel turns on its own; the bearer's cloth comes off its spear when it plants the banner.
+    expect(all.length).toBeLessThanOrEqual(7 + (id === 'enemy.executioner' ? 3 : id === 'enemy.standard_bearer' ? 1 : 0));
     expect(all.reduce((n, m) => n + triangles(m.geometry), 0)).toBeLessThanOrEqual(maxTriangles);
     for (const m of all) for (const k of ['position', 'normal']) expect((m.geometry.getAttribute(k).array as Float32Array).every(Number.isFinite), k).toBe(true);
     // One painted material, and no painted mesh in a single flat color.

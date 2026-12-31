@@ -8,6 +8,7 @@ import { Tile } from '../world/tilemap';
 import { moveActor, moveActorWith, roundCorners } from './motion';
 import { pushOffProps, shatterPropsAround } from './props';
 import { isCalm } from './ground';
+import { onWet } from './leavings';
 import { inBubble, inRootPatch, settleAfterDash } from './arena';
 import { spawnCast } from './spells';
 import { adjustRecharge, beginCast, dashContactReach, endCast, onDashContact, onDashStart, onDashTick, payShortfall, planCast } from './traits';
@@ -141,7 +142,7 @@ function updateMovement(world: World, input: SimInput, onHazard: boolean, dt: nu
   const len = length(mx, my);
   if (len > 1) { mx /= len; my /= len; }
   const slowed = world.bubbles.length > 0 && inBubble(world, p.x, p.y);
-  const free = speedFactor(p) * (onHazard ? 1 - world.biome.hazard.slow : 1) * (slowed ? ENEMY_RULES.bubble.moveMul : 1);
+  const free = speedFactor(p) * (onHazard ? 1 - world.biome.hazard.slow : 1) * (slowed ? ENEMY_RULES.bubble.moveMul : 1) * (onWet(world, p.x, p.y) ? ENEMY_RULES.wet.moveMul : 1);
   const speed = world.stats.moveSpeed * world.gear.steadied(free) * world.gear.speedMul() * world.swing.stepMul();
   const tvx = mx * speed;
   const tvy = my * speed;

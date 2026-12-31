@@ -1,6 +1,6 @@
 # Inimigos comuns: especificação
 
-**Status:** EM IMPLEMENTAÇÃO · Etapa 6. Base: `FULL_COMBAT_AUDIT.md` §1 (ID-2, ID-9), §2 e §8.
+**Status:** IMPLEMENTADA, AGUARDANDO VALIDAÇÃO (ninguém jogou nem ouviu) · Etapa 6. Base: `FULL_COMBAT_AUDIT.md` §1 (ID-2, ID-9), §2 e §8.
 
 ## 1. O problema
 
@@ -63,3 +63,33 @@ bomba).
 11. A mesma semente dá a mesma luta. Custo de vida por sala medido antes e depois (`npm run probe:encounters`): nenhum bioma acima de 1,5 × o valor de antes ou, se o valor de antes for menor que
     5 %, acima de +3 pontos.
 12. Desenhos dentro do limite nos presets baixo e médio.
+
+## 6. Resultado (31/12/2026)
+
+**Onde está.** Quem se posiciona e quem espera a vez: `src/sim/tactics.ts`. O que fica no chão: `src/sim/leavings.ts` (28 vagas fixas, nada criado durante a luta), desenhado em
+`src/render/leavingsView.ts`. Números: `ENEMY_RULES` em `src/data/balance.ts`. Testes: `tests/creature-poses.test.ts` e `tests/creature-tactics.test.ts` (24 casos, vistos falhando antes).
+
+**Dificuldade medida** (`npm run probe:encounters`, 60 lutas por mundo, robô; arquivos em `medicoes/`). Nenhum mundo passou do limite do critério 11.
+
+| Mundo | Vida perdida por luta, antes | depois | Tempo por luta, antes | depois |
+|---|---|---|---|---|
+| Floresta | 1,6 % | 1,3 % | 6,6 s | 6,6 s |
+| Catacumbas | 13,3 % | 10,8 % | 12,1 s | 11,8 s |
+| Cidadela | 4,4 % | 5,1 % | 12,2 s | 12,1 s |
+| Ruínas | 7,9 % | 7,1 % | 13,3 s | 13,1 s |
+| Vazio | 5,3 % | 6,1 % | 13,7 s | 13,4 s |
+
+O robô desvia de todo aviso e não anda como pessoa: isto diz que as regras não quebraram a conta, não que a luta está no ponto.
+
+**Pássaros do Bibliófago por minuto** (três sementes, um minuto): 32 em vez de 36 quando cada um vive 1 s; 24 em vez de 36 com 3 s; 20 em vez de 36 com 5 s; 16 em vez de 28 com 8 s.
+
+**Filmado e olhado no jogo** (`e2e/creature-tour.mjs`): as treze regras novas. Corrigido no caminho: a poça parecia uma tampa de vidro com aro tracejado e virou água; o Espreitador na sombra quase
+sumia e agora guarda a borda violeta; o anel da bandeira ficou mais grosso.
+
+**Regras antigas trocadas de propósito.** A bandeira inflamava em volta de quem a carregava; agora só em volta de onde foi plantada. O enxame saía a cada 6 s; agora depende da barriga. Os dois testes
+que descreviam a regra velha foram reescritos por isso.
+
+**Limites conhecidos.** O Porta-Estandarte tem uma peça a mais (8 desenhos por criatura em vez de 7), porque o pano se solta da haste. Os sons foram feitos por código e ninguém os ouviu.
+
+**Verificação automática.** 2.590 testes de unidade passaram e 23 foram pulados; 18 de 18 medições de tempo; expedição no navegador 14 de 14; robô numa jornada de dois andares 8 de 8, sem erro no
+console; no pior caso, 91 de 180 desenhos no Baixo e 109 de 195 no Médio. Não foram repetidos nesta etapa: a bateria inteira do navegador, a versão de computador e a medição de lixo de memória.

@@ -7,6 +7,7 @@ import { activeRunPlan } from '../src/data/runPlan';
 import { Autopilot } from '../src/dev/autopilot';
 import { hostilePacket } from '../src/sim/arena';
 import { ruleState, startLatch } from '../src/sim/enemyRules';
+import { plantBanner } from '../src/sim/leavings';
 import { nextFloorWorld, worldForRun } from '../src/sim/floorFlow';
 import { RunState } from '../src/sim/run';
 import { DMG_DOT, TEAM_ENEMY, TEAM_PLAYER, type Actor } from '../src/sim/types';
@@ -77,7 +78,7 @@ describe('Crimson Citadel: data', () => {
 });
 
 describe('Standard-Bearer: rally', () => {
-  it('rallies allies within 5 m (+25% damage, +15% speed), never itself, not at 6 m, and ends within 0.3 s of its death', () => {
+  it('its planted banner rallies allies within 5 m (+25% damage, +15% speed), never itself, not at 6 m, and ends within 0.3 s of its death', () => {
     const { w, room } = arena();
     w.player.invuln = 1e9;
     const x = room.x + 3.5;
@@ -85,6 +86,12 @@ describe('Standard-Bearer: rally', () => {
     const bearer = placeEnemy(w, 'enemy.standard_bearer', x, y, room.index);
     const near = placeEnemy(w, 'enemy.shieldbearer', x + 3, y, room.index);
     const far = placeEnemy(w, 'enemy.shieldbearer', x + 6.2, y, room.index);
+    // The rule changed (INIMIGOS_COMUNS.md §3): the banner on the floor rallies, not the one who carries it.
+    step(w, 1);
+    expect(near.rally).toBe(0);
+    ruleState(bearer);
+    bearer.ai!.dirX = bearer.ai!.dirY = 0;
+    plantBanner(w, bearer);
     step(w, 1);
     expect(near.rally).toBeGreaterThan(0);
     expect(bearer.rally).toBe(0);

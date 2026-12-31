@@ -120,7 +120,11 @@ export const CREATURE_VOICES: Readonly<Record<string, CreatureVoice>> = {
 
   // ---------------------------------------------------------------- Citadel: iron, cloth, hounds
   'enemy.standard_bearer': {
-    warn: { swipe: (v, s) => { scrape(v, s * 0.9, 0.05, 700, 1700); v.hiss(0.1, { gain: 0.06, type: 'lowpass', freq: 800, delay: s * 0.35 }); } },
+    warn: {
+      swipe: (v, s) => { scrape(v, s * 0.9, 0.05, 700, 1700); v.hiss(0.1, { gain: 0.06, type: 'lowpass', freq: 800, delay: s * 0.35 }); },
+      // The pole goes up, the cloth opens, and a short call before it goes into the stone.
+      plant: (v, s) => { v.hiss(s * 0.8, { gain: 0.07, type: 'lowpass', freq: 420, endFreq: 980, attack: s * 0.5 }); v.tone(233, s * 0.4, { wave: 'sawtooth', gain: 0.035, filter: 1100, delay: s * 0.1 }); v.tone(311, s * 0.45, { wave: 'sawtooth', gain: 0.035, filter: 1200, delay: s * 0.45 }); },
+    },
     hurt: (v) => { v.tone(233, 0.13, { wave: 'square', gain: 0.045, filter: 900, endFreq: 175 }); },
     fall: (v) => { v.hiss(0.7, { gain: 0.09, type: 'lowpass', freq: 700, endFreq: 180, attack: 0.1 }); v.tone(311, 0.7, { wave: 'triangle', gain: 0.05, endFreq: 296, delay: 0.3 }); },
   },

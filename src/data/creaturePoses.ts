@@ -51,6 +51,8 @@ export const CREATURE_POSES: Readonly<Partial<Record<EnemyShape, BossPoses>>> = 
 
   // ---------------------------------------------------------------- Citadel
   standardBearer: body({
+    // Lifts the pole with its whole back, then drives it into the floor.
+    plant: blow({ lean: -0.28, y: 0.12 }, { lean: 0.26, y: 0.02, twist: 0.1 }),
     swipe: blow({ lean: -0.2, side: -0.06, twist: 0.6 }, { lean: 0.32, side: 0.05, twist: -0.12 }),
   }),
   shieldbearer: body({

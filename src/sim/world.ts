@@ -24,6 +24,7 @@ import { RoomDirector } from './rooms';
 import { createWeaveState, updateWeave, type WeaveState } from './synergies';
 import { createTraitState, updateTraits, type TraitState } from './traits';
 import { updateArena } from './arena';
+import { emptyLeavings, updateLeavings } from './leavings';
 import { cycleSeverMark, rulePreventsDeath, severMarking, updateBossRules } from './bossRules';
 import { wornInput } from './decrees';
 import { giveTrait, onTraitDeath, traitOf } from './eliteTraits';
@@ -109,6 +110,8 @@ export class World {
   readonly bubbles: TimeBubble[] = [];
   /** Thornveil's phase-3 root trail: a fixed pool (BOSS_RULES.warden.trail.max); a patch with `life` ≤ 0 is free. */
   readonly rootPatches: RootPatch[] = Array.from({ length: BOSS_RULES.warden.trail.max }, () => ({ id: 0, x: 0, y: 0, radius: 0, life: 0 }));
+  /** Spores, wet floor and planted banners: a fixed pool (sim/leavings.ts). */
+  readonly leavings = emptyLeavings();
   /** The Unraveler's sever (mark and cut Loom slot). */
   /** Lady Hemora's rain: time left, where it does not fall and when it next burns. */
   readonly rain = { left: 0, x: 0, y: 0, next: 0, damage: 0, telegraphId: 0, within: [0, 0, 0, 0] as [number, number, number, number] };
@@ -544,6 +547,7 @@ export class World {
     updateEnemyRules(this, dt);
     updateBossRules(this, dt);
     updateArena(this, dt);
+    updateLeavings(this, dt);
     updateProjectiles(this, dt);
     updateDeliveries(this, dt);
     updateProps(this, dt);
@@ -634,5 +638,6 @@ function createAI(phase: number): AIState {
     aimX: 0, aimY: 0, dirX: 0, dirY: 1, strafeSign: phase > 0.5 ? 1 : -1, strafeTimer: 1 + phase, hitDone: false,
     tokenHeld: false, telegraphId: 0, repeatsLeft: 0, emitTimer: 0, emitAngle: 0, anchored: false, anchorX: 0, anchorY: 0,
     reach: 0, hiddenSince: -1, walled: false, chainLeft: 0, extraTelegraphs: 0, last: '', sweep: 1,
+    orbit: false, orbitAngle: 0, orbitRadius: 0, waitSince: -1, calledUntil: -1, holdUntil: -1, answering: false, veil: 0, veiled: false,
   };
 }

@@ -95,6 +95,51 @@ function cap(at: Vec3, up: Vec3, r: number, h: number, how: Paint, sides = 8): T
 
 // ---------------------------------------------------------------- Standard-Bearer
 
+/** The standard, its foot at the origin: the spear, and what hangs from it. The bearer carries it; planted, it stands alone. */
+export function bannerPieces(): Pieces {
+  const steel = iron(3), brass = gold(2);
+  const haft: THREE.BufferGeometry[] = [], staff: THREE.BufferGeometry[] = [];
+  const pole = surface({ base: OAK, mottle: OAK_DARK, mottleSize: 6, footHeight: 0.3, foot: 0x1a1416 });
+  haft.push(finish(strand([[0, 0, 0], [0.015, 0.9, 0], [0, 1.8, -0.02], [0, 2.52, -0.03]], [0.035, 0.042, 0.04, 0.036], { sides: 5, rings: 4, cut: true }), pole, 40));
+  haft.push(thorn([0, 0.14, 0], [0, -0.005, 0], 0.055, steel, 5));
+  for (const y of [0.62, 1.2]) haft.push(finish(strand([[0.01, y, 0], [0.01, y + 0.07, 0]], [0.058, 0.058], { sides: 6, rings: 1, cut: true }), brass, 34));
+  // The spear crowned with the Regents' five thorns.
+  haft.push(finish(leaf([0, 2.5, -0.03], [0, 2.88, -0.05], 0.15, [0, 0.4, 1], 0, 0.3), steel, 24));
+  for (const a of [0.0, 1.1, 2.04, 3.14]) haft.push(thorn([Math.cos(a) * 0.05, 2.5, -0.03 + Math.sin(a) * 0.05], [Math.cos(a) * 0.15, 2.68, -0.03 + Math.sin(a) * 0.13], 0.034, brass, 3));
+  // The yard, tipped with iron, slung from the spear by chains.
+  const L = -0.31, R = 0.53;
+  staff.push(finish(strand([[L - 0.02, 2.36, 0.02], [0.1, 2.42, 0.03], [R + 0.02, 2.36, 0.02]], [0.028, 0.045, 0.028], { sides: 5, rings: 2, cut: true }), pole, 40));
+  for (const [x, s] of [[L, -1], [R, 1]]) { staff.push(finish(leaf([x - s * 0.03, 2.36, 0.02], [x + s * 0.045, 2.36, 0.02], 0.12, [0, 0.4, 1], 0, 0.45), brass, 24)); staff.push(bar([x * 0.86 + 0.01, 2.39, 0.02], [0, 2.56, -0.03], 0.012, steel, 3)); }
+
+  // The banner: heavy, bellied by a wind nobody feels, torn into tongues, a dark border and a gilt hem.
+  const long = [1.16, 0.9, 1.24, 0.98, 1.3, 1.02, 1.2, 0.86, 1.1];
+  const C = 8, ROWS = 6;
+  const sheet = (u: number, v: number, j: number, out = 0): Vec3 => {
+    const wave = Math.sin(u * 7.5 + v * 2.2) * 0.05 * (0.35 + v) + (j % 2 ? -0.02 : 0.018);
+    return [L + (R - L) * (0.03 + 0.94 * u) + 0.015 * Math.sin(v * 5), 2.35 - v * (v > 0.7 ? long[j] : 1.04), 0.06 + 0.24 * v ** 1.5 + wave + out];
+  };
+  const clothRed = new THREE.Color(0xb42c3e), clothLow = new THREE.Color(0x5c1420), border = new THREE.Color(0x2a1218), gilt = new THREE.Color(0xc79a50);
+  staff.push(cloth(C, ROWS, sheet, [0, 0, 0.035], (p, n, out) => {
+    const v = (2.35 - p.y) / 1.04, u = (p.x - L) / (R - L);
+    out.copy(clothRed).lerp(clothLow, Math.min(1, v * 0.75 + noise3(p.x * 5 + 4, p.y * 4, 3, 2) * 0.35));
+    if (n.z < -0.2) out.multiplyScalar(0.5);
+    if (u < 0.1 || u > 0.9) out.lerp(border, 0.85);
+    if (v > 0.93) out.lerp(gilt, 0.18);
+  }, 46));
+  // It is nailed on, like the bearer.
+  for (const u of [0.05, 0.35, 0.65, 0.95]) { const p = sheet(u, 0.02, 0); staff.push(stud([p[0], p[1] + 0.02, p[2] + 0.02], [0, 0.3, 1], 0.035, brass)); }
+  // Blazon: the Eternal Watch, an open eye that has wept one drop. Gilt under the light, so it holds with the glow dimmed.
+  const E: Vec3 = [0.11, 1.98, 0.2];
+  const lid = (k: number, z: number) => around(10, (a) => { const c = Math.cos(a); return [E[0] + c * 0.27 * k, E[1] + Math.sin(a) * 0.15 * k * (1 - 0.55 * c * c), E[2] + z] as Vec3; });
+  const tilt = (g: THREE.BufferGeometry) => put(put(g, [-E[0], -E[1], -E[2]]), E, [-0.16, 0, 0]);
+  staff.push(tilt(finish(loft([lid(1.12, -0.05), lid(1, 0.0), lid(0.78, 0.0), lid(0.72, -0.02), [[E[0], E[1], E[2] - 0.02]]], (i) => [0.8, 1.5, 1.2, 0.12, 0.1][i]), brass, 30)));
+  const crest = [
+    tilt(white(loft([around(6, (a) => [E[0] + Math.cos(a) * 0.075, E[1] + Math.sin(a) * 0.09, E[2] - 0.01] as Vec3), [[E[0], E[1], E[2] + 0.04]]]))),
+    tilt(white(loft([[[E[0], E[1] - 0.18, E[2] + 0.02]], ...[[0.05, -0.31], [0.06, -0.37], [0.035, -0.42]].map(([w, y]) => around(4, (a) => [E[0] + Math.cos(a) * w, E[1] + y, E[2] + 0.035 + Math.sin(a) * w * 0.4] as Vec3)), [[E[0], E[1] - 0.45, E[2] + 0.035]]]))),
+  ];
+  return { haft: join(haft), cloth: join(staff), crest: join(crest) };
+}
+
 function standardBearerPieces(color: number): Pieces {
   const parts: THREE.BufferGeometry[] = [];
   const steel = iron(3), brass = gold(2);
@@ -148,52 +193,13 @@ function standardBearerPieces(color: number): Pieces {
   parts.push(horn);
   for (const [a, b] of [[[X - 0.33, 0.8, 0.4], [X - 0.36, 0.77, 0.35]], [[X - 0.43, 0.53, -0.1], [X - 0.415, 0.52, -0.17]]] as Array<[Vec3, Vec3]>) parts.push(finish(strand([a, b], [0.055 + 0.04 * (a[2] < 0 ? 1 : 0), 0.06 + 0.045 * (a[2] < 0 ? 1 : 0)], { sides: 7, rings: 1, cut: true }), brass, 34));
 
-  // ---- the standard, local to its foot at (0.36, 0, 0.1)
-  const staff: THREE.BufferGeometry[] = [];
-  const pole = surface({ base: OAK, mottle: OAK_DARK, mottleSize: 6, footHeight: 0.3, foot: 0x1a1416 });
-  staff.push(finish(strand([[0, 0, 0], [0.015, 0.9, 0], [0, 1.8, -0.02], [0, 2.52, -0.03]], [0.035, 0.042, 0.04, 0.036], { sides: 5, rings: 4, cut: true }), pole, 40));
-  staff.push(thorn([0, 0.14, 0], [0, -0.005, 0], 0.055, steel, 5));
-  for (const y of [0.62, 1.2]) staff.push(finish(strand([[0.01, y, 0], [0.01, y + 0.07, 0]], [0.058, 0.058], { sides: 6, rings: 1, cut: true }), brass, 34));
-  // The spear crowned with the Regents' five thorns.
-  staff.push(finish(leaf([0, 2.5, -0.03], [0, 2.88, -0.05], 0.15, [0, 0.4, 1], 0, 0.3), steel, 24));
-  for (const a of [0.0, 1.1, 2.04, 3.14]) staff.push(thorn([Math.cos(a) * 0.05, 2.5, -0.03 + Math.sin(a) * 0.05], [Math.cos(a) * 0.15, 2.68, -0.03 + Math.sin(a) * 0.13], 0.034, brass, 3));
-  // The yard, tipped with iron, slung from the spear by chains.
-  const L = -0.31, R = 0.53;
-  staff.push(finish(strand([[L - 0.02, 2.36, 0.02], [0.1, 2.42, 0.03], [R + 0.02, 2.36, 0.02]], [0.028, 0.045, 0.028], { sides: 5, rings: 2, cut: true }), pole, 40));
-  for (const [x, s] of [[L, -1], [R, 1]]) { staff.push(finish(leaf([x - s * 0.03, 2.36, 0.02], [x + s * 0.045, 2.36, 0.02], 0.12, [0, 0.4, 1], 0, 0.45), brass, 24)); staff.push(bar([x * 0.86 + 0.01, 2.39, 0.02], [0, 2.56, -0.03], 0.012, steel, 3)); }
-
-  // The banner: heavy, bellied by a wind nobody feels, torn into tongues, a dark border and a gilt hem.
-  const long = [1.16, 0.9, 1.24, 0.98, 1.3, 1.02, 1.2, 0.86, 1.1];
-  const C = 8, ROWS = 6;
-  const sheet = (u: number, v: number, j: number, out = 0): Vec3 => {
-    const wave = Math.sin(u * 7.5 + v * 2.2) * 0.05 * (0.35 + v) + (j % 2 ? -0.02 : 0.018);
-    return [L + (R - L) * (0.03 + 0.94 * u) + 0.015 * Math.sin(v * 5), 2.35 - v * (v > 0.7 ? long[j] : 1.04), 0.06 + 0.24 * v ** 1.5 + wave + out];
-  };
-  const clothRed = new THREE.Color(0xb42c3e), clothLow = new THREE.Color(0x5c1420), border = new THREE.Color(0x2a1218), gilt = new THREE.Color(0xc79a50);
-  staff.push(cloth(C, ROWS, sheet, [0, 0, 0.035], (p, n, out) => {
-    const v = (2.35 - p.y) / 1.04, u = (p.x - L) / (R - L);
-    out.copy(clothRed).lerp(clothLow, Math.min(1, v * 0.75 + noise3(p.x * 5 + 4, p.y * 4, 3, 2) * 0.35));
-    if (n.z < -0.2) out.multiplyScalar(0.5);
-    if (u < 0.1 || u > 0.9) out.lerp(border, 0.85);
-    if (v > 0.93) out.lerp(gilt, 0.18);
-  }, 46));
-  // It is nailed on, like the bearer.
-  for (const u of [0.05, 0.35, 0.65, 0.95]) { const p = sheet(u, 0.02, 0); staff.push(stud([p[0], p[1] + 0.02, p[2] + 0.02], [0, 0.3, 1], 0.035, brass)); }
-  // Blazon: the Eternal Watch, an open eye that has wept one drop. Gilt under the light, so it holds with the glow dimmed.
-  const E: Vec3 = [0.11, 1.98, 0.2];
-  const lid = (k: number, z: number) => around(10, (a) => { const c = Math.cos(a); return [E[0] + c * 0.27 * k, E[1] + Math.sin(a) * 0.15 * k * (1 - 0.55 * c * c), E[2] + z] as Vec3; });
-  const tilt = (g: THREE.BufferGeometry) => put(put(g, [-E[0], -E[1], -E[2]]), E, [-0.16, 0, 0]);
-  staff.push(tilt(finish(loft([lid(1.12, -0.05), lid(1, 0.0), lid(0.78, 0.0), lid(0.72, -0.02), [[E[0], E[1], E[2] - 0.02]]], (i) => [0.8, 1.5, 1.2, 0.12, 0.1][i]), brass, 30)));
-  const crest = [
-    tilt(white(loft([around(6, (a) => [E[0] + Math.cos(a) * 0.075, E[1] + Math.sin(a) * 0.09, E[2] - 0.01] as Vec3), [[E[0], E[1], E[2] + 0.04]]]))),
-    tilt(white(loft([[[E[0], E[1] - 0.18, E[2] + 0.02]], ...[[0.05, -0.31], [0.06, -0.37], [0.035, -0.42]].map(([w, y]) => around(4, (a) => [E[0] + Math.cos(a) * w, E[1] + y, E[2] + 0.035 + Math.sin(a) * w * 0.4] as Vec3)), [[E[0], E[1] - 0.45, E[2] + 0.035]]]))),
-  ];
-
+  // ---- what holds the standard (bannerPieces), local to its foot at (0.36, 0, 0.1)
+  const banner = bannerPieces(), staff = [banner.haft];
   // The arm that holds it: a spike through gauntlet and pole, driven from the front.
   staff.push(plated([[-0.62, 1.24, -0.12], [-0.2, 1.06, -0.02], [-0.02, 1.02, 0.03]], [0.07, 0.07, 0.095, 0.05, 0.065], steel));
   for (let f = 0; f < 3; f++) staff.push(finish(strand([[-0.05, 0.95 + f * 0.055, 0.02], [0.02, 0.955 + f * 0.055, 0.085], [0.08, 0.95 + f * 0.055, 0.01]], [0.034, 0.034, 0.016], { sides: 4, rings: 2 }), steel, 40));
   staff.push(finish(strand([[0.02, 1.03, 0.0], [0.03, 1.09, 0.2]], [0.026, 0.026], { sides: 4, rings: 1, cut: true }), brass, 40), stud([0.03, 1.09, 0.2], [0.05, 0.3, 1], 0.06, brass));
-  return { flesh: join(parts), staff: join(staff), lit: join(lit), crest: join(crest) };
+  return { flesh: join(parts), staff: join(staff), lit: join(lit), cloth: banner.cloth, crest: banner.crest };
 }
 
 /**
@@ -209,7 +215,11 @@ export function standardBearer(color: number, accent: number): ModelRig {
   r.glow.push(glow);
   r.body.add(mesh(g.flesh, flesh), mesh(g.lit, glow));
   hinge(r, 'staff', [0.36, 0, 0.1], g.staff, flesh);
-  r.parts.staff.add(mesh(g.crest, glow));
+  // The cloth comes off with the banner it plants; the spear stays in its hand.
+  const cloth = new THREE.Group();
+  cloth.add(mesh(g.cloth, flesh), mesh(g.crest, glow));
+  r.parts.staff.add(cloth);
+  r.parts.standard = cloth;
   return r;
 }
 

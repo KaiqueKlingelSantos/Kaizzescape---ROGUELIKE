@@ -455,15 +455,17 @@ export class FxView {
       line.visible = true;
       const attr = line.geometry.getAttribute('position') as THREE.BufferAttribute;
       const arr = attr.array as Float32Array;
-      const sway = Math.sin(this.time * 1.7 + a.id) * 0.06;
+      // The thread she pulls an ally by is drawn tight.
+      const tight = o.rule?.tugId === a.id;
+      const sag = tight ? 0.03 : 0.35 + Math.sin(this.time * 1.7 + a.id) * 0.06;
       for (let k = 0; k < THREAD_POINTS; k++) {
         const t = k / (THREAD_POINTS - 1);
         arr[k * 3] = o.x + (a.x - o.x) * t;
-        arr[k * 3 + 1] = 1.25 - Math.sin(t * Math.PI) * (0.35 + sway);
+        arr[k * 3 + 1] = 1.25 - Math.sin(t * Math.PI) * sag;
         arr[k * 3 + 2] = o.y + (a.y - o.y) * t;
       }
       attr.needsUpdate = true;
-      (line.material as THREE.LineBasicMaterial).color.copy(hdr(o.elite ? ROLE_COLORS.spawnPortalElite : o.def?.accent ?? 0xe8dcff, 1.5));
+      (line.material as THREE.LineBasicMaterial).color.copy(hdr(o.elite ? ROLE_COLORS.spawnPortalElite : o.def?.accent ?? 0xe8dcff, tight ? 3 : 1.5));
       n++;
     }
     for (let i = n; i < this.threadPool.length; i++) this.threadPool[i].visible = false;

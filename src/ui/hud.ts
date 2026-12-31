@@ -398,6 +398,8 @@ export class Hud {
       // Void: each new rule explains itself once per floor; the sever always speaks (it changes the player's Loom).
       ev.on('swallow', (e) => { if (!e.released) this.voidHint(1, 'toast.swallow'); }),
       ev.on('link', (e) => { if (e.linked) this.voidHint(2, 'toast.link'); }),
+      ev.on('leaving', (e) => { if (e.kind === 'banner' && e.laid) this.voidHint(262144, 'toast.banner'); }),
+      ev.on('veil', (e) => { if (e.on) this.voidHint(524288, 'toast.veil'); }),
       ev.on('bubble', (e) => { if (e.formed) this.voidHint(4, 'toast.bubble'); }),
       ev.on('rift', (e) => { if (e.opened) this.voidHint(8, 'toast.rift'); }),
       ev.on('patch', (e) => { if (e.state === 'cut') this.voidHint(4096, 'toast.patch', 'warn big'); }),

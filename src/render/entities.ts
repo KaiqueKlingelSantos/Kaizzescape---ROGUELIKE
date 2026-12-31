@@ -5,7 +5,7 @@ import { CREATURE_FALLS } from '../data/creatureFall';
 import { poseDrift } from './creatures/drift';
 import { StatusPips } from './statusPips';
 import { ACTOR_LOOK, ANIMATION, FEEDBACK, hdrFor, pulse, ROLE_COLORS, STATUS_OVERLAY, VFX, type StatusOverlay } from '../data/artDirection';
-import { COMBAT, BOSS_RULES, ENEMY_RULES, ROOMS } from '../data/balance';
+import { COMBAT, BOSS_RULES, ROOMS } from '../data/balance';
 import { guardUp } from '../combat/damage';
 import { adoptedElement } from '../sim/enemyRules';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -59,9 +59,12 @@ const FROST = new THREE.Color(0xcfe8ff);
 /** Grimoire glow per school of the Archivist's reads (Fire, Ice, Storm), in data order. */
 export const SCHOOL_GLOW = [0xff8a3a, 0x8fdcff, 0xd8f0ff];
 
+/** A Duskstalker in the shadow: how much of it is torn away, and the color of what is left's edge. */
+const VEIL_DEPTH = 0.44, VEIL_EDGE = 0x7a4ac8;
+
 const DASH_INDICES = 36;
 /** Flat ring of `dashes` arcs at `radius` (width `w`), lying on the ground plane. */
-function dashedRing(radius: number, w: number, dashes: number): THREE.BufferGeometry {
+export function dashedRing(radius: number, w: number, dashes: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const step = (Math.PI * 2) / dashes;
   for (let k = 0; k < dashes; k++) parts.push(new THREE.RingGeometry(radius - w, radius, 6, 1, k * step, step * 0.55));
@@ -96,8 +99,8 @@ interface ActorView {
   bar: THREE.Group | null;
   barFill: THREE.Mesh | null;
   aura: THREE.Mesh | null;
-  /** Standard-Bearer: dashed ground ring at the rally radius (an aura, never a filled telegraph shape). */
-  rallyRing: THREE.Mesh | null;
+  /** Duskstalker: how far into the shadow it is (0 to 1, eased). */
+  veil: number;
   /** Shield lowering (0 raised, 1 lowered) and the gear's turn (eased so they never snap). */
   guardDown: number;
   /** Thornveil: how far his thorns are out, his lamps still burning and each lamp's light. */
@@ -249,7 +252,6 @@ export class EntityView {
   private readonly shardGeo = new Map<number, THREE.BufferGeometry>();
   /** Called when a legendary reward's entrance lands (the world view adds a small shake). */
   onLegendary: ((x: number, y: number) => void) | null = null;
-  private rallyGeo: THREE.BufferGeometry | null = null;
   private readonly shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: ACTOR_LOOK.contactShadow.opacity, depthWrite: false });
   private readonly barBg = new THREE.MeshBasicMaterial({ color: 0x120a0a, transparent: true, opacity: 0.8, depthWrite: false });
   private readonly barFg = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.25, 0.25), depthWrite: false });
@@ -354,13 +356,7 @@ export class EntityView {
       this.group.add(aura);
     }
     const gait = isPlayer ? undefined : gaitOf(a.def!);
-    let rallyRing: THREE.Mesh | null = null;
-    if (a.def?.rallies) {
-      this.rallyGeo ??= dashedRing(ENEMY_RULES.rally.radius, 0.06, 18);
-      rallyRing = new THREE.Mesh(this.rallyGeo, new THREE.MeshBasicMaterial({ color: a.def.accent, transparent: true, opacity: 0.28, depthWrite: false }));
-      this.group.add(rallyRing);
-    }
-    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, rallyRing, guardDown: 0, grown: 0.3, lamps: 3, lampLight: new Float32Array(3), tollSide: 1, gearSpeed: 0.6, cage: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, deathHold: 0, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
+    const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, veil: 0, guardDown: 0, grown: 0.3, lamps: 3, lampLight: new Float32Array(3), tollSide: 1, gearSpeed: 0.6, cage: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, deathHold: 0, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
       accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, blowX: 0, blowY: 0, blow: 0, blowT: 99, blowColor: 0xffffff, dazed: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
       clothes: null, swing: null,
       animator: authored ? new HeroAnimator(authored, a.id, { gait: GAITS[this.heroTemplate!.entry.hero], hover: HOVERS[this.heroTemplate!.entry.hero] }) : null,
@@ -408,7 +404,6 @@ export class EntityView {
     this.group.remove(v.rig.root, v.shadow);
     if (v.bar) this.group.remove(v.bar);
     if (v.aura) { this.group.remove(v.aura); disposeTree(v.aura); }
-    if (v.rallyRing) { this.group.remove(v.rallyRing); (v.rallyRing.material as THREE.Material).dispose(); }
     v.animator?.dispose();
     disposeRig(v.rig);
     this.actors.delete(v.actor.id);
@@ -782,12 +777,17 @@ export class EntityView {
       else if (ai?.state === 'recover' && ai.attack) squash += attackSquash('recover', 1 - Math.max(0, ai.timer) / Math.max(0.01, ai.attack.recovery));
     }
     volumeScale(squash, tmpSquash);
-    rig.body.scale.set(tmpSquash.xz, tmpSquash.y, tmpSquash.xz);
+    // The Bibliophage's belly: flat when its swarm is out, round when the next one is ready.
+    const belly = a.def?.swarmBound && a.rule ? 0.86 + 0.34 * a.rule.belly : 1;
+    rig.body.scale.set(tmpSquash.xz * belly, tmpSquash.y, tmpSquash.xz * belly);
     // Spawn: dissolve in from the portal color while growing (timed by the sim's portal time).
     const spawnK = ai && ai.state === 'spawning' ? 1 - Math.max(0, ai.timer) / COMBAT.spawnPortalTime : 1;
     // Hero proportions: the player renders a little larger than a same-radius enemy (hitbox unchanged).
     const base = isPlayer || v.poser ? ACTOR_LOOK.playerScale : a.radius / a.def!.radius;
-    const away = a.rule?.echo?.steps ? echoAway(a) : 0;
+    // In the shadow it is a torn outline with a violet edge: hard to see, never gone.
+    v.veil += ((ai && ai.veil > 0 ? 1 : 0) - v.veil) * follow60(9, dt);
+    if (v.veil > 0.05) v.uniforms.uKzsDissolveColor.value.setHex(VEIL_EDGE);
+    const away = a.rule?.echo?.steps ? echoAway(a) : v.veil * VEIL_DEPTH;
     if (v.dying <= 0) {
       rig.root.scale.setScalar(base * (0.6 + 0.4 * spawnK) * (1 + anticipation * 0.08));
       v.uniforms.uKzsDissolve.value = spawnK < 1 ? 1 - spawnK : away;
@@ -952,11 +952,8 @@ export class EntityView {
     }
     v.shadow.position.set(a.x, 0.02, a.y);
     v.shadow.visible = v.dying <= 0;
-    if (v.rallyRing) {
-      v.rallyRing.position.set(a.x, 0.035, a.y);
-      v.rallyRing.rotation.y = this.time * 0.25;
-      v.rallyRing.visible = a.alive && ai?.state !== 'spawning';
-    }
+    // The banner it planted is on the floor (leavingsView.ts), not on its pole.
+    if (rig.parts.standard) rig.parts.standard.visible = !a.rule || a.rule.bannerUntil <= world.time;
     // Hemora's cape frosts over with each Ice charge and thaws when the charges fade.
     if (a.rule && a.def?.boss?.rules === 'hemora') {
       const cfg = BOSS_RULES.hemora;
@@ -1169,12 +1166,12 @@ export class EntityView {
 
   /**
    * End of the floor (KZS-032): clears actors and props, then releases what the view itself built — the player
-   * ring and aim reticle, and the parts shared by its actors (contact shadow, health bar, an offer's rays and splinters, rally ring).
+   * ring and aim reticle, and the parts shared by its actors (contact shadow, health bar, an offer's rays and splinters).
    */
   dispose(): void {
     this.clear();
     disposeTree(this.group);
-    for (const g of [this.shadowGeo, this.raysGeo, ...this.shardGeo.values(), this.barGeo, this.rallyGeo]) g?.dispose();
+    for (const g of [this.shadowGeo, this.raysGeo, ...this.shardGeo.values(), this.barGeo]) g?.dispose();
     for (const m of [this.shadowMat, this.barBg, this.barFg]) m.dispose();
     this.pips.dispose();
   }

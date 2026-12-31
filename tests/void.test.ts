@@ -392,7 +392,7 @@ describe('Broken Hourglass: time bubbles', () => {
       const { w, a } = hourglass();
       a.ai!.state = 'stagger';
       a.ai!.timer = 99;
-      if (bubbled) w.bubbles.push({ id: 999, ownerId: a.id, x: w.player.x, y: w.player.y, radius: 30, life: 99 });
+      if (bubbled) w.bubbles.push({ id: 999, sandId: 0, ownerId: a.id, x: w.player.x, y: w.player.y, radius: 30, life: 99 });
       // Reach full speed first, then measure 30 ticks of steady walking.
       for (let t = 0; t < 30; t++) step(w, 1, { moveX: 0, moveY: -1 });
       const y0 = w.player.y;
@@ -404,7 +404,7 @@ describe('Broken Hourglass: time bubbles', () => {
       const { w, a } = hourglass();
       a.ai!.state = 'stagger';
       a.ai!.timer = 99;
-      if (bubbled) w.bubbles.push({ id: 999, ownerId: a.id, x: w.player.x, y: w.player.y, radius: 30, life: 99 });
+      if (bubbled) w.bubbles.push({ id: 999, sandId: 0, ownerId: a.id, x: w.player.x, y: w.player.y, radius: 30, life: 99 });
       const p = w.spawnProjectile({ team: TEAM_PLAYER, x: w.player.x, y: w.player.y, vx: 0, vy: -6, life: 5, radius: 0.2, packet: packet(1) })!;
       const y0 = p.y;
       step(w, 20);

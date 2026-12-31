@@ -21,6 +21,9 @@ export function makeWorld(seed = 4242, opts: { character?: string; meta?: StatMo
 }
 
 /** Spawns an enemy next to the player and skips its spawn portal so it can be hit immediately. */
+/** Blows that are not an attack of the list: what an attack leaves behind strikes on its own (sim/leavings.ts). */
+export const LEFT_BLOWS: Readonly<Record<string, string>> = { 'atk.root_row': 'enemy.barkhide', 'atk.spore_pulse': 'enemy.sporecaster', 'atk.sand_fall': 'enemy.broken_hourglass' };
+
 export function readyEnemy(world: World, id: string, dx = 3, dy = 0): Actor {
   const p = world.player;
   const a = world.spawnEnemy(id, p.x + dx, p.y + dy, { room: world.floor.startRoom });

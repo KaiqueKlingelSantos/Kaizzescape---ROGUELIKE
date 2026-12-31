@@ -53,6 +53,7 @@ import { LevelView } from './level';
 import { roomMood } from './mood';
 import { PropView } from './propView';
 import { RootPatchView } from './rootPatches';
+import { LeavingsView } from './leavingsView';
 import { ParticleSystem } from './particles';
 import { SpellVfx } from './spellVfx';
 import type { GameRenderer } from './renderer';
@@ -113,6 +114,7 @@ export class WorldView {
   readonly traits: TraitView;
   /** Thornveil's phase-3 trail of thorn patches (empty and hidden on every other floor). */
   readonly rootPatches: RootPatchView;
+  readonly leavings: LeavingsView;
   /** Destructible objects of the floor (empty in biomes without them). */
   readonly props: PropView;
   /** The Weavers' Hearth set pieces and NPCs (hub floors only, step H3b); null on every other floor. */
@@ -174,12 +176,13 @@ export class WorldView {
     this.vfx = new SpellVfx(this.particles, this.fx);
     this.traits = new TraitView(world, this.particles, this.fx);
     this.rootPatches = new RootPatchView(this.look);
+    this.leavings = new LeavingsView();
     this.props = new PropView(world, this.particles);
     this.hearth = world.hub ? new HearthView(world.floor, { surface: this.level.surface, fine: q !== 'low' }) : null;
     const ch = world.run.character;
     this.entities = new EntityView(this.particles, r.iso.camera, ch.id, ch.accent, heroTemplate, (x, y) => this.level.shown(x, y), clothes);
     r.setBiomeLook(this.look);
-    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.strikes.mesh, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    r.scene.add(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.strikes.mesh, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.leavings.group, this.props.group);
     if (this.hearth) r.scene.add(this.hearth.group);
     const mechanism = world.rooms.mechanism.state;
     if (mechanism && this.level.surface) {
@@ -574,6 +577,15 @@ export class WorldView {
     s.push(ev.on('rally', (e) => {
       for (let i = 0; i < 5; i++) this.particles.emit(e.x + (Math.random() - 0.5) * 0.6, e.y + (Math.random() - 0.5) * 0.6, 0.4, 0, 0, 1.6 + Math.random(), 0xffb86b, 0.6, 0.12, 0, 0, 1, 1.3);
     }));
+    s.push(ev.on('leaving', (e) => {
+      if (e.kind === 'banner') {
+        this.particles.ring(e.x, e.y, 0.15, 0.4, 0x6a5a5c, 14, { out: 2.6, up: 1.6, life: 0.5, size: 0.2, drag: 3, gravity: 6 }, 1);
+        if (e.laid) this.fx.shockwave(e.x, e.y, e.radius, 0xffb86b, false, false, false);
+      } else if (e.kind === 'spore') this.particles.burst(e.x, e.y, 0.3, 0xc78ac0, { count: e.laid ? 8 : 5, speed: 1.2, life: 0.6, size: 0.14, drag: 3, up: 1 }, 1);
+      else if (e.laid) this.particles.burst(e.x, e.y, 0.1, 0x3d8a90, { count: 3, speed: 1.4, life: 0.35, size: 0.1, drag: 2, up: 2, gravity: 8 }, 1);
+    }));
+    s.push(ev.on('veil', (e) => this.particles.burst(e.x, e.y, 0.7, e.on ? 0x2a1a48 : 0x7a4ac8, { count: e.on ? 16 : 10, speed: e.on ? 1.2 : 2.6, life: 0.55, size: 0.3, drag: 3, up: 0.6 }, 1)));
+    s.push(ev.on('tug', (e) => this.particles.burst(e.x, e.y, 1.1, 0xe8dcff, { count: 9, speed: 2.4, life: 0.3, size: 0.13, drag: 4 }, 1.8)));
     // ---- C6: arcane ruins threats and rules
     s.push(ev.on('glyph', (e) => {
       if (e.state === 'drawn') {
@@ -871,6 +883,7 @@ export class WorldView {
     this.waves.update(w);
     this.traits.update(dt);
     this.rootPatches.update(w);
+    this.leavings.update(w, dt);
     this.props.update(dt);
     this.hearth?.update(dt);
     this.clearedTimer = Math.max(0, this.clearedTimer - dt);
@@ -1108,7 +1121,7 @@ export class WorldView {
   detach(): void {
     for (const u of this.subs) u();
     this.subs.length = 0;
-    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.strikes.mesh, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.props.group);
+    this.r.scene.remove(this.level.group, this.entities.group, this.fx.group, this.loot.group, this.blasts.group, this.threats.group, ...(this.stage ? [this.stage.group] : []), this.bolts.group, this.strands.group, this.strikes.mesh, this.fields.group, this.telegraphs.group, this.waves.group, this.particles.points, this.traits.group, this.rootPatches.group, this.leavings.group, this.props.group);
     if (this.hearth) this.r.scene.remove(this.hearth.group);
     if (this.mechanism) this.r.scene.remove(this.mechanism.group);
   }
@@ -1125,6 +1138,7 @@ export class WorldView {
     this.waves.dispose();
     this.traits.dispose();
     this.rootPatches.dispose();
+    this.leavings.dispose();
     this.props.dispose();
     this.hearth?.dispose();
     this.mechanism?.dispose();

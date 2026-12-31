@@ -1,5 +1,6 @@
 import { ELEMENTS, REACTIONS, STATUS_INDEX, type ElementId, type ReactionDef, type StatusId } from '../data/elements';
 import { COMBAT, FEEL } from '../data/balance';
+import { revealed } from '../sim/tactics';
 import { onTraitHit, traitShare } from '../sim/eliteTraits';
 import type { World } from '../sim/world';
 import { length } from '../core/math';
@@ -302,6 +303,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
     if (target.def.boss?.rules === 'archivist') onArchivistHit(world, target, amount, p);
     if (target.def.adopts) onAdoptingHit(world, target, p);
     if (target.ai?.attack?.kind === 'mend') onMendHit(world, target, amount, p);
+    if (target.ai && target.ai.veil > 0 && !(p.flags & DMG_DOT)) revealed(world, target);
   }
   if (!(p.flags & DMG_DOT)) target.flash = 0.1;
   const secondary: ElementId | null = p.elements.length > 1 && p.elements[0] !== primary ? p.elements[0] : null;

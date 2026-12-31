@@ -33,7 +33,9 @@ export type AttackKind =
   | 'seam' | 'patch' | 'stitch'
   | 'order' | 'fitting' | 'grasp'
   /** Your Echo: the weapon the player carries, the way the player came, the places the player threw from. */
-  | 'weapon' | 'steps' | 'hands';
+  | 'weapon' | 'steps' | 'hands'
+  /** The Standard-Bearer's banner goes into the floor. */
+  | 'plant';
 /** Attacks of a body at arm's length: a wall in between stops them, and none is begun through one (docs/specs/FAIR_COMBAT.md §2). */
 export const SHELTERED_KINDS: ReadonlySet<AttackKind> = new Set<AttackKind>(['swipe', 'slam', 'implode', 'explode']);
 /** Attacks that cross the room from their owner: begun outside the screen, they get a mark at its edge (FAIR_COMBAT.md §3). */
@@ -172,6 +174,12 @@ export interface AttackDef {
    * phase 2, Your Echo for the current entry of its repertoire.
    */
   mimic?: DeliveryKind;
+  /** Common enemies' own twists (sim/leavings.ts, sim/enemyAI.ts): a slam sends a row of roots ahead, a beam leaves the floor wet, a volley plants a spore, a summon shows where they come up, a swipe turns across its cone. */
+  row?: boolean;
+  wets?: boolean;
+  spore?: boolean;
+  shown?: boolean;
+  sweeps?: boolean;
   /** `cut`: seconds the chasm left along the cut stays open (none when absent). */
   riftLife?: number;
 }
@@ -205,7 +213,9 @@ export interface EnemyDef {
   boss?: BossConfig;
   /** Front guard (Bolt Shieldbearer): non-DoT hits from inside `arcDeg` of its facing deal nothing; it turns at `turnRate` rad/s. */
   guard?: { arcDeg: number; turnRate: number };
-  /** Rallies nearby allies (Standard-Bearer; numbers in ENEMY_RULES.rally). */
+  /** How it stands around the hero and takes turns (sim/tactics.ts). */
+  tactic?: 'pack' | 'flank' | 'surround' | 'cover';
+  /** Rallies allies around its planted banner (Standard-Bearer; numbers in ENEMY_RULES.rally). */
   rallies?: boolean;
   /** Adopts the element of the last direct player hit that carried one, starting with this one (Wandering Glyph). */
   adopts?: ElementId;
@@ -219,7 +229,7 @@ export interface EnemyDef {
 
 export const ENEMIES: EnemyDef[] = [
   {
-    id: 'enemy.thornling', name: 'Thornling', archetype: 'melee', shape: 'thornling',
+    id: 'enemy.thornling', name: 'Thornling', archetype: 'melee', shape: 'thornling', tactic: 'pack',
     hp: 34, speed: 3.4, radius: 0.45, height: 1.0, poise: 20, armor: 0, resist: { nature: 0.5, fire: -0.25 },
     cost: 2, gold: 3, color: 0x4f7d3a, accent: 0xb7ff5c, flying: false, preferredRange: [0, 1.3], knockbackResist: 0,
     attacks: [{ id: 'atk.thorn_swipe', kind: 'swipe', minRange: 0, maxRange: 1.9, telegraph: 0.45, active: 0.12, recovery: 0.55, cooldown: 1.1, damage: 10, radius: 1.9, arcDeg: 110, token: 'melee', weight: 1 }],
@@ -228,11 +238,11 @@ export const ENEMIES: EnemyDef[] = [
     id: 'enemy.sporecaster', name: 'Sporecaster', archetype: 'ranged', shape: 'sporecaster',
     hp: 26, speed: 2.6, radius: 0.5, height: 1.1, poise: 14, armor: 0, resist: { poison: 0.6, fire: -0.3 },
     cost: 3, gold: 4, color: 0x7a3f8f, accent: 0xff7af0, flying: false, preferredRange: [6, 9], knockbackResist: 0,
-    attacks: [{ id: 'atk.spore_volley', kind: 'volley', minRange: 2, maxRange: 11, telegraph: 0.6, active: 0.1, recovery: 0.6, cooldown: 2.4, damage: 8, radius: 0, arcDeg: 0, token: 'ranged', weight: 1,
+    attacks: [{ id: 'atk.spore_volley', kind: 'volley', minRange: 2, maxRange: 11, telegraph: 0.6, active: 0.1, recovery: 0.6, cooldown: 2.4, damage: 8, radius: 0, arcDeg: 0, token: 'ranged', weight: 1, spore: true,
       projectile: { speed: 7.5, radius: 0.32, count: 3, spreadDeg: 16, life: 2.2, color: 0xff5fd8, element: 'poison' } }],
   },
   {
-    id: 'enemy.duskstalker', name: 'Duskstalker', archetype: 'assassin', shape: 'duskstalker',
+    id: 'enemy.duskstalker', name: 'Duskstalker', archetype: 'assassin', shape: 'duskstalker', tactic: 'flank',
     hp: 24, speed: 5.2, radius: 0.4, height: 0.9, poise: 12, armor: 0, resist: { shadow: 0.5, light: -0.4 },
     cost: 3, gold: 4, color: 0x3a2a5c, accent: 0x9b6bff, flying: false, preferredRange: [3, 6], knockbackResist: 0,
     attacks: [{ id: 'atk.shadow_lunge', kind: 'lunge', minRange: 2.2, maxRange: 7, telegraph: 0.5, active: 0.32, recovery: 0.9, cooldown: 2.2, damage: 14, radius: 6.5, arcDeg: 0, token: 'melee', weight: 1 }],
@@ -241,14 +251,14 @@ export const ENEMIES: EnemyDef[] = [
     id: 'enemy.barkhide', name: 'Barkhide Brute', archetype: 'tank', shape: 'barkhide',
     hp: 125, speed: 1.9, radius: 0.85, height: 1.8, poise: 85, armor: 0.25, resist: { nature: 0.4, fire: -0.35, poison: 0.3 },
     cost: 6, gold: 9, color: 0x5a3d26, accent: 0xffb347, flying: false, preferredRange: [0, 1.8], knockbackResist: 0.8,
-    attacks: [{ id: 'atk.ground_slam', kind: 'slam', minRange: 0, maxRange: 2.6, telegraph: 0.85, active: 0.1, recovery: 1.0, cooldown: 2.8, damage: 18, radius: 2.8, arcDeg: 0, token: 'melee', weight: 1 }],
+    attacks: [{ id: 'atk.ground_slam', kind: 'slam', minRange: 0, maxRange: 6, telegraph: 0.85, active: 0.1, recovery: 1.0, cooldown: 2.8, damage: 18, radius: 2.8, arcDeg: 0, token: 'melee', weight: 1, row: true }],
   },
   {
     id: 'enemy.shaman', name: 'Hollow Shaman', archetype: 'summoner', shape: 'shaman',
     hp: 44, speed: 2.4, radius: 0.5, height: 1.4, poise: 18, armor: 0, resist: { arcane: 0.5, light: -0.3 },
     cost: 5, gold: 7, color: 0x3e536b, accent: 0x7cf3ff, flying: false, preferredRange: [7, 11], knockbackResist: 0,
     attacks: [
-      { id: 'atk.call_thornlings', kind: 'summon', minRange: 0, maxRange: 16, telegraph: 1.0, active: 0.1, recovery: 0.8, cooldown: 7, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2, summonId: 'enemy.thornling', summonCount: 2 },
+      { id: 'atk.call_thornlings', kind: 'summon', minRange: 0, maxRange: 16, telegraph: 1.0, active: 0.1, recovery: 0.8, cooldown: 7, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 2, summonId: 'enemy.thornling', summonCount: 2, shown: true },
       { id: 'atk.hollow_bolt', kind: 'volley', minRange: 2, maxRange: 12, telegraph: 0.55, active: 0.1, recovery: 0.5, cooldown: 2.6, damage: 7, radius: 0, arcDeg: 0, token: 'ranged', weight: 1,
         projectile: { speed: 9, radius: 0.28, count: 1, spreadDeg: 0, life: 2, color: 0x7cf3ff, element: 'arcane' } },
     ],
@@ -289,7 +299,7 @@ export const ENEMIES: EnemyDef[] = [
   },
   {
     // Spec C8: a back-line healer. Its Mend heals wounded allies around it and is interrupted by damage or any stagger.
-    id: 'enemy.lantern_stag', name: 'Lantern Stag', archetype: 'support', shape: 'lanternStag',
+    id: 'enemy.lantern_stag', name: 'Lantern Stag', archetype: 'support', shape: 'lanternStag', tactic: 'cover',
     hp: 46, speed: 3.0, radius: 0.55, height: 2.1, poise: 22, armor: 0, resist: { nature: 0.4, fire: -0.3 },
     cost: 4, gold: 5, color: 0x5b4630, accent: 0xc8ffb0, flying: false, preferredRange: [7, 10], knockbackResist: 0.2,
     attacks: [
@@ -302,7 +312,7 @@ export const ENEMIES: EnemyDef[] = [
     id: 'enemy.lamplighter', name: 'Drowned Lamplighter', archetype: 'ranged', shape: 'lamplighter',
     hp: 30, speed: 2.4, radius: 0.48, height: 1.8, poise: 16, armor: 0, resist: { ice: 0.4, lightning: -0.35 },
     cost: 3, gold: 4, color: 0x2e4650, accent: 0x9fffe0, flying: false, preferredRange: [4.5, 7], knockbackResist: 0,
-    attacks: [{ id: 'atk.lantern_sweep', kind: 'beamSweep', minRange: 1.5, maxRange: 7.5, telegraph: 0.7, active: 1.1, recovery: 0.8, cooldown: 3.4, damage: 7, radius: 7.5, arcDeg: 90, token: 'ranged', weight: 1,
+    attacks: [{ id: 'atk.lantern_sweep', kind: 'beamSweep', minRange: 1.5, maxRange: 7.5, telegraph: 0.7, active: 1.1, recovery: 0.8, cooldown: 3.4, damage: 7, radius: 7.5, arcDeg: 90, token: 'ranged', weight: 1, wets: true,
       inflict: { status: 'chilled', duration: 2.5, stacks: 2 } }],
   },
   {
@@ -317,7 +327,7 @@ export const ENEMIES: EnemyDef[] = [
     hp: 40, speed: 3.2, radius: 0.5, height: 0.7, poise: 22, armor: 0, resist: { poison: 0.3, fire: -0.25 },
     cost: 3, gold: 3, color: 0x6d6352, accent: 0xffb070, flying: false, preferredRange: [0, 1.3], knockbackResist: 0.2,
     onDeath: { spawnId: 'enemy.crawler_half', count: 2 },
-    attacks: [{ id: 'atk.vertebra_lash', kind: 'swipe', minRange: 0, maxRange: 1.8, telegraph: 0.45, active: 0.12, recovery: 0.55, cooldown: 1.2, damage: 9, radius: 1.8, arcDeg: 90, token: 'melee', weight: 1 }],
+    attacks: [{ id: 'atk.vertebra_lash', kind: 'swipe', minRange: 0, maxRange: 1.8, telegraph: 0.45, active: 0.3, recovery: 0.5, cooldown: 1.2, damage: 9, radius: 1.8, arcDeg: 180, token: 'melee', weight: 1, sweeps: true }],
   },
   {
     id: 'enemy.crawler_half', name: 'Crawler Half', archetype: 'melee', shape: 'crawlerHalf',
@@ -384,7 +394,8 @@ export const ENEMIES: EnemyDef[] = [
     hp: 46, speed: 2.5, radius: 0.5, height: 2.2, poise: 20, armor: 0.05, resist: { blood: 0.3, ice: -0.25 },
     cost: 4, gold: 6, color: 0x4a2228, accent: 0xffb86b, flying: false, preferredRange: [5, 8], knockbackResist: 0.3,
     rallies: true,
-    attacks: [{ id: 'atk.banner_thrust', kind: 'swipe', minRange: 0, maxRange: 2.2, telegraph: 0.5, active: 0.12, recovery: 0.6, cooldown: 1.6, damage: 9, radius: 2.3, arcDeg: 60, token: 'melee', weight: 1 }],
+    attacks: [{ id: 'atk.banner_thrust', kind: 'swipe', minRange: 0, maxRange: 2.2, telegraph: 0.5, active: 0.12, recovery: 0.6, cooldown: 1.6, damage: 9, radius: 2.3, arcDeg: 60, token: 'melee', weight: 1 },
+      { id: 'atk.plant_banner', kind: 'plant', minRange: 0, maxRange: 14, telegraph: 0.8, active: 0.12, recovery: 0.5, cooldown: 10, damage: 0, radius: 0, arcDeg: 0, token: 'none', weight: 4 }],
   },
   {
     id: 'enemy.shieldbearer', name: 'Bolt Shieldbearer', archetype: 'tank', shape: 'shieldbearer',
@@ -413,7 +424,7 @@ export const ENEMIES: EnemyDef[] = [
     attacks: [{ id: 'atk.bloodletter_dive', kind: 'dive', minRange: 1.5, maxRange: 6.5, telegraph: 0.55, active: 0.4, recovery: 0.8, cooldown: 3, damage: 6, radius: 6, arcDeg: 0, token: 'melee', weight: 1, latch: true }],
   },
   {
-    id: 'enemy.blood_hound', name: 'Blood Hound', archetype: 'melee', shape: 'bloodHound',
+    id: 'enemy.blood_hound', name: 'Blood Hound', archetype: 'melee', shape: 'bloodHound', tactic: 'surround',
     hp: 70, speed: 5.0, radius: 0.5, height: 0.9, poise: 20, armor: 0, resist: { blood: 0.5, ice: -0.3 },
     cost: 2, gold: 1, color: 0x5a1420, accent: 0xff5a6a, flying: false, preferredRange: [0, 1.4], knockbackResist: 0.2,
     attacks: [{ id: 'atk.hound_bite', kind: 'lunge', minRange: 1.2, maxRange: 4.5, telegraph: 0.45, active: 0.22, recovery: 0.7, cooldown: 2.2, damage: 9, radius: 3.5, arcDeg: 0, token: 'melee', weight: 1 }],
@@ -539,7 +550,7 @@ export const ENEMIES: EnemyDef[] = [
   {
     id: 'enemy.broken_hourglass', name: 'Broken Hourglass', archetype: 'tank', shape: 'brokenHourglass',
     hp: 110, speed: 1.6, radius: 0.8, height: 1.9, poise: 80, armor: 0.2, resist: { gravity: 0.4, lightning: -0.3 },
-    cost: 5, gold: 8, color: 0x3a3446, accent: 0xd8c4a0, flying: false, preferredRange: [4, 8], knockbackResist: 0.8,
+    cost: 5, gold: 8, color: 0x3a3446, accent: 0xd8c4a0, flying: false, preferredRange: [1.8, 5], knockbackResist: 0.8,
     attacks: [
       // A time bubble at the player's position (ENEMY_RULES.bubble): it slows, it does not hurt.
       { id: 'atk.time_bubble', kind: 'bubble', minRange: 2, maxRange: 11, telegraph: 0.9, active: 0.1, recovery: 0.8, cooldown: 5.5, damage: 0, radius: 3, arcDeg: 0, token: 'none', weight: 2 },

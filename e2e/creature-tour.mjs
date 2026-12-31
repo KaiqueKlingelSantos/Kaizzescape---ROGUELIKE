@@ -2,11 +2,11 @@
  * Films common enemies in the game (docs/enemy-boss-overhaul/INIMIGOS_COMUNS.md): one blow at a time, or a whole pack.
  *
  *   node e2e/creature-tour.mjs --out <folder> [--biome crimson_citadel] [--shots thornling:thorn_swipe,blood_hound*3]
- *     [--dist dist] [--port N] [--zoom 2.2] [--away 1.6] [--every 0] [--frames 120] [--aim] [--quality high]
+ *     [--dist dist] [--port N] [--zoom 2.2] [--away 1.6] [--every 0] [--frames 120] [--quality high] [--with blood_hound] [--hurt 0.3] [--watch]
  *
  * `name:attack` is one creature allowed only that attack; `name:attack*3` three of them. Without `:attack` they do as they
  * please. With `--every 0` (default) a shot is five stills: standing, half drawn, drawn, struck, recovering; else one still
- * every so many ticks. Without `--shots`, every blow of every creature of the biome.
+ * every so many ticks. `--with` puts one ally beside them, `--hurt` leaves it that much health; `--watch`: the hero keeps aiming at the first one. Without `--shots`, every blow of every creature of the biome.
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -56,14 +56,15 @@ for (const biome of (arg('biome') ?? Object.keys(HOME).join(',')).split(',')) {
   for (const shot of shots) {
     const [, id, attack, n] = shot.match(/^(\w+)(?::(\w+))?(?:\*(\d+))?$/);
     if (arg('shots') && !HOME[biome].includes(id)) continue;
-    const began = await page.evaluate(([id, attack, n, away]) => {
+    const began = await page.evaluate(([id, attack, n, away, ally, hurt, watch]) => {
       const { stage, world } = window.__kzs, w = world(), room = w.floor.rooms[w.floor.bossRoom];
       for (const a of [...w.actors]) if (a.alive && a !== w.player) w.despawnActor(a);
       w.player.x = room.cx; w.player.y = room.cy + 1; w.player.vx = w.player.vy = 0;
       window.foes = [];
       for (let i = 0; i < n; i++) { const t = (i / n) * 6.283 * (n > 3 ? 1 : 0.5); window.foes.push(stage.spawn(`enemy.${id}`, Math.cos(t) * away - 0.5 * away, -Math.sin(t) * away - 0.8 * away)); }
       const of = () => window.foes.map((x) => w.actorById(x)).filter(Boolean);
-      window.held = () => { for (const a of of()) { a.hp = a.maxHp; if (attack) for (const k of a.def.attacks) a.ai.cooldowns.set(k.id, k.id === `atk.${attack}` && !window.done ? 0 : w.time + 99); } };
+      window.held = () => { const f = of()[0]; if (watch && f) stage.script({ aimDx: f.x - w.player.x, aimDy: f.y - w.player.y }); for (const a of of()) { a.hp = a.maxHp; if (attack) for (const k of a.def.attacks) a.ai.cooldowns.set(k.id, k.id === `atk.${attack}` && !window.done ? 0 : w.time + 99); } };
+      if (ally) { const o = w.actorById(stage.spawn(`enemy.${ally}`, -1, -3)); o.hp = o.maxHp * hurt; }
       window.done = false;
       stage.step(70);
       if (!attack) return true;
@@ -72,7 +73,7 @@ for (const biome of (arg('biome') ?? Object.keys(HOME).join(',')).split(',')) {
       const first = of()[0];
       if (attack === 'mend') { const hurt = w.actorById(stage.spawn('enemy.thornling', 2, 2)); hurt.hp = 5; hurt.ai.state = 'dormant'; }
       return !!first;
-    }, [id, attack ?? '', Number(n ?? 1), AWAY]);
+    }, [id, attack ?? '', Number(n ?? 1), AWAY, arg('with', ''), Number(arg('hurt', 1)), process.argv.includes('--watch')]);
     let still = 0;
     const take = async () => {
       await page.evaluate(() => { const w = window.__kzs.world(), f = w.actors.find((a) => a.id === window.foes[0]); if (f?.alive) { window.__kzs.stage.look?.(); } return new Promise((r) => requestAnimationFrame(r)); });

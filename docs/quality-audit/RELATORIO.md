@@ -60,7 +60,7 @@ De `74c3645` ao fim da O6: 129 arquivos, 72 deles de código do jogo.
 
 **Do jogo, sem depender de ninguém:**
 
-- Soberano Oco e Seu Eco passaram pela revisão de identidade depois deste relatório (`SOBERANO.md`, `SEU_ECO.md`). Os inimigos comuns ainda não.
+- Soberano Oco e Seu Eco passaram pela revisão de identidade depois deste relatório (`SOBERANO.md`, `SEU_ECO.md`). Os inimigos comuns também (`INIMIGOS_COMUNS.md`): corpo e voz para os 27 e regra nova para 13.
 - Relíquias só mudam números (BLD-1); sigilos parecidos entre si (BLD-2).
 - Sobra de memória em luta: 27 MB em 30 s, 17 MB com o jogo aquecido. A meta era 10 MB.
 - O primeiro andar de cada mundo ainda custa de 90 a 340 ms.

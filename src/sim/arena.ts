@@ -8,6 +8,7 @@ import { Tile, type TileMap } from '../world/tilemap';
 import { TEAM_ENEMY, type Actor, type DamagePacket, type Projectile, type TimeBubble, type WaveVoice } from './types';
 import type { World } from './world';
 import { damageMulOf } from './enemyRules';
+import { dropSand, warnSand } from './leavings';
 
 /**
  * Arena mechanics shared by enemies and bosses: expanding ring waves with safe gaps (bell tolls), temporary
@@ -524,7 +525,7 @@ export function addBubble(world: World, owner: Actor, x: number, y: number, radi
     const oldest = world.bubbles.findIndex((b) => b.ownerId === owner.id);
     popBubble(world, oldest);
   }
-  const b: TimeBubble = { id: world.nextId(), ownerId: owner.id, x, y, radius, life: cfg.life };
+  const b: TimeBubble = { id: world.nextId(), sandId: 0, ownerId: owner.id, x, y, radius, life: cfg.life };
   world.bubbles.push(b);
   world.events.emit('bubble', { id: b.id, x, y, radius, formed: true });
 }
@@ -532,6 +533,7 @@ export function addBubble(world: World, owner: Actor, x: number, y: number, radi
 function popBubble(world: World, i: number): void {
   const b = world.bubbles[i];
   world.bubbles.splice(i, 1);
+  if (b.sandId) world.events.emit('telegraphCancel', { id: b.sandId });
   world.events.emit('bubble', { id: b.id, x: b.x, y: b.y, radius: b.radius, formed: false });
 }
 
@@ -545,7 +547,11 @@ function updateBubbles(world: World, dt: number): void {
   for (let i = world.bubbles.length - 1; i >= 0; i--) {
     const b = world.bubbles[i];
     b.life -= dt;
-    if (b.life <= 0 || !world.actorById(b.ownerId)) popBubble(world, i);
+    const owner = world.actorById(b.ownerId);
+    if (!b.sandId && owner && b.life <= ENEMY_RULES.bubble.sandWarn + dt) warnSand(world, b);
+    if (b.life > 0 && owner) continue;
+    if (owner) { b.sandId = 0; dropSand(world, b, owner); }
+    popBubble(world, i);
   }
 }
 

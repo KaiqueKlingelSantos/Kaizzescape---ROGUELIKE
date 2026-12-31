@@ -2,6 +2,20 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Common enemies fight as what they are
+
+**Built** (`docs/enemy-boss-overhaul/INIMIGOS_COMUNS.md` §3): thirteen rules on top of the bodies and voices of the previous commit.
+- `src/sim/tactics.ts`: Thornlings strike one after the other, the Duskstalker only from behind (or through the shadow), Blood Hounds share out the circle, the Lantern Stag stands behind an ally.
+- `src/sim/leavings.ts`: one fixed pool for spores, wet floor and planted banners; the Barkhide's row of roots and the sand of an ended time bubble are blows with their own warning.
+- Hollow Shaman marks where its Thornlings come up; the Crawler's lash sweeps half a circle; the Bibliophage needs a full belly; the Weaver pulls a hurt ally in.
+- Names, answers and hints in both languages; sounds for the banner, the spore, the shadow and the pull.
+
+**Measured:** health lost per fight (robot, 60 fights a world) 1.6 → 1.3 %, 13.3 → 10.8, 4.4 → 5.1, 7.9 → 7.1, 5.3 → 6.1. Draw calls 91/180 low, 109/195 medium.
+
+**Changed on purpose:** the rally follows the banner, not its bearer; the swarm waits for the belly. The two tests that described the old rules were rewritten for that reason.
+
+**Not verified:** nobody played it or heard it; real GPU.
+
 ## 2026-12-31 — Your Echo does what you did (request J)
 
 - **Three habits** (`src/sim/habits.ts`): it strikes over the ground of the weapon you carry, runs the way you walked in the last 2.6 s, and from phase 2 raises shades that throw from where you threw, in your rhythm. Phase 3 keeps the distance you keep. Damage is fixed; level, rarity, relics and health are never copied.
