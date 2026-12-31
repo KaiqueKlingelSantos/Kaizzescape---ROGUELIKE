@@ -9,7 +9,7 @@ import { ISO, IsoCamera } from '../src/render/isoCamera';
 import { ViewDistance } from '../src/render/viewDistance';
 import { MemoryStore, SaveStore } from '../src/save/save';
 import { SIGILS } from '../src/data/sigils';
-import { offerNotes } from '../src/ui/offers';
+import { joinText, offerNotes } from '../src/ui/offers';
 import { DT, makeWorld, readyEnemy } from './helpers';
 
 /** Phase 2B of the 10/10 plan: the game says what a choice holds before the player pays for it. */
@@ -117,6 +117,12 @@ describe('what an offer says (UX-3)', () => {
     const ice = SIGILS.find((x) => x.kind === 'element' && x.element === 'ice')!;
     expect(offerNotes(run, 'sigil.rune_burst').owned).toBe(2);
     expect(offerNotes(run, ice.id)).toEqual({ owned: 0, synergy: 'syn.frost_nova' });
+    // Also when the sigil has to go before the one already there.
+    run.loom.fill(null);
+    run.loom[0] = 'sigil.rune_burst';
+    run.recompile();
+    expect(offerNotes(run, ice.id).synergy).toBe('syn.frost_nova');
+    expect(joinText(run, ice.id)).toContain('Rune Burst');
     // A sigil the Loom has no use for says nothing.
     run.loom.fill(null);
     run.recompile();

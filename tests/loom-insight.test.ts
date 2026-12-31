@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { REACTIONS } from '../src/data/elements';
 import { getSigil, SIGILS } from '../src/data/sigils';
 import { compileLoom } from '../src/magic/compiler';
-import { possibleReactions, synergiesWithinReach, synergySources } from '../src/magic/insight';
+import { joinLoom, joinedLoom, possibleReactions, synergiesWithinReach, synergySources } from '../src/magic/insight';
 import { Rng } from '../src/core/rng';
 import { CHARACTERS } from '../src/data/characters';
 import { castAffordability } from '../src/sim/traits';
@@ -49,6 +49,69 @@ describe('what the Loom tells the player (LOOM_2 §5)', () => {
       }
     }
     expect(hints).toBeGreaterThan(50);
+  });
+
+  it('a sigil that must go before another says so: the Loom has room, the peg does not (UX-5)', () => {
+    const full = loomOf('rune_burst', 'spark_bolt', '', '', '', '');
+    expect(synergiesWithinReach(full, ['sigil.element.ice'], s)).toEqual([]);
+    expect(joinLoom(full, s('element.ice')!)).toEqual({ slot: 0, room: 2, how: 'before', other: 'sigil.rune_burst', synergies: ['syn.frost_nova'] });
+  });
+
+  it('prefers an empty peg, then making room, and only then a sigil\'s place', () => {
+    expect(joinLoom(loomOf('', 'rune_burst', '', '', '', ''), s('element.ice')!)).toMatchObject({ slot: 0, how: 'empty', other: null });
+    const packed = loomOf('homing', 'rune_burst', 'spark_bolt', 'spark_bolt', 'spark_bolt', 'spark_bolt');
+    expect(joinLoom(packed, s('element.ice')!)).toMatchObject({ slot: 0, how: 'instead', other: 'sigil.homing' });
+    expect(joinLoom(loomOf('spark_bolt', '', '', '', '', ''), s('piercing')!)).toBeNull();
+  });
+
+  it('never moves a severed peg, nor anything across it', () => {
+    const loom = loomOf('rune_burst', 'spark_bolt', '', '', '', '');
+    expect(joinLoom(loom, s('element.ice')!, (slot) => slot === 1)).toBeNull();
+    expect(joinLoom(loom, s('element.ice')!, (slot) => slot === 0)).toBeNull();
+  });
+
+  it('every join keeps its promise, loses at most the sigil it names, and misses none a player could make by hand (600 random Looms)', () => {
+    const rng = new Rng(78);
+    const deliveries = (l: ReturnType<typeof loomOf>) => compileLoom(l).casts.reduce((n, c) => n + c.nodes.length, 0);
+    let joins = 0;
+    for (let i = 0; i < 600; i++) {
+      const pick = () => SIGILS[Math.floor(rng.next() * SIGILS.length)];
+      const loom = Array.from({ length: 6 }, () => (rng.next() < 0.35 ? null : pick()));
+      const offered = pick();
+      const before = synIds(loom);
+      const join = joinLoom(loom, offered);
+      const keeps = (next: typeof loom) => [...before].every((id) => synIds(next).has(id)) && deliveries(next) >= deliveries(loom) && [...synIds(next)].some((id) => !before.has(id));
+      if (join) {
+        joins++;
+        const next = joinedLoom(loom, offered, join);
+        expect(next[join.slot]!.id).toBe(offered.id);
+        expect(keeps(next)).toBe(true);
+        expect(join.synergies).toEqual([...synIds(next)].filter((id) => !before.has(id)));
+        const ids = (l: typeof loom) => l.flatMap((x) => (x ? [x.id] : [])).sort();
+        const lost = join.how === 'instead' ? [join.other!] : [];
+        expect(ids([...next, ...lost.map((x) => s(x))])).toEqual(ids([...loom, offered]));
+      } else {
+        for (let slot = 0; slot < 6; slot++) expect(keeps(loom.map((x, k) => (k === slot ? offered : x))), `${i}: peg ${slot}`).toBe(false);
+      }
+    }
+    expect(joins).toBeGreaterThan(40);
+  });
+
+  it('the hint does what it says: the run makes room and nothing is lost', () => {
+    const run = makeWorld(9).run;
+    run.loom = ['sigil.rune_burst', 'sigil.spark_bolt', null, null, null, null];
+    run.bag = ['sigil.homing', 'sigil.element.ice'];
+    run.recompile();
+    run.insertInSlot(1, 0, 2);
+    expect(run.loom).toEqual(['sigil.element.ice', 'sigil.rune_burst', 'sigil.spark_bolt', null, null, null]);
+    expect(run.bag).toEqual(['sigil.homing']);
+    expect(run.compiled.casts[0].nodes[0].synergies.map((x) => x.id)).toContain('syn.frost_nova');
+    // A peg that is taken is no room, and a severed one lets nothing past.
+    run.insertInSlot(0, 0, 1);
+    expect(run.bag).toEqual(['sigil.homing']);
+    run.slotLocked = (slot: number) => slot === 1;
+    run.insertInSlot(0, 0, 3);
+    expect(run.bag).toEqual(['sigil.homing']);
   });
 
   it('lists the reactions the woven elements can set off, by the reaction table', () => {

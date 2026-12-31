@@ -35,13 +35,14 @@ const SCENES = {
     await p.stage('seconds', 2.5);
     await p.stage('script', null);
   },
-  /** A boss attack begun outside the screen: the mark on its edge (docs/specs/FAIR_COMBAT.md §3). */
+  /** An attack begun outside the screen: the mark on its edge (docs/specs/FAIR_COMBAT.md §3). A boss is always in view. */
   async threat(p) {
-    await p.stage('boss', 2);
-    await p.stage('teleport', 'boss', { dx: 8, dy: 9.5 });
+    await p.stage('teleport', 'combat', { quiet: true });
+    await p.stage('zoom', 2.6);
+    for (const [dx, dy] of [[-5, 5], [5, -5], [4.5, 4.5], [-4.5, -4.5]]) await p.stage('spawn', 'enemy.sporecaster', dx, dy);
     const filled = () => p.page.evaluate(() => { const b = document.querySelector('.threat.on b'); return b ? new DOMMatrix(getComputedStyle(b).transform).a : 0; });
-    for (let i = 0; i < 400 && (await filled()) < 0.5; i++) await p.stage('step', 3);
-    if ((await filled()) < 0.5) throw new Error('no attack from outside the screen in 20 s');
+    for (let i = 0; i < 90 && (await filled()) < 0.5; i++) await p.stage('step', 6);
+    if ((await filled()) < 0.5) throw new Error('no attack from outside the screen in 9 s');
     await p.page.waitForTimeout(400);
   },
   /** A slam beside a pillar: the ground is marked only where it can hit (FAIR_COMBAT.md §2). */
@@ -76,7 +77,7 @@ async function capture(id) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${id}: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`${id}: ${e.message}`));
   const stage = (fn, ...a) => page.evaluate(([f, args]) => window.__kzs.stage[f](...args), [fn, a]);
-  await page.goto(`http://localhost:${PORT}/?debug=1&seed=8919&biome=biome.forgotten_forest`, { waitUntil: 'load' });
+  await page.goto(`http://localhost:${PORT}/?debug=1&seed=8919&biome=biome.forgotten_forest`, { waitUntil: 'load', timeout: 120000 });
   await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
   await stage('start', 'char.kaizz');
   await stage('freeze', true);
@@ -89,7 +90,7 @@ async function capture(id) {
   await page.close();
 }
 const queue = [...ONLY];
-await Promise.all([0, 1, 2].map(async () => { while (queue.length) await capture(queue.shift()); }));
+await Promise.all([0, 1].map(async () => { while (queue.length) await capture(queue.shift()); }));
 await browser.close();
 server.kill();
 if (errors.length) { console.error(errors.join('\n')); process.exitCode = 1; }

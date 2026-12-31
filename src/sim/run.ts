@@ -398,6 +398,17 @@ export class RunState {
     this.recompile();
   }
 
+  /** Puts a sigil from the bag on a peg and moves the ones up to the empty peg `room` one along. */
+  insertInSlot(bagIndex: number, slot: number, room: number): void {
+    const id = this.bag[bagIndex];
+    if (id === undefined || slot < 0 || slot >= this.loom.length || this.loom[room] !== null) return;
+    for (let i = Math.min(slot, room); i <= Math.max(slot, room); i++) if (this.slotLocked(i)) return;
+    this.loom.splice(room, 1);
+    this.loom.splice(slot, 0, id);
+    this.bag.splice(bagIndex, 1);
+    this.recompile();
+  }
+
   removeFromSlot(slot: number): void {
     const id = this.loom[slot];
     if (!id || this.slotLocked(slot)) return;

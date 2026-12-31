@@ -3,7 +3,7 @@ import { getRelic, setProgress } from '../data/relics';
 import { getSigil, RARITIES, type SigilKind } from '../data/sigils';
 import { ELEMENTS, type ReactionDef } from '../data/elements';
 import { getSynergy } from '../data/synergies';
-import { possibleReactions, synergiesWithinReach, synergySources } from '../magic/insight';
+import { joinLoom, possibleReactions, synergiesWithinReach, synergySources } from '../magic/insight';
 import { castDelayOf, manaCostOf, type CompiledCast } from '../magic/compiler';
 import type { UiNav } from '../input/input';
 import type { GearSlot } from '../data/gear';
@@ -135,6 +135,17 @@ export class LoomScreen implements Screen {
     else return;
     this.changed = true;
     this.sound('confirm');
+  }
+
+  /** Makes the move a hint describes. */
+  private weave(r: { sigil: string; slot: number; room: number }): void {
+    const bag = this.run.bag.indexOf(r.sigil);
+    if (r.room === r.slot) this.run.placeInSlot(bag, r.slot);
+    else this.run.insertInSlot(bag, r.slot, r.room);
+    this.held = null;
+    this.changed = true;
+    this.sound('confirm');
+    this.render(`[data-slot="${r.slot}"]`);
   }
 
   private clickSlot(index: number): void {
@@ -280,10 +291,19 @@ export class LoomScreen implements Screen {
       syn.append(h('div', { class: 'syn-item' }, h('b', { text: contentName(id, s.name) }), h('span', { text: contentDescription(id, s.description) }), h('span', { class: 'wove', text: wove })));
     }
     const notes = [diag, syn];
-    const reach = synergiesWithinReach(run.loom.map((_, i) => sigilAt(i)), run.bag, (id) => run.sigilDef(id), 2, (s) => run.slotLocked(s));
+    const reach = synergiesWithinReach(run.loom.map((_, i) => sigilAt(i)), run.bag, (id) => run.sigilDef(id), 2, (s) => run.slotLocked(s))
+      .map((r) => ({ synergy: r.synergy, sigil: r.sigil, slot: r.slot, room: r.slot, move: t('loom.reachMove', { sigil: sigilName(r.sigil), slot: r.slot + 1 }) }));
+    // What a reward card promised (ui/offers.ts) is still said here when it takes making room.
+    for (const id of new Set(run.bag)) {
+      if (reach.length >= 2) break;
+      const j = joinLoom(run.loom.map((_, i) => sigilAt(i)), run.sigilDef(id), (s) => run.slotLocked(s));
+      const synergy = j?.how === 'before' && j.synergies.find((x) => !reach.some((r) => r.synergy === x));
+      if (synergy) reach.push({ synergy, sigil: id, slot: j.slot, room: j.room, move: t('loom.reachBefore', { sigil: sigilName(id), other: sigilName(j.other!) }) });
+    }
     if (reach.length > 0) {
       notes.push(h('div', null, h('div', { class: 'section-title', text: t('loom.reach') }), ...reach.map((r) =>
-        h('div', { class: 'reach-item' }, h('b', { text: contentName(r.synergy, getSynergy(r.synergy).name) }), `: ${t('loom.reachMove', { sigil: sigilName(r.sigil), slot: r.slot + 1 })}`))));
+        h('button', { class: 'reach-item', type: 'button', 'data-nav': true, 'data-reach': r.synergy, onclick: () => this.weave(r) },
+          h('b', { text: contentName(r.synergy, getSynergy(r.synergy).name) }), `: ${r.move}`))));
     }
     const reactions = possibleReactions(compiled);
     if (reactions.length > 0) {

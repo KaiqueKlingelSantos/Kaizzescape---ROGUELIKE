@@ -159,6 +159,10 @@ O que preservar: navegação completa por teclado e controle, remapeamento total
 - **Impacto no jogador:** A melhor decisão do jogo é tomada de memória.
 - **Solução recomendada:** "Já no seu Tear", "completa {sinergia}" e uma faixa com o Tear atual.
 - **Critério de aceitação:** Todo sigilo oferecido que completa uma sinergia diz isso no cartão.
+- **Situação:** implementado, aguardando validação. A carta diz quantos você já tem e que sinergia o sigilo tece, também quando ele precisa entrar **antes** de outro (antes disso ela se calava: em 6 000 Teares sorteados os avisos passaram de 10,8 % para 13,0 % das ofertas). Embaixo, o seu Tear mostra o espaço exato. Peças de conjunto mostram a contagem e o bônus que ativam. No Tear, cada dica de "Ao seu alcance" virou um botão que faz a mudança. Em 844 × 390 e 740 × 360 o título e o "Decidir depois" voltaram a caber.
+
+![A carta com o Tear embaixo; o Tear depois de um toque na dica](img/ux5-carta-e-tear.jpg)
+
 
 ### UX-6 · MÉDIO · A derrota não ensina
 

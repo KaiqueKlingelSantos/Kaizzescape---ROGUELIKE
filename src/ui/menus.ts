@@ -26,7 +26,7 @@ import { heroIcon, icon } from './icons';
 import type { UiContext } from './context';
 import { seamTargetName } from './hearthText';
 import { heroStatRows } from './heroStats';
-import { relicOffer, sigilOffer } from './offers';
+import { OfferLoom, relicOffer, sigilOffer } from './offers';
 import { readWarning } from './warning';
 import { cordSegment, dropSpindle, tornCloth, wordmark } from './weave';
 import { defeatCause } from './defeat';
@@ -616,16 +616,19 @@ export class ChoiceScreen implements Screen {
   constructor(it: Interactable, run: RunState, pick: (id: string) => void, later: () => void) {
     const relic = it.kind !== 'sigilChoice';
     const category = relic && it.choices.length ? getRelic(it.choices[0]).category : undefined;
+    const loom = relic ? null : new OfferLoom(run);
     const cards = it.choices.map((id, i) => {
       const rarity = relic ? getRelic(id).rarity : getSigil(id).rarity;
       const card = h('button', { class: `choice-card ${rarityClass(rarity)}`, type: 'button', 'data-nav': true, 'data-choice': id, 'data-autofocus': i === 0 ? true : undefined },
-        ...(relic ? relicOffer(id) : sigilOffer(id, run)));
+        ...(relic ? relicOffer(id, run) : sigilOffer(id, run)));
       card.addEventListener('click', () => pick(id));
+      for (const on of ['focus', 'pointerenter'] as const) card.addEventListener(on, () => loom?.show(id));
       return card;
     });
     this.root = h('div', { class: 'choice-screen dim' },
       h('h2', { class: 'title-l', text: !relic ? t('choice.sigilTitle') : category === 'cursed' ? t('choice.cursedTitle') : category === 'boss' ? t('choice.bossTitle') : t('choice.relicTitle') }),
       h('div', { class: 'choice-row' }, ...cards),
+      loom?.root ?? null,
       navButton(t('common.leaveForLater'), later, 'btn ghost'),
     );
     this.onBack = later;

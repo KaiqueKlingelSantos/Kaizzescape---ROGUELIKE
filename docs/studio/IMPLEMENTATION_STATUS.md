@@ -66,3 +66,4 @@ As of 2026-12-31. Status words are defined in `QUALITY_GATES.md` §1.
 | I | Final check of the movement, 16 cases | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/character-movement/QA.md`; KZS-108 fixed; nobody played it |
 | H | Deaths by element | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/combat-overhaul/COMBAT_ART_DIRECTION.md`; `tests/undoing.test.ts`; filmed, nobody played it |
 | E3 | Twelve relics that change play (BLD-1) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/balance/RELIQUIAS_QUE_AGEM.md`; `tests/relic-deeds.test.ts`; filmed in three worlds, nobody played or heard it |
+| E3 | Reward cards that answer to the Loom (UX-5) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/quality-transformation/FULL_GAME_AUDIT.md` UX-5; `tests/loom-insight.test.ts`; nobody played it |

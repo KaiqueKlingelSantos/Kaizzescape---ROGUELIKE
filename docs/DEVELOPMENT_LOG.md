@@ -2,6 +2,15 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Reward cards that answer to the Loom (UX-5)
+
+- `joinLoom` (`src/magic/insight.ts`) finds how an offered sigil would weave a synergy: on an empty peg, by making room before another sigil, or in another's place. Every answer is compiled for real; it never costs a delivery or a synergy.
+- The choice screen shows the player's Loom under the cards, with the sigil in focus where it would go. Set pieces show their count and the bonus they switch on.
+- The Loom's "Within reach" hints are buttons that make the move (`RunState.insertInSlot`).
+- Low screens (844 × 390, 740 × 360): title and "Decide later" are back inside the screen.
+- `e2e/loom-ux.mjs`: the threat scene waited for a boss attack from outside the view, which the boss camera no longer allows; it now uses common casters. Two pages at a time instead of three.
+- Verified by: unit suite 2 638 passed, 24 skipped; bench 18/18; build; keyboard 22/22 and gamepad 6/6 in the browser; screens looked at in Portuguese at four sizes. Not tried by a person, on a phone or with a screen reader.
+
 ## 2026-12-31 — Relics that change play (BLD-1)
 
 - Twelve of 42 relics carry a deed, a rule set off by what the player does: `src/sim/deeds.ts`, numbers in `DEED_RULES`. Old numbers, prices and drop chances are untouched; nothing new in the save.

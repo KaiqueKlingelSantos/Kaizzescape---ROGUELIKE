@@ -35,7 +35,7 @@ Tudo no nível final num mundo só, para servir de régua.
 3. Tema musical, ambiente e eventos mudos da Floresta e do Lar (AUD-1, 3, 4), com sessão de escuta (AUD-2).
 4. Falas de Thornveil, Garrow, Sel e heróis; os dois personagens refeitos (NAR-2, ART-4); telas do Lar (UX-10).
 5. ~~Traços de elite e primeiras relíquias que mudam ações (ENM-3, BLD-1)~~ implementados, aguardando você jogar.
-6. ~~Continuar partida (UX-2 passo 2)~~ feito na Fase 2; cartões e tela de derrota (UX-5, UX-6).
+6. ~~Continuar partida (UX-2 passo 2)~~ feito na Fase 2; ~~cartões~~ (UX-5, implementado, aguardando você jogar) e tela de derrota (UX-6).
 7. Montagem de andar e escolha de qualidade (PRF-2, PRF-3), com medidas no seu computador (PRF-1).
 
 **Aprovação:** galeria antes e depois; orçamento de desenho mantido; Combate, Direção artística, Exploração e UI ≥ 7,5 e Áudio ≥ 7, com evidência; você responde "sim" à pergunta do jogador para a primeira hora de jogo.

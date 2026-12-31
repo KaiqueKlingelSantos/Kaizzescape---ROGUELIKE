@@ -591,6 +591,26 @@ p { margin: 0; }
 .choice-card .name { font-family: var(--title); font-size: var(--fs-h3); font-weight: 700; color: var(--text); }
 .choice-card .desc { color: var(--muted); font-size: var(--fs-small); }
 .choice-card .meta { margin-top: auto; font-size: var(--fs-small); color: var(--faint); }
+/* Cards never push the title or the way out off a low screen: the picture gives way first, then the screen scrolls. */
+.choice-screen { justify-content: flex-start; overflow-y: auto; }
+.choice-screen > * { flex-shrink: 0; }
+.choice-screen > :first-child { margin-top: auto; }
+.choice-screen > :last-child { margin-bottom: auto; }
+.choice-screen .choice-card { min-height: min(25rem, 56vh); }
+.choice-screen .card-art { height: min(15rem, 27vh); }
+@media (max-height: 520px) {
+  .choice-screen { gap: var(--sp-2); }
+  .choice-screen .title-l { font-size: var(--fs-h3); }
+  .choice-screen .choice-card { min-height: 0; padding-bottom: var(--sp-2); gap: var(--sp-0); }
+  .choice-screen .card-art { height: 17vh; }
+  .choice-screen .offer-loom + .btn { position: absolute; right: var(--sp-4); bottom: var(--sp-2); }
+}
+/* The Loom under the cards, with the sigil in focus on the peg where it would weave. */
+.offer-loom { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); }
+.offer-pegs { display: flex; gap: var(--sp-2); }
+.offer-pegs .peg-empty { border: 2px dashed var(--faint); border-radius: 50%; }
+.offer-pegs .joins { transform: translateY(-4px) scale(1.18); filter: brightness(1.2) drop-shadow(0 0 0.4rem var(--accent)); }
+.offer-where { margin: 0; font-size: var(--fs-small); color: var(--bone); text-align: center; }
 /* Beside the Peddler's goods: the same card, smaller, at the edge so the hero and the counter stay in view. */
 .offer { position: absolute; right: 1.2rem; top: 50%; transform: translateY(-50%); display: none; }
 .offer.visible { display: block; }
@@ -931,7 +951,10 @@ p { margin: 0; }
 
 /* ---- What the Loom tells (LOOM_2 §5) */
 .syn-item .wove { color: var(--accent-2); font-size: var(--fs-caption); }
-.reach-item { font-size: var(--fs-small); color: var(--muted); padding: var(--sp-0) 0; }
+.reach-item { display: block; width: 100%; font: inherit; font-size: var(--fs-small); text-align: left; color: var(--muted); padding: var(--sp-1); background: none; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 0.3rem; cursor: pointer; outline: none; }
+.reach-item:hover { color: var(--text); border-color: var(--accent); }
+.reach-item:focus-visible { color: var(--text); box-shadow: var(--focus-ring); }
+.reach-item + .reach-item { margin-top: var(--sp-1); }
 .reach-item b { color: var(--text); }
 .react-list { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .react-chip { padding: var(--sp-0) var(--sp-1); font-size: var(--fs-small); border-left: 2px solid var(--rc); background: rgba(10, 9, 15, 0.6); color: var(--text); outline: none; }
