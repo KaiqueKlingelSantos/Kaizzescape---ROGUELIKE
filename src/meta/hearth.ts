@@ -51,7 +51,7 @@ export interface ExpeditionResult {
   newBest: boolean;
 }
 
-const NOTHING: ExpeditionResult = { firstClear: false, echoes: 0, opened: [], newBest: false };
+export const NOTHING: ExpeditionResult = { firstClear: false, echoes: 0, opened: [], newBest: false };
 
 /**
  * Applies the end of an expedition. Only a victory through an open seam counts: it records the best time and, the

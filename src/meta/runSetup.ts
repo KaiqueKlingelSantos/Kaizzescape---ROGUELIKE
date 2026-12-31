@@ -8,7 +8,7 @@ import { CHARACTER_BY_ID } from '../data/characters';
 import type { Build } from '../sim/attributes';
 import { RunState, type RunKit } from '../sim/run';
 import { bringHome, loadoutOf, type Homecoming } from './arsenal';
-import { completeExpedition, expeditionKit, hearthModifiers, seamOpen, traversalKit, type ExpeditionResult } from './hearth';
+import { NOTHING, completeExpedition, expeditionKit, hearthModifiers, seamOpen, traversalKit, type ExpeditionResult } from './hearth';
 import { applyRun, metaModifiers, metaUnlockedSigils, previousLoomOf, riftOpenFor, runEchoes, type RunFacts, type RunOutcome } from './progression';
 
 /**
@@ -65,7 +65,7 @@ export function resumeRun(profile: Profile, saved: SavedRun): RunState {
 
 /** What an open journey pays when it is given up instead of continued. */
 export function openRunEchoes(open: OpenRun): number {
-  return runEchoes(savedAsRun(open.now));
+  return open.now.retraced ? 0 : runEchoes(savedAsRun(open.now));
 }
 
 function savedAsRun(saved: SavedRun): RunState {
@@ -91,10 +91,11 @@ export interface SettledRun {
   }) | null;
 }
 
-/** Applies a finished run to the profile once: stats, Echoes and unlocks, then the seam it came through. */
+/** Applies a finished run to the profile once: stats, Echoes and unlocks, then the seam it came through. A retraced one only closes. */
 export function settleRun(profile: Profile, facts: RunFacts): SettledRun {
   profile.openRun = null; // paid and closed in the same write
   const biomeId = facts.run.expeditionBiome;
+  if (facts.run.retraced) return { outcome: { echoes: 0, achievementEchoes: 0, newAchievements: [], newCharacters: [] }, gear: { found: [], scrapped: [], filings: 0 }, expedition: biomeId === null ? null : { ...NOTHING, tierEchoes: 0 } };
   const outcome = applyRun(profile, facts);
   noteRun(profile, facts);
   const gear = bringHome(profile, facts.run);

@@ -2,6 +2,11 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Play a floor again by its seed (PRG-2, first half)
+
+- A cleared seam offers "Use a seed": typed, pasted, pressed, or one of the last three played there. The run rebuilds the floor and pays nothing, also when left and continued.
+- `RunState.retraced` is saved with the open journey (absent in older saves: false, no version change). The playtest recorder leaves such runs out.
+
 ## 2026-12-31 — Fifty kinds of wave in every world (ENM-4)
 
 - 28 more squads from foes that already exist, a poor wave chooses among the cheap ones (`squadSlack`), and the Blood Hound is priced by its health (2 → 4). Different waves in 60 floors: 38/24/31/22 → 58/52/57/50.

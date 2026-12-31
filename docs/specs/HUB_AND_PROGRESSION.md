@@ -152,6 +152,24 @@ Boot → Menu (backdrop: the Hearth) ─Play→ Weavers' Hearth (last hero playe
 | **H6** | Audio (menu, Hearth ambience, forge, seam hums, purchase and unlock stingers); VFX (forge sparks, seam veils); grayscale and CVD review | All within 3 Hz, honoring "Reduce flashing" and "Reduce motion". |
 | **H7** | Full gates; preset sheets; docs (ART_BIBLE, DEVELOPMENT_LOG, BUG_TRACKER, PERFORMANCE_REPORT, ASSET_LICENSES) | §8 all checked. |
 
+## 6b. Seeds (PRG-2, first half)
+
+**Goal.** A player who liked a floor, or heard about one, plays that floor again. Pillar: every run different, every run
+meaningful. The other half of PRG-2 (levels, "Votos") waits for the owner.
+
+1. A **cleared** seam (and the Traversal once won) offers **Use a seed**. An open one does not, so nobody beats a guardian
+   for the first time in a run that does not count.
+2. A seed is the number on the results screen, 0 to 4294967295. It is typed, pasted, or pressed on ten buttons that a pad
+   and a mouse reach; the last seeds played there are one press away.
+3. The same seed rebuilds the same floor: rooms, walls, foes and where they stand. Offers also follow the seed, but choose
+   from what the profile has unlocked, so two players may see different cards.
+4. **A seeded run pays nothing**: no Echoes, gear, achievements, records, codex pages, unlocks or history. Repeating one
+   known floor would otherwise be an endless purse. The screen says so before it starts and again on the results.
+5. It can be left and continued like any journey, and still pays nothing. "Go again" repeats the seed.
+6. The playtest recorder does not count it: it is not a sample of the game's difficulty.
+
+Acceptance: `tests/seeds.test.ts`; keyboard and gamepad reach every control; EN and PT.
+
 ## 7. Out of scope (this spec)
 - Boss materials as a second currency.
 - Heat or ascension levels.

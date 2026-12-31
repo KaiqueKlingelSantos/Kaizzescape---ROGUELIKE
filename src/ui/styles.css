@@ -931,6 +931,17 @@ p { margin: 0; }
 .seam-facts dt { color: var(--muted); }
 .seam-facts dd { margin: 0; font-weight: 600; }
 .seam-hero { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.seed-modal { width: 34rem; }
+.seed-unpaid { color: var(--warn); }
+.seed-value { display: block; text-align: center; font-size: var(--fs-display); line-height: 1.1; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.2)); }
+.seed-value.empty { color: var(--muted); }
+.seed-why { margin: 0; text-align: center; color: var(--muted); }
+.seed-why.warn { color: var(--warn); }
+.seed-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); }
+.seed-key[data-digit], .seed-again { font-family: inherit; }
+.seed-key { justify-content: center; font-variant-numeric: tabular-nums; }
+.seed-again { font-variant-numeric: tabular-nums; }
+.result-retraced { color: var(--warn); font-weight: 600; }
 .seam-opened { align-items: center; padding: var(--sp-3); border-left: 2px solid var(--accent); }
 @media (max-width: 60rem) { .vendor-list { grid-template-columns: minmax(0, 1fr); } }
 

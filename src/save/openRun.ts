@@ -36,6 +36,8 @@ export interface SavedRun {
   rng: [number, number, number, number];
   explore: boolean;
   riftOpen: boolean;
+  /** Played on a typed seed: it pays nothing. */
+  retraced: boolean;
   gold: number;
   bag: string[];
   loom: Array<string | null>;
@@ -108,7 +110,7 @@ function savedRun(v: unknown): SavedRun | null {
   return {
     seed: num(d.seed) >>> 0, character: d.character,
     plan: plan.map((f) => ({ biomeId: f.biomeId, kind: f.kind, ...(typeof f.tier === 'number' ? { tier: f.tier } : {}) })),
-    rng: rng as SavedRun['rng'], explore: d.explore === true, riftOpen: d.riftOpen === true, gold: count(d.gold),
+    rng: rng as SavedRun['rng'], explore: d.explore === true, riftOpen: d.riftOpen === true, retraced: d.retraced === true, gold: count(d.gold),
     // A sigil or relic that a later version removed leaves its place empty.
     bag: ids(d.bag, sigil), loom: d.loom.map((x) => (typeof x === 'string' && sigil(x) ? x : null)), relics: ids(d.relics, (id) => RELIC_IDS.has(id)),
     paths: ids(d.paths, (id) => PATH_IDS.has(id)), fusionsMade: ids(d.fusionsMade, sigil),

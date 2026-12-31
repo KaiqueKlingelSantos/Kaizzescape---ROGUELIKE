@@ -4,6 +4,7 @@ import { CHARACTER_BY_ID } from '../data/characters';
 import { ENEMY_BY_ID } from '../data/enemies';
 import { EXPEDITION, HEARTH_UPGRADES, SEAM_BY_BIOME, SEAMS, TRAVERSAL, type HearthUpgrade, type HearthVendor } from '../data/hearth';
 import { buyUpgrade, expeditionKit, seamState, traversalKit, traversalOpen, upgradeCost, upgradeLevel, upgradePreview, type SeamState } from '../meta/hearth';
+import { canRetrace } from '../meta/seeds';
 import type { RunKit } from '../sim/run';
 import type { UiContext } from './context';
 import type { UiNav } from '../input/input';
@@ -152,7 +153,7 @@ const STATE_ICON: Record<SeamState, string> = { sealed: 'lock', new: 'star', ope
 export class SeamScreen implements Screen {
   readonly root: HTMLElement;
 
-  constructor(ctx: UiContext, target: string, heroId: string, enter: () => void, private readonly leave: () => void, read?: () => void) {
+  constructor(ctx: UiContext, target: string, heroId: string, enter: () => void, private readonly leave: () => void, read?: () => void, retrace?: () => void) {
     const p = ctx.profile;
     const traversal = target === TRAVERSAL.id;
     const state: SeamState = traversal ? (!traversalOpen(p) ? 'sealed' : p.wins > 0 ? 'cleared' : 'open') : seamState(p, target);
@@ -192,6 +193,7 @@ export class SeamScreen implements Screen {
         ),
         h('div', { class: 'row end' },
           navButton(t('common.back'), leave, 'btn ghost', sealed ? { 'data-autofocus': true } : {}),
+          retrace && canRetrace(p, target) ? navButton(t('seam.seed'), retrace, 'btn', { id: 'btn-seam-seed' }) : null,
           read ? navButton(t('book.readAgain'), read, 'btn', { id: 'btn-read-chronicle' }) : null,
           sealed ? null : navButton(t(traversal ? 'seam.enterTraversal' : 'seam.enter'), enter, 'btn primary big', { id: 'btn-enter-seam', 'data-autofocus': true }),
         ),

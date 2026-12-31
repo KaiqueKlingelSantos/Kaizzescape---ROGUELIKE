@@ -166,7 +166,8 @@ export class Playtest {
 
   runStart(world: World, profile: Profile): void {
     const rec = this.recorder;
-    if (!rec || world.hub) return;
+    // A floor played on a typed seed is no sample of the game's difficulty.
+    if (!rec || world.hub || world.run.retraced) return;
     this.guard(() => {
       const run = world.run;
       const biome = run.expeditionBiome;

@@ -78,6 +78,8 @@ export class RunState {
   riftOpen = false;
   /** Biomes with exploration get forks, root gates and events (data/exploration.ts). Set before the first floor is built. */
   explore = EXPLORE_DEFAULT;
+  /** Played on a seed the player typed (meta/seeds.ts): it pays nothing. Set when the run is made. */
+  retraced = false;
   /** Events answered this run that must not come back (data/events.ts, `repeat: 'run'`). */
   readonly eventsSeen: string[] = [];
   /** Traces the profile already holds (data/traces.ts): they are not left out again. Set when the run is made. */
@@ -147,7 +149,7 @@ export class RunState {
   snapshot(): SavedRun {
     return {
       seed: this.seed, character: this.character.id, plan: this.plan.map((f) => ({ ...f })), rng: this.lootRng.getState(),
-      explore: this.explore, riftOpen: this.riftOpen, gold: this.gold, bag: [...this.bag], loom: [...this.loom], relics: [...this.relics],
+      explore: this.explore, riftOpen: this.riftOpen, retraced: this.retraced, gold: this.gold, bag: [...this.bag], loom: [...this.loom], relics: [...this.relics],
       paths: [...this.paths.values()], fusionsMade: [...this.fusionsMade], bossesDefeated: [...this.bossesDefeated], eventsSeen: [...this.eventsSeen],
       gear: { worn: { ...this.worn }, pack: [...this.gearPack], found: [...this.gearFound], rng: this.gearRng.getState(), serial: this.gearSerial },
       startSigils: this.startChoices.sigil, startRelics: this.startChoices.relic, carryHp: this.carryHp,
@@ -161,6 +163,7 @@ export class RunState {
     this.lootRng.setState(s.rng);
     this.explore = s.explore;
     this.riftOpen = s.riftOpen;
+    this.retraced = s.retraced;
     this.gold = s.gold;
     this.bag = [...s.bag];
     this.loom = [...s.loom];

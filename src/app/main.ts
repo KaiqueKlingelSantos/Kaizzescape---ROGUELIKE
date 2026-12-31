@@ -61,6 +61,7 @@ import { FusionScreen } from '../ui/fusion';
 import type { GearItem } from '../sim/gearItems';
 import { GearFindScreen } from '../ui/gearFind';
 import { seamKitText, SeamScreen, VendorScreen } from '../ui/hearthScreens';
+import { SeedScreen } from '../ui/seedScreen';
 import { chapterOf } from '../narrative/chapters';
 import { briefBook, markRead, opensBook, pendingReveals } from '../narrative/progress';
 import type { ChapterDef, HeroChapter } from '../narrative/types';
@@ -490,13 +491,13 @@ class App implements UiContext {
    * Starts the Traversal (the continuous run). A hero with an authored file starts once the file is ready, waiting at most
    * `HERO_ASSETS.loadTimeout` s (then the procedural model plays this run); the promise settles when the run is on.
    */
-  startRun(characterId: string): Promise<void> {
-    return this.whenHeroReady(characterId, () => this.beginRun(characterId));
+  startRun(characterId: string, seed?: number): Promise<void> {
+    return this.whenHeroReady(characterId, () => this.beginRun(characterId, seed));
   }
 
   /** Starts an expedition: one biome floor at its tier (spec D1). The caller has checked that its seam is open. */
-  startExpedition(characterId: string, biomeId: string): Promise<void> {
-    return this.whenHeroReady(characterId, () => this.launch(makeExpeditionRun(this.profile, characterId, runSeed(), biomeId)));
+  startExpedition(characterId: string, biomeId: string, seed?: number): Promise<void> {
+    return this.whenHeroReady(characterId, () => this.launch(makeExpeditionRun(this.profile, characterId, seed ?? runSeed(), biomeId), null, seed !== undefined));
   }
 
   /**
@@ -559,13 +560,14 @@ class App implements UiContext {
 
   /** Pays the open journey into the profile and closes it. */
   private settleOpen(message: 'toast.openRunPaid' | 'toast.openRunWon'): void {
+    const unpaid = this.profile.openRun?.now.retraced;
     const settled = settleOpenRun(this.profile);
     if (!settled) return;
     if (!DEBUG) for (const a of settled.outcome.newAchievements) this.platform.unlockAchievement(a.id);
     this.saveProfile();
     const { outcome, expedition } = settled;
     const n = outcome.echoes + outcome.achievementEchoes + (expedition ? expedition.echoes + expedition.tierEchoes : 0);
-    this.hud.toast(t(message, { n: formatNumber(n) }), 'gold');
+    if (!unpaid) this.hud.toast(t(message, { n: formatNumber(n) }), 'gold');
     if (this.stack.top instanceof MainMenu) this.stack.replace(new MainMenu(this));
   }
 
@@ -592,8 +594,8 @@ class App implements UiContext {
     playtest?.runEnd(s.tracker!.facts(false), 'closed');
   }
 
-  private beginRun(characterId: string): void {
-    this.launch(makeTraversalRun(this.profile, characterId, runSeed(), debugRunPlan()));
+  private beginRun(characterId: string, seed?: number): void {
+    this.launch(makeTraversalRun(this.profile, characterId, seed ?? runSeed(), debugRunPlan()), null, seed !== undefined);
   }
 
   /** The hero to come back with, remembered in the save. */
@@ -604,7 +606,9 @@ class App implements UiContext {
     this.saveProfile();
   }
 
-  private launch(run: RunState, resumed: SavedNotes | null = null): void {
+  /** `retraced`: the player typed this run's seed, so it pays nothing (meta/seeds.ts). */
+  private launch(run: RunState, resumed: SavedNotes | null = null, retraced = run.retraced): void {
+    run.retraced = retraced;
     // Another journey still open (a debug start skips the menu's question) is paid, never overwritten.
     if (!resumed && this.profile.openRun) this.settleOpen('toast.openRunPaid');
     // Debug `&rift=1` forces the Void rift open for checks.
@@ -978,7 +982,7 @@ class App implements UiContext {
       const chapter = chapterOf(target);
       if (chapter && seamOpen(this.profile, target) && opensBook(this.profile, target)) { this.openChronicle(chapter, hero); return; }
       const reread = chapter && seamOpen(this.profile, target) ? () => { this.closeModal(screen); this.openChronicle(chapter, hero); } : undefined;
-      screen = new SeamScreen(this, target, hero, () => this.enterSeam(target, hero), leave, reread);
+      screen = new SeamScreen(this, target, hero, () => this.enterSeam(target, hero), leave, reread, () => this.openSeeds(target, hero));
     }
     else screen = new VendorScreen(this, def.kind, hero, leave, 'upgrades', this.visits[def.kind]++);
     this.openModal(screen);
@@ -1091,6 +1095,16 @@ class App implements UiContext {
     void this.startExpedition(hero, target);
   }
 
+  /** A cleared seam's "Use a seed". */
+  private openSeeds(target: string, hero: string): void {
+    const screen: SeedScreen = new SeedScreen(this.profile, target, (seed) => {
+      this.audio.ui('confirm');
+      void (target === TRAVERSAL.id ? this.startRun(hero, seed) : this.startExpedition(hero, target, seed));
+    }, () => { this.runStartToken++; this.endWait(); this.stack.remove(screen); }, () => this.audio.ui('error'));
+    this.audio.ui('open');
+    this.stack.push(screen);
+  }
+
   private openModal(screen: Screen): void {
     this.input.gameplayEnabled = false;
     this.audio.ui('open');
@@ -1177,7 +1191,10 @@ class App implements UiContext {
       () => void this.startHearth(character).then(() => {
         for (const id of opened) this.hud.toast(t('toast.seamOpened', { name: seamTargetName(id) }), 'gold');
       }),
-      () => void (biome ? this.startExpedition(character, biome) : this.startRun(character)),
+      () => {
+        const seed = s.world.run.retraced ? s.world.run.seed : undefined;
+        void (biome ? this.startExpedition(character, biome, seed) : this.startRun(character, seed));
+      },
       s.world.gameOver ? s.world.wound : undefined));
   }
 

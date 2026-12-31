@@ -51,7 +51,7 @@ export class MainMenu implements Screen {
       open ? h('p', { id: 'menu-open-run', class: 'menu-open-run', text: t('menu.continueInfo', { hero: CHARACTER_BY_ID.get(open.start.character)?.name ?? '', place: contentName(place!.id, place!.name), n: floor + 1, total: open.start.plan.length }) }) : null,
       item(p.runs === 0 && !open ? 'menu.new' : 'menu.play', () => {
         if (!open) ctx.enterHearth();
-        else confirmDialog(ctx.stack, t('menu.giveUp', { n: formatNumber(openRunEchoes(open)) }), t('menu.giveUpYes'), t('common.back'), () => ctx.giveUpOpenRun());
+        else confirmDialog(ctx.stack, open.now.retraced ? t('menu.giveUpSeed') : t('menu.giveUp', { n: formatNumber(openRunEchoes(open)) }), t('menu.giveUpYes'), t('common.back'), () => ctx.giveUpOpenRun());
       }, { 'data-autofocus': open ? undefined : true, id: 'btn-new-run' }),
       item('menu.sanctum', () => ctx.openSanctum('constellation')),
       item('menu.collection', () => ctx.openSanctum('collection')),
@@ -293,7 +293,7 @@ export class PauseScreen implements Screen {
           saveAndLeave ? h('p', { class: 'small muted pause-hint', text: t('pause.saveLeaveHint') }) : null,
           hub
             ? navButton(t('pause.leaveHearth'), leave, 'btn')
-            : navButton(t('pause.abandon'), () => confirmDialog(ctx.stack, t('pause.abandonConfirm'), t('pause.abandon'), t('common.back'), leave), 'btn danger'),
+            : navButton(t('pause.abandon'), () => confirmDialog(ctx.stack, t(run.retraced ? 'pause.abandonSeed' : 'pause.abandonConfirm'), t('pause.abandon'), t('common.back'), leave), 'btn danger'),
           hub ? null : keys,
         ),
         h('div', { class: 'pause-facts' }, hub ? keys : pauseRelics(run)),
@@ -549,7 +549,7 @@ export class ResultScreen implements Screen {
       h('div', { class: 'panel result-panel' },
         h('div', { class: 'result-head' },
           h('h1', { class: `result-title ${victory ? 'victory' : 'defeat'}`, text: !victory ? t('result.defeat') : t(expedition ? 'result.cleared' : 'result.victory') }),
-          h('p', { class: 'muted', text: victory ? t(expedition ? 'result.clearedSub' : 'result.victorySub', { boss: lastBossName(run) }) : t(wound ? 'result.defeatSub' : 'result.givenUp') }),
+          h('p', { class: 'muted', text: victory ? t(expedition ? 'result.clearedSub' : 'result.victorySub', { boss: lastBossName(run) }) : t(run.retraced ? 'result.seedSub' : wound ? 'result.defeatSub' : 'result.givenUp') }),
           h('p', { class: 'small muted', 'data-floor': run.floorIndex + 1, text: expedition ? t('result.expedition', { name: biomeName(run) }) : t('result.floorReached', { n: run.floorIndex + 1, total: run.plan.length, name: biomeName(run) }) }),
         ),
         h('div', { class: 'result-body' },
@@ -558,7 +558,7 @@ export class ResultScreen implements Screen {
             stat('result.time', formatTime(run.time), 0), stat('result.rooms', String(run.roomsCleared), 1), stat('result.kills', String(run.kills), 2),
             stat('result.elites', String(run.elitesKilled), 3), stat('result.damage', formatNumber(run.damageDealt), 4), stat('result.reactions', String(run.reactions), 5),
           ),
-          h('div', { class: 'echo-total' }, icon('echoes', 'icon lg'), `+${total} ${t('common.echoes')}`),
+          run.retraced ? h('p', { class: 'result-retraced', text: t('result.retraced') }) : h('div', { class: 'echo-total' }, icon('echoes', 'icon lg'), `+${total} ${t('common.echoes')}`),
           extras.length ? h('p', { class: 'small muted', text: extras.join(' · ') }) : null,
           expedition?.newBest ? h('p', { class: 'small good' }, icon('star'), ` ${t('result.newBest')}`) : null,
           home,
@@ -569,7 +569,7 @@ export class ResultScreen implements Screen {
         ),
         h('div', { class: 'row result-actions' },
           navButton(t('result.hearth'), hearth, 'btn primary big', { 'data-autofocus': true, id: 'btn-result-hearth' }),
-          navButton(t('result.again'), again, 'btn big', { id: 'btn-result-new' }),
+          navButton(t(run.retraced ? 'result.againSeed' : 'result.again'), again, 'btn big', { id: 'btn-result-new' }),
           navButton(t('result.sanctum'), () => ctx.openSanctum('constellation'), 'btn big'),
           navButton(t('result.menu'), () => ctx.goToMenu(), 'btn big ghost'),
         ),

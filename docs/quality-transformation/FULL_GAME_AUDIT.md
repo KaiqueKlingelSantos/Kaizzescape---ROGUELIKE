@@ -495,6 +495,7 @@ O que preservar: sem monetização nem sorte no progresso permanente, efeito exa
 - **Impacto no jogador:** O jogo termina onde os de referência começam.
 - **Solução recomendada:** Níveis opcionais que mudam regras, não só vida; semente visível e digitável.
 - **Critério de aceitação:** ≥ 8 níveis com recorde por herói; uma semente digitada recria o andar.
+- **Situação:** metade feita. A semente aparece no resultado e agora também se digita, cola ou aperta em botões (controle e dedo), nas Costuras já concluídas e na Travessia já vencida; ela refaz o andar inimigo por inimigo (`tests/seeds.test.ts`, `e2e/seeds.mjs`). Uma jornada assim não rende nada, para um andar conhecido não virar fonte sem fim de Ecos. Os níveis (Votos) esperam a sua decisão: `docs/balance/PROPOSTA_VOTOS.md`.
 
 ### PRG-3 · MÉDIO · Conquistas param na metade
 
