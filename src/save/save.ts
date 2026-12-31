@@ -69,6 +69,8 @@ export interface RunRecord {
   loom?: string[];
   /** The biome of an expedition (one floor). Absent for the Traversal and for every record saved before v4. */
   biome?: string;
+  /** The enemy that undid the hero. Absent when none did (a win, a hazard, a journey given up) and before O4. */
+  by?: string;
 }
 
 export interface Profile {
@@ -416,6 +418,7 @@ function sanitizeRecord(v: unknown): RunRecord | null {
   for (const k of ['time', 'kills', 'rooms', 'echoes', 'seed'] as const) if (typeof r[k] !== 'number' || !Number.isFinite(r[k])) r[k] = 0;
   r.victory = r.victory === true;
   if (r.biome !== undefined && !SEAM_BY_BIOME.has(r.biome)) delete r.biome;
+  if (r.by !== undefined && !ENEMY_BY_ID.has(r.by)) delete r.by;
   if (r.loom === undefined) return r;
   if (Array.isArray(r.loom)) r.loom = r.loom.filter((x): x is string => typeof x === 'string');
   else delete r.loom;

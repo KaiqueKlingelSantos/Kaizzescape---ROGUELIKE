@@ -75,6 +75,7 @@ export class RunTracker {
       run: this.world.run, victory, secretsFound: this.secretsFound, flawlessRooms: this.flawlessRooms,
       shrinesAccepted: this.shrinesAccepted, maxGold: this.maxGold, loomFilled: this.loomFilled,
       creaturesMet: [...this.creatures], secretBiomes: [...this.secretBiomes], bossesFelled: [...this.bosses], traces: [...this.traces],
+      ...(this.world.gameOver && this.world.wound.by ? { felledBy: this.world.wound.by } : {}),
     };
   }
 

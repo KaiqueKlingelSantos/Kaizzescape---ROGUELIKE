@@ -29,6 +29,10 @@ import { REACTIONS, type ReactionId } from '../data/elements';
 import { TRACE_SLIP } from '../data/traces';
 import { tracePrompt, traceTail, traceText } from './traceText';
 import type { LessonDef } from '../data/lessons';
+import { VOICE_TIME, type BossMoment } from '../data/voices';
+import { bossGreeting, bossLine } from '../narrative/voices';
+import type { Profile } from '../save/save';
+import { VoiceLine } from './voice';
 import type { Action } from '../input/input';
 import { reactionRecipe } from './loom';
 import { shopCard } from './offers';
@@ -176,6 +180,11 @@ export class Hud {
   /** What was just found along the way: a few lines, no pause, gone as soon as a fight begins. */
   private readonly slip = h('div', { class: 'slip', role: 'status' });
   private slipLeft = 0;
+  /** What the boss says, under the hints: a hint that has to show covers it. */
+  private readonly voice = new VoiceLine();
+  private speaker: string | null = null;
+  /** The profile the bosses know the player by; without it they are silent. */
+  knows: (() => Profile) | null = null;
   private lastPromptText = '';
   private lowHp = false;
   private time = 0;
@@ -210,7 +219,7 @@ export class Hud {
       h('div', { class: 'hud-tr' }, this.gold, this.minimap.canvas, this.relicRow),
       // Boss bar and toasts share one top-center column, so a long name or a big UI scale stacks them, never overlaps.
       this.top,
-      this.prompt, this.offer, this.lesson, this.slip,
+      this.prompt, this.offer, this.lesson, this.slip, this.voice.root,
       h('div', { class: 'hud-bottom' }, this.loomBar),
       this.hints,
     );
@@ -258,6 +267,8 @@ export class Hud {
     this.traitCode = -1;
     this.boss.classList.remove('visible');
     this.card.skip();
+    this.voice.hush();
+    this.speaker = null;
     this.prompt.classList.remove('visible');
     this.endSlip();
     this.dropNews();
@@ -311,6 +322,9 @@ export class Hud {
         // The card says it now: the "room seals" toast emitted in the same tick would sit on top of it (Phase 6 review).
         this.dropToast(t('toast.roomSealed'));
         this.card.intro(name);
+        this.speaker = e.id;
+        const profile = this.knows?.();
+        if (profile) this.voice.say(bossGreeting(e.id, profile, world.run.character.id), VOICE_TIME.afterIntro);
       }),
       ev.on('bossPhase', (e) => {
         this.showPhase(e.phase);
@@ -319,6 +333,7 @@ export class Hud {
         if (e.phase > 1) {
           const short = this.bossShort || t('room.boss');
           this.card.phase(short, t('toast.bossPhase', { name: short }), t('hud.phase', { n: phaseNumeral(e.phase) }));
+          this.bossSays(e.phase === 2 ? 'phase2' : 'phase3', VOICE_TIME.afterPhase);
         }
       }),
       ev.on('traceFound', (e) => this.showSlip(e.id, e.mark)),
@@ -327,6 +342,7 @@ export class Hud {
       ev.on('kill', (e) => {
         if (!e.boss) return;
         this.boss.classList.remove('visible');
+        if (!world.actors.some((a) => a.alive && a.def?.boss)) this.bossSays('fall');
         // Only the floor boss opens the exit; a secret boss (the Wax Twins) just falls.
         if (e.enemyId === world.biome.bossId) this.toast(t('toast.portal'), 'gold big');
         else {
@@ -338,6 +354,7 @@ export class Hud {
       ev.on('echoReturned', (e) => this.toast(t('toast.echoReturned', { n: e.amount }), 'good')),
       ev.on('thiefEscaped', (e) => { if (e.amount > 0) this.toast(t('toast.thiefEscaped', { n: e.amount }), 'warn'); }),
       ev.on('twinFlame', (e) => {
+        this.bossSays(e.relit ? 'relit' : 'snuffed');
         if (e.relit) this.toast(t('toast.twinRelit'), 'warn');
         else this.toast(t('toast.twinSnuffed', { s: BOSS_RULES.waxTwins.snuffWindow }), 'warn big');
       }),
@@ -415,6 +432,7 @@ export class Hud {
     if (boss?.def) {
       const title = bossTitleOf(boss.def);
       this.showBossBar(title.id, title.name);
+      this.speaker = title.id;
     }
     this.showPhase(boss?.phase ?? 1);
   }
@@ -599,6 +617,11 @@ export class Hud {
       h('span', { class: 'slip-kept' }, icon('book'), t('trace.kept')));
     this.slip.classList.add('visible');
     this.slipLeft = TRACE_SLIP.least + this.slip.textContent!.length / TRACE_SLIP.lettersPerSecond;
+  }
+
+  private bossSays(moment: BossMoment, wait = 0): void {
+    const profile = this.knows?.();
+    if (profile) this.voice.say(bossLine(this.speaker, moment, profile.runs), wait);
   }
 
   private endSlip(): void {
@@ -800,6 +823,7 @@ export class Hud {
 
     this.minimap.update(dt, world, cam, this.time);
     if (this.slipLeft > 0 && (this.slipLeft -= dt) <= 0) this.endSlip();
+    this.voice.update(dt);
   }
 
   /** Toast lifetimes: they run on every screen, with or without a world. */

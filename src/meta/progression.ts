@@ -100,6 +100,8 @@ export interface RunFacts {
   traces?: readonly string[];
   /** Every boss killed, the secret ones included (`run.bossesDefeated` holds floor bosses only). */
   bossesFelled?: readonly string[];
+  /** The enemy that undid the hero, if one did. */
+  felledBy?: string;
 }
 
 export interface AchievementDef {
@@ -192,6 +194,7 @@ export function applyRun(profile: Profile, facts: RunFacts): RunOutcome {
     character: run.character.id, victory: facts.victory, time: run.time, kills: run.kills, rooms: run.roomsCleared,
     echoes: echoes + achievementEchoes, seed: run.seed, floor: run.floorIndex + 1, loom: run.loom.filter((x): x is string => !!x),
     ...(run.expeditionBiome === null ? {} : { biome: run.expeditionBiome }),
+    ...(facts.felledBy ? { by: facts.felledBy } : {}),
   };
   profile.history = [...profile.history, record].slice(-20);
   return { echoes, achievementEchoes, newAchievements, newCharacters };

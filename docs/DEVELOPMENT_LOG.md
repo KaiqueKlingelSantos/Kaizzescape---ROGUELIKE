@@ -2,6 +2,13 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Bosses and keepers speak (request O, stage O4)
+
+- The eight bosses have 92 written lines and Garrow Vane and Sel Marrow 56, in English and Portuguese, with conditions (`src/data/voices.ts`, `src/narrative/voices.ts`, spec `docs/quality-audit/VOZES.md`). A boss greets a stranger, a loser, a winner or an old acquaintance; speaks at each phase, as it falls, and on the defeat screen when it was the one. The Twins also speak when one goes out and when she is lit again. The keepers react to who ended the last journey, to a win, an escape, three defeats, the hero, the purse and a purchase.
+- Nothing waits for a line: it shows under the fight where the hints do, after the boss card, and leaves by itself. A hint in the same place wins.
+- The record of a journey gained the optional `by` (the enemy that ended it). Older saves load as they were.
+- Verified by: `tests/voices.test.ts`; `e2e/voices.mjs`, all eight fights and one real death, looked at; `uimatrix` of both keepers at 100 % and 150 %. Not verified: nobody has reviewed the texts, and there is no voice acting (cast and money: the owner's decision).
+
 ## 2026-12-31 — Screens that answer the player (request O, stage O3)
 
 - **Defeat teaches (UX-6).** The simulation keeps the last wound (`World.wound`: who, which attack, which element, or a hazard, an object or a lingering burn). The results panel names it and says what would have helped (`src/data/attackText.ts`, one answer per kind of attack, EN and PT). It also shows the Loom, the relics and the seed. A journey given up blames nobody. No number of the fight changed.

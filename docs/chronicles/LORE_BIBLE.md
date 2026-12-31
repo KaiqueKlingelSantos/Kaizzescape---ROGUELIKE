@@ -120,6 +120,14 @@ Twenty-five small finds, five in each world with rooms (`src/data/traces.ts`; wo
 
 **Echoes** follow §1: each is the memory of one attempt to leave. The answer only changes how that memory ends. Nobody living is freed, lost or paid.
 
+### 5.8 What they say [new, small]
+
+The words are in `src/data/voices.ts`, the rules in `docs/quality-audit/VOZES.md`. They use the facts above. New, and small, are only:
+
+- **Garrow Vane** went nowhere near the layers; he knows them by what comes back on the gear. He hammers around Kaizz's blue thread, because it holds the roof up.
+- **Sel Marrow** keeps the jars by who left them. She has a lullaby she has not opened, a silent supper of sixty, a night sky with one star too many, and a jar with the Sovereign's voice at the back. She sold the Archivist a book once and was promised a coat for Thursday.
+- **Hemora** writes to the mothers of the fallen. **Thornveil** looked at Orin's lamp every night. **Your Echo** says that somebody had to stay.
+
 ## 6. The heroes
 
 | Hero | Wants | Will not say | Tied to |

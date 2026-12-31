@@ -200,6 +200,8 @@ class App implements UiContext {
   private readonly clothes = new WornLoader({ baseUrl: import.meta.env.BASE_URL, fetchBytes: browserFetchBytes, paint: paintWorn, forget: forgetWorn, warn: DEBUG ? (m) => console.warn(m) : () => {} });
   /** Only the latest run start goes ahead (a second click while a hero file loads replaces the first). */
   private runStartToken = 0;
+  /** Visits to each keeper since the last journey: each one says the next thing (narrative/voices.ts). */
+  private visits = { forge: 0, peddler: 0 };
   /** The picture between a chronicle's last page and the floor it opens on, while it covers the window. */
   private passage: Passage | null = null;
   /** The canvas was cleared by a resize: draw the next frame even behind a book. */
@@ -264,6 +266,7 @@ class App implements UiContext {
     uiRoot.append(dmgLayer);
     this.numbers = new DamageNumbers(dmgLayer);
     this.hud = new Hud(this.input);
+    this.hud.knows = () => this.profile;
     uiRoot.append(this.hud.root, this.hud.toastLayer);
     if (this.playtestBadge) uiRoot.append(this.playtestBadge.root);
     this.input.onUiNav = (n) => {
@@ -431,6 +434,7 @@ class App implements UiContext {
       this.openPause();
     }
     const hud = new Hud(this.input);
+    hud.knows = () => this.profile;
     this.hud.root.replaceWith(hud.root);
     this.hud.toastLayer.replaceWith(hud.toastLayer);
     this.hud = hud;
@@ -877,7 +881,7 @@ class App implements UiContext {
   }
 
   private openArsenal(): void {
-    const screen: VendorScreen = new VendorScreen(this, 'forge', this.session!.world.run.character.id, () => this.closeModal(screen), 'arsenal');
+    const screen: VendorScreen = new VendorScreen(this, 'forge', this.session!.world.run.character.id, () => this.closeModal(screen), 'arsenal', this.visits.forge++);
     this.audio.ui('open');
     this.openModal(screen);
   }
@@ -905,7 +909,7 @@ class App implements UiContext {
       const reread = chapter && seamOpen(this.profile, target) ? () => { this.closeModal(screen); this.openChronicle(chapter, hero); } : undefined;
       screen = new SeamScreen(this, target, hero, () => this.enterSeam(target, hero), leave, reread);
     }
-    else screen = new VendorScreen(this, def.kind, hero, leave);
+    else screen = new VendorScreen(this, def.kind, hero, leave, 'upgrades', this.visits[def.kind]++);
     this.openModal(screen);
   }
 
@@ -1076,6 +1080,7 @@ class App implements UiContext {
     const s = this.session;
     if (!s || s.demo || s.ended) return;
     s.ended = true;
+    this.visits = { forge: 0, peddler: 0 };
     s.tracker?.update();
     const facts = s.tracker!.facts(victory);
     playtest?.runEnd(facts, how);

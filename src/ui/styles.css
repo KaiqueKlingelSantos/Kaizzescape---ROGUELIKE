@@ -105,7 +105,7 @@ p { margin: 0; }
 .screen.covered.under-full { visibility: hidden; }
 .dim { background: rgba(7, 8, 15, 0.78); }
 /* A paused screen is not read through the HUD: its widgets step back (toasts stay). */
-#ui:has(> .dim.shown) #hud > :is(.hud-tl, .hud-tr, .hud-bottom, .hints, .prompt, .offer, .lesson, .slip) { opacity: 0; }
+#ui:has(> .dim.shown) #hud > :is(.hud-tl, .hud-tr, .hud-bottom, .hints, .prompt, .offer, .lesson, .slip, .voice) { opacity: 0; }
 
 /* ---------- panels: cloth stretched on a thread. The gap between cloth and thread is open, the lacing holds both. ---------- */
 .panel {
@@ -942,6 +942,12 @@ p { margin: 0; }
 .slip p { margin: 0; font-size: var(--fs-body); text-wrap: pretty; }
 .slip .slip-own { margin-top: var(--sp-2); font-style: italic; color: var(--accent); }
 .slip-kept { display: inline-flex; align-items: center; gap: var(--sp-1); margin-top: var(--sp-2); font-size: var(--fs-small); color: var(--muted); }
+/* What a boss says: no box, so that the floor stays visible under it. A hint in the same place wins. */
+.voice { position: absolute; left: 50%; bottom: 8.4rem; transform: translate(-50%, 0.4rem); max-width: min(44rem, 88vw); padding: var(--sp-2) var(--sp-7); background: radial-gradient(closest-side, rgba(10, 9, 16, 0.82) 30%, transparent); font-size: var(--fs-lead); font-weight: 600; line-height: 1.4; text-align: center; text-wrap: balance; color: var(--bone); text-shadow: 0 1px 3px #000; opacity: 0; pointer-events: none; transition: opacity var(--slow), transform var(--slow) var(--ease); }
+.voice.visible { opacity: 1; transform: translate(-50%, 0); }
+.lesson.visible ~ .voice { opacity: 0; }
+.keeper-says { margin: var(--sp-2) 0 0; font-size: var(--fs-lead); line-height: 1.35; color: var(--bone); text-wrap: pretty; }
+.defeat-said { margin: 0; color: var(--bone); }
 /* A phone on its side: lower and wider, so that the hero is never under it. */
 @media (max-height: 520px) { .slip { bottom: 4.7rem; width: min(42rem, 80vw); padding: var(--sp-2) var(--sp-4); line-height: 1.3; } .slip p { font-size: var(--fs-small); } .slip h3 { margin: 0; font-size: var(--fs-body); } .slip .slip-own, .slip-kept { margin-top: 2px; } }
 

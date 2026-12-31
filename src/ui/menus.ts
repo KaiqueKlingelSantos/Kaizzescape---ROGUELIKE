@@ -1,3 +1,6 @@
+import { bossLine } from '../narrative/voices';
+import { voiceIdOf, type Line } from '../data/voices';
+import { spoken } from './voice';
 import { CAMERA_DISTANCES, type CameraDistance } from '../data/artDirection';
 import type { ShrineForm } from '../data/shrines';
 import { gearName } from './gearText';
@@ -546,7 +549,7 @@ export class ResultScreen implements Screen {
           h('p', { class: 'small muted', 'data-floor': run.floorIndex + 1, text: expedition ? t('result.expedition', { name: biomeName(run) }) : t('result.floorReached', { n: run.floorIndex + 1, total: run.plan.length, name: biomeName(run) }) }),
         ),
         h('div', { class: 'result-body' },
-          victory || !wound ? null : defeatCard(wound),
+          victory || !wound ? null : defeatCard(wound, bossLine(voiceIdOf(wound.by), 'win', ctx.profile.runs)),
           h('div', { class: 'result-stats' },
             stat('result.time', formatTime(run.time), 0), stat('result.rooms', String(run.roomsCleared), 1), stat('result.kills', String(run.kills), 2),
             stat('result.elites', String(run.elitesKilled), 3), stat('result.damage', formatNumber(run.damageDealt), 4), stat('result.reactions', String(run.reactions), 5),
@@ -576,12 +579,13 @@ export class ResultScreen implements Screen {
 }
 
 /** What undid the hero, with what, and what to do about it next time. */
-function defeatCard(wound: Wound): HTMLElement {
+function defeatCard(wound: Wound, said: Line | null): HTMLElement {
   const c = defeatCause(wound);
   return h('div', { class: 'defeat-card', 'data-cause': wound.cause ?? 'unknown', 'data-by': wound.by ?? undefined, 'data-attack': wound.attack ?? undefined },
     h('div', { class: 'section-title', text: t('defeat.cause') }),
     ...(c ? [
       h('p', { class: 'defeat-who' }, h('b', { text: c.who }), c.how ? h('span', { text: c.how }) : null),
+      said ? h('p', { class: 'defeat-said', text: spoken(said) }) : null,
       h('p', { class: 'defeat-answer', text: c.answer }),
     ] : [h('p', { class: 'defeat-answer', text: t('defeat.unknown') })]),
   );

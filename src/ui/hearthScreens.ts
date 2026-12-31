@@ -10,7 +10,9 @@ import type { UiNav } from '../input/input';
 import { clear, focusFirst, h, navButton, type Screen } from './dom';
 import { seamTargetName, upgradeLabel, upgradeValueText } from './hearthText';
 import { contentDescription, contentName, formatNumber, formatTime, t, type StringKey } from './i18n';
+import { keeperLines, keeperThanks } from '../narrative/voices';
 import { keyArt } from './art';
+import { spoken } from './voice';
 import { icon } from './icons';
 import { sigilChip } from './widgets';
 import { ArsenalPanel } from './arsenalScreen';
@@ -35,24 +37,28 @@ export class VendorScreen implements Screen {
   readonly root: HTMLElement;
   private readonly list = h('div', { class: 'vendor-list' });
   private readonly balance = h('div');
+  private readonly says = h('p', { class: 'keeper-says', 'aria-live': 'polite' });
+  private sold = 0;
   private readonly tabs = h('div', { class: 'tabs', role: 'tablist' });
   private readonly panel: HTMLElement;
   private arsenal: ArsenalPanel | null = null;
 
-  constructor(private readonly ctx: UiContext, private readonly vendor: HearthVendor, private readonly heroId: string, private readonly leave: () => void, private tab: 'upgrades' | 'arsenal' = 'upgrades') {
+  constructor(private readonly ctx: UiContext, private readonly vendor: HearthVendor, private readonly heroId: string, private readonly leave: () => void, private tab: 'upgrades' | 'arsenal' = 'upgrades', visit = 0) {
     const forge = vendor === 'forge';
     const title = t(forge ? 'hearth.forgeTitle' : 'hearth.peddlerTitle');
     this.root = h('div', { class: 'center dim' },
       this.panel = h('div', { class: 'panel hearth-panel', role: 'dialog', 'aria-label': title },
         h('div', { class: 'row hearth-head' },
           h('img', { class: 'keeper-face', src: `./portraits/${forge ? 'garrow' : 'sel'}.png`, alt: '' }),
-          h('div', null, h('h2', { class: 'title-l', text: title }), h('p', { class: 'small muted', text: t(forge ? 'hearth.forgeLine' : 'hearth.peddlerLine') })),
+          h('div', null, h('h2', { class: 'title-l', text: title }), h('p', { class: 'small muted', text: t(forge ? 'hearth.forgeLine' : 'hearth.peddlerLine') }), this.says),
           h('div', { class: 'spacer' }), forge ? this.tabs : null, this.balance,
         ),
         this.list,
         h('div', { class: 'row end' }, navButton(t('common.close'), leave, 'btn ghost')),
       ),
     );
+    const lines = keeperLines(vendor, ctx.profile, heroId);
+    this.says.textContent = spoken(lines[visit % lines.length]);
     this.render();
   }
 
@@ -133,6 +139,7 @@ export class VendorScreen implements Screen {
     }
     this.ctx.sound('confirm');
     this.ctx.saveProfile();
+    this.says.textContent = spoken(keeperThanks(this.vendor, this.sold++));
     this.render(up.id);
   }
 }
