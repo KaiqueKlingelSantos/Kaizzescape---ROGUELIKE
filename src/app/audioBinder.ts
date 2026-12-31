@@ -62,14 +62,20 @@ export class AudioBinder {
     const ground = GROUND_ANSWERS[world.biome.id];
     this.subs.push(
       ev.on('cast', (e) => a.cast(e.kinds, e.elements)),
-      ev.on('hit', (e) => { if (!e.dot) a.hit(e.crit, e.element, e.toPlayer); else if (e.toPlayer) a.moment('sting'); }),
+      ev.on('hit', (e) => {
+        if (!e.dot) a.hit(e.crit, e.element, e.toPlayer); else if (e.toPlayer) a.moment('sting');
+        const hurt = e.dot || e.toPlayer ? null : world.actorById(e.targetId);
+        if (hurt?.def) a.creatureHurt(hurt.def.id);
+      }),
       ev.on('explosion', (e) => {
         if (!e.by) a.explosion(e.radius, e.element);
         else if (e.radius >= THREAT_BURST_FROM) a.threat('burst', matterOf(e.by), e.radius);
       }),
       ev.on('enemyAttack', (e) => {
-        const boss = world.actorById(e.actorId);
-        if (boss?.ai && boss.def?.archetype === 'boss') a.bossWarns(boss.def.id, e.kind as AttackKind, boss.ai.timer);
+        const who = world.actorById(e.actorId);
+        if (!who?.ai || !who.def) return;
+        if (who.def.archetype === 'boss') a.bossWarns(who.def.id, e.kind as AttackKind, who.ai.timer);
+        else a.creatureWarns(who.def.id, e.kind as AttackKind, who.ai.timer);
       }),
       ev.on('lineStrike', (e) => a.threat('burst', matterOf(e.by), e.width * 1.5)),
       ev.on('lantern', (e) => a.bossCounts('enemy.warden', e.left)),

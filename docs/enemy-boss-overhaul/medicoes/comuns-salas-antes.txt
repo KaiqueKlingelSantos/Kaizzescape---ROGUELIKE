@@ -1,0 +1,21 @@
+
+ RUN  v5.1.2 /home/user/kaizzescape
+
+
+=== Encounters ===
+forgotten_forest   foes per wave 2.37  alone 15 %  two 46 %  most 6  kinds 1.93  per fight: cost 11.6, health 152
+                   robot, tier 1: 60 fights, 6.6 s each, loses 1.6 % of its health a fight (1.1 % to the ground), 0 % cost a whole life; 149 gold by the boss; at most 5 foes at once
+abyssal_catacombs  foes per wave 5.07  alone  0 %  two  0 %  most 6  kinds 2.78  per fight: cost 21.1, health 272
+                   robot, tier 2: 60 fights, 12.1 s each, loses 13.3 % of its health a fight (11.2 % to the ground), 0 % cost a whole life; 208 gold by the boss; at most 8 foes at once
+crimson_citadel    foes per wave 3.54  alone  0 %  two  0 %  most 6  kinds 1.88  per fight: cost 22.6, health 308
+                   robot, tier 3: 60 fights, 12.2 s each, loses 4.4 % of its health a fight (2.0 % to the ground), 0 % cost a whole life; 286 gold by the boss; at most 6 foes at once
+arcane_ruins       foes per wave 5.16  alone  0 %  two  0 %  most 6  kinds 2.49  per fight: cost 21.8, health 229
+                   robot, tier 4: 60 fights, 13.3 s each, loses 7.9 % of its health a fight (4.2 % to the ground), 0 % cost a whole life; 322 gold by the boss; at most 11 foes at once
+void_dimension     foes per wave 3.52  alone  0 %  two  0 %  most 6  kinds 1.63  per fight: cost 23.1, health 295
+                   robot, tier 5: 60 fights, 13.7 s each, loses 5.3 % of its health a fight (2.5 % to the ground), 0 % cost a whole life; 410 gold by the boss; at most 6 foes at once
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  11:57:44
+   Duration  28.00s (tests 98%, transform 1%, import 1%)
+

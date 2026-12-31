@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type BossPresence } from '../data/bossPresence';
+import type { BossPoses, BossPresence } from '../data/bossPresence';
 import type { CreatureFall } from '../data/creatureFall';
 import type { CreatureGait } from '../data/creatureGait';
 import { BossPoser, type ActInput } from './bossPoser';
@@ -88,7 +88,7 @@ export class CreatureMotion {
   readonly bones: THREE.Bone[];
   readonly spine: THREE.Bone[];
   readonly hem: THREE.Bone | null;
-  /** A boss's whole body in its blows. */
+  /** The whole body in its blows. */
   readonly poser: BossPoser | null;
   /** The angle of the wheel at its back. */
   wheel = 0;
@@ -115,12 +115,13 @@ export class CreatureMotion {
   /** The feet let go of the floor (0–1). */
   private limp = 0;
 
-  constructor(readonly gait: CreatureGait, private readonly rig: ModelRig, private readonly full: number, private readonly seed: number, readonly down: CreatureFall | null = null) {
+  constructor(readonly gait: CreatureGait, private readonly rig: ModelRig, private readonly full: number, private readonly seed: number, readonly down: CreatureFall | null = null, poses: BossPoses | null | undefined = null) {
     this.phase = dice(1, seed);
     this.time = dice(2, seed) * 60;
     this.beat = dice(3, seed);
     this.walker = gait.legs ? new Walker(gait.legs) : null;
-    this.poser = 'acts' in gait ? new BossPoser(gait as BossPresence) : null;
+    const acts = 'acts' in gait ? (gait as BossPresence) : poses;
+    this.poser = acts ? new BossPoser(acts) : null;
     const b = gait.legs || gait.spine || gait.hem ? legSkin(rig, gait) : null;
     this.bones = b?.feet ?? [];
     this.spine = b?.spine ?? [];

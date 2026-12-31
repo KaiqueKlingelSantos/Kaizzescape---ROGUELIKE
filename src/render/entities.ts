@@ -1,5 +1,6 @@
 import { passageDepth } from './bosses/unravelerStage';
 import * as THREE from 'three';
+import { CREATURE_POSES } from '../data/creaturePoses';
 import { CREATURE_FALLS } from '../data/creatureFall';
 import { poseDrift } from './creatures/drift';
 import { StatusPips } from './statusPips';
@@ -37,7 +38,7 @@ import { buildHero } from './heroes';
 import { buildActorModel } from './actorModels';
 import type { ParticleSystem } from './particles';
 import { FLINCH } from '../data/blastVfx';
-import { attackSquash, breath, castPose, flashLeft, flinchCurve, flinchStrength, impactSquash, leanAngle, leanAxes, volumeScale, type LeanAxes, type SquashScale } from './procAnim';
+import { attackSquash, breath, castPose, chargedGlow, flashLeft, flinchCurve, flinchStrength, impactSquash, leanAngle, leanAxes, volumeScale, type LeanAxes, type SquashScale } from './procAnim';
 import { ECHO_POSES, gaitOf, type BossPresence } from '../data/bossPresence';
 import { BossPoser, deathFade, type ActInput } from './bossPoser';
 import { CreatureMotion, type MotionInput } from './creatureMotion';
@@ -364,7 +365,7 @@ export class EntityView {
       clothes: null, swing: null,
       animator: authored ? new HeroAnimator(authored, a.id, { gait: GAITS[this.heroTemplate!.entry.hero], hover: HOVERS[this.heroTemplate!.entry.hero] }) : null,
       poser: authored && echo ? new BossPoser(ECHO_POSES) : null, lastAct: '',
-      motion: gait ? new CreatureMotion(gait, rig, a.def!.speed, a.id, CREATURE_FALLS[a.def!.shape]) : null };
+      motion: gait ? new CreatureMotion(gait, rig, a.def!.speed, a.id, CREATURE_FALLS[a.def!.shape], CREATURE_POSES[a.def!.shape]) : null };
     if (v.animator && authored) {
       v.animator.weapon = HeroWeapon.of(authored.root, authored.body);
       if (v.animator.weapon) this.group.add(v.animator.weapon.group);
@@ -711,7 +712,7 @@ export class EntityView {
     const targetYaw = Math.PI / 2 - (landing ? swing.angle : a.facing);
     let dy = targetYaw - rig.root.rotation.y;
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    const walk = v.motion, boss = walk?.poser ? (walk.gait as BossPresence) : null;
+    const walk = v.motion, boss = walk && 'acts' in walk.gait ? (walk.gait as BossPresence) : null;
     rig.root.rotation.y += dy * approach(boss && a.ai?.state === 'windup' ? boss.turn * boss.aim : walk ? walk.gait.turn : landing ? FACING_RATE * 2.5 : FACING_RATE, dt);
     const facing = landing ? targetYaw : rig.root.rotation.y;
     if (weapon) {
@@ -723,7 +724,7 @@ export class EntityView {
       const m = tmpMotion;
       m.x = a.x; m.z = a.y; m.vx = v.velX; m.vz = v.velY; m.yaw = rig.root.rotation.y; m.scale = rig.root.scale.x; m.frozen = frozen;
       m.leap = a.ai?.state === 'active' && (a.ai.attack?.kind === 'lunge' || a.ai.attack?.kind === 'dive');
-      m.act = boss ? actOf(a) : undefined;
+      m.act = walk.poser ? actOf(a) : undefined;
       walk.update(dt, m);
     } else if (boss) walk!.fall(dt, actOf(a));
     else walk?.die(v.deathTime - v.dying + dt, v.lurchX, v.lurchY, rig.root.rotation.y);
@@ -804,8 +805,8 @@ export class EntityView {
       rig.parts.wingL.rotation.z = flap;
       rig.parts.wingR.rotation.z = -flap;
     }
-    if (rig.parts.armL && boss) {
-      const at = walk!.poser!.at, swing = walk!.swing * (boss.arms ?? 0);
+    if (rig.parts.armL && walk?.poser) {
+      const at = walk.poser.at, swing = walk.swing * (walk.gait.arms ?? 0);
       rig.parts.armL.rotation.set(at[4] + swing, at[5], at[6]);
       rig.parts.armR.rotation.set(at[7] - swing, at[8], at[9]);
     } else if (rig.parts.armL && ai) {
@@ -908,7 +909,7 @@ export class EntityView {
       } else {
         m.emissive.copy(baseE);
         // A snuffed Wax Twin keeps only a faint ember of its glow.
-        m.emissiveIntensity = baseI * (1 + anticipation * 1.5) * (ai?.state === 'dormant' ? 0.15 : 1);
+        m.emissiveIntensity = chargedGlow(baseI, anticipation) * (ai?.state === 'dormant' ? 0.15 : 1);
       }
     }
     // Thornveil (C8): the cage's rib halves swing open while its core is exposed (its casts, a stagger).

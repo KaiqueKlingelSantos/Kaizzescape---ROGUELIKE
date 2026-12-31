@@ -130,3 +130,13 @@ export function hammerCycle(time: number): number {
   }
   return 0;
 }
+
+/**
+ * A body's own light as it draws a blow: up to two and a half times its rest, but a part that already shines (a lantern, a
+ * halo) only a little more, or it whitens the whole body just as its pose has to be read (CV-11).
+ */
+export const CHARGED_GLOW = { gain: 1.5, ceiling: 2.4 } as const;
+export function chargedGlow(rest: number, anticipation: number): number {
+  const full = rest * (1 + CHARGED_GLOW.gain);
+  return rest + (Math.max(rest * 1.15, Math.min(full, CHARGED_GLOW.ceiling)) - rest) * anticipation;
+}

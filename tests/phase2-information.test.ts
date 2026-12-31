@@ -1,4 +1,5 @@
-import { ringInner } from '../src/render/telegraphs';
+import { ringGlow, ringInner } from '../src/render/telegraphs';
+import { CHARGED_GLOW, chargedGlow } from '../src/render/procAnim';
 import { describe, expect, it } from 'vitest';
 import { BIOMES } from '../src/data/biomes';
 import { FEEDBACK } from '../src/data/artDirection';
@@ -128,5 +129,22 @@ describe('KZS-091: a warning never whites out the room', () => {
     expect(ringInner(1.2, false)).toBeCloseTo(0.78, 5);
     for (const r of [2, 3, 5, 8]) expect(r * (1 - ringInner(r, false))).toBeLessThanOrEqual(0.3501);
     expect(ringInner(5, true)).toBeCloseTo(0.95, 5);
+  });
+});
+
+describe('the light of a warning leaves the body readable (CV-11)', () => {
+  it('dims only the ring around a caster\'s feet, never one that marks ground', () => {
+    expect(ringGlow({ kind: 'ring', radius: 1.2, actorId: 7 })).toBeLessThan(0.6);
+    expect(ringGlow({ kind: 'ring', radius: 1.4, actorId: 0 })).toBe(1);
+    expect(ringGlow({ kind: 'ring', radius: 1.2, actorId: 7, hold: true })).toBe(1);
+    expect(ringGlow({ kind: 'ring', radius: 5, actorId: 7 })).toBe(1);
+    expect(ringGlow({ kind: 'circle', radius: 1.2, actorId: 7 })).toBe(1);
+  });
+  it('lets a dim body charge fully and a bright one hardly more', () => {
+    expect(chargedGlow(0.4, 1)).toBeCloseTo(1, 5);
+    expect(chargedGlow(2, 1)).toBeLessThanOrEqual(CHARGED_GLOW.ceiling);
+    expect(chargedGlow(3, 1)).toBeLessThan(3.6);
+    expect(chargedGlow(3, 0)).toBe(3);
+    for (const r of [0.2, 1, 2, 4]) expect(chargedGlow(r, 1)).toBeGreaterThan(r);
   });
 });

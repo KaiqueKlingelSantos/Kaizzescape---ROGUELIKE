@@ -13,6 +13,7 @@ import type { ShrineVoice } from '../data/shrines';
 import type { SimEvents } from '../sim/types';
 import type { CalmLook } from '../data/ground';
 import type { ChestVoice } from '../data/chests';
+import { CREATURE_VOICES } from './creatureVoices';
 import { BOSS_VOICES, hemoraParry, hemoraRain, morvaneToll, waxCatches } from './bossVoices';
 import { THREAT_BEAMS, THREAT_SOUNDS } from './threatSounds';
 import type { Matter } from '../data/threatVfx';
@@ -452,6 +453,17 @@ export class AudioEngine {
     if (warn && this.allow(`bossvoice:${kind}`, 2, 0.2, seconds)) warn(this.voicesOfSpells, seconds);
   }
 
+  /** A common enemy draws back: who it is, over the danger beep. */
+  creatureWarns(id: string, kind: AttackKind, seconds: number): void {
+    const warn = CREATURE_VOICES[id]?.warn[kind];
+    if (warn && this.allow(`creature:${id}`, 2, 0.12, seconds)) warn(this.voicesOfSpells, seconds);
+  }
+
+  /** A common enemy is hurt: one cry at a time, so that a storm of hits is not a zoo. */
+  creatureHurt(id: string): void {
+    if (CREATURE_VOICES[id] && this.allow('creatureHurt', 1, 0.28, 0.3)) CREATURE_VOICES[id].hurt(this.voicesOfSpells);
+  }
+
   /** Lady Hemora's steel and her rain (`seconds`: until it is asked for again). */
   hemora(what: 'parry' | 'rain', seconds = 0): void {
     if (!this.allow(`hemora:${what}`, 2, 0.1, Math.max(0.4, seconds))) return;
@@ -528,6 +540,7 @@ export class AudioEngine {
       for (let i = 0; i < 4; i++) this.tone(this.sfxBus, 55 * (i + 1), 2, { wave: 'sawtooth', gain: 0.06, filter: 600, delay: i * 0.05 });
       return;
     }
+    if (CREATURE_VOICES[id] && this.allow('creatureFall', 2, 0.08, 0.5)) CREATURE_VOICES[id].fall(this.voicesOfSpells);
     if (!this.allow('kill', 3, 0.04, 0.25)) return;
     this.tone(this.sfxBus, elite ? 330 : 520 + Math.random() * 80, elite ? 0.4 : 0.18, { wave: 'triangle', gain: elite ? 0.12 : 0.08, endFreq: elite ? 110 : 260 });
     this.hiss(this.sfxBus, 0.12, { gain: 0.07, freq: 3000, q: 2 });

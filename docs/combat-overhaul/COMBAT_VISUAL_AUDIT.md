@@ -57,7 +57,7 @@ apresentação por eventos; a parte visual não decide dano, colisão nem tempo.
 | CV-8 | Média | A lança é um tubo reto e uniforme | `antes/02`, linha 2 |
 | CV-9 | Média | As partículas são bolinhas: brasa, lasca, gota e folha têm a mesma forma | `particles.ts`, shader único |
 | CV-10 | Média | Nada escurece: não há fumaça, poeira, queimado nem gelo no chão. Tudo é luz somada | mistura aditiva em tudo |
-| CV-11 | Média | O anel de aviso do chefe brilha tanto que invade o corpo dele | `antes/02`, linha 4 |
+| CV-11 | Média | ~~O anel de aviso do chefe brilha tanto que invade o corpo dele~~ **Resolvido** com os inimigos comuns: anel dos pés a 45 % da luz, luz própria do corpo com teto, e opacidade do aviso limitada a 1 | `antes/02`, linha 4 |
 | CV-12 | Baixa | A mina e o glifo giram em velocidade constante | `updateZones` |
 
 ## 4. Problemas de animação

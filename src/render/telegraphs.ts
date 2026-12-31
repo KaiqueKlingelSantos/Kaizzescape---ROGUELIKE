@@ -27,6 +27,7 @@ uniform float uTime;
 uniform float uSoft;
 uniform float uBand;             // a ring's inner edge, share of the radius
 uniform float uRim;               // a line's rim, share of its half width
+uniform float uGlow;             // a ring around the caster's feet is dimmer: its bloom hid the body it stands under
 uniform float uInside;           // how strong the inside is drawn
 uniform float uGapCount;         // a ring broken where the wave it announces will open: evenly spaced, the first at uGap
 uniform float uGap;
@@ -81,9 +82,10 @@ void main() {
   }
   if (inside < 0.5) discard;
   float stripes = uStripes > 0.5 ? step(0.5, fract((p.x + p.y) * 4.0 - uTime * 2.0)) * 0.5 + 0.5 : 1.0;
-  float a = (edge * 0.95 + (fill * 0.42 * stripes + 0.1) * uInside * (1.0 - uLanded)) * uAlpha * (uSoft > 0.5 ? 0.55 : 1.0);
+  // Never over 1: in the HDR buffer the rest would be taken off what lies below (a blue ring under it turned magenta).
+  float a = min(1.0, edge * 0.95 + (fill * 0.42 * stripes + 0.1) * uInside * (1.0 - uLanded)) * uAlpha * (uSoft > 0.5 ? 0.55 : 1.0);
   // The fill does not add to the outline: where both met, its bloom whited out whoever stood there as the blow landed.
-  gl_FragColor = vec4(uColor * (0.6 + edge * 0.8 + fill * 0.5 * uInside * (1.0 - edge)), a);
+  gl_FragColor = vec4(uColor * uGlow * (0.6 + edge * 0.8 + fill * 0.5 * uInside * (1.0 - edge)), a);
 }`;
 
 /** Threat telegraphs: hot red (colorblind: yellow-white with stripes). */
@@ -109,6 +111,14 @@ export const ringInner = (radius: number, support: boolean): number =>
 
 /** The inside of a warning that covers much of the room, against that of any other: at full strength it washed the whole screen. */
 const WIDE_INSIDE = 0.42;
+
+/**
+ * Brightness of a ring no wider than a caster's feet (CV-11). Such a ring marks no ground, it says "this one is about to":
+ * at full strength its bloom whited out the caster, and with it the pose that tells which blow is coming.
+ */
+export const FEET_RING = { radius: 2.2, glow: 0.45 } as const;
+export const ringGlow = (s: Pick<TelegraphShape, 'kind' | 'radius' | 'actorId' | 'hold'>): number =>
+  s.kind === 'ring' && s.actorId && !s.hold && s.radius <= FEET_RING.radius ? FEET_RING.glow : 1;
 
 /** Seconds the outline lingers after the blow. */
 const LINGER = 0.1;
@@ -150,7 +160,7 @@ export class TelegraphView {
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.NormalBlending,
-      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uLanded: { value: 0 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 }, uSweep: { value: 0 }, uBand: { value: 0.78 }, uInside: { value: 1 }, uRim: { value: 0.22 }, uGapCount: { value: 0 }, uGap: { value: 0 }, uGapHalf: { value: 0 }, uSheltered: { value: 0 }, uWithin: { value: new THREE.Vector4() }, uReach: { value: new Float32Array(REACH_DIRS).fill(1) } },
+      uniforms: { uColor: { value: new THREE.Color() }, uProgress: { value: 0 }, uKind: { value: 0 }, uArc: { value: 1 }, uAlpha: { value: 1 }, uLanded: { value: 0 }, uStripes: { value: 0 }, uTime: { value: 0 }, uSoft: { value: 0 }, uSweep: { value: 0 }, uBand: { value: 0.78 }, uInside: { value: 1 }, uGlow: { value: 1 }, uRim: { value: 0.22 }, uGapCount: { value: 0 }, uGap: { value: 0 }, uGapHalf: { value: 0 }, uSheltered: { value: 0 }, uWithin: { value: new THREE.Vector4() }, uReach: { value: new Float32Array(REACH_DIRS).fill(1) } },
     });
     const mesh = new THREE.Mesh(geo, mat);
     // Telegraphs draw after every player effect (particles 10, transients 0): a spell never covers a threat (§8).
@@ -185,6 +195,7 @@ export class TelegraphView {
     if (shape.within) (u.uWithin.value as THREE.Vector4).set(shape.within[0] - shape.x, shape.within[1] - shape.y, shape.within[2] - shape.x, shape.within[3] - shape.y).divideScalar(FAR);
     u.uSheltered.value = shape.sheltered ? 1 : 0;
     u.uSweep.value = shape.sweep ?? 0;
+    u.uGlow.value = ringGlow(shape);
     u.uInside.value = shape.wide ? WIDE_INSIDE : 1;
     // A very wide strip keeps a rim in meters, or its light would wash out whoever stands by it.
     u.uRim.value = Math.min(0.22, 0.44 / Math.max(0.01, shape.width));
