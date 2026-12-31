@@ -66,7 +66,7 @@ apresentação por eventos; a parte visual não decide dano, colisão nem tempo.
 |---|---|---|
 | CA-1 | Alta | **O inimigo não reage na direção do golpe.** Ele achata na vertical e pisca branco, venha de onde vier; leve e pesado reagem igual |
 | CA-2 | Alta | **O cambaleio é invisível.** A regra existe (interrompe o ataque por 0,55 s; chefes, 1,6 s), mas não tem pose, efeito nem som |
-| CA-3 | Média | **Não há preparação visível.** A magia sai no mesmo instante do botão, e isso deve continuar; mas a recarga entre um lançamento e outro também não mostra nada |
+| CA-3 | Média | **Não há preparação visível.** A magia sai no mesmo instante do botão, e isso deve continuar; mas a recarga entre um lançamento e outro também não mostra nada. **Tratado:** com o botão apertado, a próxima magia se junta na mão durante a recarga do Tear, na matéria do elemento, e o nó cresce até ela sair (`src/render/gathering.ts`, `tests/gathering.test.ts`). O tempo não mudou. Sem apertar, a recarga aparece só no fio sob os espaços do Tear |
 | CA-4 | Média | O clarão branco no corpo inteiro apaga o desenho do inimigo a cada golpe |
 | CA-5 | Média | ~~A morte é a mesma para todos os elementos: só muda a cor da borda~~ **Resolvido:** onze jeitos de se desfazer, veja "Mortes por elemento" em COMBAT_ART_DIRECTION.md |
 | CA-6 | Baixa | ~~O chefe quase não reage a golpes~~ **Resolvido:** a trama se abre no lugar do golpe |

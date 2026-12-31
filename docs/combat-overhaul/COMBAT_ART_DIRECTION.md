@@ -55,6 +55,13 @@ do peso (resistência a empurrão que o jogo já usa) e da força do golpe. Quem
 **Pausa de impacto.** Uma explosão que acerta segura o tempo por 0,02 a 0,04 s conforme o tamanho, dentro do limite que já
 existe (uma a cada 0,25 s) e da opção que a desliga.
 
+## A próxima magia, na mão
+
+Vale para toda magia, não só explosão. Enquanto o botão está apertado e o Tear recarrega, a matéria do elemento voa para a
+mão e forma um nó: chamas, lascas, agulhas, fumaça, gotas. Ele começa pequeno e chega ao tamanho máximo no quadro em que a
+magia sai. Sem mana, não aparece. A quantidade é a mesma em todas as qualidades, porque informa. Não tem som próprio: numa
+luta inteira ele se repetiria a cada segundo; só a explosão tem o sopro que sobe.
+
 ## Mortes por elemento
 
 O corpo é feito da mesma Trama que a magia. O último golpe diz como ele se desfaz. Vale para inimigos comuns e de elite; **chefe tem o seu próprio fim** e não muda. A queda própria de cada criatura continua: o elemento

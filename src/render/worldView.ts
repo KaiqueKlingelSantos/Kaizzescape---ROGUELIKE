@@ -5,7 +5,7 @@ import { doorLook } from '../data/doors';
 import { chestLook } from '../data/chests';
 import { LootView } from './lootView';
 import { BossFraming } from './bossFraming';
-import { SYNERGY_VFX } from '../data/spellVfx';
+import { GATHERING, SYNERGY_VFX } from '../data/spellVfx';
 import { getRelic } from '../data/relics';
 import { DEED_VFX, relicOf } from '../data/relicVfx';
 import { getSynergy } from '../data/synergies';
@@ -57,6 +57,7 @@ import { PropView } from './propView';
 import { RootPatchView } from './rootPatches';
 import { LeavingsView } from './leavingsView';
 import { ParticleSystem } from './particles';
+import { emitGathering, nextCast } from './gathering';
 import { SpellVfx } from './spellVfx';
 import type { GameRenderer } from './renderer';
 import { TelegraphView } from './telegraphs';
@@ -273,6 +274,23 @@ export class WorldView {
       return n;
     }
     return null;
+  }
+
+  /** Threads not yet drawn, in fractions (render/gathering.ts). */
+  private threadsOwed = 0;
+  private readonly hand = { x: 0, y: 0, element: null as ElementId | null, ready: 0, left: 0 };
+
+  /** The next spell gathers where it will leave from, while the held button waits for the Loom. */
+  private gather(dt: number): void {
+    const next = nextCast(this.world);
+    if (!next || dt <= 0) { this.threadsOwed = 0; return; }
+    const { player: p, ps } = this.world, at = this.hand;
+    at.x = p.x + ps.aimDirX * GATHERING.reach;
+    at.y = p.y + ps.aimDirY * GATHERING.reach;
+    at.element = next.element;
+    at.ready = next.ready;
+    at.left = next.left;
+    this.threadsOwed = emitGathering(this.particles, at, dt, this.threadsOwed);
   }
 
   private bind(): void {
@@ -901,6 +919,7 @@ export class WorldView {
     this.strikes.update(dt, w.player.x, w.player.y);
     this.fields.update(dt, w);
     this.blasts.prepare(this.nextBlast(), dt);
+    this.gather(dt);
     this.vfx.update(dt, w);
     this.telegraphs.update(dt, w);
     this.waves.update(w);

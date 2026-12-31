@@ -2,6 +2,10 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — The next spell gathers in the hand (CA-3)
+
+- While the button is held and the Loom rewinds, threads of the next spell's matter fly to the hand and a knot grows there until it leaves. No timing changed; no new mesh or draw. `combat-tour --only ready-<element>` films it.
+
 ## 2026-12-31 — Permanent purchases that are felt (PRG-4)
 
 - The Forge's three stat upgrades: eight levels of 3–9 % became four of 9 % or more. Same 465 Echoes, same full power. Save v7 returns every Echo of a level that no longer exists.

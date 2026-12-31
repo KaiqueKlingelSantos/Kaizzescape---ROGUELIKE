@@ -157,6 +157,22 @@ export const REACTION_VFX: Record<ReactionId, ReactionVfx> = {
   arcaneDetonation: { shape: 'runeGlyph', count: 24, life: 0.55, size: 0.16, hdr: 1.9, rings: 1, clearCenter: 0.45 },
 };
 
+/**
+ * The next spell gathering in the hand while the Loom rewinds and the button is held (combat audit CA-3): threads of its
+ * matter fly to the point it will leave from, more of them as it gets ready. Seconds and meters. It adds no wait.
+ */
+export const GATHERING = {
+  /** Ahead of the hero and above the floor: at the hand, where a cast leaves. */
+  reach: 0.55, height: 1.2,
+  /** Threads per second as the rewind starts and as it ends. */
+  rate: [12, 46] as readonly [number, number],
+  /** How far away a thread starts, and its flight. */
+  from: [0.45, 0.8] as readonly [number, number], life: 0.2, shortest: 0.07,
+  size: 0.26, endSize: 0.16, hdr: 1.8,
+  /** The knot they make in the hand: its size as the rewind starts and as it ends, and how long each layer of it lasts. */
+  knot: [0.14, 0.5] as readonly [number, number], knotLife: 0.075,
+} as const;
+
 /** Hit reads: crit, resisted and immune must look different from a normal hit (art bible §8.1). */
 export const HIT_READS = {
   /** Critical: evenly spaced flat star plus a small capped core. */

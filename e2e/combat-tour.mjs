@@ -74,6 +74,11 @@ for (const id of ONLY) {
   const [, a, b, cast, biome] = /^mix-(\w+)-(\w+)-(\w+)-(\w+)$/.exec(id) ?? [];
   if (cast) SCENES[id] = { loom: [`element.${a}`, `element.${b}`, cast], foes: /bolt|orb|blade/.test(cast) ? FAR : FOES, aim: /bolt|orb|blade/.test(cast) ? 7 : 4.4, on: { rune_burst: 'explosion', prism_lance: 'beam', arc_chain: 'chainArc' }[cast] ?? 'cast', biome };
 }
+// The next spell gathering in the hand while the Loom rewinds: `ready-fire`, `ready-raw` (docs/combat-overhaul, CA-3).
+for (const id of ONLY) {
+  const [, el] = /^ready-(\w+)$/.exec(id) ?? [];
+  if (el) SCENES[id] = { loom: [...(el === 'raw' ? [] : [`element.${el}`]), 'heavy_orb'], foes: FAR, aim: 7, on: 'loomRecharge' };
+}
 // How a body comes undone: `end-fire`, `end-raw`, or `end-fire-crawler-abyssal_catacombs` for another body.
 for (const id of ONLY) {
   // The open weave of a boss that was struck: `opened-fire-forgotten_forest`.
