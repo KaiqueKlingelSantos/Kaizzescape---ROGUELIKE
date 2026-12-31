@@ -98,6 +98,17 @@ describe('HeroAssetLoader', () => {
     expect(calls.warnings[0]).toMatch(/bad accessor/);
   });
 
+  it('asks again after a failure: a network that blinked under the menu does not cost the whole session (KZS-102)', async () => {
+    let down = true;
+    const { d, calls } = deps({ fetchBytes: async () => { calls.fetch.push('x'); if (down) throw new Error('offline'); return bytes; } });
+    const loader = new HeroAssetLoader(d);
+    expect(await loader.request('char.kaizz')).toBeNull();
+    down = false;
+    expect(await loader.request('char.kaizz')).not.toBeNull();
+    expect(calls.fetch).toHaveLength(2);
+    expect(loader.get('char.kaizz')).not.toBeNull();
+  });
+
   it('bounds the wait of a run start; a later get() still returns the file once it arrives', async () => {
     let release!: (b: Uint8Array) => void;
     const slow = new Promise<Uint8Array>((r) => { release = r; });

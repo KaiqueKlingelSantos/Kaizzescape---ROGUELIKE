@@ -2,6 +2,12 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — The proof (request O, stage O7)
+
+- Report with scores, risks and next priorities: `docs/quality-audit/RELATORIO.md`.
+- **Found by the proof and fixed:** a file that failed to download once cost the hero's model for the whole session (KZS-102); a trait line that announced "−0%" (KZS-101). **Open:** Alt+F4 left the Linux program running in 2 of 21 tries (KZS-103).
+- **Gates.** Typecheck clean; 2 498 unit tests (23 skipped); bench 18/18; browser battery 25/27, then the two after their fixes; Linux desktop 51/51. Two scripts followed rules that had changed on purpose (files fetched under the menu, a closed journey stays open), one had too short a wait for two windows without a graphics card.
+
 ## 2026-12-31 — Shorter waits, and a quality the machine holds (request O, stage O6)
 
 - **A new floor is built in 14–119 ms instead of about 520** (medians, processor only): carved pieces are kept between floors and carved ahead under an open screen (`render/kits/shelves.ts`), the ground map looks only at near walls, later floors prewarm fewer creatures. The bench now has a limit.

@@ -28,8 +28,9 @@ const near = (a, b) => Math.abs(a - b) < 1;
 const context = () => browser.newContext({ viewport: { width: 1280, height: 720 }, locale: arg('lang', 'en') === 'pt' ? 'pt-BR' : 'en-US' });
 async function open(ctx) {
   const page = await ctx.newPage();
-  await page.goto(`http://localhost:${PORT}/?debug=1&seed=11`, { waitUntil: 'load' });
-  await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 30000 });
+  // Without a graphics card two windows share one software renderer: the second takes about 30 s to open beside the first.
+  await page.goto(`http://localhost:${PORT}/?debug=1&seed=11`, { waitUntil: 'load', timeout: 120000 });
+  await page.waitForFunction(() => !!window.__kzs?.stage, null, { timeout: 60000 });
   const stage = (fn, ...a) => page.evaluate(([f, args]) => window.__kzs.stage[f](...args), [fn, a]);
   const state = () => page.evaluate(() => window.__kzs.state());
   const profile = () => page.evaluate(() => window.__kzs.profile());

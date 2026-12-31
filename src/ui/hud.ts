@@ -21,6 +21,7 @@ import { clear, h } from './dom';
 import { ThreatMarks } from './threats';
 import { eventText } from './events';
 import { contentDescription, contentName, formatNumber, t, type StringKey } from './i18n';
+import { threadsLine } from './hudText';
 import { stationName } from './hearthText';
 import { heroIcon, icon } from './icons';
 import { Minimap } from './map';
@@ -682,7 +683,7 @@ export class Hud {
     }
     let text = '';
     switch (tr.kind) {
-      case 'threads': text = s.threads.length || s.rechargeCut > 0 ? t('hud.trait.threads', { n: s.threads.length, cut: Math.round(s.rechargeCut * 100) }) : ''; break;
+      case 'threads': text = threadsLine(s.threads.length, s.rechargeCut); break;
       case 'chainLinks': text = code > 0 ? t('hud.trait.chainLinks', { n: code }) : ''; break;
       case 'bloodPrice': text = code ? t('hud.trait.bloodPrice') : ''; break;
       case 'constellation': text = t('hud.trait.constellation', { n: code }); break;

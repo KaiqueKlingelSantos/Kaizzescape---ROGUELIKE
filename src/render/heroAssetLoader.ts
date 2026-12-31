@@ -47,7 +47,7 @@ export class HeroAssetLoader {
     return this.loaded.get(characterId) ?? null;
   }
 
-  /** Starts (once) and returns the load of a hero's file; null means "use the procedural model". */
+  /** Starts (once) and returns the load of a hero's file; null means "use the procedural model". A failed load is asked for again next time. */
   request(characterId: string): Promise<HeroTemplate | null> {
     let p = this.pending.get(characterId);
     if (!p) {
@@ -78,6 +78,7 @@ export class HeroAssetLoader {
       this.loaded.set(characterId, template);
       return template;
     } catch (e) {
+      this.pending.delete(characterId);
       d.warn(`hero file ${entry.hero} (${url}) not used, procedural model kept: ${e instanceof Error ? e.message : String(e)}`);
       return null;
     }

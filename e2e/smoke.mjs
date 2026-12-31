@@ -55,8 +55,9 @@ process.on('exit', cleanup);
 
 const gl = process.env.E2E_GPU ? [] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 
-async function newPage(browser, query, initScript) {
+async function newPage(browser, query, initScript, beforeLoad) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  beforeLoad?.(page);
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(`${e.message}\n${e.stack ?? ''}`));
@@ -373,8 +374,8 @@ async function heroFlow(browser) {
 
 /**
  * Authored hero files (CHARACTER_ASSET_PIPELINE.md §10): Kaizz runs in its skinned model and its clips play on
- * casts; with `?heroAsset=fail` the file fails for real and the run starts anyway with the procedural hero, one
- * warning logged and no error.
+ * casts; with `?heroAsset=fail` the file fails for real and the run starts anyway with the procedural hero, a
+ * warning for each try and no error.
  */
 async function heroAssetFlow(browser) {
   {
@@ -382,8 +383,9 @@ async function heroAssetFlow(browser) {
     const { page, errors, state } = await newPage(browser, '?debug=1&seed=8919', () => performance.setResourceTimingBufferSize(5000));
     const heroRequests = () => page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /models\/heroes\/|heroAssetParse/.test(n)));
     await page.waitForTimeout(1500);
-    const atMenu = await heroRequests();
-    check('lazy loading: no hero file or glTF parser requested on the menu', atMenu.length === 0, atMenu.join(', '));
+    // Since STB-5 the hero who would set out is fetched under the open menu; the other five are not.
+    const atMenu = (await heroRequests()).filter((n) => /\/heroes\/\w+\.glb/.test(n));
+    check('lazy loading: the menu fetches the file of the hero who would set out, and no other', atMenu.length === 1 && /kaizz\.glb/.test(atMenu[0]), atMenu.join(', '));
     await page.evaluate(() => window.__kzs.startRun('char.kaizz'));
     // A software renderer can need longer than the start's time limit (KZS-049), which then plays that run with the
     // procedural model. So wait for this same load and start again: that run must use the file, without a new request.
@@ -391,7 +393,7 @@ async function heroAssetFlow(browser) {
     await page.evaluate(() => window.__kzs.startRun('char.kaizz'));
     const s = await waitState(state, (x) => x.state === 'run' && x.heroModel !== null, 6000);
     const glbs = (await heroRequests()).filter((n) => /kaizz\.glb/.test(n));
-    check('lazy loading: the run start fetches kaizz.glb once', glbs.length === 1, glbs.join(', '));
+    check('lazy loading: kaizz.glb is fetched only once', glbs.length === 1, glbs.join(', '));
     await page.mouse.move(1150, 420);
     await page.mouse.down();
     await page.waitForTimeout(600);
@@ -402,13 +404,14 @@ async function heroAssetFlow(browser) {
     await page.close();
   }
   {
-    const { page, errors, state } = await newPage(browser, '?debug=1&seed=8919&heroAsset=fail');
+    // Every console message from the first one on: the file is asked for (and fails) under the menu already.
     const warnings = [];
-    page.on('console', (m) => { if (m.type() === 'warning' && /hero file/.test(m.text())) warnings.push(m.text()); });
+    const heard = (page) => page.on('console', (m) => { if (m.type() === 'warning' && /hero file/.test(m.text())) warnings.push(m.text()); });
+    const { page, errors, state } = await newPage(browser, '?debug=1&seed=8919&heroAsset=fail', null, heard);
     await page.evaluate(() => window.__kzs.startRun('char.kaizz'));
     const s = await waitState(state, (x) => x.state === 'run' && x.heroModel !== null, 6000);
     check('?heroAsset=fail: the run starts with the procedural hero', s.state === 'run' && s.heroModel === 'procedural', String(s.heroModel));
-    check('?heroAsset=fail: one warning names the file, no error', warnings.length === 1 && /kaizz/.test(warnings[0]) && errors.length === 0, `${warnings.length} warnings · ${errors.slice(0, 2).join(' | ')}`);
+    check('?heroAsset=fail: each try warns and names the file, no error', warnings.length >= 1 && warnings.every((w) => /kaizz/.test(w)) && errors.length === 0, `${warnings.length} warnings · ${errors.slice(0, 2).join(' | ')}`);
     await page.close();
   }
 }

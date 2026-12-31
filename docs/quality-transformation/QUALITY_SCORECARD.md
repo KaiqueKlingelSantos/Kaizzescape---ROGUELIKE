@@ -38,6 +38,10 @@ Só mudam as áreas em que algo foi corrigido **e** conferido no jogo. Nenhuma p
 
 **Média: 6,1** (era 5,8). As outras oito áreas não mudaram.
 
+## Depois da auditoria geral (pedido O, 31/12/2026)
+
+Notas e evidências em `docs/quality-audit/RELATORIO.md`. Arte 7,5 · Animações 7 · Combate 7 · Inimigos 7 · Chefes 7,5 · Biomas 7 · Exploração 6 · Interface 7 · Áudio 6 · Progressão 6 · Performance 6 · Estabilidade 7 · **Experiência geral 6,5**. O detalhe abaixo é o de 25/12.
+
 ## Detalhe por área
 
 ### 1. Combate — 6,5

@@ -198,7 +198,7 @@ class App implements UiContext {
   private gearFile: Promise<void> | null = null;
   private requestGear(): Promise<void> {
     this.gearFile ??= browserFetchBytes(`${import.meta.env.BASE_URL}${GEAR_FILE}`).then((b) => useGearFile(parseGearFile(b)))
-      .catch((e) => { if (DEBUG) console.warn(`gear file not used: ${e instanceof Error ? e.message : String(e)}`); });
+      .catch((e) => { this.gearFile = null; if (DEBUG) console.warn(`gear file not used: ${e instanceof Error ? e.message : String(e)}`); });
     return this.gearFile;
   }
   /** What the hero can wear, cut to that hero (render/wornGear.ts): asked for with the hero who sets out. */

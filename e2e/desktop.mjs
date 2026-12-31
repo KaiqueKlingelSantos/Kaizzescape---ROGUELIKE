@@ -183,12 +183,15 @@ async function saves() {
   await until(async () => (await state(a)).state === 'run');
   await a.page.waitForTimeout(600);
   await press('alt+F4');
-  check('closing the window in the middle of a run ends the process', (await ended(a)) === 0);
+  const end = await ended(a);
+  check('closing the window in the middle of a run ends the process', end === 0, end === 0 ? '' : `${end} · ${logOf(home).trim().split('\n').at(-1)}`);
   const one = profileOf(home);
-  check('that run was paid and saved in the player\'s folder', one.runs === 1 && one.echoes >= 321, `${one.runs} run, ${one.echoes} Echoes`);
+  // Since UX-2 a journey left in the middle stays open, unpaid: the menu offers to continue it (the browser's half is in recover.mjs).
+  check('that journey stays open in the player\'s folder, unpaid', !!one.openRun?.start && one.runs === 0 && one.echoes === 321, `open ${!!one.openRun}, ${one.runs} run, ${one.echoes} Echoes`);
 
   a = await open(home);
   await debug(a);
+  check('the next start offers to continue it', (await a.page.locator('#btn-continue').count()) === 1);
   check('the next start finds it', (await a.page.evaluate(() => window.__kzs.profile().echoes)) === one.echoes);
   check('and keeps a copy of how it was', readdirSync(data(home, 'saves', 'backups')).length === 1);
   a.p.kill('SIGKILL');

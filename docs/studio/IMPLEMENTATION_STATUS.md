@@ -56,3 +56,7 @@ As of 2026-12-31. Status words are defined in `QUALITY_GATES.md` §1.
 | 5 | Every map rebuilt: rooms, arenas and ways per world, true-plan map, air of each world | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/world-map-overhaul/RELATORIO.md`; `tests/world-shapes.test.ts`, `tests/world-ways.test.ts`, `tests/map-plan.test.ts`, `tests/air.test.ts` |
 | 5 | Cinematic opening, own lettering, arrival at the menu, ambience of each place | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/opening/RELATORIO.md`; `tests/opening.test.ts`, `e2e/opening.mjs`; studio name pending, nobody has heard it |
 | 5 | A theme for each world, sides, soft ceiling, mono, sounds for the silent moments | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/SOUNDTRACK.md`; `tests/soundtrack.test.ts`, `tests/audio.test.ts`, `npm run listen`; nobody has heard it |
+| 5 | Closer camera; defeat, pause and Hearth screens; lines of bosses and keepers; elite rules | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/quality-audit/`; `tests/defeat.test.ts`, `tests/voices.test.ts`, `e2e/elites.mjs`; nobody has played or reviewed the texts |
+| 6 | Shorter floor changes, automatic quality, notice of a wait | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/quality-audit/TECNICA.md`; no real graphics card |
+| 6 | Garbage in combat under 10 MB per 30 s | PARCIAL | 27 MB, 17 MB once warm; `npm run probe:alloc` |
+| 7 | Whole-game audit and polish (request O) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/quality-audit/RELATORIO.md`, with scores and open points |
