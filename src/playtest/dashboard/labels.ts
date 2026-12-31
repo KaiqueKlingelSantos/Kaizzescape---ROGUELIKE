@@ -5,7 +5,7 @@ import type { Target, Verdict } from '../targets';
 
 /** The dashboard speaks Portuguese (its reader is the owner); ids stay as they are in the data. */
 export const ROOMS: Readonly<Record<string, string>> = {
-  start: 'Entrada', combat: 'Combate', elite: 'Elite', treasure: 'Tesouro', shop: 'Loja', event: 'Santuário', secret: 'Secreta', boss: 'Chefe',
+  start: 'Entrada', combat: 'Combate', elite: 'Elite', treasure: 'Tesouro', shop: 'Loja', event: 'Altar', secret: 'Secreta', boss: 'Chefe',
 };
 const ELEMENTS: Readonly<Record<string, string>> = {
   fire: 'fogo', ice: 'gelo', lightning: 'raio', poison: 'veneno', arcane: 'arcano', shadow: 'sombra', light: 'luz', gravity: 'gravidade', blood: 'sangue', nature: 'natureza',
@@ -42,7 +42,7 @@ export function causeName(c: DamageCause): string {
     case 'status': return `Efeito contínuo${el}`;
     case 'hazard': return `Perigo do cenário: ${c.id ? nameOf(c.id) : '?'}`;
     case 'object': return `Objeto: ${c.id ? nameOf(c.id) : '?'}`;
-    case 'offering': return 'Oferenda no santuário';
+    case 'offering': return 'Oferenda no altar';
   }
 }
 

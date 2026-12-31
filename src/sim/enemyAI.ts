@@ -430,7 +430,7 @@ function scheduleRootSlams(world: World, a: Actor, atk: AttackDef, telegraph: nu
     const imposed = imposedElement(a);
     const element = imposed !== undefined ? imposed : atk.strikeElement === undefined ? 'nature' : atk.strikeElement;
     world.strikes.push({
-      id, x: p.x, y: p.y, radius: atk.radius, timer: telegraph, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element, telegraphId: id, by: a.def!.id,
+      id, x: p.x, y: p.y, radius: atk.radius, timer: telegraph, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element, telegraphId: id, by: a.def!.id, attack: atk.id,
       flags: imposed !== undefined ? DMG_NO_STATUS : 0,
     });
     world.events.emit('telegraph', { id, kind: 'circle', x: p.x, y: p.y, radius: atk.radius, angle: 0, arcDeg: 360, width: 0, duration: telegraph, actorId: 0 });
@@ -445,7 +445,7 @@ function enemyPacket(a: Actor, atk: AttackDef, x = a.x, y = a.y) {
   const imposed = imposedElement(a);
   const element = imposed !== undefined ? imposed : atk.projectile?.element ?? (atk.kind === 'rootSlam' ? null : atk.strikeElement) ?? null;
   return makePacket({
-    amount: atk.damage * damageMulOf(a), sourceTeam: TEAM_ENEMY, elements: element ? [element] : [], sourceX: x, sourceY: y,
+    by: a.def!.id, attack: atk.id, amount: atk.damage * damageMulOf(a), sourceTeam: TEAM_ENEMY, elements: element ? [element] : [], sourceX: x, sourceY: y,
     knockback: atk.knockback ?? (atk.kind === 'charge' ? 10 : 5), flags: imposed !== undefined ? DMG_NO_STATUS : 0,
   });
 }

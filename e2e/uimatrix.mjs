@@ -150,7 +150,7 @@ function audit() {
     if (!a || !top.contains(a) || !a.matches('[data-nav]')) out.focus = 'no focused control on the top screen';
     else {
       const c = getComputedStyle(a);
-      const ring = /124, 243, 255/.test(c.boxShadow) || (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0);
+      const ring = [a, ...a.children].some((e) => /124, 243, 255/.test(getComputedStyle(e).boxShadow)) || (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0);
       if (!ring) out.focus = `no focus ring on ${label(a)}`;
     }
   }
@@ -339,6 +339,8 @@ async function runConfig(browser, cfg) {
   await shot(page, cfg, 'map');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(500);
+  // A long journey's bag: the pause must show what every relic does (UX-7).
+  await page.evaluate(() => { const run = window.__kzs.world().run; for (const id of window.__kzs.relicIds().filter((_, i) => i % 3 === 0).slice(0, 12)) if (!run.relics.includes(id)) run.relics.push(id); });
   await stage(page, 'open', 'pause');
   await page.waitForTimeout(700);
   await shot(page, cfg, 'pause');
@@ -349,6 +351,22 @@ async function runConfig(browser, cfg) {
   await page.waitForFunction(() => window.__kzs.state().state === 'results', null, { timeout: 20000 });
   await page.waitForTimeout(2600);
   await shot(page, cfg, 'victory');
+  // A real death, by a real blow: the panel must name both (UX-6).
+  if (!SCREENS || SCREENS.has('defeat')) {
+    await stage(page, 'start');
+    await stage(page, 'teleport', 'combat', { quiet: true });
+    await page.evaluate(() => { const run = window.__kzs.world().run; for (const id of window.__kzs.relicIds().filter((_, i) => i % 5 === 0).slice(0, 8)) if (!run.relics.includes(id)) run.relics.push(id); });
+    await stage(page, 'spawn', 'enemy.thornling', 1.6, 0);
+    await stage(page, 'setGod', false);
+    await page.evaluate(() => { const w = window.__kzs.world(); w.player.revives = 0; w.player.hp = 1; });
+    await page.waitForFunction(() => window.__kzs.state().state === 'results', null, { timeout: 60000 });
+    await page.waitForTimeout(2600);
+    const cause = await page.evaluate(() => { const c = document.querySelector('.defeat-card'); return c && { ...c.dataset, text: c.innerText }; });
+    if (!cause?.by?.startsWith('enemy.') || !cause.attack || !cause.text.trim()) { failures++; console.log(`FAIL ${cfg.id} defeat does not say what killed the hero: ${JSON.stringify(cause)}`); }
+    const over = await page.evaluate(() => document.querySelectorAll('.toast').length);
+    if (over) { failures++; console.log(`FAIL ${cfg.id} ${over} old notices over the results`); }
+    await shot(page, cfg, 'defeat');
+  }
   await context.close();
   if (errors.length) { failures++; console.log(`FAIL ${cfg.id} page errors:\n       ${errors.slice(0, 5).join('\n       ')}`); }
 }

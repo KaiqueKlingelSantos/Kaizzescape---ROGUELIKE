@@ -59,7 +59,7 @@ export function startPhrase(world: World, a: Actor, atk: AttackDef): void {
       if (!a.alive || a.phase !== phase || a.ai?.attack !== atk || a.ai.state !== 'active') return;
       const V = BOSS_RULES.morvane.voices[t.voice];
       const spec: RingWaveSpec = { ...atk.wave!, speed: V.speed, width: V.width, count: 1 };
-      launchRingWave(world, a.x, a.y, spec, hostilePacket(a, atk.damage * V.damage), a.def!.accent, true, { voice: t.voice, first: t.angle });
+      launchRingWave(world, a.x, a.y, spec, hostilePacket(a, atk, atk.damage * V.damage), a.def!.accent, true, { voice: t.voice, first: t.angle });
     };
     if (t.at <= 0) toll();
     else world.addTimer(t.at, toll);
@@ -70,7 +70,7 @@ export function startPhrase(world: World, a: Actor, atk: AttackDef): void {
 export function dragBell(world: World, a: Actor, atk: AttackDef): void {
   const T = BOSS_RULES.morvane.chain, ai = a.ai!;
   const angle = Math.atan2(ai.dirY, ai.dirX), id = world.nextId();
-  world.strikes.push({ id, x: a.x, y: a.y, radius: ai.reach, angle, width: atk.width!, timer: T.back, damage: T.damage * damageMulOf(a), team: TEAM_ENEMY, element: null, telegraphId: id, by: a.def!.id, group: id });
+  world.strikes.push({ id, x: a.x, y: a.y, radius: ai.reach, angle, width: atk.width!, timer: T.back, damage: T.damage * damageMulOf(a), team: TEAM_ENEMY, element: null, telegraphId: id, by: a.def!.id, attack: atk.id, group: id });
   world.events.emit('telegraph', { id, kind: 'line', x: a.x, y: a.y, radius: ai.reach, angle, arcDeg: 0, width: atk.width!, duration: T.back, actorId: 0 });
   world.events.emit('bellThrow', { actorId: a.id, x: a.x, y: a.y, angle, length: ai.reach, back: T.back });
   // The weak point hangs from the empty chain while the bell is away.
@@ -101,7 +101,7 @@ export function startResonance(world: World, a: Actor, atk: AttackDef, warning: 
         if (world.map.solidAt(cx, cy)) continue;
         const back = rayReach(world, cx, cy, angle + Math.PI, 40), length = back + rayReach(world, cx, cy, angle, 40);
         const id = world.nextId(), x = cx - Math.cos(angle) * back, y = cy - Math.sin(angle) * back;
-        world.strikes.push({ id, x, y, radius: length, angle, width: R.band, timer: warn, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element: null, telegraphId: id, by: a.def!.id, group });
+        world.strikes.push({ id, x, y, radius: length, angle, width: R.band, timer: warn, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element: null, telegraphId: id, by: a.def!.id, attack: atk.id, group });
         world.events.emit('telegraph', { id, kind: 'line', x, y, radius: length, angle, arcDeg: 0, width: R.band, duration: warn, actorId: 0, wide: true });
       }
     };
@@ -123,6 +123,6 @@ export function planHush(world: World, a: Actor): number {
 /** The last toll: one wave, the thickest of the fight, open only where the warning was. */
 export function breakHush(world: World, a: Actor, atk: AttackDef): void {
   const gap = ruleState(a).hush;
-  launchRingWave(world, a.x, a.y, atk.wave!, hostilePacket(a, atk.damage), a.def!.accent, true, { voice: 'hush', first: gap });
+  launchRingWave(world, a.x, a.y, atk.wave!, hostilePacket(a, atk), a.def!.accent, true, { voice: 'hush', first: gap });
   world.events.emit('hush', { actorId: a.id, x: a.x, y: a.y, gap, state: 'toll', seconds: 0 });
 }

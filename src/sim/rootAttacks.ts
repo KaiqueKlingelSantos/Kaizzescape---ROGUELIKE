@@ -38,7 +38,7 @@ function furrow(world: World, a: Actor, atk: AttackDef, off: number): void {
     // Roots do not come up through stone: the furrow ends at a wall.
     if (world.map.solidAt(x, y)) return;
     const id = world.nextId();
-    world.strikes.push({ id, x, y, radius: atk.radius, timer: H.warn, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element: 'nature', telegraphId: id, by: a.def!.id, group });
+    world.strikes.push({ id, x, y, radius: atk.radius, timer: H.warn, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element: 'nature', telegraphId: id, by: a.def!.id, attack: atk.id, group });
     world.events.emit('telegraph', { id, kind: 'circle', x, y, radius: atk.radius, angle: 0, arcDeg: 360, width: 0, duration: H.warn, actorId: 0 });
     if (--left > 0) world.addTimer(H.every, next);
   };
@@ -63,7 +63,7 @@ export function startLanterns(world: World, a: Actor, atk: AttackDef, warning: n
         const angle = start + (s + k * 0.5) * gap;
         const length = rayReach(world, a.x, a.y, angle, atk.radius);
         const id = world.nextId();
-        world.strikes.push({ id, x: a.x, y: a.y, radius: length, angle, width: atk.width!, timer: warn, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element: 'nature', telegraphId: id, by: a.def!.id, group });
+        world.strikes.push({ id, x: a.x, y: a.y, radius: length, angle, width: atk.width!, timer: warn, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element: 'nature', telegraphId: id, by: a.def!.id, attack: atk.id, group });
         world.events.emit('telegraph', { id, kind: 'line', x: a.x, y: a.y, radius: length, angle, arcDeg: 0, width: atk.width!, duration: warn, actorId: 0 });
       }
     });

@@ -413,7 +413,7 @@ function updateStrikes(world: World, dt: number): void {
         if (world.strikeGroup === s.group) continue;
         world.strikeGroup = s.group;
       }
-      applyDamage(world, t, { amount: s.damage, elements: s.element ? [s.element] : [], potency: 1, critChance: 0, critMul: 1, sourceTeam: s.team, sourceX: s.x, sourceY: s.y, knockback: 6, lifesteal: 0, chillBonus: 0, root: false, flags: s.flags ?? 0, weave: null });
+      applyDamage(world, t, { amount: s.damage, elements: s.element ? [s.element] : [], potency: 1, critChance: 0, critMul: 1, sourceTeam: s.team, sourceX: s.x, sourceY: s.y, knockback: 6, lifesteal: 0, chillBonus: 0, root: false, flags: s.flags ?? 0, weave: null, by: s.owner ?? s.by, attack: s.attack });
     }
   }
 }

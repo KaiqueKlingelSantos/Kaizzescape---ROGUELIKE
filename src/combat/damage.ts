@@ -295,6 +295,7 @@ export function applyDamage(world: World, target: Actor, p: DamagePacket): numbe
 
   // Apply.
   target.hp -= amount;
+  if (target === world.player) world.noteWound(p, primary);
   if (fromPlayer && target.def) {
     if (target.def.boss?.rules === 'archivist') onArchivistHit(world, target, amount, p);
     if (target.def.adopts) onAdoptingHit(world, target, p);
@@ -367,7 +368,7 @@ export function tickStatuses(world: World, a: Actor, dt: number): void {
   }
   if (dot > 0) {
     applyDamage(world, a, makePacket({
-      amount: dot, sourceTeam: a.team === TEAM_PLAYER ? 1 : 0, elements: element ? [element] : [],
+      amount: dot, cause: 'status', sourceTeam: a.team === TEAM_PLAYER ? 1 : 0, elements: element ? [element] : [],
       flags: DMG_DOT | DMG_NO_REACT | DMG_NO_STATUS | DMG_NO_CRIT,
     }));
   }

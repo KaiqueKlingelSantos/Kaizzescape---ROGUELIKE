@@ -15,6 +15,11 @@ import { rarityClass, relicGlyph, relicName, relicTip, sigilName, sigilTint, sig
 export type SanctumTab = 'constellation' | 'collection' | 'achievements' | 'history';
 const ORDER: SanctumTab[] = ['constellation', 'collection', 'achievements', 'history'];
 
+/** The sign of each star that gives a trait; a star that gives a sigil wears the sigil's own. */
+export const NODE_SIGN: Readonly<Record<string, string>> = {
+  'node.kindled': 'kindled', 'node.flow': 'flow', 'node.edge': 'crit', 'node.vigor': 'heart', 'node.fleet': 'velocity', 'node.gilded': 'purse', 'node.dash': 'stride', 'node.second': 'again',
+};
+
 export class SanctumScreen implements Screen {
   readonly root: HTMLElement;
   private readonly tabs = h('div', { class: 'tabs', role: 'tablist' });
@@ -86,8 +91,9 @@ export class SanctumScreen implements Screen {
     sky.append(svg);
     for (const n of CONSTELLATION) {
       const state = nodeState(p, n);
-      const star = h('button', { class: `star ${state}`, type: 'button', 'data-nav': true, 'data-node': n.id, style: { left: `${n.x}%`, top: `${n.y}%` }, 'aria-label': contentName(n.id, n.name), 'data-autofocus': n === this.selected ? true : undefined },
-        icon(state === 'locked' ? 'lock' : n.unlockSigils ? 'star' : 'echoes'));
+      const star = h('button', { class: `star ${state}`, type: 'button', 'data-nav': true, 'data-node': n.id, style: { left: `${n.x}%`, top: `${n.y}%` }, 'data-autofocus': n === this.selected ? true : undefined },
+        h('span', { class: 'star-disc', 'aria-hidden': 'true' }, n.unlockSigils ? sigilIcon(n.unlockSigils[0]) : icon(NODE_SIGN[n.id]), state === 'available' ? null : h('i', null, icon(state === 'locked' ? 'lock' : 'check'))),
+        h('span', { class: 'star-name', text: contentName(n.id, n.name) }));
       star.addEventListener('focus', () => { this.selected = n; this.renderDetail(detail); });
       star.addEventListener('click', () => this.buy(n));
       sky.append(star);

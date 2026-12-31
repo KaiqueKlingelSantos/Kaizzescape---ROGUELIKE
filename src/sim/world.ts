@@ -5,6 +5,7 @@ import { BIOME_BY_ID, type BiomeDef } from '../data/biomes';
 import { BOSS_RULES, COMBAT, FEEL, FLOORS, PICKUPS, ROOMS } from '../data/balance';
 import { ELITE_AFFIX, getEnemy } from '../data/enemies';
 import type { PlayerStats } from '../data/relics';
+import type { ElementId } from '../data/elements';
 import { tickStatuses, type QueuedReaction } from '../combat/damage';
 import { processReactions } from '../combat/reactions';
 import type { Floor } from '../world/dungeon';
@@ -26,9 +27,9 @@ import { cycleSeverMark, rulePreventsDeath, severMarking, updateBossRules } from
 import { detachLatch, onEnemyKilled, updateEnemyRules } from './enemyRules';
 import type { RunState } from './run';
 import {
-  StatusSet, TEAM_ENEMY, TEAM_PLAYER,
+  StatusSet, DMG_NO_STATUS, TEAM_ENEMY, TEAM_PLAYER,
   type Actor, type AIState, type AreaZone, type DamagePacket, type GlyphTrap, type GroundStrike, type HeartState, type Interactable, type Orbital,
-  type Pickup, type PickupKind, type Projectile, type RingWave, type RootPatch, type SeverState, type SimEvents, type Summon, type TimeBubble, type Trap,
+  type Pickup, type PickupKind, type Projectile, type RingWave, type RootPatch, type SeverState, type SimEvents, type Summon, type TimeBubble, type Trap, type Wound,
 } from './types';
 import { DELIVERY_KINDS, type DeliveryKind } from '../data/sigils';
 
@@ -146,6 +147,10 @@ export class World {
   /** Set when the exit portal of a non-final floor is taken; the run continues on a new World. */
   floorComplete = false;
   gameOver = false;
+  /** What hurt the hero last: the defeat names it. One object, rewritten in place. */
+  readonly wound: Wound = { cause: null, by: null, attack: null, element: null };
+  /** Whose blow left the last lingering status on the hero. */
+  private readonly affliction: { by: string | null; attack: string | null } = { by: null, attack: null };
   /** The Weavers' Hearth (spec D11): casting and strikes are off; movement, dash and Interact work as anywhere. */
   readonly hub: boolean;
   /** The Hearth's input with cast and strike cleared, reused every tick (no allocation). */
@@ -378,6 +383,20 @@ export class World {
       return Math.max(0, target.hp - threshold);
     }
     return amount;
+  }
+
+  /** A blow that got through to the hero. A reaction or an arc has no author of its own: it belongs to the blow before it. */
+  noteWound(p: DamagePacket, element: ElementId | null): void {
+    const cause = p.cause ?? 'enemy';
+    if (cause === 'enemy' && !p.by) return;
+    const w = this.wound;
+    w.cause = cause;
+    w.element = element;
+    w.by = cause === 'status' ? this.affliction.by : p.by ?? null;
+    w.attack = cause === 'status' ? this.affliction.attack : p.attack ?? null;
+    if (cause !== 'enemy' || p.flags & DMG_NO_STATUS || p.elements.length === 0) return;
+    this.affliction.by = w.by;
+    this.affliction.attack = w.attack;
   }
 
   killActor(a: Actor): void {

@@ -122,7 +122,7 @@ function updateHazard(world: World, onHazard: boolean, dt: number): void {
   if (ps.hazardTimer > 0) ps.hazardTimer -= dt;
   if (!onHazard || ps.hazardTimer > 0) return;
   ps.hazardTimer = 0.5;
-  applyDamage(world, world.player, makePacket({ amount: world.biome.hazard.dps * 0.5, sourceTeam: TEAM_ENEMY, elements: ['nature'], flags: DMG_NO_REACT | DMG_NO_STATUS | DMG_DOT, sourceX: world.player.x, sourceY: world.player.y }));
+  applyDamage(world, world.player, makePacket({ cause: 'hazard', by: world.biome.id, amount: world.biome.hazard.dps * 0.5, sourceTeam: TEAM_ENEMY, elements: ['nature'], flags: DMG_NO_REACT | DMG_NO_STATUS | DMG_DOT, sourceX: world.player.x, sourceY: world.player.y }));
 }
 
 function updateMovement(world: World, input: SimInput, onHazard: boolean, dt: number): void {

@@ -171,7 +171,7 @@ function falloff(p: Prop, radius: number, a: Actor): number {
 function detonate(world: World, p: Prop, radius: number, fx: PropExplosion | PropCollapse, knockback: number): void {
   world.events.emit('explosion', { x: p.x, y: p.y, radius, color: p.def.accent, element: fx.element, enemy: true });
   world.events.emit('shake', { trauma: 0.22 });
-  const base = { sourceTeam: TEAM_ENEMY, sourceX: p.x, sourceY: p.y, knockback };
+  const base = { cause: 'object' as const, by: p.def.id, sourceTeam: TEAM_ENEMY, sourceX: p.x, sourceY: p.y, knockback };
   for (const a of world.queryTeam(TEAM_ENEMY, p.x, p.y, radius)) {
     if (!canReach(world.map, p.x, p.y, a)) continue;
     applyDamage(world, a, makePacket({ ...base, amount: fx.enemyDamage * world.run.floorHpMul() * falloff(p, radius, a), elements: [fx.element], flags: DMG_NO_REACT | DMG_NO_CRIT }));
@@ -215,7 +215,7 @@ function splitSpell(world: World, p: Prop, fx: PropSplit): void {
   }
   world.events.emit('beam', { segments, elements: [element], width: fx.width, gain: 0.32 });
   world.events.emit('shake', { trauma: 0.18 });
-  const base = { sourceTeam: TEAM_ENEMY, sourceX: p.x, sourceY: p.y, knockback: 4 };
+  const base = { cause: 'object' as const, by: p.def.id, sourceTeam: TEAM_ENEMY, sourceX: p.x, sourceY: p.y, knockback: 4 };
   const crossed = (a: Actor) => segments.some((s) => distToSegment(a.x, a.y, s) <= fx.width + a.radius);
   for (const a of world.queryTeam(TEAM_ENEMY, p.x, p.y, fx.length + fx.width)) {
     if (crossed(a)) applyDamage(world, a, makePacket({ ...base, amount: fx.enemyDamage * world.run.floorHpMul(), elements: [element], flags: DMG_NO_REACT | DMG_NO_CRIT }));

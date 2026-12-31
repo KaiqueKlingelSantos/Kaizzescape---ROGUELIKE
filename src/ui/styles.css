@@ -605,8 +605,25 @@ p { margin: 0; }
 
 /* ---------- pause / settings / modal ---------- */
 .center { display: flex; align-items: center; justify-content: center; }
-.pause-panel { width: 26rem; display: flex; flex-direction: column; gap: var(--sp-3); align-items: stretch; }
-.pause-panel .btn { width: 100%; }
+.pause-panel { width: min(58rem, 94vw); max-height: 92vh; display: grid; grid-template-columns: 20rem minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: var(--sp-4) var(--sp-6); }
+.pause-head { grid-column: 1 / -1; text-align: center; display: flex; flex-direction: column; gap: var(--sp-2); }
+.pause-actions { min-height: 0; overflow: auto; padding: var(--sp-1); display: flex; flex-direction: column; gap: var(--sp-3); }
+.pause-controls { display: flex; flex-direction: column; gap: var(--sp-2); }
+.pause-actions .pause-controls { margin-top: var(--sp-4); }
+.pause-actions .pause-keys { grid-template-columns: minmax(0, 1fr); }
+.pause-actions .btn { width: 100%; }
+/* Two steps at most from here to any effect and to any key: the list scrolls, the focus walks it. */
+.pause-facts { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-3); padding: 0 var(--sp-2) 0 var(--sp-6); border-left: 1px solid var(--line); }
+.pause-relics { display: flex; flex-direction: column; gap: var(--sp-1); }
+.pause-relic { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: var(--sp-3); align-items: start; padding: var(--sp-1) var(--sp-2); border-radius: 0.3rem; outline: none; }
+.pause-relic .relic-chip { width: 2.6rem; height: 2.6rem; }
+.pause-relic p { margin: 0; }
+.pause-keys { margin: 0; padding: var(--sp-1) var(--sp-2); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-4); border-radius: 0.3rem; outline: none; }
+.pause-keys > div { display: flex; align-items: center; gap: var(--sp-2); }
+.pause-keys dt { display: flex; gap: var(--sp-0); }
+.pause-keys dd { margin: 0; font-size: var(--fs-small); }
+:is(.pause-relic, .pause-keys):focus-visible { box-shadow: var(--focus-ring); }
+@media (max-width: 60rem) { .pause-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; overflow: auto; } .pause-facts { overflow: visible; padding: 0; border-left: 0; } }
 .settings-panel { width: min(60rem, 94vw); height: min(46rem, 92vh); display: flex; flex-direction: column; }
 .settings-body { flex: 1; overflow: auto; padding-right: var(--sp-2); }
 .setting { display: grid; grid-template-columns: 1fr 18rem; align-items: center; gap: var(--sp-4); padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); }
@@ -623,6 +640,8 @@ p { margin: 0; }
 .modal-backdrop.shown { opacity: 1; }
 .modal { width: 30rem; display: flex; flex-direction: column; gap: var(--sp-4); }
 .modal-text { font-size: var(--fs-body); }
+/* A finger needs a larger target than a pointer. */
+@media (pointer: coarse) { .btn { min-height: 44px; } }
 /* An event: a card per option with its cost now, its gain now and what comes later, each line with its sign. */
 .event-panel { width: min(38rem, 94vw); max-height: calc(100vh - var(--sp-6)); }
 .event-text { font-size: var(--fs-lead); line-height: 1.5; color: var(--bone); }
@@ -664,6 +683,16 @@ p { margin: 0; }
 /* The actions stay on screen at any UI scale: only the body scrolls when the run summary is long. */
 .result-head, .result-body { display: flex; flex-direction: column; gap: var(--sp-3); }
 .result-body { min-height: 0; overflow: auto; }
+.defeat-card { padding: var(--sp-3) var(--sp-4); border-left: 3px solid #ff8fa3; background: rgba(255, 143, 163, 0.09); text-align: left; }
+.defeat-card .section-title { margin: 0; }
+.defeat-card p { margin: var(--sp-1) 0 0; }
+.defeat-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-3); }
+.defeat-who b { font-family: var(--title); font-size: var(--fs-h2); }
+.defeat-who span { color: #ffc2cd; }
+.result-build { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-2) var(--sp-4); align-items: center; text-align: left; border-top: 1px solid var(--line); padding-top: var(--sp-3); }
+.result-build .section-title, .result-build p { margin: 0; }
+.result-build .relic-chip { width: 2.4rem; height: 2.4rem; }
+.result-seed { grid-column: 1 / -1; text-align: right; font-variant-numeric: tabular-nums; user-select: text; }
 .result-actions { flex: none; justify-content: center; flex-wrap: wrap; }
 .result-title { font-size: var(--fs-display); letter-spacing: 0.05em; animation: title-arrive var(--reveal) var(--ease) both; }
 @keyframes title-arrive { from { opacity: 0; letter-spacing: 0.4em; transform: scale(1.08); } }
@@ -682,18 +711,24 @@ p { margin: 0; }
 .sanctum-screen { display: flex; align-items: center; justify-content: center; padding: var(--sp-6); }
 .sanctum-panel { width: min(80rem, 96vw); height: min(50rem, 94vh); display: flex; flex-direction: column; }
 .sanctum-body { flex: 1; min-height: 0; overflow: auto; }
-.constellation { display: grid; grid-template-columns: 1fr 22rem; gap: var(--sp-4); height: 100%; }
-.sky { position: relative; min-height: 30rem; background: rgba(8, 7, 12, 0.5); overflow: hidden; }
+.constellation { display: grid; grid-template-columns: minmax(0, 1fr) clamp(13rem, 26%, 22rem); gap: var(--sp-4); height: 100%; }
+.sky { position: relative; min-height: 24rem; background: rgba(8, 7, 12, 0.5); overflow: hidden; }
 .sky svg.links { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sky line { stroke: rgba(217, 208, 189, 0.26); stroke-width: 2; }
 .sky line.lit { stroke: var(--accent); stroke-width: 2.5; }
-.star { position: absolute; width: 2.6rem; height: 2.6rem; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid var(--faint); background: var(--ink); cursor: pointer; outline: none; display: flex; align-items: center; justify-content: center; transition: transform var(--fast), box-shadow var(--fast); }
-.star .icon { width: 1.1rem; height: 1.1rem; color: var(--faint); }
-.star.available { border-color: var(--bone); }
+.star { position: absolute; width: 8rem; margin: -1.4rem 0 0 -4rem; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; outline: none; display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); }
+.star-disc { position: relative; width: 2.8rem; height: 2.8rem; border-radius: 50%; border: 2px solid var(--faint); background: var(--ink); display: flex; align-items: center; justify-content: center; transition: transform var(--fast), box-shadow var(--fast); }
+.star-disc i { position: absolute; right: -0.45rem; bottom: -0.3rem; width: 1.15rem; height: 1.15rem; border-radius: 50%; background: var(--ink); display: flex; align-items: center; justify-content: center; }
+.star-disc i .icon { width: 0.75rem; height: 0.75rem; }
+.star-name { font-size: var(--fs-caption); line-height: 1.1; text-align: center; text-shadow: 0 0 0.3rem #000, 0 0 0.3rem #000; }
+.star .icon { width: 1.5rem; height: 1.5rem; color: var(--faint); }
+.star.available { color: var(--bone); }
+.star.available .star-disc { border-color: var(--bone); }
 .star.available .icon { color: var(--bone); }
-.star.owned { border-color: var(--gold); background: #4a3b1c; }
+.star.owned { color: var(--gold); }
+.star.owned .star-disc { border-color: var(--gold); background: #4a3b1c; }
 .star.owned .icon { color: var(--gold); }
-.star:focus, .star:hover { transform: translate(-50%, -50%) scale(1.2); box-shadow: var(--focus-ring); }
+.star:is(:focus, :hover) .star-disc { transform: scale(1.15); box-shadow: var(--focus-ring); }
 .node-detail { display: flex; flex-direction: column; gap: var(--sp-2); }
 .collection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr)); gap: var(--sp-2); margin-bottom: 1.2rem; }
 .coll-item { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; cursor: default; outline: none; font-size: var(--fs-h2); }
@@ -823,6 +858,12 @@ p { margin: 0; }
 .vendor-list { min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); padding: var(--sp-1); }
 .upgrade-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); min-width: 0; padding: var(--sp-3) var(--sp-4); text-align: left; cursor: pointer; background: rgba(8, 7, 12, 0.35); border: none; border-bottom: 2px solid var(--line-strong); outline: none; transition: border-color var(--fast); color: var(--text); }
 .upgrade-card:focus, .upgrade-card:hover { border-color: var(--accent); box-shadow: var(--focus-ring); }
+.upgrade-card { position: relative; }
+.upgrade-card > :not(.upgrade-sign) { margin-left: 4rem; }
+.upgrade-sign { position: absolute; left: var(--sp-3); top: var(--sp-3); width: 3.2rem; height: 3.2rem; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--accent); background: rgba(5, 6, 12, 0.6); }
+.upgrade-sign .icon { width: 2rem; height: 2rem; stroke-width: 1.4; }
+.upgrade-card.maxed .upgrade-sign { color: var(--gold); }
+.keeper-face { width: 7.2rem; height: 7.2rem; object-fit: cover; border-radius: 0.3rem; flex: none; }
 .upgrade-name { font-family: var(--title); font-size: var(--fs-lead); font-weight: 700; }
 .upgrade-level, .upgrade-note, .upgrade-cost { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .upgrade-value { font-variant-numeric: tabular-nums; }

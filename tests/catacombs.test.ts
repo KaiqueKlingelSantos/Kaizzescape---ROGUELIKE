@@ -102,7 +102,7 @@ describe('Catacomb enemies', () => {
     src.ai!.state = 'dormant'; // inert source: only the waves launched below act
     const spec = getEnemy('enemy.carillon').attacks[0].wave!;
     // Gap pointing at the player (east of the origin): no damage.
-    launchRingWave(w, src.x, src.y, spec, hostilePacket(src, 10), 0xffffff);
+    launchRingWave(w, src.x, src.y, spec, hostilePacket(src, { id: 'atk.test', damage: 10 }), 0xffffff);
     w.waves[0].gapAngles = [Math.atan2(p.y - src.y, p.x - src.x)];
     const hp0 = p.hp;
     p.invuln = 0;
@@ -110,7 +110,7 @@ describe('Catacomb enemies', () => {
     expect(p.hp).toBe(hp0);
     expect(hasStatus(p, 'stunned')).toBe(false);
     // Gap on the far side: the band lands and stuns.
-    launchRingWave(w, src.x, src.y, spec, hostilePacket(src, 10), 0xffffff);
+    launchRingWave(w, src.x, src.y, spec, hostilePacket(src, { id: 'atk.test', damage: 10 }), 0xffffff);
     w.waves[w.waves.length - 1].gapAngles = [Math.atan2(p.y - src.y, p.x - src.x) + Math.PI];
     let stunned = false;
     for (let t = 0; t < 60 && !stunned; t++) { p.invuln = 0; step(w, 1); stunned = hasStatus(p, 'stunned'); }

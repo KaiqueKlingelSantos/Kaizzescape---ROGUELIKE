@@ -247,7 +247,7 @@ export const PROPS: readonly PropDef[] = [
   },
 ];
 
-const PROP_BY_ID = new Map<string, PropDef>(PROPS.map((p) => [p.id, p]));
+export const PROP_BY_ID = new Map<string, PropDef>(PROPS.map((p) => [p.id, p]));
 
 export function getProp(id: PropKindId): PropDef {
   const def = PROP_BY_ID.get(id);

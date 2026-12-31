@@ -260,8 +260,7 @@ export class Hud {
     this.card.skip();
     this.prompt.classList.remove('visible');
     this.endSlip();
-    for (const toast of this.toastList) toast.el.remove();
-    this.toastList.length = 0;
+    this.dropNews();
     const ev = world.events;
     this.subs.push(
       ev.on('playerHurt', () => {
@@ -466,6 +465,12 @@ export class Hud {
     this.toasts.append(el);
     this.toastList.push({ el, life: kind.includes('big') ? 3 : 2.4, text });
     while (this.toastList.length > 4) this.toastList.shift()!.el.remove();
+  }
+
+  /** The journey is over: its news has nothing more to tell, and would lie over the results. What is said after this stays. */
+  dropNews(): void {
+    for (const toast of this.toastList) toast.el.remove();
+    this.toastList.length = 0;
   }
 
   /** Removes a toast still on screen (by its text), when something else now carries its message. */

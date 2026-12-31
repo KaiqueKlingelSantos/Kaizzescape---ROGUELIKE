@@ -70,7 +70,7 @@ export function lightWax(world: World, x: number, y: number): void {
       wall.until = world.time + time;
       for (const t of world.waxTiles) if (wall.tiles.includes(t.idx)) t.timer = Math.min(t.timer, time);
       const id = world.nextId();
-      world.strikes.push({ id, x: wall.x, y: wall.y, radius: wall.length, angle: wall.angle, width, timer: time, damage: damage * damageMulOf(a), team: TEAM_ENEMY, element: 'fire', telegraphId: id, by: EMBER });
+      world.strikes.push({ id, x: wall.x, y: wall.y, radius: wall.length, angle: wall.angle, width, timer: time, damage: damage * damageMulOf(a), team: TEAM_ENEMY, element: 'fire', telegraphId: id, by: EMBER, owner: a.def!.id, attack: 'atk.wax_wall' });
       world.events.emit('telegraph', { id, kind: 'line', x: wall.x, y: wall.y, radius: wall.length, angle: wall.angle, arcDeg: 0, width, duration: time, actorId: 0 });
       world.events.emit('waxLit', { tiles: wall.tiles, seconds: time });
       return;
@@ -155,6 +155,6 @@ export function landSurge(world: World, a: Actor, ai: AIState, atk: AttackDef): 
   world.events.emit('telegraphCancel', { id: ai.telegraphId });
   world.events.emit('explosion', { x, y, radius: atk.radius, color: a.def!.accent, element: null, enemy: true, by: a.def!.id });
   world.events.emit('shake', { trauma: 0.3 });
-  if (p.alive && length(p.x - x, p.y - y) <= atk.radius + p.radius && canReach(world.map, x, y, p)) applyDamage(world, p, hostilePacket(a, atk.damage));
+  if (p.alive && length(p.x - x, p.y - y) <= atk.radius + p.radius && canReach(world.map, x, y, p)) applyDamage(world, p, hostilePacket(a, atk));
   hitPropsCircle(world, x, y, atk.radius, atk.damage, [], x, y);
 }

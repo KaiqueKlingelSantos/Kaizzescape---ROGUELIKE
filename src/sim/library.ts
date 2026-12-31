@@ -96,7 +96,7 @@ function ruleLines(world: World, a: Actor, atk: AttackDef, count: number, warn: 
     if (world.map.solidAt(cx, cy)) continue;
     const back = rayReach(world, cx, cy, angle + Math.PI, 40), radius = back + rayReach(world, cx, cy, angle, 40);
     const id = world.nextId(), x = cx - Math.cos(angle) * back, y = cy - Math.sin(angle) * back;
-    world.strikes.push({ id, x, y, radius, angle, width, timer: warn, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element: 'lightning', telegraphId: id, by: a.def!.id, group });
+    world.strikes.push({ id, x, y, radius, angle, width, timer: warn, damage: atk.damage * damageMulOf(a), team: TEAM_ENEMY, element: 'lightning', telegraphId: id, by: a.def!.id, attack: atk.id, group });
     world.events.emit('telegraph', { id, kind: 'line', x, y, radius, angle, arcDeg: 0, width, duration: warn, actorId: 0 });
   }
 }
@@ -125,7 +125,7 @@ export function warnCorrection(world: World, a: Actor, ai: AIState, atk: AttackD
 
 export function strikeOut(world: World, a: Actor, atk: AttackDef): void {
   const { x, y, angle, length: len } = ruleState(a).line, p = world.player;
-  if (p.alive && touchesStrip(p.x, p.y, p.radius, x, y, angle, len, atk.width!)) applyDamage(world, p, hostilePacket(a, atk.damage));
+  if (p.alive && touchesStrip(p.x, p.y, p.radius, x, y, angle, len, atk.width!)) applyDamage(world, p, hostilePacket(a, atk));
   hitPropsSegment(world, x, y, x + Math.cos(angle) * len, y + Math.sin(angle) * len, atk.width! / 2, atk.damage, []);
   world.events.emit('lineStrike', { x, y, angle, length: len, width: atk.width!, by: a.def!.id });
   world.events.emit('shake', { trauma: 0.2 });
@@ -204,7 +204,7 @@ export function updatePage(world: World, a: Actor, dt: number): void {
   page.pos += page.dir * L.page.speed * dt;
   const p = world.player, along = page.axis === 'x', at = along ? p.x : p.y, side = along ? p.y : p.x;
   if (!page.hit && p.alive && Math.abs(at - page.pos) <= L.page.thick / 2 + p.radius && !page.gaps.some((g) => Math.abs(side - g) <= L.page.gap / 2 - p.radius)) {
-    const packet = hostilePacket(a, ai.attack!.damage);
+    const packet = hostilePacket(a, ai.attack!);
     packet.sourceX = p.x - (along ? page.dir : 0);
     packet.sourceY = p.y - (along ? 0 : page.dir);
     if (applyDamage(world, p, packet) > 0) page.hit = true;

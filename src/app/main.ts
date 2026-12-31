@@ -23,7 +23,7 @@ import { enterSeam, seamOpen, traversalOpen } from '../meta/hearth';
 import { characterUnlocked } from '../meta/progression';
 import { dressAtHome, makeExpeditionRun, makeHearthRun, makeTraversalRun, resumeRun, settleOpenRun, settleRun } from '../meta/runSetup';
 import type { SavedNotes } from '../save/openRun';
-import { NoticeScreen } from '../ui/notice';
+import { NoticeScreen, onlyTouch, pointersAtHand } from '../ui/notice';
 import { Coach } from './coach';
 import { FaultWatch } from './faults';
 import { desktopBridge } from '../platform/desktop';
@@ -330,7 +330,11 @@ class App implements UiContext {
       if (playtest?.shouldAsk) openConsent(this.playtestUi!, groupFromUrl(location.search));
     };
     const show = () => { if (openingPlays(this.profile, params.has('debug'))) this.playOpening(atMenu); else atMenu(); };
-    if (needsWarning(this.saves.lastLoadSource, params.has('debug'))) this.warn(show); else show();
+    const begin = () => { if (needsWarning(this.saves.lastLoadSource, params.has('debug'))) this.warn(show); else show(); };
+    if (!desktop && onlyTouch(pointersAtHand())) {
+      const notice: NoticeScreen = new NoticeScreen('touch', () => { this.stack.remove(notice); begin(); });
+      this.stack.push(notice);
+    } else begin();
     requestAnimationFrame(this.frame);
   }
 
@@ -613,6 +617,7 @@ class App implements UiContext {
     this.state = 'menu';
     this.hud.setVisible(false);
     this.hud.unbind();
+    this.hud.dropNews(); // the place just left has nothing to say here
     this.input.gameplayEnabled = false;
     this.showMenuBackdrop(this.menuCharacter);
     this.showMenu(false);
@@ -1030,8 +1035,11 @@ class App implements UiContext {
     if (!s || s.demo) return;
     // In the Hearth there is no run to abandon: the pause menu returns to the menu and the profile is untouched.
     const leave = s.world.hub ? () => this.goToMenu() : () => this.finishRun(this.bossDown(s.world), 'menu');
-    const save = s.world.hub || s.world.gameOver || this.bossDown(s.world) ? null : () => { this.closeForLater(); this.goToMenu(); };
-    const screen: PauseScreen = new PauseScreen(this, s.world.run, () => this.closeModal(screen), leave, save, s.world.hub);
+    const keeps = !s.world.hub && !s.world.gameOver && !this.bossDown(s.world);
+    const save = keeps ? () => { this.closeForLater(); this.goToMenu(); } : null;
+    const close = this.quit;
+    const quit = close && (keeps || s.world.hub) ? () => { if (keeps) this.closeForLater(); close(); } : null;
+    const screen: PauseScreen = new PauseScreen(this, s.world.run, { resume: () => this.closeModal(screen), leave, saveAndLeave: save, quit }, s.world.hub);
     this.playtestPaused = true;
     this.openModal(screen);
   }
@@ -1077,6 +1085,7 @@ class App implements UiContext {
     // Runs touched by the debug capture stage are treated the same way.
     // So are debug builds and `?debug` sessions, whose URL switches change the run (seed, floors, speed, rift, loot).
     const reportToPlatform = !DEBUG && !s.pilot && !this.stage?.tainted;
+    this.hud.dropNews(); // before the save: if that fails, its notice must stay
     // The results screen lists them, so no toast repeats them.
     if (reportToPlatform) for (const a of settled.outcome.newAchievements) this.platform.unlockAchievement(a.id);
     this.saveProfile();
@@ -1092,7 +1101,8 @@ class App implements UiContext {
       () => void this.startHearth(character).then(() => {
         for (const id of opened) this.hud.toast(t('toast.seamOpened', { name: seamTargetName(id) }), 'gold');
       }),
-      () => void (biome ? this.startExpedition(character, biome) : this.startRun(character))));
+      () => void (biome ? this.startExpedition(character, biome) : this.startRun(character)),
+      s.world.gameOver ? s.world.wound : undefined));
   }
 
   // ---------------------------------------------------------------- frame loop

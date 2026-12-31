@@ -208,7 +208,7 @@ export function raiseRootwall(world: World, boss: Actor, atk: AttackDef): void {
   const R = BOSS_RULES.warden.rootwall;
   const p = world.player;
   if (p.alive && touchesTiles(world, p, st.wallTiles)) {
-    applyDamage(world, p, hostilePacket(boss, atk.damage, atk.strikeElement ?? 'nature'));
+    applyDamage(world, p, hostilePacket(boss, atk, atk.damage, atk.strikeElement ?? 'nature'));
     shoveOffLine(world, p, st.wallTiles, R.shoveMargin);
   }
   const raised = raiseWax(world, st.wallTiles, R.life);
@@ -710,12 +710,12 @@ export function startEchoReplay(world: World, a: Actor, atk: AttackDef): void {
       const id = world.nextId();
       if (m.kind === 'ring' && toll?.wave) {
         world.events.emit('telegraph', { id, kind: 'ring', x: m.x, y: m.y, radius: 1.4, angle: 0, arcDeg: 360, width: 0, duration: cfg.echoTelegraph, actorId: 0 });
-        const packet = hostilePacket(a, atk.damage);
+        const packet = hostilePacket(a, atk);
         world.addTimer(cfg.echoTelegraph, () => {
           if (a.alive) launchRingWave(world, m.x, m.y, { ...toll.wave!, count: 1, gaps: toll.wave!.gaps + 1 }, packet, a.def!.accent, true);
         });
       } else {
-        world.strikes.push({ id, x: m.x, y: m.y, radius: m.radius, timer: cfg.echoTelegraph, damage: atk.damage * a.damageMul, team: TEAM_ENEMY, element: null, telegraphId: id, by: a.def!.id });
+        world.strikes.push({ id, x: m.x, y: m.y, radius: m.radius, timer: cfg.echoTelegraph, damage: atk.damage * a.damageMul, team: TEAM_ENEMY, element: null, telegraphId: id, by: a.def!.id, attack: atk.id });
         world.events.emit('telegraph', { id, kind: 'circle', x: m.x, y: m.y, radius: m.radius, angle: 0, arcDeg: 360, width: 0, duration: cfg.echoTelegraph, actorId: 0 });
       }
     });

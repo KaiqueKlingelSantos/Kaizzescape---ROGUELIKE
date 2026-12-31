@@ -80,9 +80,9 @@ function updateRingWaves(world: World, dt: number): void {
   }
 }
 
-/** Packet for an enemy attack (shared shape with enemyAI's packets). */
-export function hostilePacket(a: Actor, damage: number, element: AttackDef['strikeElement'] = null): DamagePacket {
-  return makePacket({ amount: damage * damageMulOf(a), sourceTeam: TEAM_ENEMY, elements: element ? [element] : [], sourceX: a.x, sourceY: a.y, knockback: 5, flags: 0 });
+/** Packet for one of an enemy's attacks (shared shape with enemyAI's packets). */
+export function hostilePacket(a: Actor, atk: Pick<AttackDef, 'id' | 'damage'>, damage = atk.damage, element: AttackDef['strikeElement'] = null): DamagePacket {
+  return makePacket({ by: a.def!.id, attack: atk.id, amount: damage * damageMulOf(a), sourceTeam: TEAM_ENEMY, elements: element ? [element] : [], sourceX: a.x, sourceY: a.y, knockback: 5, flags: 0 });
 }
 
 // ------------------------------------------------------------------ wax walls

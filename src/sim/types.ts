@@ -372,6 +372,21 @@ export interface DamagePacket {
   poise?: number;
   /** Synergies of the cast this damage comes from (null for everything else, so a synergy cannot set off another). */
   weave: Readonly<Required<SynergyEffects>> | null;
+  /** What kind of thing deals it (left out: a creature), whose definition it is and which of its attacks; only `World.wound` reads them. */
+  cause?: WoundCause;
+  by?: string;
+  attack?: string;
+}
+
+/** `enemy` one of a creature's attacks · `status` a burn, poison or bleeding it left · `hazard` the ground of the world · `object` something that burst. */
+export type WoundCause = 'enemy' | 'status' | 'hazard' | 'object';
+
+/** What hurt the hero last: `by` is the id of the creature, world or object (null when nobody can be named). */
+export interface Wound {
+  cause: WoundCause | null;
+  by: string | null;
+  attack: string | null;
+  element: ElementId | null;
 }
 
 /** A burning line on the ground (Ashen Mirror). */
@@ -536,6 +551,9 @@ export interface GroundStrike {
   telegraphId: number;
   /** Definition id of the enemy that called it (its look and sound). */
   by?: string;
+  /** The attack it belongs to, and whose it is when that is not `by` (a wax wall lit by the other sister). */
+  attack?: string;
+  owner?: string;
   /** A straight strip instead of a circle: it runs `radius` m from (x, y) along `angle`, `width` m across. */
   angle?: number;
   width?: number;

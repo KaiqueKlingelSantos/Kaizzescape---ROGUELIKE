@@ -148,7 +148,7 @@ function updateLatch(world: World, a: Actor, dt: number): void {
   if (st.drainTimer > 0) return;
   st.drainTimer += L.tickInterval;
   const dealt = applyDamage(world, p, makePacket({
-    amount: L.drainPerTick * damageMulOf(a), sourceTeam: TEAM_ENEMY, elements: [], sourceX: a.x, sourceY: a.y,
+    by: a.def!.id, attack: a.def!.attacks.find((x) => x.latch)?.id, amount: L.drainPerTick * damageMulOf(a), sourceTeam: TEAM_ENEMY, elements: [], sourceX: a.x, sourceY: a.y,
     knockback: 0, flags: DMG_DOT | DMG_NO_STATUS | DMG_NO_REACT,
   }));
   if (dealt <= 0) return;

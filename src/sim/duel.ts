@@ -69,7 +69,7 @@ export function throwCrescents(world: World, a: Actor, atk: AttackDef): void {
       team: TEAM_ENEMY, x, y, vx: Math.cos(ang) * spec.speed, vy: Math.sin(ang) * spec.speed, radius: spec.radius, turn,
       // Spent where they close: past it they would sweep the side the player left for.
       life: Math.min(spec.life, (d * Math.abs(off / Math.sin(off || 1e-3))) / spec.speed + 0.07),
-      shape: 'orb', color: spec.color, by: a.def!.id, boss: true, packet: { ...hostilePacket(a, atk.damage), elements: spec.element ? [spec.element] : [] },
+      shape: 'orb', color: spec.color, by: a.def!.id, boss: true, packet: { ...hostilePacket(a, atk), elements: spec.element ? [spec.element] : [] },
     });
   }
 }
@@ -128,7 +128,7 @@ export function updateRain(world: World, dt: number): void {
   if (r.next > 0) return;
   r.next = H.rain.every;
   world.events.emit('bloodRain', { x: r.x, y: r.y, radius: H.rain.radius, seconds: r.left, beat: H.rain.every });
-  if (p.alive && Math.hypot(p.x - r.x, p.y - r.y) > H.rain.radius) applyDamage(world, p, { ...hostilePacket(boss, 0), amount: r.damage, knockback: 0, sourceX: p.x, sourceY: p.y });
+  if (p.alive && Math.hypot(p.x - r.x, p.y - r.y) > H.rain.radius) applyDamage(world, p, { ...hostilePacket(boss, boss.def!.attacks.find((x) => x.kind === 'bloodRain')!), amount: r.damage, knockback: 0, sourceX: p.x, sourceY: p.y });
 }
 
 export function stopRain(world: World): void {

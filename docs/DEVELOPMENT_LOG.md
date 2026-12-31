@@ -2,6 +2,16 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Screens that answer the player (request O, stage O3)
+
+- **Defeat teaches (UX-6).** The simulation keeps the last wound (`World.wound`: who, which attack, which element, or a hazard, an object or a lingering burn). The results panel names it and says what would have helped (`src/data/attackText.ts`, one answer per kind of attack, EN and PT). It also shows the Loom, the relics and the seed. A journey given up blames nobody. No number of the fight changed.
+- **A useful pause (UX-7).** Every relic with what it does and its set, the keys in use, "Save and return to the menu". The keys stand under the actions, not after the relics.
+- **The Hearth has faces (UX-10).** Portraits of Garrow Vane and Sel Marrow sculpted with the heroes' kit (`art/blender/keepers.py`), an own icon for each upgrade, names and own signs in the Constellation (some stars moved; costs and links did not).
+- **One rule, one word (UX-9).** `docs/quality-audit/GLOSSARIO.md`; `tests/wording.test.ts` refuses the retired words and the words of the workshop.
+- **Clean results.** The journey's notices no longer lie over the results or the menu.
+- **Touch only (PRF-5).** A device with a touch screen and nothing else is told first that the game needs a keyboard or a controller. It asks for the pointers at hand, never for the name of the browser. There are still no touch controls.
+- Verified by: `last-wound` (61), `defeat` (98), `wording`, `notice`; the whole unit suite and the bench; `e2e/uimatrix.mjs` (new `defeat` screen, a real death by a real blow) at 1280x800, 1920x1080, PT and 150 % scale; `e2e/notices.mjs --only touch` on two phone sizes; keyboard smoke 22/22, Hearth smoke 11/11. Not verified: a real phone, a physical controller, a person reading the answers.
+
 ## 2026-12-31 — A closer camera (request O, stage O2)
 
 - Rooms are seen from 14.5 m of height instead of 18, so everyone is about 24 % larger on the screen; a boss fight still shows 18 m. In a fight the picture leans toward the middle of the room. Settings › Video has Near, Normal, Far.

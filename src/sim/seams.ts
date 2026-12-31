@@ -123,7 +123,7 @@ function dropPatch(world: World, a: Actor, patch: Patch, atk: AttackDef): void {
     const idx = (patch.y + dy) * map.width + patch.x + dx;
     if (map.inBounds(patch.x + dx, patch.y + dy) && map.roomOf[idx] === room?.index) tiles.push(idx);
   }
-  if (p.alive && Math.max(Math.abs(p.x - patch.x - 0.5), Math.abs(p.y - patch.y - 0.5)) <= half + 0.5) applyDamage(world, p, hostilePacket(a, atk.damage));
+  if (p.alive && Math.max(Math.abs(p.x - patch.x - 0.5), Math.abs(p.y - patch.y - 0.5)) <= half + 0.5) applyDamage(world, p, hostilePacket(a, atk));
   openRift(world, tiles, life);
   world.events.emit('patch', { actorId: a.id, state: 'fall', x: patch.x, y: patch.y, seconds: life });
   world.events.emit('shake', { trauma: 0.4 });
@@ -166,7 +166,7 @@ export function beginStitch(world: World, a: Actor, ai: AIState): number {
 
 export function pullStitch(world: World, a: Actor, atk: AttackDef): void {
   const st = ruleState(a), p = world.player, width = 2 * U.stitch.reach;
-  if (p.alive && st.sewn.some((s) => touchesStrip(p.x, p.y, p.radius, s.x, s.y, s.angle, s.length, width))) applyDamage(world, p, hostilePacket(a, atk.damage));
+  if (p.alive && st.sewn.some((s) => touchesStrip(p.x, p.y, p.radius, s.x, s.y, s.angle, s.length, width))) applyDamage(world, p, hostilePacket(a, atk));
   for (const s of st.sewn) {
     closeRifts(world, a.roomIndex, s.tiles);
     world.events.emit('lineStrike', { x: s.x, y: s.y, angle: s.angle, length: s.length, width, by: a.def!.id });

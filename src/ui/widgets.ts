@@ -110,11 +110,11 @@ export function relicCardArt(id: string): HTMLElement {
   return el;
 }
 
-export function relicChip(id: string, cls: string, attrs: Record<string, unknown> = {}, owned: readonly string[] = []): HTMLElement {
+export function relicChip(id: string, cls: string, attrs: Record<string, unknown> = {}, owned: readonly string[] = [], tip = true): HTMLElement {
   const r = getRelic(id);
   const el = h('div', { class: `${cls} ${rarityClass(r.rarity)}${r.category === 'cursed' ? ' cursed' : ''}`, 'data-relic': id, ...attrs }, relicGlyph(id));
   addArt(el, id);
-  setTip(el, () => relicTip(id, owned));
+  if (tip) setTip(el, () => relicTip(id, owned));
   return el;
 }
 
@@ -123,20 +123,24 @@ function fusionLine(id: string): HTMLElement | null {
   return recipe ? h('p', { class: 'small muted', text: t('fusion.recipe', { a: sigilName(recipe.a), b: sigilName(recipe.b) }) }) : null;
 }
 
+/** The set a relic belongs to: how much of it is owned, and what two and three pieces do. */
+export function relicSetInfo(id: string, owned: readonly string[] = []): HTMLElement | null {
+  const r = getRelic(id);
+  if (!r.set) return null;
+  const set = RELIC_SET_BY_ID.get(r.set);
+  const n = set ? set.pieces.filter((p) => owned.includes(p)).length : 0;
+  return h('div', { class: 'tip-set' },
+    h('b', { class: 'small', text: t('relic.set', { name: setName(r.set), n }), style: set ? { color: set.color } : undefined }),
+    h('p', { class: `small ${n >= 2 ? '' : 'muted'}`, text: t('relic.setBonus2', { text: setBonusText(r.set, 2) }) }),
+    h('p', { class: `small ${n >= 3 ? '' : 'muted'}`, text: t('relic.setBonus3', { text: setBonusText(r.set, 3) }) }),
+  );
+}
+
 /** Relic tooltip; `owned` (the run's relics) shows set progress. */
 export function relicTip(id: string, owned: readonly string[] = []): HTMLElement {
   const r = getRelic(id);
   const tag = r.category === 'cursed' ? t('relic.cursed') : r.category === 'boss' ? t('relic.boss') : null;
-  let setInfo: HTMLElement | null = null;
-  if (r.set) {
-    const set = RELIC_SET_BY_ID.get(r.set);
-    const n = set ? set.pieces.filter((p) => owned.includes(p)).length : 0;
-    setInfo = h('div', { class: 'tip-set' },
-      h('b', { class: 'small', text: t('relic.set', { name: setName(r.set), n }), style: set ? { color: set.color } : undefined }),
-      h('p', { class: `small ${n >= 2 ? '' : 'muted'}`, text: t('relic.setBonus2', { text: setBonusText(r.set, 2) }) }),
-      h('p', { class: `small ${n >= 3 ? '' : 'muted'}`, text: t('relic.setBonus3', { text: setBonusText(r.set, 3) }) }),
-    );
-  }
+  const setInfo = relicSetInfo(id, owned);
   const art = h('div', { class: 'tip-art relic' }, relicGlyph(id));
   addArt(art, id);
   return h('div', null,

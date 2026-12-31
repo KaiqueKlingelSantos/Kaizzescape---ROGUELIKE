@@ -11,7 +11,7 @@ import { buyCharacter, characterUnlocked } from '../meta/progression';
 import { openRunEchoes, type SettledRun } from '../meta/runSetup';
 import { SEAMS } from '../data/hearth';
 import type { RunState } from '../sim/run';
-import type { Interactable } from '../sim/types';
+import type { Interactable, Wound } from '../sim/types';
 import type { Language, Settings } from '../save/save';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { BIOME_BY_ID } from '../data/biomes';
@@ -26,7 +26,8 @@ import { heroStatRows } from './heroStats';
 import { relicOffer, sigilOffer } from './offers';
 import { readWarning } from './warning';
 import { cordSegment, dropSpindle, tornCloth, wordmark } from './weave';
-import { kbd, rarityClass, sigilChip } from './widgets';
+import { defeatCause } from './defeat';
+import { kbd, rarityClass, relicChip, relicSetInfo, relicDesc, relicName, sigilChip, sigilName } from './widgets';
 
 /** Menu screens: main menu, character select, pause, settings, run results, choices and shrine. */
 
@@ -249,32 +250,69 @@ export class CharacterSelect implements Screen {
 const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 
 // ------------------------------------------------------------------ pause
+export interface PauseChoices {
+  resume: () => void;
+  /** Abandons the run, behind a confirmation; in the Hearth, returns to the menu at once, since nothing is lost. */
+  leave: () => void;
+  /** Keeps the run open for another day (null when it cannot). */
+  saveAndLeave: (() => void) | null;
+  /** Closes the game, the run kept as `saveAndLeave` keeps it (null in a browser, and when it cannot). */
+  quit: (() => void) | null;
+}
+
+const MOVES = ['moveUp', 'moveLeft', 'moveDown', 'moveRight'] as const;
+/** What the pause lists after moving, in the order a fight needs them. */
+const PAUSE_KEYS: readonly Action[] = ['cast', 'strike', 'dash', 'interact', 'loom', 'map'];
+
 export class PauseScreen implements Screen {
   readonly root: HTMLElement;
 
-  /**
-   * `leave` abandons the run, behind a confirmation; `saveAndLeave` keeps it open for another day (null when it cannot). In the Hearth (`hub`) there is no run: the panel shows no run
-   * figures and `leave` returns to the menu at once, since nothing is lost.
-   */
-  constructor(ctx: UiContext, run: RunState, resume: () => void, leave: () => void, saveAndLeave: (() => void) | null, hub = false) {
+  /** In the Hearth (`hub`) there is no run: no figures, no relics. */
+  constructor(ctx: UiContext, run: RunState, { resume, leave, saveAndLeave, quit }: PauseChoices, hub = false) {
+    // The keys stand where the eye already is: under the actions, never below the end of a long bag of relics.
+    const keys = h('div', { class: 'pause-controls' },
+      h('div', { class: 'section-title', text: t('settings.controls') }),
+      h('dl', { class: 'pause-keys', tabindex: 0, 'data-nav': true, 'aria-label': t('settings.controls') },
+        keyRow([...new Set(MOVES.map((m) => ctx.input.glyph(m)))], t('pause.move')),
+        ...PAUSE_KEYS.map((a) => keyRow([ctx.input.glyph(a)], t(`action.${a}` as StringKey)))));
     this.root = h('div', { class: 'center dim' },
-      h('div', { class: 'panel pause-panel', role: 'dialog' },
-        h('h2', { class: 'title-l', text: t('pause.title'), style: { textAlign: 'center' } }),
-        hub ? null : h('p', { class: 'small muted', style: { textAlign: 'center' }, text: t('pause.runInfo', { time: formatTime(run.time), rooms: run.roomsCleared, kills: run.kills }) }),
-        h('div', { class: 'thread' }),
-        navButton(t('pause.resume'), resume, 'btn primary', { 'data-autofocus': true }),
-        navButton(t('menu.settings'), () => ctx.openSettings(), 'btn'),
-        saveAndLeave ? navButton(t('pause.saveLeave'), saveAndLeave, 'btn', { id: 'btn-save-leave', title: t('pause.saveLeaveHint') }) : null,
-        saveAndLeave ? h('p', { class: 'small muted pause-hint', text: t('pause.saveLeaveHint') }) : null,
-        hub
-          ? navButton(t('pause.leaveHearth'), leave, 'btn')
-          : navButton(t('pause.abandon'), () => confirmDialog(ctx.stack, t('pause.abandonConfirm'), t('pause.abandon'), t('common.back'), leave), 'btn danger'),
+      h('div', { class: 'panel pause-panel', role: 'dialog', 'aria-label': t('pause.title') },
+        h('div', { class: 'pause-head' },
+          h('h2', { class: 'title-l', text: t('pause.title') }),
+          hub ? null : h('p', { class: 'small muted', text: t('pause.runInfo', { time: formatTime(run.time), rooms: run.roomsCleared, kills: run.kills }) }),
+          h('div', { class: 'thread' }),
+        ),
+        h('div', { class: 'pause-actions' },
+          navButton(t('pause.resume'), resume, 'btn primary', { 'data-autofocus': true }),
+          navButton(t('menu.settings'), () => ctx.openSettings(), 'btn'),
+          saveAndLeave ? navButton(t('pause.saveLeave'), saveAndLeave, 'btn', { id: 'btn-save-leave' }) : null,
+          quit ? navButton(t(hub ? 'menu.quit' : 'pause.saveQuit'), quit, 'btn', { id: 'btn-save-quit' }) : null,
+          saveAndLeave ? h('p', { class: 'small muted pause-hint', text: t('pause.saveLeaveHint') }) : null,
+          hub
+            ? navButton(t('pause.leaveHearth'), leave, 'btn')
+            : navButton(t('pause.abandon'), () => confirmDialog(ctx.stack, t('pause.abandonConfirm'), t('pause.abandon'), t('common.back'), leave), 'btn danger'),
+          hub ? null : keys,
+        ),
+        h('div', { class: 'pause-facts' }, hub ? keys : pauseRelics(run)),
       ),
     );
     this.onBack = resume;
   }
 
   onBack: () => void;
+}
+
+const keyRow = (keys: string[], what: string): HTMLElement => h('div', null, h('dt', null, ...keys.map(kbd)), h('dd', { text: what }));
+
+/** Every relic of the run with what it does, one row each: the row takes the focus, so a pad can read the whole list. */
+function pauseRelics(run: RunState): HTMLElement {
+  return h('div', { class: 'pause-relics' },
+    h('div', { class: 'section-title', text: `${t('result.relics')} · ${run.relics.length}` }),
+    run.relics.length ? null : h('p', { class: 'small muted', text: t('loom.noRelics') }),
+    ...run.relics.map((id) => h('div', { class: 'pause-relic', tabindex: 0, 'data-nav': true },
+      relicChip(id, 'relic-chip', {}, run.relics, false),
+      h('div', null, h('b', { text: relicName(id) }), h('p', { class: 'small muted', text: relicDesc(id) }), relicSetInfo(id, run.relics)))),
+  );
 }
 
 // ------------------------------------------------------------------ settings
@@ -471,8 +509,11 @@ export class SettingsScreen implements Screen {
 export class ResultScreen implements Screen {
   readonly root: HTMLElement;
 
-  /** `hearth` returns to the Hearth; `again` starts the same destination with the same hero. */
-  constructor(ctx: UiContext, run: RunState, victory: boolean, { outcome, gear, expedition }: SettledRun, hearth: () => void, again: () => void) {
+  /**
+   * `hearth` returns to the Hearth; `again` starts the same destination with the same hero. `wound` is what undid the hero;
+   * left out, the run was given up, and nobody is blamed for it.
+   */
+  constructor(ctx: UiContext, run: RunState, victory: boolean, { outcome, gear, expedition }: SettledRun, hearth: () => void, again: () => void, wound?: Wound) {
     const stat = (key: StringKey, value: string, i: number) => h('div', { class: 'result-stat', style: { animationDelay: `calc(var(--normal) + var(--stagger) * ${i})` } }, h('b', { text: value }), h('span', { text: t(key) }));
     const total = outcome.echoes + outcome.achievementEchoes + (expedition ? expedition.echoes + expedition.tierEchoes : 0);
     const extras: string[] = [];
@@ -501,10 +542,11 @@ export class ResultScreen implements Screen {
       h('div', { class: 'panel result-panel' },
         h('div', { class: 'result-head' },
           h('h1', { class: `result-title ${victory ? 'victory' : 'defeat'}`, text: !victory ? t('result.defeat') : t(expedition ? 'result.cleared' : 'result.victory') }),
-          h('p', { class: 'muted', text: victory ? t(expedition ? 'result.clearedSub' : 'result.victorySub', { boss: lastBossName(run) }) : t('result.defeatSub') }),
+          h('p', { class: 'muted', text: victory ? t(expedition ? 'result.clearedSub' : 'result.victorySub', { boss: lastBossName(run) }) : t(wound ? 'result.defeatSub' : 'result.givenUp') }),
           h('p', { class: 'small muted', 'data-floor': run.floorIndex + 1, text: expedition ? t('result.expedition', { name: biomeName(run) }) : t('result.floorReached', { n: run.floorIndex + 1, total: run.plan.length, name: biomeName(run) }) }),
         ),
         h('div', { class: 'result-body' },
+          victory || !wound ? null : defeatCard(wound),
           h('div', { class: 'result-stats' },
             stat('result.time', formatTime(run.time), 0), stat('result.rooms', String(run.roomsCleared), 1), stat('result.kills', String(run.kills), 2),
             stat('result.elites', String(run.elitesKilled), 3), stat('result.damage', formatNumber(run.damageDealt), 4), stat('result.reactions', String(run.reactions), 5),
@@ -516,6 +558,7 @@ export class ResultScreen implements Screen {
           opened,
           achievements,
           unlocks,
+          resultBuild(run),
         ),
         h('div', { class: 'row result-actions' },
           navButton(t('result.hearth'), hearth, 'btn primary big', { 'data-autofocus': true, id: 'btn-result-hearth' }),
@@ -530,6 +573,32 @@ export class ResultScreen implements Screen {
   onBack(): void {
     // Results require an explicit choice.
   }
+}
+
+/** What undid the hero, with what, and what to do about it next time. */
+function defeatCard(wound: Wound): HTMLElement {
+  const c = defeatCause(wound);
+  return h('div', { class: 'defeat-card', 'data-cause': wound.cause ?? 'unknown', 'data-by': wound.by ?? undefined, 'data-attack': wound.attack ?? undefined },
+    h('div', { class: 'section-title', text: t('defeat.cause') }),
+    ...(c ? [
+      h('p', { class: 'defeat-who' }, h('b', { text: c.who }), c.how ? h('span', { text: c.how }) : null),
+      h('p', { class: 'defeat-answer', text: c.answer }),
+    ] : [h('p', { class: 'defeat-answer', text: t('defeat.unknown') })]),
+  );
+}
+
+/** What the run was made of when it ended: the Loom in casting order, the relics, and the seed that made its floors. */
+function resultBuild(run: RunState): HTMLElement {
+  const chip = { tabindex: 0, 'data-nav': true };
+  return h('div', { class: 'result-build' },
+    h('div', { class: 'section-title', text: t('result.loom') }),
+    h('div', { class: 'chip-row' }, ...run.loom.filter((x): x is string => !!x).map((id) => sigilChip(id, 'mini-sigil', 'div', { ...chip, 'aria-label': sigilName(id) }, run.paths.get(id)))),
+    h('div', { class: 'section-title', text: t('result.relics') }),
+    run.relics.length
+      ? h('div', { class: 'chip-row' }, ...run.relics.map((id) => relicChip(id, 'relic-chip', { ...chip, 'aria-label': relicName(id) }, run.relics)))
+      : h('p', { class: 'small muted', text: t('result.noRelics') }),
+    h('p', { class: 'small muted result-seed', 'data-seed': run.seed, text: t('result.seed', { n: run.seed }) }),
+  );
 }
 
 // ------------------------------------------------------------------ choice cards

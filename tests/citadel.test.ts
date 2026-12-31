@@ -89,13 +89,13 @@ describe('Standard-Bearer: rally', () => {
     expect(near.rally).toBeGreaterThan(0);
     expect(bearer.rally).toBe(0);
     expect(far.rally).toBe(0);
-    const base = hostilePacket(far, 10).amount;
-    expect(hostilePacket(near, 10).amount).toBeCloseTo(base * ENEMY_RULES.rally.damageMul, 6);
+    const base = hostilePacket(far, { id: 'atk.test', damage: 10 }).amount;
+    expect(hostilePacket(near, { id: 'atk.test', damage: 10 }).amount).toBeCloseTo(base * ENEMY_RULES.rally.damageMul, 6);
     applyDamage(w, bearer, hit(1e6, bearer.x, bearer.y));
     expect(bearer.alive).toBe(false);
     step(w, Math.ceil(ENEMY_RULES.rally.linger / DT) + 1);
     expect(near.rally).toBeLessThanOrEqual(0);
-    expect(hostilePacket(near, 10).amount).toBeCloseTo(base, 6);
+    expect(hostilePacket(near, { id: 'atk.test', damage: 10 }).amount).toBeCloseTo(base, 6);
   });
 });
 

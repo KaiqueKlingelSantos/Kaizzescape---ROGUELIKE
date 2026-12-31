@@ -1,6 +1,6 @@
 // KAIZZESCAPE photosensitivity warning and credits (docs/specs/SAFETY_AND_CREDITS.md), on the production build, as a player
 // meets them: no `?debug` in the address, except to see that debug addresses skip the warning.
-// Usage: npm run build && node e2e/notices.mjs [--only warning,pad,credits,sizes] [--sizes 0,1,…] [--shots dir] [--port n]
+// Usage: npm run build && node e2e/notices.mjs [--only touch,warning,pad,credits,sizes] [--sizes 0,1,…] [--shots dir] [--port n]
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -23,8 +23,8 @@ let passed = 0;
 let failed = 0;
 const check = (name, ok, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : `  (${detail})`}`); };
 
-async function open({ query = '', locale = 'en-US', size = [1280, 800], save = null, init = null } = {}) {
-  const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, locale });
+async function open({ query = '', locale = 'en-US', size = [1280, 800], save = null, init = null, touch = false } = {}) {
+  const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, locale, ...(touch ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
   const page = await context.newPage();
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -49,6 +49,26 @@ const focus = (page) => page.evaluate(() => document.activeElement?.id || docume
 const storage = (page) => page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
 
 const FLOWS = {
+  /** PRF-5: a phone is told the truth first, can go on by touch, and a computer never sees it. */
+  async touch() {
+    for (const [id, size, locale] of [['landscape', [844, 390], 'pt-BR'], ['portrait', [390, 844], 'en-US']]) {
+      const { page, context, errors } = await open({ touch: true, size, locale });
+      const told = () => page.locator('[data-notice="touch"]').count();
+      check(`${id}: a phone is told that it cannot play`, (await told()) === 1);
+      const seen = await page.evaluate(() => [...document.querySelectorAll('[data-notice="touch"] :is(h2, p, button)')].map((e) => { const r = e.getBoundingClientRect(); return { in: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, px: parseFloat(getComputedStyle(e).fontSize), h: r.height }; }));
+      check(`${id}: all of it on the screen, in letters of 11 px or more`, seen.length === 3 && seen.every((s) => s.in && s.px >= 11), JSON.stringify(seen));
+      check(`${id}: the answer is a target for a finger`, seen[2].h >= 36, String(seen[2].h));
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `touch-${id}.png`) });
+      await page.tap('#btn-notice');
+      await page.waitForTimeout(600);
+      check(`${id}: a tap goes on, to the warning of a new player`, (await told()) === 0 && await warned(page));
+      check(`${id}: no errors`, errors.length === 0, errors.join());
+      await context.close();
+    }
+    const { page, context } = await open();
+    check('a computer is not told', (await page.locator('[data-notice="touch"]').count()) === 0);
+    await context.close();
+  },
   async warning() {
     const { page, context, errors } = await open();
     check('a new player meets the warning before the menu', await warned(page));
