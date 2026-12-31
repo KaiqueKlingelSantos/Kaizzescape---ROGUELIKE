@@ -58,6 +58,8 @@ Trinta segundos com 60 inimigos que não morrem:
 | Início da luta | 50 MB | 27 MB |
 | Depois de 40 s de aquecimento | 37 MB | 17 MB |
 
+**Medido de novo depois das regras dos inimigos comuns:** 51 a 54 MB no começo, 18 MB aquecido. O começo voltou ao que era antes; o contínuo não mudou (KZS-106).
+
 Meta: menos de 10 MB. **Parcial.** O que mais pesava eram números com casas decimais, que o navegador transforma em objeto ao passar por certas funções, e duas buscas da raiz de Thornveil que o navegador compilava e jogava fora sem parar. O resto está espalhado em dezenas de pontos pequenos. Hoje isso dá uma ou duas limpezas de memória a cada 30 s, de 1 a 3 ms cada; continuar custaria legibilidade no código das regras sem ganho que se perceba.
 
 `npm run probe:alloc` agora mede o jogo empacotado, como na build, e diz quem chamou cada função.

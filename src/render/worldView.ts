@@ -276,6 +276,7 @@ export class WorldView {
     s.push(ev.on('hit', (h) => {
       const color = h.toPlayer ? '#ff5c6c' : h.element ? hexToCss(inkOf(h.element)) : undefined;
       this.numbers.spawn(h.x, h.y, h.amount, { crit: h.crit, color, targetId: h.targetId, toPlayer: h.toPlayer, dot: h.dot });
+      if (!h.toPlayer) this.entities.struckBy(h.targetId, h.element);
       if (!h.dot) {
         this.vfx.impact(h, this.radiusOf(h.targetId));
         if (!h.toPlayer) this.entities.onBlow(h.targetId, h.x - h.srcX, h.y - h.srcY, h.amount, h.crit, blowColor(h.element));

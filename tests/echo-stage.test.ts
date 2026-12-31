@@ -21,6 +21,21 @@ function scene(phase = 2) {
 const m = new THREE.Matrix4(), at = new THREE.Vector3();
 
 describe('Your Echo: what is seen of it', () => {
+  it('its two shaders outlive the floor: three.js would give them a new program, kept for good, on every visit (KZS-105)', () => {
+    const drawn = (s: ReturnType<typeof scene>): THREE.Material[] => {
+      const all: THREE.Material[] = [];
+      s.stage.group.traverse((o) => { const mat = (o as THREE.Mesh).material as THREE.ShaderMaterial | undefined; if (mat?.isShaderMaterial && !(mat as THREE.Material as THREE.RawShaderMaterial).isRawShaderMaterial) all.push(mat); });
+      return all;
+    };
+    const first = scene(), mats = drawn(first);
+    expect(mats).toHaveLength(2);
+    let gone = 0;
+    for (const mat of mats) mat.addEventListener('dispose', () => { gone++; });
+    first.stage.dispose();
+    expect(gone).toBe(0);
+    expect(drawn(scene())).toEqual(mats);
+  });
+
   it('feet fall either side of the way, left and right in turn, one a stride', () => {
     const feet = feetAlong([0, 0, 5, 0, 5, 4]);
     expect(feet.length).toBe(Math.floor((9 - 0.31) / 0.62) + 1);

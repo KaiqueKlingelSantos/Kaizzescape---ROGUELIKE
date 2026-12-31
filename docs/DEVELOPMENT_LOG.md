@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Final check of the fights, and deaths by element (request J stage 8, request H stage 5)
+
+- **Report with scores** for the ten encounters, weak points and a one-hour script for whoever plays: `docs/enemy-boss-overhaul/PLAYTEST_REPORT.md`.
+- **A body comes undone the way of the last blow**: eleven ways (raw and ten elements), one shader, no new particles in total, nothing in the simulation. Bosses keep their own ends.
+- **KZS-105 fixed:** the Void with the Echo's door recompiled two shaders on every visit. The soak now has the door in every run.
+- **KZS-106 found, not fixed:** the start of a fight makes twice the garbage it did; warm it is the same.
+- Verified by: unit suite 2 609 passed, 23 skipped; bench 18/18; build; soak 3 runs; expedition 14/14; draw budget low and medium; full browser battery on `ac91d7f` (26 of 27, the soak failure is KZS-105). Not run: desktop. Nobody played or listened.
+
 ## 2026-12-31 — Polish of the boss fights (request J, stage 7)
 
 - **Hemora is never walled in by her own maze** (KZS-104): out of sight for a second she goes looking, by a way her body fits (`FlowField.broadWay`), and the blood walls fall where she touches them. No blow is aimed at a wall meanwhile.

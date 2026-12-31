@@ -68,7 +68,7 @@ apresentação por eventos; a parte visual não decide dano, colisão nem tempo.
 | CA-2 | Alta | **O cambaleio é invisível.** A regra existe (interrompe o ataque por 0,55 s; chefes, 1,6 s), mas não tem pose, efeito nem som |
 | CA-3 | Média | **Não há preparação visível.** A magia sai no mesmo instante do botão, e isso deve continuar; mas a recarga entre um lançamento e outro também não mostra nada |
 | CA-4 | Média | O clarão branco no corpo inteiro apaga o desenho do inimigo a cada golpe |
-| CA-5 | Média | A morte é a mesma para todos os elementos: só muda a cor da borda |
+| CA-5 | Média | ~~A morte é a mesma para todos os elementos: só muda a cor da borda~~ **Resolvido:** onze jeitos de se desfazer, veja "Mortes por elemento" em COMBAT_ART_DIRECTION.md |
 | CA-6 | Baixa | O chefe quase não reage a golpes; é proposital (o clarão contínuo o apagava), mas falta um sinal próprio |
 
 ## 5. Problemas de som

@@ -20,6 +20,8 @@ export interface ActorUniforms {
   uKzsStatusSpeed: { value: number };
   uKzsDissolve: { value: number };
   uKzsDissolveColor: { value: THREE.Color };
+  /** How a body comes undone (data/undoing.ts): way, blocks a meter, the ground's height (m), one over the body's height. */
+  uKzsUndoing: { value: THREE.Vector4 };
 }
 
 /** Presentation time shared by every actor material (one plain object, never cloned). */
@@ -37,6 +39,7 @@ export function createActorUniforms(rimColor: number, rimStrength: number): Acto
     uKzsStatusSpeed: { value: 0 },
     uKzsDissolve: { value: 0 },
     uKzsDissolveColor: { value: new THREE.Color(1, 1, 1) },
+    uKzsUndoing: { value: new THREE.Vector4() },
   };
 }
 
@@ -65,6 +68,7 @@ uniform float uKzsStatusAmount;
 uniform float uKzsStatusSpeed;
 uniform float uKzsDissolve;
 uniform vec3 uKzsDissolveColor;
+uniform vec4 uKzsUndoing;
 uniform float uKzsTime;
 varying vec3 vKzsWorld;
 varying vec3 vKzsLocal;
@@ -88,8 +92,13 @@ float kzsRamp( float x ) {
 }`;
 
 const DISSOLVE_CLIP = /* glsl */ `
-float kzsN = kzsNoise( vKzsLocal * ${f(D.noiseScale)} );
-if ( uKzsDissolve > 0.0 && kzsN < uKzsDissolve ) discard;`;
+float kzsN = 1.0;
+if ( uKzsDissolve > 0.0 ) {
+  kzsN = uKzsUndoing.y > 0.0 ? kzsHash( floor( vKzsLocal * uKzsUndoing.y ) ) : kzsNoise( vKzsLocal * ${f(D.noiseScale)} );
+  float kzsUp = clamp( ( vKzsWorld.y - uKzsUndoing.z ) * uKzsUndoing.w, 0.0, 1.0 );
+  kzsN = mix( kzsN, uKzsUndoing.x > 0.0 ? kzsUp : 1.0 - kzsUp, abs( uKzsUndoing.x ) );
+  if ( kzsN < uKzsDissolve ) discard;
+}`;
 
 const EMISSIVE_ADD = /* glsl */ `
 {

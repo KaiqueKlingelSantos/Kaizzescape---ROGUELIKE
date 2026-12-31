@@ -3,7 +3,7 @@
 **Estado:** piloto aprovado pelo dono ("Aprovar e expandir"). Em expansão: prontas as explosões dos dez elementos, os
 ataques de inimigos e chefes (`depois/golpes-inimigos.jpg`), os tiros, áreas e armadilhas do herói
 (`depois/tiros-do-heroi.jpg`), a lança, a corrente, as invocações e a união de dois elementos (`docs/spell-art/HARMONY.md`).
-Faltam: golpe básico, mortes por elemento, sinais de chefe e o acabamento.
+O golpe básico ganhou lâmina e peso na Maestria de armas, e os sinais de chefe vieram com a identidade de cada um. Falta o acabamento.
 
 ## A ideia: magia é fio
 
@@ -54,6 +54,32 @@ do peso (resistência a empurrão que o jogo já usa) e da força do golpe. Quem
 
 **Pausa de impacto.** Uma explosão que acerta segura o tempo por 0,02 a 0,04 s conforme o tamanho, dentro do limite que já
 existe (uma a cada 0,25 s) e da opção que a desliga.
+
+## Mortes por elemento
+
+O corpo é feito da mesma Trama que a magia. O último golpe diz como ele se desfaz. Vale para inimigos comuns e de elite; **chefe tem o seu próprio fim** e não muda. A queda própria de cada criatura continua: o elemento
+age sobre o corpo que cai.
+
+| Último golpe | Como o corpo se desfaz | O que sobra no ar |
+|---|---|---|
+| Magia pura | desfia aos pedaços, como hoje | fios soltos |
+| Fogo | queima dos pés para cima | brasas que sobem e fuligem |
+| Gelo | para, inteiro, e quebra em blocos | lascas que caem |
+| Raio | treme e some em pedaços desiguais, depressa | fagulhas para todos os lados |
+| Arcano | se parte em quadrados que sobem | lascas claras |
+| Veneno | derrete de cima para baixo e se espalha no chão | gotas lentas |
+| Sombra | escorre para o chão e encolhe | fumaça que entra |
+| Luz | fica fino e sobe | agulhas para o alto |
+| Gravidade | é espremido num ponto, girando | tudo puxado para dentro |
+| Sangue | escorre de cima para baixo, sem se espalhar | gotas em arco |
+| Natureza | afunda, tomado dos pés para cima | esporos que flutuam |
+
+**Limites:** mesma duração de hoje (0,45 s ou a da queda da criatura); nenhuma partícula a mais no total; nenhum clarão novo; nada muda na simulação. O corpo morto não pode parecer vivo: some sempre dentro do tempo.
+
+**Critérios:** (1) onze jeitos diferentes, reconhecíveis em preto e branco; (2) no começo o corpo está inteiro e no fim não resta nada; (3) chefes iguais; (4) um só programa de sombreamento para todos os corpos;
+(5) desenhos dentro do limite.
+
+**Resultado:** cumprido e filmado, um por elemento (`depois/mortes-por-elemento.jpg`); regras em `tests/undoing.test.ts`; pior caso 91 de 180 desenhos no Baixo e 109 de 195 no Médio. Falta alguém dizer, jogando, se dá para notar no meio da luta.
 
 ## O golpe inimigo é matéria
 

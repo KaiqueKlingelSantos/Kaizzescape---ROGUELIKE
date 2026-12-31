@@ -9,7 +9,9 @@ import { COMBAT, BOSS_RULES, ROOMS } from '../data/balance';
 import { guardUp } from '../combat/damage';
 import { adoptedElement } from '../sim/enemyRules';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ELEMENTS, STATUS_IDS, STATUS_INDEX } from '../data/elements';
+import { ELEMENTS, STATUS_IDS, STATUS_INDEX, type ElementId } from '../data/elements';
+import { undoingOf, type Undoing } from '../data/undoing';
+import { undoBody, type Undone } from './undoing';
 import { ENEMIES, type EnemyDef } from '../data/enemies';
 import { getEvent } from '../data/events';
 import { chestLook, type ChestForm } from '../data/chests';
@@ -36,7 +38,7 @@ import { ELITE_TRAITS } from '../data/eliteTraits';
 import { DUSK as ECHO_DUSK, heroRim, instantiateEcho, instantiateHero, type HeroRig, type HeroTemplate } from './heroAssets';
 import { buildHero } from './heroes';
 import { buildActorModel } from './actorModels';
-import type { ParticleSystem } from './particles';
+import { SHAPE, type ParticleSystem } from './particles';
 import { FLINCH } from '../data/blastVfx';
 import { attackSquash, breath, castPose, chargedGlow, flashLeft, flinchCurve, flinchStrength, impactSquash, leanAngle, leanAxes, volumeScale, type LeanAxes, type SquashScale } from './procAnim';
 import { ECHO_POSES, gaitOf, type BossPresence } from '../data/bossPresence';
@@ -124,6 +126,12 @@ interface ActorView {
   deathTime: number;
   /** Share of it the body stays whole (a boss's own ending). */
   deathHold: number;
+  /** Element of the last hit; the way the body comes undone (null: a boss, which ends its own way) and the turn that has given it. */
+  lastElement: ElementId | null;
+  undoing: Undoing | null;
+  turned: number;
+  /** The tier of a death whose dust has not flown yet: it does as the body starts to go. */
+  dust: DeathTier | null;
   lurchX: number;
   lurchY: number;
   deathScale: number;
@@ -218,11 +226,14 @@ export function deathSwell(since: number): number {
   return t > 0 && t < 1 ? Math.sin(Math.PI * t) : 0;
 }
 const tmp = new THREE.Color();
+const tmpUndone: Undone = { wide: 1, tall: 1, lift: 0, turn: 0, gone: 0, shake: 0 };
 const tmpMotion: MotionInput = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, scale: 1, frozen: false, leap: false };
 const tmpAct: ActInput = { state: 'chase', kind: null, wind: 0, back: 0, phase: 1 };
 /** Share of the common sink left to a body that lies down, and how late it comes apart (1 evenly). */
 const OWN_SINK = 0.4;
 const OWN_FADE = 2.3;
+/** Share of a body already gone when its dust flies. */
+const DUST_AT = 0.12;
 /** Your Echo's hand is out at this share of its warning. */
 const RAISED = 0.6;
 /** What a boss is doing, for its body (the same object every time). */
@@ -357,7 +368,7 @@ export class EntityView {
     }
     const gait = isPlayer ? undefined : gaitOf(a.def!);
     const v: ActorView = { actor: a, rig, shadow, bar, barFill, aura, veil: 0, guardDown: 0, grown: 0.3, lamps: 3, lampLight: new Float32Array(3), tollSide: 1, gearSpeed: 0.6, cage: 0, sputter: 0, mending: false, dying: 0, deathColor: a.def?.accent ?? 0xffffff, deathTime: ACTOR_LOOK.dissolve.deathTime, deathHold: 0, lurchX: 0, lurchY: 0, deathScale: 1, uniforms, statusAmount: 0, phase: 1, lastX: a.x, lastY: a.y, speed: 0,
-      accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, blowX: 0, blowY: 0, blow: 0, blowT: 99, blowColor: 0xffffff, dazed: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
+      accel: 0, lean: 0, velX: 0, velY: 0, hitT: 99, castT: 99, prevFlash: 0, blowX: 0, blowY: 0, blow: 0, blowT: 99, blowColor: 0xffffff, lastElement: null, undoing: null, turned: 0, dust: null, dazed: 0, breathPhase: (a.id * 0.618) % 1, bodyY: rig.body.position.y,
       clothes: null, swing: null,
       animator: authored ? new HeroAnimator(authored, a.id, { gait: GAITS[this.heroTemplate!.entry.hero], hover: HOVERS[this.heroTemplate!.entry.hero] }) : null,
       poser: authored && echo ? new BossPoser(ECHO_POSES) : null, lastAct: '',
@@ -522,6 +533,12 @@ export class EntityView {
     v.blowT = 0;
   }
 
+  /** What struck last says how the body will come undone, ticks of a status included. */
+  struckBy(actorId: number, element: ElementId | null): void {
+    const v = this.actors.get(actorId);
+    if (v) v.lastElement = element;
+  }
+
   /**
    * Called on kill events: the view plays its death instead of vanishing (art bible §8.2): a lurch along the
    * killing blow (dirX, dirY: unit, or 0 when unknown), a short swell, then the dissolve; sparks thrown along
@@ -534,19 +551,33 @@ export class EntityView {
     v.deathTime = end?.time ?? (tier === 'bossKill' ? FEEDBACK.death.bossDissolve : ACTOR_LOOK.dissolve.deathTime);
     v.deathHold = end?.hold ?? 0;
     v.dying = v.deathTime;
-    v.deathColor = color;
+    v.undoing = tier === 'bossKill' ? null : undoingOf(v.lastElement);
+    v.deathColor = v.undoing && v.lastElement ? ELEMENTS[v.lastElement].color : color;
     v.lurchX = dirX;
     v.lurchY = dirY;
     v.deathScale = v.rig.root.scale.x;
-    this.deathBurst(v.actor.x, v.actor.y, color, dirX, dirY, tier);
+    // The blow throws its share of the sparks now, and the body the rest as it comes undone.
+    this.deathBurst(v.actor.x, v.actor.y, v.deathColor, dirX, dirY, tier, v.undoing ? 1 - v.undoing.dust.share : 1);
+    if (!v.undoing) return;
+    v.dust = tier;
+    v.uniforms.uKzsUndoing.value.set(v.undoing.way, v.undoing.cells, 0, 1 / Math.max(0.4, v.actor.height));
+  }
+
+  /** What a body leaves in the air as it comes undone. */
+  private deathDust(v: ActorView, u: Undoing, tier: DeathTier): void {
+    const at = v.rig.root.position, a = v.actor, { dust } = u, spec = FEEDBACK.death[tier], big = tier === 'kill' ? 1 : 1.3;
+    this.particles.burst(at.x, at.z, a.height * 0.4, v.deathColor, {
+      count: Math.max(2, Math.round(spec.sparks * dust.share)), speed: dust.speed * big, life: dust.life, size: dust.size * big, up: dust.up, gravity: dust.gravity, drag: dust.drag,
+      inward: dust.inward, spread: dust.spread * Math.max(1, a.radius * 2), jitter: a.height * 0.6, endSize: 0.03, shape: SHAPE[dust.shape],
+    }, hdrFor(v.deathColor, dust.shape === 'smoke' ? 0.5 : VFX.kill.hdr * 0.8));
   }
 
   /** Sparks thrown along the blow (a ±46° cone, or all around when the blow is unknown) and rising soul motes. */
-  deathBurst(x: number, y: number, color: number, dirX: number, dirY: number, tier: DeathTier): void {
+  deathBurst(x: number, y: number, color: number, dirX: number, dirY: number, tier: DeathTier, share = 1): void {
     const spec = FEEDBACK.death[tier];
     const K = VFX.kill;
     const ps = this.particles;
-    const n = Math.max(1, Math.round(spec.sparks * ps.density));
+    const n = Math.max(1, Math.round(spec.sparks * share * ps.density));
     const aimed = dirX !== 0 || dirY !== 0;
     const base = Math.atan2(dirY, dirX);
     const big = tier === 'kill' ? 1 : tier === 'eliteKill' ? 1.3 : 1.7;
@@ -646,8 +677,20 @@ export class EntityView {
         const lurch = own ? own.thrown * deathLurch(since * (0.15 / own.time)) : FEEDBACK.death.lurch * deathLurch(since);
         v.rig.root.position.x += v.lurchX * lurch;
         v.rig.root.position.z += v.lurchY * lurch;
-        v.rig.root.scale.setScalar(v.deathScale * (1 + FEEDBACK.death.swell * deathSwell(since)));
-        v.uniforms.uKzsDissolve.value = own ? Math.pow(1 - k, OWN_FADE) : deathFade(1 - k, v.deathHold);
+        const swell = v.deathScale * (1 + FEEDBACK.death.swell * deathSwell(since));
+        if (v.undoing) {
+          const u = undoBody(v.undoing, own ? Math.pow(1 - k, OWN_FADE) : 1 - k, tmpUndone);
+          v.rig.root.scale.set(swell * u.wide, swell * u.tall, swell * u.wide);
+          v.rig.root.position.y += u.lift;
+          v.rig.root.position.x += u.shake * Math.sin(since * 110);
+          v.rig.root.rotation.y += u.turn - v.turned;
+          v.turned = u.turn;
+          v.uniforms.uKzsDissolve.value = u.gone;
+          if (v.dust && u.gone > DUST_AT) { this.deathDust(v, v.undoing, v.dust); v.dust = null; }
+        } else {
+          v.rig.root.scale.setScalar(swell);
+          v.uniforms.uKzsDissolve.value = own ? Math.pow(1 - k, OWN_FADE) : deathFade(1 - k, v.deathHold);
+        }
         v.uniforms.uKzsDissolveColor.value.setHex(v.deathColor);
         if (v.dying <= 0) this.remove(v);
       }

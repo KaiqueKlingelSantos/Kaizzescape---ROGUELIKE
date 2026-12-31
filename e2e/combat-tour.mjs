@@ -69,6 +69,13 @@ for (const id of ONLY) {
   const [, a, b, cast, biome] = /^mix-(\w+)-(\w+)-(\w+)-(\w+)$/.exec(id) ?? [];
   if (cast) SCENES[id] = { loom: [`element.${a}`, `element.${b}`, cast], foes: /bolt|orb|blade/.test(cast) ? FAR : FOES, aim: /bolt|orb|blade/.test(cast) ? 7 : 4.4, on: { rune_burst: 'explosion', prism_lance: 'beam', arc_chain: 'chainArc' }[cast] ?? 'cast', biome };
 }
+// How a body comes undone: `end-fire`, `end-raw`, or `end-fire-crawler-abyssal_catacombs` for another body.
+for (const id of ONLY) {
+  const [all, body, world] = /^endings(?:-(\w+)-(\w+))?$/.exec(id) ?? [];
+  if (all) SCENES[id] = { endings: `enemy.${body ?? 'barkhide'}`, biome: world };
+  const [, el, foe, biome] = /^end-(\w+?)(?:-(\w+)-(\w+))?$/.exec(id) ?? [];
+  if (el) SCENES[id] = { loom: [...(el === 'raw' ? [] : [`element.${el}`]), 'spark_bolt'], ends: `enemy.${foe ?? 'barkhide'}`, biome };
+}
 mkdirSync(OUT, { recursive: true });
 
 const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock', '--outDir', path.resolve(arg('dist', path.join(root, 'dist')))], { cwd: root, stdio: 'ignore' });
@@ -114,6 +121,51 @@ async function struck(id, s, page, stage) {
   console.log(`${id}: burnt ${values.join(' ')} %`);
 }
 
+/** Every ending side by side (`endings`, `endings-crawler-abyssal_catacombs`): the raw weave first, then the ten elements. */
+const ENDINGS = [null, 'fire', 'ice', 'lightning', 'poison', 'arcane', 'shadow', 'light', 'gravity', 'blood', 'nature'];
+async function endings(id, s, page, stage) {
+  for (let i = 0; i < ENDINGS.length; i++) await stage('spawn', s.endings, -5 + (i % 6) * 2, i < 6 ? -2 : 1.6);
+  await stage('seconds', 1.2);
+  await page.evaluate((els) => {
+    const w = window.__kzs.world(), p = w.player, foes = w.actors.filter((a) => a.def && a.alive && a !== p);
+    foes.forEach((a, i) => {
+      w.events.emit('hit', { x: a.x, y: a.y, amount: 9, crit: false, element: els[i], element2: null, resist: 1, srcX: a.x - 1, srcY: a.y, targetId: a.id, toPlayer: false, dot: false });
+      w.killActor(a);
+    });
+  }, ENDINGS);
+  for (const [i, at] of STRUCK.entries()) {
+    await stage('step', at - (STRUCK[i - 1] ?? 0));
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    await page.screenshot({ path: path.join(OUT, `${id}-${i}.png`), clip: { x: 200, y: 20, width: 460, height: 350 } });
+  }
+  report[id] = { renderStats: await page.evaluate(() => window.__kzs.renderStats()) };
+  console.log(`${id}: done`);
+}
+
+/** One body, one bolt of the element, and the stills after it falls. */
+async function ends(id, s, page, stage) {
+  await stage('spawn', s.ends, 3.4, 0);
+  await stage('seconds', 1.2);
+  await stage('dummies', 4);
+  await stage('script', { castHeld: true, aimDx: 3.4, aimDy: 0 });
+  const fell = await page.evaluate(() => {
+    let down = false;
+    window.__kzs.world().events.on('kill', () => { down = true; });
+    for (let n = 0; n < 400 && !down; n++) window.__kzs.stage.step(1);
+    return down;
+  });
+  if (!fell) { errors.push(`${id}: it never fell`); return; }
+  await stage('script', { castHeld: false, aimDx: 3.4, aimDy: 0 });
+  const values = [];
+  for (const [i, at] of STRUCK.entries()) {
+    await stage('step', at - (STRUCK[i - 1] ?? 0));
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+    values.push(await burnt(page, await page.screenshot({ path: path.join(OUT, `${id}-${i}.png`), clip: { x: 430, y: 120, width: 300, height: 220 } })));
+  }
+  report[id] = { burntPercent: values, worst: Math.max(...values), renderStats: await page.evaluate(() => window.__kzs.renderStats()) };
+  console.log(`${id}: burnt ${values.join(' ')} %`);
+}
+
 async function capture(id, page) {
   const s = SCENES[id];
   const stage = (fn, ...a) => page.evaluate(([f, args]) => window.__kzs.stage[f](...args), [fn, a]);
@@ -129,6 +181,8 @@ async function capture(id, page) {
   await stage('setGod', true);
   if (s.loom) await stage('loom', s.loom.map((x) => `sigil.${x}`));
   if (s.want) return struck(id, s, page, stage);
+  if (s.endings) return endings(id, s, page, stage);
+  if (s.ends) return ends(id, s, page, stage);
   if (s.boss) await stage('boss', 1);
   else {
     for (const [dx, dy] of s.foes) await stage('spawn', 'enemy.thornling', dx, dy);

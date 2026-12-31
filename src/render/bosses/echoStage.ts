@@ -36,7 +36,7 @@ const print = (): THREE.BufferGeometry => {
 };
 
 /** Dark within, its edge in the color it threw; `aShow`: how much of it is there, from the feet up, and how bright the edge. */
-const shadeMaterial = (): THREE.ShaderMaterial => new THREE.ShaderMaterial({
+const SHADE = new THREE.ShaderMaterial({
   transparent: true,
   vertexShader: `attribute vec3 aShow;
 varying vec3 vN; varying vec3 vV; varying vec3 vC; varying vec3 vShow; varying float vH;
@@ -75,7 +75,7 @@ const doorLight = (): THREE.BufferGeometry => {
   for (let i = 0; i < at.count; i++) if (at.getY(i) < 0) at.setX(i, at.getX(i) * 2.1);
   return mergeGeometries([new THREE.PlaneGeometry(w, h).translate(0, h / 2, -0.04), floor.rotateX(-Math.PI / 2).translate(0, 0.06, 1.3)]);
 };
-const lightMaterial = (): THREE.ShaderMaterial => new THREE.ShaderMaterial({
+const LIGHT = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uOpen: { value: 0 } },
   vertexShader: 'varying vec2 vUv; varying float vLies; void main() { vUv = uv; vLies = normal.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `varying vec2 vUv; varying float vLies; uniform float uOpen;
@@ -87,6 +87,9 @@ void main() {
   gl_FragColor = vec4(vec3(1.0, 0.76, 0.42), mix(stands, lies, step(0.5, vLies)) * free * min(1.0, uOpen * 3.0));
 }`,
 });
+
+/** Shared by every visit: a shader let go with its floor comes back as a new program, and programs are kept for good. */
+const KEPT: ReadonlySet<THREE.Material> = new Set([SHADE, LIGHT]);
 
 interface Shade { x: number; y: number; turn: number; color: THREE.Color; t: number; aim: number; gone: number; fades: number }
 interface Foot { x: number; y: number; yaw: number; d: number }
@@ -139,7 +142,7 @@ export class EchoStage implements BossStage {
     const wood = new THREE.MeshStandardMaterial({ color: 0x3a3054, roughness: 0.75, emissive: PALE, emissiveIntensity: 0.05 });
     this.leaf = new THREE.Mesh(doorLeaf(), wood);
     this.leaf.position.x = -DOOR.width / 2;
-    this.light = new THREE.Mesh(doorLight(), lightMaterial());
+    this.light = new THREE.Mesh(doorLight(), LIGHT);
     this.door.add(new THREE.Mesh(doorFrame(), wood), this.leaf, this.light);
     this.door.visible = false;
     this.group.add(this.prints, this.door);
@@ -261,7 +264,7 @@ export class EchoStage implements BossStage {
       const g = this.tools.shade();
       this.show = new THREE.InstancedBufferAttribute(new Float32Array(SHADES * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
       g.setAttribute('aShow', this.show);
-      this.shades = new THREE.InstancedMesh(g, shadeMaterial(), SHADES);
+      this.shades = new THREE.InstancedMesh(g, SHADE, SHADES);
       this.shades.setColorAt(0, C.setHex(PALE));
       this.shades.frustumCulled = false;
       this.group.add(this.shades);
@@ -275,7 +278,7 @@ export class EchoStage implements BossStage {
     for (const u of this.subs) u();
     this.prints.dispose();
     this.shades?.dispose();
-    disposeTree(this.group);
+    disposeTree(this.group, KEPT);
   }
 }
 

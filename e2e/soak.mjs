@@ -9,6 +9,8 @@
 // expeditions), so the Hearth ↔ run change is soaked too: the Hearth visit is sampled and compared like a floor.
 // The floors are cleared by the debug stage (`stage.finish(true)`: the boss dies by the regular kill path and
 // the player steps through the exit portal), so every floor change takes the game's own path.
+// Your Echo's door stands in the Void on every run (`rift=1`): it is there by chance, and a run with it compared
+// with one without read as growth (its programs compile once, while that floor loads).
 // `--dist <folder>` plays another build than `dist` (while another test is using that one).
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -53,7 +55,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-await page.goto(`${BASE}?debug=1&seed=8919${QUERY && `&${QUERY}`}`, { waitUntil: 'load' });
+await page.goto(`${BASE}?debug=1&seed=8919&rift=1${QUERY && `&${QUERY}`}`, { waitUntil: 'load' });
 await page.waitForFunction(() => !!window.__kzs?.stage);
 
 const stage = (fn, ...args) => page.evaluate(([f, a]) => window.__kzs.stage[f](...a), [fn, args]);
