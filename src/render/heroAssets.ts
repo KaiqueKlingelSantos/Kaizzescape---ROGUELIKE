@@ -34,6 +34,8 @@ export interface HeroRig extends ModelRig {
   veil?: boolean;
   /** The body wears painted relief and matter. */
   sculpted?: boolean;
+  /** Share of the edge light in play, when the hero has one of his own (`HeroAssetEntry.rimPlay`). */
+  rimPlay?: number;
   /** The model for close views (LOD0), not the one of play. */
   close?: boolean;
   clips: THREE.AnimationClip[];
@@ -42,7 +44,7 @@ export interface HeroRig extends ModelRig {
 /** The drawn edge light of a hero (`ACTOR_LOOK.rim`): a painted surface takes a share of it. */
 export function heroRim(rig: ModelRig): number {
   const hero = rig as Partial<HeroRig>;
-  return ACTOR_LOOK.rim.playerStrength * (hero.sculpted ? HERO_ASSETS.sculpted.rim[hero.close ? 'close' : 'play'] : 1);
+  return ACTOR_LOOK.rim.playerStrength * (!hero.sculpted ? 1 : hero.close ? HERO_ASSETS.sculpted.rim.close : hero.rimPlay ?? HERO_ASSETS.sculpted.rim.play);
 }
 
 /** Releases the template's geometry, palette and loader materials (never while an instance is alive). */
@@ -77,6 +79,7 @@ export function instantiateHero(t: HeroTemplate, lod: 0 | 1, accent: number): He
   const S = A.sculpted;
   r.sculpted = !!t.relief;
   r.close = lod === 0;
+  r.rimPlay = t.entry.rimPlay;
   const body = std(0xffffff, r.sculpted
     ? {
         map: t.palette, normalMap: t.relief, roughnessMap: t.matter, metalnessMap: t.matter, aoMap: t.matter, aoMapIntensity: S.shade,

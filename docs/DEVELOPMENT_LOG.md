@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — The six heroes, delivery (request V, phases F and G)
+
+- Sefa flies more upright (from the front she read as a ball); Brann takes more edge light in play; the floor's name no longer wraps into a column on a 640 px window.
+- Every hero filmed at rest, running, dodging, casting, striking, hurt and beaten, and in a group fight and three boss phases.
+- **Generation 25 % faster** with identical floors (1 000 seeds compared): 11–12 ms average, p99 20–26 ms. The 50 ms limit moved, unchanged, from the shape tests, where files share the processor, to the bench.
+- **Gates.** Typecheck clean; 2 152 unit tests (22 skipped); bench 17/17; hero loading 6/6 in the browser.
+- Delivery: `docs/hero-overhaul/ENTREGA.md`. Brann, Orin, Sefa and Ilunë wait for the owner's look.
+
 ## 2026-12-31 — Every map rebuilt (request P)
 
 - Citadel, Ruins and Void have their own rooms (nine new shapes); quiet rooms take a composition; each boss has its own arena corners and cover; each world has its own way of walking between rooms.

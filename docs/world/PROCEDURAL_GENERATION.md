@@ -120,7 +120,7 @@ Design, tables and acceptance: `docs/world-map-overhaul/PROJETO.md`. Same stage,
 
 Forest `trail` (uneven sides), Catacombs `niches`, Citadel `post` (a square halfway), Ruins `gallery` (an aisle behind crystals), Void `bridge` (sides bitten by the chasm). Always two tiles abreast, nothing within two tiles of a door, walls to other rooms and ways kept, the hidden way untouched; an invalid floor goes back to what it was. `{ ways: false }` returns the floor without them. Tests: `tests/world-ways.test.ts`.
 
-Whole generation on this shared CPU: 15–20 ms average, p99 28–42 ms on a quiet machine.
+Whole generation on this shared CPU: 11–12 ms average, p99 20–26 ms (`tests/perf.bench.test.ts`, 100 seeds per world, limit 50 ms).
 
 ## 5. Population additions (design, Phase 5)
 

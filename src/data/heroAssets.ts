@@ -83,6 +83,8 @@ export interface HeroAssetEntry {
    * no shapes, and the clip's expression sets the glow of the `<hero>_eyes` material (the veil) instead.
    */
   face?: 'face' | 'veil';
+  /** Share of the drawn edge light in play, for a hero whose colors are the colors of the floors (default: `sculpted.rim.play`). */
+  rimPlay?: number;
   /** The rendered portrait (design guidelines §7), or none yet. */
   portrait?: HeroPortraitSpec;
 }
@@ -180,7 +182,7 @@ export const HERO_ASSETS = {
         center: 1.6, height: 0.95, lightSocket: 'socket_hand_L' },
     },
     {
-      characterId: 'char.brann', hero: 'brann', url: 'models/heroes/brann.glb', top: 2.25, budget: SCULPTED_HERO_BUDGET, surface: 'sculpted',
+      characterId: 'char.brann', hero: 'brann', url: 'models/heroes/brann.glb', top: 2.25, budget: SCULPTED_HERO_BUDGET, surface: 'sculpted', rimPlay: 0.85,
       // Roster §2.2: three-quarter bust, half visor up, lit from the side by the lantern over his left shoulder.
       portrait: { url: 'portraits/brann.png', face: [0.49, 0.41, 0.46], clip: 'idle', t: 0, expression: 'expr_determined', weight: 0.5, yaw: 24,
         center: 1.72, height: 0.84, lightSocket: 'lantern_02' },

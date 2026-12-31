@@ -524,8 +524,8 @@ def clip_idle_flourish() -> list:
 # the pebbles fall in behind her (see `post_pass`). Two bobs per 0.6 s loop.
 def clip_run() -> list:
     b = _stance_body()
-    glide = pose(b, {'hips': (24.0, 0.0, 0.0), 'spine': (6.0, 0.0, 0.0), 'chest': (2.0, 0.0, 0.0), 'neck': (-10.0, 0.0, 0.0),
-                     'head': (-16.0, 0.0, 0.0)},
+    glide = pose(b, {'hips': (6.0, 0.0, 0.0), 'spine': (5.0, 0.0, 0.0), 'chest': (2.0, 0.0, 0.0), 'neck': (-4.0, 0.0, 0.0),
+                     'head': (-7.0, 0.0, 0.0)},
                  side('thigh', 'L', x=4, z=-3), side('thigh', 'R', x=-2, z=-3), side('shin', 'L', x=-22), side('shin', 'R', x=-14),
                  sym('foot', x=-62), sym('toe', x=-10),
                  sym('upperarm', x=-40, z=-14), sym('forearm', x=16), sym('hand', x=-8), RELAX_L, RELAX_R)

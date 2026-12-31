@@ -62,13 +62,10 @@ describe('Catacomb room shapes', () => {
     const n: Record<string, number> = {};
     const open: Record<string, number> = {};
     const water: Record<string, number> = {};
-    const times: number[] = [];
     let fights = 0;
     let shaped = 0;
     for (let i = 1; i <= BATCH; i++) {
-      const t0 = performance.now();
       const floor = generateFloor(seedOf(i), catacombs);
-      times.push(performance.now() - t0);
       expect(validateFloor(floor)).toEqual([]);
       for (const r of floor.rooms) {
         if (!isFight(r)) { expect(r.type === 'boss' ? ['belfry'] : [undefined, 'chapel']).toContain(r.shape); continue; }
@@ -81,9 +78,7 @@ describe('Catacomb room shapes', () => {
         water[r.shape] = (water[r.shape] ?? 0) + count(floor.map, r, (t) => t === Tile.Hazard) / (r.w * r.h);
       }
     }
-    times.sort((a, b) => a - b);
-    console.log(`shaped ${(100 * shaped / fights).toFixed(1)} % of ${fights}`, ...SHAPES.map((s) => `| ${s} ${(100 * n[s] / fights).toFixed(1)} % open ${(100 * open[s] / n[s]).toFixed(1)} water ${(100 * water[s] / n[s]).toFixed(1)}`), `| p99 ${times[Math.floor(times.length * 0.99)].toFixed(1)} ms`);
-    expect(times[Math.floor(times.length * 0.99)]).toBeLessThan(50);
+    console.log(`shaped ${(100 * shaped / fights).toFixed(1)} % of ${fights}`, ...SHAPES.map((s) => `| ${s} ${(100 * n[s] / fights).toFixed(1)} % open ${(100 * open[s] / n[s]).toFixed(1)} water ${(100 * water[s] / n[s]).toFixed(1)}`));
     expect(shaped / fights).toBeGreaterThanOrEqual(0.95);
     for (const s of SHAPES) {
       expect(n[s] / shaped, s).toBeGreaterThanOrEqual(0.2);

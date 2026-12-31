@@ -44,8 +44,8 @@ planta do mapa e os elementos do ar.
 - As colocações seguem regras, não sorte: contorno pelo mundo, composição pela categoria, centro e portas sempre livres, abismo que nunca
   isola uma sala.
 - Os objetos agora podem ficar na beira do abismo. Sem isso o Vazio perdia 18 % dos seus.
-- Tempo por andar nesta máquina: média de 8 a 13 ms antes e de 15 a 20 ms agora; 1 % mais lento em até 42 ms, com picos de 52 ms quando
-  a máquina está carregada. Acontece uma vez por andar, durante o carregamento.
+- Tempo por andar nesta máquina: média de 8 a 13 ms antes da reforma, de 15 a 20 ms logo depois e de 11 a 12 ms após uma otimização que
+  gera andares idênticos (conferidos em mil sementes). O pior de cem fica em 26 ms. Acontece uma vez por andar, durante o carregamento.
 
 ## 8. Salas especiais
 Salas calmas com forma em ao menos 95 % dos casos, com o marco de cada uma no lugar. O caminho da sala secreta não muda, para não a

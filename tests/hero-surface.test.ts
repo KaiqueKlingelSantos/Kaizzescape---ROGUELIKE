@@ -52,6 +52,14 @@ describe('a sculpted hero in the game', () => {
     expect(lit(1)).toBeLessThan(full);
   });
 
+  it('a hero whose colors are the colors of the floors takes more of it in play, never in a portrait', () => {
+    const plain = HERO_ASSETS.entries.find((e) => e.hero === 'kaizz')!, brown = HERO_ASSETS.entries.find((e) => e.hero === 'brann')!;
+    const rim = (e: typeof plain, lod: 0 | 1) => { const t = template(true); t.entry = e; const m = t.scene.children[0] as THREE.SkinnedMesh; m.name = `${e.hero}_lod${lod}`; (m.material as THREE.Material).name = `${e.hero}_body`; return heroRim(instantiateHero(t, lod, 0x7cf3ff)); };
+    expect(rim(brown, 1)).toBeGreaterThan(rim(plain, 1));
+    expect(rim(brown, 1)).toBeLessThan(ACTOR_LOOK.rim.playerStrength);
+    expect(rim(brown, 0)).toBe(rim(plain, 0));
+  });
+
   it('frees every picture with the file', () => {
     const t = template(true);
     const freed: string[] = [];

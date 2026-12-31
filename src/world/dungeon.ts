@@ -305,20 +305,26 @@ function carveCorridor(map: TileMap, a: Room, b: Room, secret: boolean): void {
 }
 
 // ---------------------------------------------------------------- stage 3: population
+let floodMarks = new Uint32Array(0);
+let floodMark = 0;
 function roomFloodCount(map: TileMap, room: Room, startX: number, startY: number): number {
-  const seen = new Set<number>();
+  // One mark per tile, renewed by a new number instead of a new set: this runs dozens of times per floor.
+  if (floodMarks.length < map.tiles.length) floodMarks = new Uint32Array(map.tiles.length);
+  const mark = ++floodMark, seen = floodMarks;
+  let count = 0;
   const stack = [startY * map.width + startX];
   while (stack.length) {
     const idx = stack.pop()!;
-    if (seen.has(idx)) continue;
+    if (seen[idx] === mark) continue;
     const x = idx % map.width;
     const y = (idx / map.width) | 0;
     if (x < room.x || y < room.y || x >= room.x + room.w || y >= room.y + room.h) continue;
     if (!map.isWalkableTile(map.tiles[idx])) continue;
-    seen.add(idx);
+    seen[idx] = mark;
+    count++;
     stack.push(idx + 1, idx - 1, idx + map.width, idx - map.width);
   }
-  return seen.size;
+  return count;
 }
 
 function countWalkable(map: TileMap, room: Room): number {
@@ -328,7 +334,7 @@ function countWalkable(map: TileMap, room: Room): number {
 }
 
 function nearDoor(room: Room, x: number, y: number, clearance: number): boolean {
-  for (const door of room.doors) for (const t of door.tiles) if (Math.hypot(t.x - x, t.y - y) < clearance) return true;
+  for (const door of room.doors) for (const t of door.tiles) if ((t.x - x) ** 2 + (t.y - y) ** 2 < clearance * clearance) return true;
   return false;
 }
 
@@ -384,8 +390,8 @@ function findSpawnPoints(map: TileMap, room: Room, rng: Rng): void {
   for (let y = room.y + 1; y < room.y + room.h - 1; y++) {
     for (let x = room.x + 1; x < room.x + room.w - 1; x++) {
       if (map.get(x, y) !== Tile.Floor) continue;
-      if (!map.circleFree(x + 0.5, y + 0.5, 0.9, (t) => map.isWalkableTile(t))) continue;
       if (nearDoor(room, x, y, GEN.doorClearance)) continue;
+      if (!map.circleFree(x + 0.5, y + 0.5, 0.9, (t) => map.isWalkableTile(t))) continue;
       candidates.push({ x: x + 0.5, y: y + 0.5 });
     }
   }

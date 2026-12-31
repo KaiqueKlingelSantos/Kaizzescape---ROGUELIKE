@@ -64,12 +64,9 @@ describe('Room shapes of the Citadel, the Ruins and the Void', () => {
   for (const [id, shapes] of WORLDS) {
     it(`${id}: ${BATCH} seeds stay valid, nearly every fight room is shaped, each shape is common and leaves room to fight`, () => {
       const n: Record<string, number> = {}, open: Record<string, number> = {}, least: Record<string, number> = {};
-      const times: number[] = [];
       let fights = 0, shaped = 0;
       for (let i = 1; i <= BATCH; i++) {
-        const t0 = performance.now();
         const floor = generateFloor(seedOf(i), biomeOf(id));
-        times.push(performance.now() - t0);
         expect(validateFloor(floor)).toEqual([]);
         for (const r of floor.rooms) {
           if (!isFight(r)) { if (r.shape) expect(r.shape).toBe(ROOM_SHAPES[id][r.type as ShapedRoomType]![0].id); continue; }
@@ -83,10 +80,8 @@ describe('Room shapes of the Citadel, the Ruins and the Void', () => {
           least[r.shape] = Math.min(least[r.shape] ?? 1, share);
         }
       }
-      times.sort((a, b) => a - b);
-      const line = `${id}: shaped ${(100 * shaped / fights).toFixed(1)} % of ${fights} ${shapes.map((s) => `| ${s} ${(100 * n[s] / fights).toFixed(1)} % open ${(100 * open[s] / n[s]).toFixed(1)} min ${(100 * least[s]).toFixed(1)}`).join(' ')} | p99 ${times[Math.floor(times.length * 0.99)].toFixed(1)} ms`;
+      const line = `${id}: shaped ${(100 * shaped / fights).toFixed(1)} % of ${fights} ${shapes.map((s) => `| ${s} ${(100 * n[s] / fights).toFixed(1)} % open ${(100 * open[s] / n[s]).toFixed(1)} min ${(100 * least[s]).toFixed(1)}`).join(' ')}`;
       console.log(line);
-      expect(times[Math.floor(times.length * 0.99)]).toBeLessThan(50);
       expect(shaped / fights, line).toBeGreaterThanOrEqual(0.95);
       for (const s of shapes) {
         expect(n[s] / shaped, line).toBeGreaterThanOrEqual(0.2);

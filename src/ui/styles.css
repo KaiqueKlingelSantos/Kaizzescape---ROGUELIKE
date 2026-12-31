@@ -316,7 +316,7 @@ p { margin: 0; }
 .hints { position: absolute; left: 1.2rem; bottom: 1.2rem; display: flex; gap: var(--sp-4); font-size: var(--fs-small); color: #ddd8cc; text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 4px #000, 0 0 8px #000, 0 0 8px #000; }
 .hints div { display: flex; gap: var(--sp-2); align-items: center; }
 /* Top-center column: as wide as the space between the side widgets (19.2 rem HUD column + margins on each side). */
-.hud-top { position: absolute; top: 1.3rem; left: 50%; transform: translateX(-50%); width: min(44rem, 50vw, calc(100vw - 42rem)); display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
+.hud-top { position: absolute; top: 1.3rem; left: 50%; transform: translateX(-50%); width: max(min(44rem, 50vw, calc(100vw - 42rem)), min(18rem, 60vw)); display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
 .boss { width: 100%; display: none; flex-direction: column; align-items: center; gap: var(--sp-1); }
 .boss.visible { display: flex; }
 .boss-name { display: flex; align-items: center; gap: var(--sp-3); width: 100%; font-family: var(--title); font-size: var(--fs-h3); font-weight: 700; letter-spacing: 0.06em; color: var(--bone); text-align: center; text-shadow: 0 0 3px #000, 0 2px 6px #000; }

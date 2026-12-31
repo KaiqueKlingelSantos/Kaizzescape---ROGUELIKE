@@ -98,6 +98,23 @@ describe('Simulation performance benchmark', () => {
     expect(s.p99).toBeLessThan(250);
   });
 
+  // Every world shapes its rooms and its ways and checks the floor again. The limit is measured here and not in the shape tests,
+  // which share the processor with other files.
+  for (const id of ['forgotten_forest', 'abyssal_catacombs', 'crimson_citadel', 'arcane_ruins', 'void_dimension']) {
+    it(`shapes a floor of ${id} in time for the transition`, () => {
+      const biome = BIOMES.find((b) => b.id === `biome.${id}`)!;
+      const times: number[] = [];
+      for (let seed = 1; seed <= 110; seed++) {
+        const t0 = performance.now();
+        generateFloor(seed * 7919, biome);
+        if (seed > 10) times.push(performance.now() - t0);
+      }
+      const s = stats(times);
+      report.push(`floor ${id.padEnd(18)} avg ${fmt(s.avg)} ms  p99 ${fmt(s.p99)} ms  max ${fmt(s.max)} ms  (100 seeds)`);
+      expect(s.p99).toBeLessThan(50);
+    });
+  }
+
   it('compiles a full Loom in well under a millisecond', () => {
     const rng = new Rng(99);
     const looms = Array.from({ length: 500 }, () => Array.from({ length: 10 }, () => SIGILS[Math.floor(rng.next() * SIGILS.length)]));
