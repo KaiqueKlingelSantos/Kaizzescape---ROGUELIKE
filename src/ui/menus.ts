@@ -354,6 +354,7 @@ export class SettingsScreen implements Screen {
         this.slider('sfx', 'settings.sfx', () => s.sfx, (v) => { s.sfx = v; }, 0, 1, 0.1, pct);
         this.slider('ambience', 'settings.ambience', () => s.ambience, (v) => { s.ambience = v; }, 0, 1, 0.1, pct);
         this.slider('ui', 'settings.ui', () => s.ui, (v) => { s.ui = v; }, 0, 1, 0.1, pct);
+        this.toggle('mono', 'settings.mono', () => s.mono, (v) => { s.mono = v; });
         break;
       case 'gameplay':
         this.slider('shake', 'settings.shake', () => s.shake, (v) => { s.shake = v; }, 0, 1.5, 0.25, pct);

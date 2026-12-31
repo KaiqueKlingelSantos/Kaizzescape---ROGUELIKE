@@ -49,6 +49,8 @@ export interface Theme {
   figures: readonly string[];
   fight: { bass: string; figure: string; voice: InstrumentId; drums: readonly DrumLine[] };
   boss: { pace: number; passage: Passage; lead: InstrumentId; bass: string; figure: string; voice: InstrumentId; drums: readonly DrumLine[] };
+  /** Evens the worlds out against each other (measured with `npm run listen`). */
+  level: number;
   /** Room around the instruments: seconds of tail, and how much of it is heard. */
   hall: { seconds: number; wet: number };
 }
@@ -71,7 +73,7 @@ const HEARTH: Theme = {
     passage: { chords: [0, 6, 3, 0, 5, 6, 4, 4], melody: '0:4 1:4 4:4 | 3:12 | 5:8 3:4 | 4:12 | 7:8 5:4 | 6:12 | 4:8 1:4 | 1:12' },
     drums: [{ voice: 'frame', line: 'x.....o.o...', gain: 0.6 }],
   },
-  hall: { seconds: 1.6, wet: 0.22 },
+  level: 1, hall: { seconds: 1.6, wet: 0.22 },
 };
 
 const FOREST: Theme = {
@@ -92,7 +94,7 @@ const FOREST: Theme = {
     passage: { chords: [0, 0, 6, 3, 0, 2, 6, 4], melody: '0:4 1:2 4:10 | 4:4 3:2 1:10 | 1:6 3:2 6:8 | 5:16 | 7:4 8:2 11:10 | 9:4 8:4 6:8 | 8:6 6:2 5:4 3:4 | 4:16' },
     drums: [{ voice: 'deep', line: 'x.....x...x.....', gain: 0.8 }, { voice: 'frame', line: 'o.oxo.oxo.oxo.xx', gain: 0.6 }, { voice: 'shaker', line: 'o.o.o.o.o.o.o.o.', gain: 0.35 }],
   },
-  hall: { seconds: 1.9, wet: 0.24 },
+  level: 0.96, hall: { seconds: 1.9, wet: 0.24 },
 };
 
 const CATACOMBS: Theme = {
@@ -113,7 +115,7 @@ const CATACOMBS: Theme = {
     passage: { chords: [0, 1, 0, 6, 3, 1, 5, 0], melody: '0:4 1:4 4:8 | 3:8 1:8 | 4:4 5:4 7:8 | 6:8 3:8 | 5:4 7:4 8:4 7:4 | 5:8 3:8 | 7:4 5:4 4:8 | 0:16' },
     drums: [{ voice: 'deep', line: 'x.......x..x....', gain: 0.85 }, { voice: 'anvil', line: '....o.......o...', gain: 0.35 }, { voice: 'heart', line: 'x.o...x.o...x.o.', gain: 0.8 }],
   },
-  hall: { seconds: 3.6, wet: 0.42 },
+  level: 1.2, hall: { seconds: 3.6, wet: 0.42 },
 };
 
 const CITADEL: Theme = {
@@ -134,7 +136,7 @@ const CITADEL: Theme = {
     passage: { chords: [0, 5, 3, 4, 0, 5, 4, 0], melody: '0:3 1:1 4:4 7:8 | 7:3 9:1 7:4 5:8 | 5:3 7:1 5:4 3:8 | 4:3 6:1 8:4 6:8 | 7:3 8:1 11:4 9:8 | 9:4 7:4 5:8 | 8:4 6:4 4:4 1:4 | 0:16' },
     drums: [{ voice: 'snare', line: 'x.oxx.o.x.oxxooo', gain: 0.6 }, { voice: 'deep', line: 'x...x...x...x.x.', gain: 0.8 }, { voice: 'anvil', line: '........x.......', gain: 0.3 }],
   },
-  hall: { seconds: 2.4, wet: 0.28 },
+  level: 0.98, hall: { seconds: 2.4, wet: 0.28 },
 };
 
 const RUINS: Theme = {
@@ -155,7 +157,7 @@ const RUINS: Theme = {
     passage: { chords: [0, 1, 6, 0, 2, 1, 4, 1], melody: '0:4 1:4 4:6 | 5:8 3:6 | 6:4 8:4 10:6 | 9:14 | 11:4 9:4 6:6 | 8:8 5:6 | 8:4 6:4 4:6 | 5:8 3:6' },
     drums: [{ voice: 'deep', line: 'x.......x.....', gain: 0.75 }, { voice: 'tick', line: 'x.o.x.o.x.oxoo', gain: 0.55 }, { voice: 'snare', line: '....o.......oo', gain: 0.4 }],
   },
-  hall: { seconds: 2.8, wet: 0.34 },
+  level: 0.82, hall: { seconds: 2.8, wet: 0.34 },
 };
 
 const VOID: Theme = {
@@ -176,7 +178,7 @@ const VOID: Theme = {
     passage: { chords: [0, 1, 5, 2, 0, 1, 3, 0], melody: '0:4 1:4 7:12 | 8:8 5:12 | 7:4 5:4 9:12 | 6:20 | 7:4 9:4 11:12 | 10:8 8:12 | 7:4 5:4 3:12 | 0:20' },
     drums: [{ voice: 'deep', line: 'x.......x...x.......', gain: 0.8 }, { voice: 'heart', line: 'x.o...x.o...x.o...x.', gain: 0.8 }, { voice: 'anvil', line: '................o...', gain: 0.3 }],
   },
-  hall: { seconds: 4.2, wet: 0.5 },
+  level: 1.05, hall: { seconds: 4.2, wet: 0.5 },
 };
 
 const PRISON: Theme = {
@@ -197,7 +199,7 @@ const PRISON: Theme = {
     passage: { chords: [0, 5, 6, 0, 3, 5, 4, 4], melody: '0:4 1:2 4:6 | 7:6 5:6 | 8:4 6:2 3:6 | 7:12 | 10:4 8:2 7:6 | 9:6 7:6 | 8:4 6:4 4:4 | 6:6 4:6' },
     drums: [{ voice: 'deep', line: 'x..x..x..x.x', gain: 0.85 }, { voice: 'snare', line: 'o.oo.oo.ooxx', gain: 0.45 }, { voice: 'anvil', line: 'o...........', gain: 0.35 }],
   },
-  hall: { seconds: 3.2, wet: 0.38 },
+  level: 0.9, hall: { seconds: 3.2, wet: 0.38 },
 };
 
 export const THEMES: Readonly<Record<string, Theme>> = {
@@ -216,9 +218,12 @@ export const MUSIC_LEVELS = {
   silent: { pad: 0, pluck: 0, lead: 0, bass: 0, figure: 0, drums: 0 },
   menu: { pad: 0.8, pluck: 0.8, lead: 0.9, bass: 0, figure: 0, drums: 0 },
   explore: { pad: 0.75, pluck: 0.8, lead: 0.75, bass: 0, figure: 0, drums: 0 },
-  combat: { pad: 0.6, pluck: 0.25, lead: 0.4, bass: 0.9, figure: 0.65, drums: 0.9 },
-  boss: { pad: 0.6, pluck: 0, lead: 0.95, bass: 1, figure: 0.7, drums: 1 },
+  combat: { pad: 0.5, pluck: 0.24, lead: 0.34, bass: 0.72, figure: 0.52, drums: 0.64 },
+  boss: { pad: 0.4, pluck: 0, lead: 0.6, bass: 0.64, figure: 0.46, drums: 0.6 },
   victory: { pad: 0.9, pluck: 0.9, lead: 1, bass: 0.3, figure: 0, drums: 0 },
   defeat: { pad: 0.7, pluck: 0.15, lead: 0, bass: 0, figure: 0, drums: 0 },
   codex: { pad: 0.7, pluck: 0.4, lead: 0, bass: 0, figure: 0, drums: 0 },
 } as const satisfies Record<string, Record<LayerId, number>>;
+
+/** A boss's section opens up as the fight goes on: phases 1, 2 and 3, against the levels above. */
+export const BOSS_PHASE_LEVELS: ReadonlyArray<Partial<Record<LayerId, number>>> = [{ figure: 0.55, drums: 0.75 }, { figure: 0.8, drums: 0.9 }, {}];

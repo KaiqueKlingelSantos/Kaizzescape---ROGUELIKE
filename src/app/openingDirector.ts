@@ -61,7 +61,7 @@ export class OpeningDirector {
 
   start(): void {
     this.host.stack.replace(this.screen);
-    this.host.audio.setMusic('silent');
+    this.host.audio.silenceMusic();
     this.host.audio.setPlace(null);
     this.flow.start();
   }

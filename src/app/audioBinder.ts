@@ -1,11 +1,14 @@
+import { BIOME_BY_ID } from '../data/biomes';
 import { chestLook } from '../data/chests';
-import type { AudioEngine, MusicState } from '../audio/audio';
+import type { AudioEngine } from '../audio/audio';
+import type { MusicState } from '../audio/soundtrack';
 import type { Unsubscribe } from '../core/events';
 import type { AttackKind } from '../data/enemies';
 import { matterOf, THREAT_BURST_FROM } from '../data/threatVfx';
 import { leadOf } from '../sim/deliveries';
 import { RARITIES, getSigil } from '../data/sigils';
 import { getRelic } from '../data/relics';
+import type { SimEvents } from '../sim/types';
 import type { World } from '../sim/world';
 import { Tile } from '../world/tilemap';
 import { secretDoor } from '../world/hidden';
@@ -20,6 +23,16 @@ const STRIKE_SOUND: Partial<Record<AttackKind, 'swing' | 'loose' | 'beam'>> = {
   swipe: 'swing', lunge: 'swing', dive: 'swing', charge: 'swing', volley: 'loose', radial: 'loose', spiral: 'loose', beamSweep: 'beam', vineSweep: 'beam',
 };
 
+/** The picture's right in the world (the camera never turns), and how far from the hero a sound is fully to one side (m). */
+const EAR = { x: Math.SQRT1_2, y: -Math.SQRT1_2, reach: 13 };
+const HEART = { below: 0.25, every: 1.05 };
+
+/** Where a place's music stands: its theme, its key and its speed. Unknown places borrow the Hearth's. */
+export function musicOf(place: string): { world: string; root: number; bpm: number } {
+  const b = BIOME_BY_ID.get(place) ?? BIOME_BY_ID.get('biome.hearth')!;
+  return { world: b.id, root: b.music.root, bpm: b.music.bpm };
+}
+
 /**
  * Maps simulation events to sound effects and drives the adaptive music state
  * (explore → combat → boss) from the room director. Presentation-only: the sim never calls audio.
@@ -27,20 +40,28 @@ const STRIKE_SOUND: Partial<Record<AttackKind, 'swing' | 'loose' | 'beam'>> = {
 export class AudioBinder {
   private readonly subs: Unsubscribe[] = [];
   private music: MusicState = 'explore';
+  private phase = 1;
   /** The floor's breakable wall, if it has one, and when it may next whistle (world time). */
   private readonly secret: ReturnType<typeof secretDoor>;
   private whistleAt = 0;
+  private beatAt = 0;
 
   /** `music: false` leaves the music to someone else (the opening has its own score). */
   constructor(private readonly audio: AudioEngine, private readonly world: World, private readonly withMusic = true) {
     this.secret = secretDoor(world.floor);
-    const ev = world.events;
     const a = audio;
+    // Whatever happens somewhere is heard from there: the pan is set for the length of the handler.
+    const ev = { on: <K extends keyof SimEvents>(type: K, handle: (e: SimEvents[K]) => void): Unsubscribe => world.events.on(type, (e) => {
+      const at = e as { x?: number; y?: number };
+      a.from(at.x === undefined || at.y === undefined ? 0 : ((at.x - world.player.x) * EAR.x + (at.y - world.player.y) * EAR.y) / EAR.reach);
+      handle(e);
+      a.from(0);
+    }) };
     let mapHeard = false;
     const ground = GROUND_ANSWERS[world.biome.id];
     this.subs.push(
       ev.on('cast', (e) => a.cast(e.kinds, e.elements)),
-      ev.on('hit', (e) => { if (!e.dot) a.hit(e.crit, e.element, e.toPlayer); }),
+      ev.on('hit', (e) => { if (!e.dot) a.hit(e.crit, e.element, e.toPlayer); else if (e.toPlayer) a.moment('sting'); }),
       ev.on('explosion', (e) => {
         if (!e.by) a.explosion(e.radius, e.element);
         else if (e.radius >= THREAT_BURST_FROM) a.threat('burst', matterOf(e.by), e.radius);
@@ -179,6 +200,19 @@ export class AudioBinder {
       ev.on('uproot', () => a.forestCue('uproot')),
       ev.on('gateOpened', (e) => a.forestCue(e.by === 'fire' ? 'rootBurn' : 'rootWither')),
       ev.on('eventResolved', () => { if (world.rooms.explore.floorRead && !mapHeard) { mapHeard = true; a.secret(); } }),
+      ev.on('playerDeath', (e) => { a.moment(e.revived ? 'back' : 'fall'); if (!e.revived) a.hushMusic(1.2); }),
+      ev.on('floorComplete', () => a.moment('exit')),
+      ev.on('spawnPortal', (e) => a.moment('arrive', e.elite ? 1 : 0)),
+      ev.on('stagger', () => a.moment('stagger')),
+      ev.on('immune', () => a.moment('immune')),
+      ev.on('hpPaid', () => a.moment('paid')),
+      ev.on('swingBroken', () => a.moment('broken')),
+      ev.on('shoved', () => a.moment('shove')),
+      ev.on('arenaWarning', (e) => a.moment('rumble', e.duration)),
+      ev.on('fusion', () => a.moment('fusion')),
+      ev.on('pageTurn', (e) => a.moment(e.state === 'rise' ? 'pageRise' : 'pageFall')),
+      ev.on('seam', (e) => a.moment(e.state === 'dive' ? 'dive' : 'rise')),
+      ev.on('bellThrow', () => a.moment('heave')),
       ev.on('pathTaken', () => a.loot(RARITIES.indexOf('epic'))),
       ev.on('loot', (e) => {
         if (e.kind === 'sigil' && e.id) a.loot(RARITIES.indexOf(getSigil(e.id).rarity));
@@ -202,8 +236,15 @@ export class AudioBinder {
       }
     }
     this.whistle();
-    if (state !== this.music) {
+    // Near the end the heart is heard, while there is something to be afraid of.
+    if ((state === 'combat' || state === 'boss') && w.time >= this.beatAt && w.player.hp < w.player.maxHp * HEART.below) {
+      this.beatAt = w.time + HEART.every;
+      this.audio.moment('beat');
+    }
+    const phase = state === 'boss' ? this.phaseNow() : 1;
+    if (state !== this.music || phase !== this.phase) {
       this.music = state;
+      this.phase = phase;
       this.apply();
     }
   }
@@ -220,8 +261,14 @@ export class AudioBinder {
   /** (Re)applies the current state, e.g. right after the audio context unlocks. */
   apply(): void {
     if (!this.withMusic) return;
-    const m = this.world.biome.music;
-    this.audio.setMusic(this.music, m.root, m.bpm);
+    this.audio.setMusic({ ...musicOf(this.world.biome.id), state: this.music, phase: this.phase });
+  }
+
+  /** The furthest phase among the bosses still standing. */
+  private phaseNow(): number {
+    let p = 1;
+    for (const a of this.world.actors) if (a.alive && a.def?.archetype === 'boss') p = Math.max(p, a.phase);
+    return p;
   }
 
   dispose(): void {

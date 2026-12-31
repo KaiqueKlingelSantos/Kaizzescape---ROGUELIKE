@@ -34,6 +34,8 @@ export interface Settings {
   sfx: number;
   ui: number;
   ambience: number;
+  /** The same sound in both ears. */
+  mono: boolean;
   shake: number;
   hitStop: boolean;
   damageNumbers: boolean;
@@ -123,7 +125,7 @@ export interface ChroniclesSave {
 
 export function defaultSettings(language: Language = 'en'): Settings {
   return {
-    master: 0.8, music: 0.6, sfx: 0.8, ui: 0.7, ambience: 0.7, shake: 1, hitStop: true, damageNumbers: true, uiScale: 1,
+    master: 0.8, music: 0.6, sfx: 0.8, ui: 0.7, ambience: 0.7, mono: false, shake: 1, hitStop: true, damageNumbers: true, uiScale: 1,
     reduceFlashing: false, colorblind: false, quality: 'medium', resolutionScale: 1, bloom: true, aimAssist: 0.5,
     language, bindings: cloneBindings(DEFAULT_BINDINGS),
   };
@@ -375,6 +377,7 @@ function sanitize(d: Record<string, unknown>): Profile {
     openingSeen: d.openingSeen === true,
     settings: {
       master: range(s.master, ds.master, 0, 1), music: range(s.music, ds.music, 0, 1), sfx: range(s.sfx, ds.sfx, 0, 1), ui: range(s.ui, ds.ui, 0, 1), ambience: range(s.ambience, ds.ambience, 0, 1),
+      mono: typeof s.mono === 'boolean' ? s.mono : ds.mono,
       shake: range(s.shake, ds.shake, 0, 1.5), hitStop: typeof s.hitStop === 'boolean' ? s.hitStop : ds.hitStop,
       damageNumbers: typeof s.damageNumbers === 'boolean' ? s.damageNumbers : ds.damageNumbers,
       uiScale: range(s.uiScale, ds.uiScale, 0.8, 1.5),

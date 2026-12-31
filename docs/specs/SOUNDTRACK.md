@@ -1,6 +1,9 @@
 # Soundtrack and ambience (AUD-1, AUD-2, AUD-3, AUD-4)
 
-**Problem.** One four-chord loop of 18 to 27 s plays everywhere, on bare oscillators; a world only changes its key and
+**Status (2026-12-31).** Every theme plays in the game, from the menu to the Prison's Heart; rules 1 to 6 are in the game
+and tested. Rule 7 waits for a person: nobody has listened yet.
+
+**Problem (before).** One four-chord loop of 18 to 27 s plays everywhere, on bare oscillators; a world only changes its key and
 speed. A quiet room has no sound but that loop. A third of the simulation's events are silent, among them dying and
 losing health to poison. Nobody has ever listened to any of it.
 
@@ -22,7 +25,9 @@ six-note figure, opens the menu and comes back changed in every world.
 **Rule 2: it does not repeat.** A pure function (`src/audio/score.ts`) turns theme, state and bar number into notes. The
 form is longer than 90 s, and each return of a melody changes who plays it, what surrounds it or leaves it out.
 
-**Rule 3: the state is heard on the next bar, not cut.** Calm: pad, plucked figure, sparse melody. Fight: bass, fight
+**Rule 3: the state is heard at once and never cut.** A fight's layers run along unheard while the room is quiet, so they
+rise within a quarter of a second when it starts and sink slowly after it; a boss's section enters on the next beat and
+leaves at the end of a bar. Calm: pad, plucked figure, sparse melody. Fight: bass, fight
 pattern, drums. Boss: the world's boss section, faster, its phase adding a layer. Layers fade; the grid never stops.
 
 **Rule 4: instruments are made by the game** (`src/audio/instruments.ts`): plucked strings, struck glass, bells, voices,
@@ -36,8 +41,16 @@ since the opening (docs/opening), for the Hearth and the six worlds; not yet lis
 **Rule 6: silence is a decision.** Every simulation event has a sound or a written reason to have none; a test fails
 otherwise.
 
-**Rule 7: a person decides.** `npm run listen` opens a page (not part of any build of the game) that plays every theme,
-state, bed and effect, and keeps a verdict and a note for each. AUD-2 closes with that list, never with a test.
+**Rule 7: a person decides.** `npm run listen` renders every world through the game's own engine to one file each (calm,
+fight, boss, and a crowded fight over its music) with a table of levels. AUD-2 closes with a person's verdict on them,
+never with a test.
+
+**Rule 8: the way out.** A sound of the world comes from its side of the picture (five steps, never one ear alone). The mix
+is lifted 9.5 dB and a soft ceiling holds its samples under −2 dBFS. Settings has a mono output.
+
+Measured with `npm run listen` at the default volumes: calm −24.0 to −25.9 LUFS, fight −23.2 to −24.8, boss −21.2 to −23.9,
+a crowded fight −19.8 to −20.6; true peak at most −1.5 dBTP; at most 38 voices. The old loop measured −51 (calm) and −41
+(boss) LUFS: it could hardly be heard.
 
 **Acceptance (automatic).** Every bar adds up to its meter; strong beats are mostly chord tones; no two 8-bar passages
 within 90 s are the same; worlds differ in meter, mode or instruments; buffers are finite, peak below 1 and in tune;

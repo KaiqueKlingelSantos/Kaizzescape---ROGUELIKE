@@ -1,5 +1,8 @@
 import { AmbiencePlayer } from './ambience';
+import { MOMENTS, type MomentId } from './moments';
+import { InstrumentBank } from './instrumentBank';
 import { OpeningMusic } from './openingMusic';
+import { Soundtrack, type MusicCue } from './soundtrack';
 import type { WeaponClass } from '../data/gear';
 import type { GearEventKind } from '../sim/gear';
 import type { DoorVoice } from '../data/doors';
@@ -24,9 +27,21 @@ import type { AttackKind } from '../data/enemies';
 /**
  * Procedural audio (WebAudio, no third-party samples): synthesized SFX with per-sound voice limits
  * and cooldowns, a bus mixer (master → compressor; music / sfx / ui), and a generative adaptive
- * soundtrack whose layers crossfade by game state. Everything is created lazily after a user gesture.
+ * soundtrack (soundtrack.ts) whose layers follow the game state. Everything is created lazily after a user gesture.
  */
-export type MusicState = 'silent' | 'menu' | 'explore' | 'combat' | 'boss' | 'victory' | 'defeat' | 'codex';
+/** Steps to each side, and how far into one ear the last goes: never all the way. */
+const SIDES = 2, SIDE_REACH = 0.62;
+/** What happens is heard over the music that plays under it. */
+const SFX_OVER = 1.5;
+/** The mix comes out this much louder (9.5 dB), below a ceiling of −2 dBFS (what is left is for the peaks between samples) that a sound approaches and never crosses. */
+const MAKE_UP = 3, TOP = 0.8, KNEE = 0.45;
+const CEILING = Float32Array.from({ length: 4097 }, (_, i) => {
+  const x = i / 2048 - 1, a = Math.abs(x);
+  return Math.sign(x) * (a <= KNEE ? a : KNEE + (TOP - KNEE) * Math.tanh((a - KNEE) / (TOP - KNEE)));
+});
+
+/** What comes out for what goes in (exported for its test). */
+export const ceilingAt = (x: number): number => CEILING[Math.round((Math.max(-1, Math.min(1, x)) + 1) * 2048)];
 
 export interface AudioVolumes {
   master: number;
@@ -73,7 +88,12 @@ export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private musicBus!: GainNode;
-  private sfxBus!: GainNode;
+  /** The world's sounds, from left to right: a sound goes to the one nearest to where it happens. */
+  private readonly sides: GainNode[] = [];
+  private side = 0;
+  private sfxOut!: GainNode;
+  private output!: GainNode;
+  private mono = false;
   private uiBus!: GainNode;
   private ambienceBus!: GainNode;
   private noise!: AudioBuffer;
@@ -84,7 +104,7 @@ export class AudioEngine {
   /** The place around the player, kept from before there was any sound to play. */
   private place: string | null = null;
   private score: OpeningMusic | null = null;
-  private music: GenerativeMusic | null = null;
+  private music: Soundtrack | null = null;
   private pickupStreak = 0;
   private lastPickup = 0;
   /** Pitch of the blow being played (see `struck`). */
@@ -107,25 +127,62 @@ export class AudioEngine {
       comp.release.value = 0.18;
       this.master = this.ctx.createGain();
       this.musicBus = this.ctx.createGain();
-      this.sfxBus = this.ctx.createGain();
+      this.sfxOut = this.ctx.createGain();
+      this.output = this.ctx.createGain();
       this.uiBus = this.ctx.createGain();
       this.ambienceBus = this.ctx.createGain();
       this.musicBus.connect(this.master);
-      this.sfxBus.connect(this.master);
+      for (let i = -SIDES; i <= SIDES; i++) {
+        const g = this.ctx.createGain(), pan = this.ctx.createStereoPanner();
+        pan.pan.value = (i / SIDES) * SIDE_REACH;
+        g.connect(pan).connect(this.sfxOut);
+        this.sides.push(g);
+      }
+      this.sfxOut.connect(this.master);
       this.uiBus.connect(this.master);
       this.ambienceBus.connect(this.master);
-      this.master.connect(comp).connect(this.ctx.destination);
+      // Everything a little louder, and a ceiling nothing goes through: a crowd of blasts bends instead of cracking.
+      const lift = this.ctx.createGain(), ceiling = this.ctx.createWaveShaper();
+      lift.gain.value = MAKE_UP;
+      ceiling.curve = CEILING;
+      ceiling.oversample = '4x';
+      this.master.connect(comp).connect(lift).connect(ceiling).connect(this.output).connect(this.ctx.destination);
+      this.setMono(this.mono);
       const len = this.ctx.sampleRate;
       this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       this.applyVolumes(this.volumes);
-      this.music = new GenerativeMusic(this.ctx, this.musicBus, this.noise);
+      const bank = new InstrumentBank(this.ctx);
+      this.music = new Soundtrack(this.ctx, this.musicBus, bank);
       this.ambience = new AmbiencePlayer(this.ctx, this.ambienceBus);
       this.ambience.set(this.place);
-      this.score = new OpeningMusic(this.ctx, this.musicBus);
+      this.score = new OpeningMusic(this.ctx, this.musicBus, bank);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  private get sfxBus(): GainNode {
+    return this.sides[this.side + SIDES];
+  }
+
+  /** Where the next sounds of the world come from: −1 the left edge of the picture, 0 the middle, 1 the right edge. */
+  from(side: number): void {
+    this.side = Math.round(Math.max(-1, Math.min(1, side)) * SIDES);
+  }
+
+  /** One sound for both ears, for those who hear with one. */
+  setMono(on: boolean): void {
+    this.mono = on;
+    if (!this.ctx) return;
+    this.output.channelCountMode = on ? 'explicit' : 'max';
+    this.output.channelCount = on ? 1 : 2;
+  }
+
+  /** Something that happens in the world (data in moments.ts); `x` is what each one says it is. */
+  moment(id: MomentId, x = 0): void {
+    const m = MOMENTS[id];
+    if (this.allow(`moment:${id}`, m.voices, m.gap, m.seconds)) m.play(this.voicesOfSpells, x);
   }
 
   /** Everything stops where it is, or goes on from there. */
@@ -139,7 +196,7 @@ export class AudioEngine {
     const t = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(v.master, t, 0.05);
     this.musicBus.gain.setTargetAtTime(v.music * 0.55, t, 0.05);
-    this.sfxBus.gain.setTargetAtTime(v.sfx * 0.9, t, 0.05);
+    this.sfxOut.gain.setTargetAtTime(v.sfx * SFX_OVER * 0.9, t, 0.05);
     this.uiBus.gain.setTargetAtTime(v.ui * 0.8, t, 0.05);
     this.ambienceBus.gain.setTargetAtTime(v.ambience * 0.8, t, 0.05);
   }
@@ -186,13 +243,22 @@ export class AudioEngine {
     g.setTargetAtTime(full, t + seconds, 0.12);
   }
 
-  setMusic(state: MusicState, rootMidi = 50, bpm = 92): void {
-    this.music?.setState(state, rootMidi, bpm);
-    this.ambience?.underFight(state === 'combat' || state === 'boss');
+  setMusic(cue: MusicCue): void {
+    this.music?.set(cue);
+    this.ambience?.underFight(cue.state === 'combat' || cue.state === 'boss');
   }
 
-  /** The quiet reading of the codex, in the key of the chapter's world; null gives the room its music back. */
-  readingMusic(at: { root: number; bpm: number } | null): void {
+  /** What the soundtrack plays now (debug handle and browser tests). */
+  playing(): ReturnType<Soundtrack['playing']> {
+    return this.music?.playing() ?? null;
+  }
+
+  silenceMusic(): void {
+    this.music?.set({ world: '', root: 0, bpm: 0, state: 'silent' });
+  }
+
+  /** The quiet reading of the codex, in the music of the chapter's world; null gives the room its own back. */
+  readingMusic(at: Omit<MusicCue, 'state'> | null): void {
     this.music?.read(at);
   }
 
@@ -1486,144 +1552,5 @@ export class AudioEngine {
   stinger(win: boolean): void {
     const seq = win ? [0, 4, 7, 12, 16] : [12, 8, 5, 0];
     for (const [i, n] of seq.entries()) this.tone(this.uiBus, (win ? 392 : 220) * Math.pow(2, n / 12), win ? 0.6 : 0.8, { wave: 'triangle', gain: 0.07, delay: i * (win ? 0.11 : 0.22) });
-  }
-}
-
-/**
- * Generative soundtrack: a lookahead scheduler plays layered parts (pad, bass, arpeggio, drums) on a
- * 16th-note grid in a minor/dorian key. State changes crossfade layer gains rather than switching tracks.
- */
-class GenerativeMusic {
-  private readonly layers: Record<'pad' | 'bass' | 'arp' | 'drums', GainNode>;
-  private state: MusicState = 'silent';
-  private root = 50;
-  private bpm = 92;
-  private step = 0;
-  private nextTime = 0;
-  private timer: number | null = null;
-  private readonly progression = [0, 8, 3, 10];
-  private readonly scale = [0, 2, 3, 5, 7, 9, 10];
-
-  constructor(private readonly ctx: AudioContext, out: GainNode, private readonly noise: AudioBuffer) {
-    const mk = () => { const g = ctx.createGain(); g.gain.value = 0; g.connect(out); return g; };
-    this.layers = { pad: mk(), bass: mk(), arp: mk(), drums: mk() };
-  }
-
-  /** The room's music, kept while a chronicle is read over it. */
-  private room: { state: MusicState; root: number; bpm: number } | null = null;
-
-  read(at: { root: number; bpm: number } | null): void {
-    if (at) {
-      const room = this.room ?? { state: this.state, root: this.root, bpm: this.bpm };
-      this.room = null;
-      this.setState('codex', at.root, at.bpm);
-      this.room = room;
-      return;
-    }
-    const room = this.room;
-    if (!room) return;
-    this.room = null;
-    this.setState(room.state, room.root, room.bpm);
-  }
-
-  setState(state: MusicState, root: number, bpm: number): void {
-    if (this.room) { this.room = { state, root, bpm }; return; }
-    this.root = root;
-    this.bpm = bpm;
-    if (state === this.state) return;
-    this.state = state;
-    const levels: Record<MusicState, [number, number, number, number]> = {
-      silent: [0, 0, 0, 0], menu: [0.5, 0, 0.25, 0], explore: [0.45, 0.15, 0.3, 0.08],
-      combat: [0.35, 0.5, 0.4, 0.45], boss: [0.4, 0.6, 0.45, 0.6], victory: [0.5, 0.2, 0.4, 0.1], defeat: [0.35, 0, 0.1, 0], codex: [0.42, 0, 0.12, 0],
-    };
-    const [pad, bass, arp, drums] = levels[state];
-    const t = this.ctx.currentTime;
-    this.layers.pad.gain.setTargetAtTime(pad, t, 0.6);
-    this.layers.bass.gain.setTargetAtTime(bass, t, 0.6);
-    this.layers.arp.gain.setTargetAtTime(arp, t, 0.6);
-    this.layers.drums.gain.setTargetAtTime(drums, t, 0.4);
-    if (state !== 'silent' && this.timer === null) {
-      this.nextTime = this.ctx.currentTime + 0.1;
-      this.timer = window.setInterval(() => this.schedule(), 25);
-    }
-  }
-
-  private midi(n: number): number {
-    return 440 * Math.pow(2, (n - 69) / 12);
-  }
-
-  private schedule(): void {
-    const spb = 60 / (this.state === 'boss' ? this.bpm * 1.18 : this.bpm) / 4;
-    while (this.nextTime < this.ctx.currentTime + 0.15) {
-      this.playStep(this.step, this.nextTime, spb);
-      this.nextTime += spb;
-      this.step = (this.step + 1) % 128;
-    }
-  }
-
-  private note(bus: GainNode, freq: number, t: number, dur: number, wave: OscillatorType, gain: number, filter: number, attack = 0.01): void {
-    const o = this.ctx.createOscillator();
-    o.type = wave;
-    o.frequency.value = freq;
-    const f = this.ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = filter;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(gain, t + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(f).connect(g).connect(bus);
-    o.start(t);
-    o.stop(t + dur + 0.05);
-  }
-
-  private drum(t: number, kind: 'kick' | 'hat' | 'snare'): void {
-    const bus = this.layers.drums;
-    if (kind === 'kick') {
-      const o = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      o.frequency.setValueAtTime(120, t);
-      o.frequency.exponentialRampToValueAtTime(42, t + 0.18);
-      g.gain.setValueAtTime(0.5, t);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-      o.connect(g).connect(bus);
-      o.start(t);
-      o.stop(t + 0.25);
-      return;
-    }
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noise;
-    const f = this.ctx.createBiquadFilter();
-    f.type = kind === 'hat' ? 'highpass' : 'bandpass';
-    f.frequency.value = kind === 'hat' ? 7000 : 1800;
-    const g = this.ctx.createGain();
-    const dur = kind === 'hat' ? 0.05 : 0.16;
-    g.gain.setValueAtTime(kind === 'hat' ? 0.12 : 0.22, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(bus);
-    src.start(t, Math.random() * 0.5);
-    src.stop(t + dur + 0.02);
-  }
-
-  private playStep(step: number, t: number, spb: number): void {
-    if (this.state === 'silent') return;
-    const bar = Math.floor(step / 16);
-    const chordRoot = this.root + this.progression[Math.floor(bar / 2) % this.progression.length];
-    const s16 = step % 16;
-    if (s16 === 0 && bar % 2 === 0) {
-      for (const iv of [0, 3, 7, 10]) this.note(this.layers.pad, this.midi(chordRoot + iv), t, spb * 32, 'sawtooth', 0.035, 900, 1.2);
-      this.note(this.layers.pad, this.midi(chordRoot - 12), t, spb * 32, 'sine', 0.06, 400, 1.5);
-    }
-    if (s16 % 4 === 0 || (this.state === 'boss' && s16 % 2 === 0)) this.note(this.layers.bass, this.midi(chordRoot - 12 + (s16 === 12 ? 7 : 0)), t, spb * 1.8, 'triangle', 0.16, 600);
-    const arpPattern = [0, 2, 4, 2, 5, 4, 2, 1];
-    if (s16 % 2 === 0 || this.state === 'boss') {
-      const deg = arpPattern[(step >> 1) % arpPattern.length] + (bar % 4 === 3 ? 2 : 0);
-      const n = chordRoot + 12 + this.scale[deg % this.scale.length] + (deg >= this.scale.length ? 12 : 0);
-      this.note(this.layers.arp, this.midi(n), t, spb * 1.6, 'triangle', 0.05, 2600);
-    }
-    if (s16 % 8 === 0) this.drum(t, 'kick');
-    if (s16 % 4 === 2) this.drum(t, 'hat');
-    if (this.state === 'boss' && s16 % 8 === 4) this.drum(t, 'snare');
-    if (this.state === 'combat' && s16 === 12 && bar % 2 === 1) this.drum(t, 'snare');
   }
 }

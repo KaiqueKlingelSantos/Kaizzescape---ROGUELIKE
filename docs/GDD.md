@@ -186,7 +186,7 @@ The first visit to a portal opens an illustrated codex that tells the world's st
 ## 12. Audio Direction
 
 - Procedural WebAudio synthesis (no third-party samples): per-delivery cast sounds tinted by element, impact layers (hit, crit, kill), reaction stingers, UI sounds, door and boss cues.
-- **Adaptive music:** generative layers (drone, pulse, arpeggio, percussion) crossfading by state (explore → combat → boss phases), in the biome's key and tempo.
+- **Adaptive music:** one written theme per world (`docs/specs/SOUNDTRACK.md`), whose layers follow the state (explore → combat → boss phases).
 - Voice limiting and per-sound cooldowns so 30 hits sound like one impact, not noise.
 
 ## 13. Vertical Slice Scope

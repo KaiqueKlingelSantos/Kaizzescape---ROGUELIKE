@@ -36,7 +36,7 @@ All of the following is made by this repository's own code: at runtime, or offli
 | The Chronicles' texts and ink ornaments | `src/narrative/chapters/**`, `src/ui/chronicles/ornaments.ts` | Written for this game; SVG paths in code |
 | Windows icon | `desktop/icon/icon.svg` via `desktop/icon/make-icon.mjs` → `icon.ico`, `icon.png` | Drawn by hand as SVG for this project |
 | UI art (panels, frames, ornaments) | `src/ui/styles.css` | CSS only |
-| Sound effects and music | `src/audio/audio.ts` | WebAudio synthesis at runtime |
+| Sound effects, music and instruments | `src/audio/`, `src/data/music.ts` | WebAudio synthesis at runtime |
 | Names, lore, characters, creatures, sigils, fusions, relics, relic sets, PT-BR text | `src/data/*.ts`, `docs/GDD.md` | Original IP. Reference games inspired mechanics only. |
 
 ## 2. Third-party components shipped in the game

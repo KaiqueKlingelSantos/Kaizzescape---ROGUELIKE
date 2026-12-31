@@ -2,6 +2,13 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Every world has its music, and nothing meaningful is mute (request O, stage O1)
+
+- The written themes (`src/data/music.ts`) now play in the game: `conductor.ts` keeps time, `soundtrack.ts` moves the layers with the state, `instrumentBank.ts` makes the instruments in a worker. The four-chord oscillator loop is gone.
+- `moments.ts`: sounds for eighteen things that happened in silence (dying, being saved, health lost to poison, the heart near the end, a foe arriving or staggering, immunity, a fusion…). `silence.ts` holds the reason of every event that stays mute; a test fails if one has neither.
+- Sounds come from their side of the picture; a soft ceiling holds the mix; mono output in Settings.
+- Verified by: unit tests (`tests/soundtrack.test.ts`, `tests/audio.test.ts`), `npm run listen` (levels in the spec), `e2e/music.mjs` in the built game, all six worlds. **Not verified: nobody has listened.**
+
 ## 2026-12-31 — The opening (request S)
 
 - A profile's first launch shows 19 s of opening between the photosensitivity warning and the menu: the name is sewn letter by letter on a cloth, three worlds run for real under a directed camera, and the cloth draws back to become the menu's. Skippable at any moment; "Watch again" in Settings.

@@ -13,7 +13,6 @@ import '../ui/chronicles/chronicles.css';
 import '../ui/opening.css';
 import { AudioEngine } from '../audio/audio';
 import { ECONOMY } from '../data/balance';
-import { BIOME_BY_ID } from '../data/biomes';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { bossTitleOf, getEnemy } from '../data/enemies';
 import { Autopilot } from '../dev/autopilot';
@@ -74,7 +73,7 @@ import { SanctumScreen, type SanctumTab } from '../ui/sanctum';
 import type { HeroPortrayal, UiContext } from '../ui/context';
 import { uiRootPx } from '../ui/scale';
 import { HEARTH_LOOK, UI_TOKENS } from '../data/artDirection';
-import { AudioBinder } from './audioBinder';
+import { AudioBinder, musicOf } from './audioBinder';
 import { RunTracker } from './runTracker';
 import { PerfOverlay } from '../dev/perfOverlay';
 import { DRAW_BUDGET, TRIANGLE_BUDGET } from '../data/quality';
@@ -285,9 +284,10 @@ class App implements UiContext {
       if (this.audio.ready) return;
       this.audio.unlock();
       this.audio.applyVolumes(this.profile.settings);
+      this.audio.setMono(this.profile.settings.mono);
       if (this.opening) this.opening.heard();
       else if (this.session?.binder) this.session.binder.apply();
-      else this.audio.setMusic('menu', 50, 92);
+      else this.audio.setMusic({ ...musicOf('biome.hearth'), state: 'menu' });
     };
     window.addEventListener('pointerdown', unlock, true);
     window.addEventListener('keydown', unlock, true);
@@ -392,6 +392,7 @@ class App implements UiContext {
     setLanguage(s.language);
     this.renderer.applySettings({ quality: s.quality, resolutionScale: s.resolutionScale, bloom: s.bloom, reduceFlashing: s.reduceFlashing });
     this.audio.applyVolumes(s);
+    this.audio.setMono(s.mono);
     // CSS pulses (low-HP vignette, hurt flash, rarity glow) read this class: see ART_BIBLE §11.
     document.documentElement.classList.toggle('reduce-flashing', s.reduceFlashing);
     document.documentElement.classList.toggle('colorblind', s.colorblind);
@@ -621,7 +622,7 @@ class App implements UiContext {
   private showMenu(arriving: boolean): void {
     this.stack.replace(new MainMenu(this, arriving));
     this.audio.setPlace('biome.hearth');
-    if (this.audio.ready) this.audio.setMusic('menu', 50, 92);
+    if (this.audio.ready) this.audio.setMusic({ ...musicOf('biome.hearth'), state: 'menu' });
   }
 
   openCredits(): void {
@@ -905,8 +906,7 @@ class App implements UiContext {
   // ---------------------------------------------------------------- chronicles (spec docs/chronicles/CHRONICLES_SPEC.md)
   private newBook(chapter: ChapterDef, opt: Pick<BookOptions, 'mode' | 'brief' | 'facts' | 'begin' | 'leave'>): BookScreen {
     const still = prefersReducedMotion();
-    const m = (BIOME_BY_ID.get(chapter.id) ?? BIOME_BY_ID.get('biome.hearth')!).music;
-    this.audio.readingMusic(m);
+    this.audio.readingMusic(musicOf(chapter.id));
     return new BookScreen(chapter, { ...opt, profile: this.profile, sound: (cue) => this.audio.book(cue), still, dust: this.profile.settings.quality !== 'low' });
   }
 
@@ -949,7 +949,7 @@ class App implements UiContext {
   }
 
   private openCodex(shelf: CodexShelf = 'biome'): void {
-    this.audio.readingMusic(BIOME_BY_ID.get('biome.hearth')!.music);
+    this.audio.readingMusic(musicOf('biome.hearth'));
     this.audio.book('rise');
     let index: CodexScreen;
     index = new CodexScreen(this.profile, shelf, (chapter) => {
@@ -974,7 +974,7 @@ class App implements UiContext {
     const id = pendingReveals(this.profile)[0];
     const chapter = id ? chapterOf(id) as HeroChapter : null;
     if (!chapter) { this.audio.readingMusic(null); done(); return; }
-    this.audio.readingMusic(BIOME_BY_ID.get('biome.hearth')!.music);
+    this.audio.readingMusic(musicOf('biome.hearth'));
     this.audio.book('reveal');
     let screen: Screen;
     const next = () => { this.saveProfile(); this.stack.remove(screen); this.revealHeroes(done); };
@@ -1083,7 +1083,7 @@ class App implements UiContext {
     this.input.gameplayEnabled = false;
     this.hud.setVisible(false);
     this.audio.stinger(victory);
-    this.audio.setMusic(victory ? 'victory' : 'defeat', s.world.biome.music.root, s.world.biome.music.bpm);
+    this.audio.setMusic({ ...musicOf(s.world.biome.id), state: victory ? 'victory' : 'defeat' });
     const character = s.world.run.character.id;
     const biome = s.world.run.expeditionBiome;
     const opened = settled.expedition?.opened ?? [];
@@ -1459,6 +1459,10 @@ class App implements UiContext {
     if (this.session) this.session.world.update = () => { throw new Error('broken on purpose'); };
   }
 
+  playingMusic(): ReturnType<AudioEngine['playing']> {
+    return this.audio.playing();
+  }
+
   /** Debug (?debug=1): takes the exit portal of the current floor, so the end of a run can be checked quickly. */
   debugClear(boss = false): boolean {
     const w = this.session?.world;
@@ -1536,7 +1540,7 @@ function boot(): void {
     return;
   }
   if (DEBUG) {
-    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET, triangles: { ...TRIANGLE_BUDGET } }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), dressed: () => app.dressed(), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: (boss?: boolean) => app.debugClear(boss), profile: () => structuredClone(app.profile), patchProfile: (patch: Partial<Profile>) => { Object.assign(app.profile, structuredClone(patch)); }, relicIds: () => RELICS.map((r) => r.id), save: () => app.saveProfile(), breakWorld: () => app.debugBreak(), world: () => app.debugWorld() };
+    (window as unknown as { __kzs: Record<string, unknown> }).__kzs = { state: () => app.debugState(), stage: app.stage, renderStats: () => app.renderStats(), renderBudget: () => ({ ...DRAW_BUDGET, triangles: { ...TRIANGLE_BUDGET } }), perfText: () => document.querySelector('.perf-overlay')?.textContent ?? null, probe: (x: number, y: number, r: number) => app.probe(x, y, r), toScreen: (x: number, y: number, h: number) => app.toScreen(x, y, h), programOwners: (h: string) => app.programOwners(h), dressed: () => app.dressed(), debugLoot: (o: Parameters<App['debugLoot']>[0]) => app.debugLoot(o), startRun: (id: string) => app.startRun(id), startHearth: (id: string) => app.startHearth(id), toMenu: () => app.goToMenu(), clear: (boss?: boolean) => app.debugClear(boss), music: () => app.playingMusic(), profile: () => structuredClone(app.profile), patchProfile: (patch: Partial<Profile>) => { Object.assign(app.profile, structuredClone(patch)); }, relicIds: () => RELICS.map((r) => r.id), save: () => app.saveProfile(), breakWorld: () => app.debugBreak(), world: () => app.debugWorld() };
   }
   if (loading) {
     loading.classList.add('hide');

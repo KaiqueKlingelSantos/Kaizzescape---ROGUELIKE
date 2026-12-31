@@ -5,6 +5,7 @@ import { OPENING, openingBeats, openingPlays } from '../src/data/opening';
 import { STRING_TABLES } from '../src/ui/i18n';
 import { defaultProfile, freshProgress, MemoryStore, SaveStore } from '../src/save/save';
 import { LETTER_SHAPES } from '../src/ui/letters';
+import { InstrumentBank } from '../src/audio/instrumentBank';
 import { OpeningMusic } from '../src/audio/openingMusic';
 import { AMBIENCE } from '../src/data/ambience';
 import { OPENING_SCORE } from '../src/data/openingScore';
@@ -239,7 +240,7 @@ describe('the music of the opening', () => {
   function fakeContext() {
     const live = new Set<object>();
     const param = () => ({ value: 1, setValueAtTime() {}, linearRampToValueAtTime() {} });
-    const node = (extra: object = {}) => { const n = { connect: (to: unknown) => to, disconnect() {}, gain: param(), pan: param(), ...extra }; return n; };
+    const node = (extra: object = {}) => { const n = { connect: (to: unknown) => to, disconnect() {}, gain: param(), pan: param(), addEventListener() {}, ...extra }; return n; };
     const starts: number[] = [];
     const ctx = {
       currentTime: 10,
@@ -252,7 +253,7 @@ describe('the music of the opening', () => {
 
   it('plays each beat, and a skip ends every note within half a second', async () => {
     const { ctx, live, out } = fakeContext();
-    const music = new OpeningMusic(ctx, out);
+    const music = new OpeningMusic(ctx, out, new InstrumentBank(ctx));
     await music.load();
     for (const beat of Object.keys(OPENING_SCORE)) music.play(beat);
     expect(live.size).toBe(Object.values(OPENING_SCORE).flat().length);
@@ -262,7 +263,7 @@ describe('the music of the opening', () => {
 
   it('joins a beat already running with only the notes still to come', async () => {
     const { ctx, live, starts, out } = fakeContext();
-    const music = new OpeningMusic(ctx, out);
+    const music = new OpeningMusic(ctx, out, new InstrumentBank(ctx));
     await music.load();
     music.play('title', 1.5);
     expect(live.size).toBe(OPENING_SCORE.title.filter((n) => n[0] >= 1.5).length);
