@@ -106,3 +106,7 @@ de aviso muito largas agora tem largura em metros, para não apagar quem está a
 | Diversão | sem dado | sem dado | precisa de jogador |
 | Rejogar | 6 | 7,5 | a luta muda conforme a página que você arranca |
 | Desempenho | 7 | 7 | dentro do limite de desenhos; quadros por segundo reais sem medida |
+
+## Etapa 7
+
+Equilíbrio 420 → 600, porque passava 44 % da luta caído. Medidas: [POLIMENTO.md](POLIMENTO.md) §3.

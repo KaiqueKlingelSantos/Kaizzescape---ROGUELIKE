@@ -490,7 +490,7 @@ export const ENEMIES: EnemyDef[] = [
   },
   {
     id: 'enemy.archivist', name: 'The Archivist of a Thousand Hands', archetype: 'boss', shape: 'archivist',
-    hp: 3400, speed: 1.8, radius: 1.4, height: 3.8, poise: 420, armor: 0.1, resist: { arcane: 0.5, light: 0.2, shadow: -0.3, fire: -0.15 },
+    hp: 3400, speed: 1.8, radius: 1.4, height: 3.8, poise: 600, armor: 0.1, resist: { arcane: 0.5, light: 0.2, shadow: -0.3, fire: -0.15 },
     cost: 0, gold: 160, color: 0x2a2a44, accent: 0x9fd8ff, flying: false, preferredRange: [3, 8], knockbackResist: 1,
     boss: { rules: 'archivist' },
     attacks: [
@@ -559,7 +559,7 @@ export const ENEMIES: EnemyDef[] = [
   },
   {
     id: 'enemy.unraveler', name: 'The Unraveler', archetype: 'boss', shape: 'unraveler',
-    hp: 3600, speed: 2.2, radius: 1.3, height: 3.6, poise: 400, armor: 0.1, resist: { shadow: 0.4, gravity: 0.3, light: -0.25 },
+    hp: 3600, speed: 2.2, radius: 1.3, height: 3.6, poise: 640, armor: 0.1, resist: { shadow: 0.4, gravity: 0.3, light: -0.25 },
     cost: 0, gold: 170, color: 0x1a1824, accent: 0xd8c8ff, flying: true, preferredRange: [3, 7], knockbackResist: 1,
     boss: { rules: 'unraveler' },
     attacks: [
@@ -622,7 +622,7 @@ export const ENEMIES: EnemyDef[] = [
     // numbers are its own (at most 16 per hit, telegraphs of 0.7 s or more), and the copied element never puts a
     // status on the player. It dashes after its casts and hesitates after every dash (its weak point).
     id: 'enemy.echo', name: 'Your Echo', archetype: 'boss', shape: 'echo',
-    hp: 3000, speed: 3.6, radius: 0.5, height: 2.0, poise: 380, armor: 0.05, resist: {},
+    hp: 3000, speed: 3.6, radius: 0.5, height: 2.0, poise: 610, armor: 0.05, resist: {},
     cost: 0, gold: 150, color: 0x16141e, accent: 0xc8b0ff, flying: false, preferredRange: [5, 9], knockbackResist: 1,
     boss: { rules: 'echo' },
     attacks: [
@@ -639,7 +639,7 @@ export const ENEMIES: EnemyDef[] = [
       { id: 'atk.echo_chain', kind: 'volley', minRange: 0, maxRange: 18, telegraph: 0.7, active: 0.1, recovery: 0.7, cooldown: 1.8, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 1, phases: [1, 2, 3], mimic: 'chain',
         projectile: { speed: 14, radius: 0.26, count: 3, spreadDeg: 6, life: 1.6, color: 0xc8b0ff } },
       // It repeats what the player did (sim/habits.ts): the weapon carried, the way walked, the places thrown from.
-      { id: 'atk.echo_weapon', kind: 'weapon', minRange: 0, maxRange: 7.5, telegraph: 0.7, active: 0.14, recovery: 0.9, cooldown: 4.5, damage: 14, radius: 0, arcDeg: 0, token: 'none', weight: 2.2, phases: [1, 2, 3], strikeElement: null },
+      { id: 'atk.echo_weapon', kind: 'weapon', minRange: 0, maxRange: 7.5, telegraph: 0.7, active: 0.14, recovery: 0.25, finalRecovery: 0.9, chain: 2, cooldown: 4.5, damage: 14, radius: 0, arcDeg: 0, token: 'none', weight: 2.2, phases: [1, 2, 3], strikeElement: null },
       { id: 'atk.echo_steps', kind: 'steps', minRange: 0, maxRange: 30, telegraph: 0.9, active: 1, recovery: 0.8, cooldown: 8, damage: 14, radius: 0, arcDeg: 0, token: 'none', weight: 1.4, phases: [1, 2, 3], strikeElement: null },
       { id: 'atk.echo_hands', kind: 'hands', minRange: 0, maxRange: 30, telegraph: 0.9, active: 1, recovery: 0.8, cooldown: 7, damage: 9, radius: 0, arcDeg: 0, token: 'none', weight: 1.6, phases: [2, 3], strikeElement: null,
         projectile: { speed: 10, radius: 0.3, count: 3, spreadDeg: 14, life: 2.2, color: 0xc8b0ff } },

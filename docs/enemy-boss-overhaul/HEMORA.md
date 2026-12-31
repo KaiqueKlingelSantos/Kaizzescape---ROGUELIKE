@@ -109,3 +109,7 @@ Mesma régua dos outros dois: código, imagens e medições. Nenhuma passa de 8 
 | Diversão | sem dado | sem dado | precisa de jogador |
 | Rejogar | 5 | 6 | cada luta muda conforme o jogador bate ou espera |
 | Desempenho | 7 | 7 | dentro do limite; quadros por segundo em máquina real seguem sem medida |
+
+## Etapa 7
+
+Ela já não fica presa no próprio labirinto: sem ver o jogador por 1 s, procura e atravessa os muros de sangue. Ver [POLIMENTO.md](POLIMENTO.md) §2.

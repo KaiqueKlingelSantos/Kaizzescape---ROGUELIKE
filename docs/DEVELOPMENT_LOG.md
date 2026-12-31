@@ -2,6 +2,15 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Polish of the boss fights (request J, stage 7)
+
+- **Hemora is never walled in by her own maze** (KZS-104): out of sight for a second she goes looking, by a way her body fits (`FlowField.broadWay`), and the blood walls fall where she touches them. No blow is aimed at a wall meanwhile.
+- **The last three bosses stand up.** Their poise had not followed what a player deals by then: Archivist, Unraveler and Your Echo spent 44–46 % of the fight reeling, against 23–30 % for the others. Poise 420 → 600, 400 → 640, 380 → 610; health and damage untouched. All eight are now at 23–27 % (Twins 30 %).
+- **Your Echo aims where you are going**, better with every phase, and its weapon strikes twice. The Unraveler's single cut measures your run from phase 2.
+- The boss probe was wrong in three ways (damage by value, Traversal tier for everybody, a robot that answered everything) and is fixed.
+- Tried and dropped: poise growing with the floor for every boss (Traversal wins 68 → 50 %).
+- Verified by: unit suite 2 603 passed, 23 skipped; bench 18/18; journey, Traversal and build probes before and after; films of Hemora and the Echo watched. **Still weak:** the Echo hurts least of all. Nobody played it. Details: `docs/enemy-boss-overhaul/POLIMENTO.md`.
+
 ## 2026-12-31 — Common enemies fight as what they are
 
 **Built** (`docs/enemy-boss-overhaul/INIMIGOS_COMUNS.md` §3): thirteen rules on top of the bodies and voices of the previous commit.

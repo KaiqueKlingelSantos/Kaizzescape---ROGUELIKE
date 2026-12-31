@@ -415,6 +415,10 @@ export const BOSS_RULES = {
      * between them. The first time comes `after` s into phase 3. Only ice cuts them short.
      */
     watches: { score: ['blade', 'blade', 'crescents', 'blade', 'blade', 'crescents', 'blade', 'blade', 'ninth'] as const, rest: 0.12, after: 3 },
+    /** She does not duel whom she cannot reach: lost for this long (s), she walks to the player and only the hounds go ahead. */
+    seek: 1,
+    /** Walking to the player she parts the blood walls within `reach` m of her body, in `time` s. */
+    part: { reach: 0.35, time: 0.3 },
     /** Phase 2: Blood Hounds formed from the cape. */
     hounds: 3,
     /**
@@ -457,6 +461,8 @@ export const BOSS_RULES = {
   unraveler: {
     /** Cut: line width (m) and the door clearance (tiles) its chasm keeps. */
     cutWidth: 1.0,
+    /** From this phase on the single cut goes where the player is running, as the second of the twin cut always does. */
+    measures: 2,
     cutDoorClearance: 2.5,
     /** Phase 2: a cross of chasm `width` tiles wide through the arena center, warned `warn` s, clear of the door by `doorClearance` tiles. */
     cross: { width: 2, warn: 1.5, doorClearance: 3 },
@@ -519,6 +525,11 @@ export const BOSS_RULES = {
      * it does; one the player comes within `touch` m of comes apart.
      */
     hands: { max: 3, least: 2, apart: 2, clear: 2.5, far: 13, memory: 14, beat: [0.15, 0.6], aim: 0.45, touch: 1.3, lineLength: 4, lineWidth: 0.7 },
+    /**
+     * It aims where the player is heading: the way they have been going (evened over `over` s) followed for this share of the
+     * time its blow takes to arrive, by phase; never more than `most` m ahead. A curve is followed too, up to `bend` rad/s.
+     */
+    foresee: { over: 0.5, share: [0.6, 0.85, 1], most: 6, bend: 2 },
     /** Phase 3: it stands as far off as the player has (evened over `over` s), within `range` m, `slack` m either way. */
     keep: { over: 2.5, range: [2.5, 9], slack: 0.8 },
     /** Achievement that opens the rift (the Hollow Sovereign defeated in any run). */

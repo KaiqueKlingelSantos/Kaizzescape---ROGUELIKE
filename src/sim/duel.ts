@@ -49,6 +49,15 @@ function blade(world: World, a: Actor): AttackDef {
   return attackOf(a, Math.hypot(p.x - a.x, p.y - a.y) < H.riposteRange ? 'atk.rapier_riposte' : 'atk.crimson_lunge');
 }
 
+/** The maze is her own blood: looking for the player she walks through it, and it falls where she touches it. */
+export function partMaze(world: World, a: Actor): void {
+  const { width } = world.map, reach = a.radius + H.part.reach;
+  for (const w of world.waxTiles) {
+    const x = w.idx % width, y = (w.idx / width) | 0;
+    if (Math.abs(x + 0.5 - a.x) < reach + 0.5 && Math.abs(y + 0.5 - a.y) < reach + 0.5) w.timer = Math.min(w.timer, H.part.time);
+  }
+}
+
 /** The next of the nine watches. */
 export function nextWatch(world: World, a: Actor): AttackDef {
   const st = ruleState(a), what = H.watches.score[H.watches.score.length - st.watch];

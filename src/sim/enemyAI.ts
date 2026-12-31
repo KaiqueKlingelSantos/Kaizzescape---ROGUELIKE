@@ -7,7 +7,7 @@ import { addBubble, drawGlyphs, segmentDistance, startRingWaves, tracePrism } fr
 import { footnote, raisePage, rulePage, schoolDue, strikeOut, warnCorrection } from './library';
 import { beginGrasp, beginOrder, courtMay, courtReady, landGrasp, landOrder, runFitting } from './decrees';
 import { beginPassage, beginPatch, beginStitch, cutPatch, pullStitch, seamReady } from './seams';
-import { beginSteps, beginWeapon, habitReady, handsTime, keptRange, landWeapon, raiseHands, runSteps, stepsTime } from './habits';
+import { beginSteps, beginWeapon, foresee, habitReady, handsTime, keptRange, landWeapon, raiseHands, runSteps, stepsTime } from './habits';
 import { landCut, landSever, onArchivistRead, onEchoCast, planRootwall, raiseRootwall, recordMark, severAvailable, startEchoReplay, startReel, startSever } from './bossRules';
 import { explode } from './deliveries';
 import { damageMulOf, imposedElement, isFleeing, playerHeld, ruleState, spendCharges, startLatch, stealEchoes } from './enemyRules';
@@ -18,7 +18,7 @@ import { DMG_NO_STATUS, TEAM_ENEMY, type Actor, type AIState } from './types';
 import { onTraitBlow } from './eliteTraits';
 import type { World } from './world';
 import { breakHush, dragBell, phraseTime, planHush, planPhrase, startPhrase, startResonance } from './bellAttacks';
-import { answer, nextWatch, packHeld, startRain, surround, throwCrescents, warnRain } from './duel';
+import { answer, nextWatch, packHeld, partMaze, startRain, surround, throwCrescents, warnRain } from './duel';
 import { startLanterns, startRootHunt } from './rootAttacks';
 import { bannerWanted, plantBanner, plantSpore, rootRow, wetFloor } from './leavings';
 import { liftVeil, onPackBlow, onTacticWindup, standStep, tacticMay } from './tactics';
@@ -148,10 +148,10 @@ function updateEnemy(world: World, a: Actor, ai: AIState, dt: number): void {
       a.vy *= 0.75;
       if (ai.timer > 0) break;
       // A chained attack (Hemora's lunges) goes straight into its next link.
-      if (ai.chainLeft > 0 && ai.attack && a.alive) {
+      if (ai.chainLeft > 0 && ai.attack && a.alive && !lost(world, a, ai)) {
         ai.chainLeft--;
         startWindup(world, a, ai, ai.attack, true);
-      } else if (a.rule && a.rule.watch > 0) {
+      } else if (a.rule && a.rule.watch > 0 && !lost(world, a, ai)) {
         startWindup(world, a, ai, nextWatch(world, a), true);
       } else {
         ai.state = 'chase';
@@ -207,6 +207,14 @@ function cancelAttack(world: World, a: Actor, ai: AIState): void {
   ai.chainLeft = 0;
 }
 
+/** Lady Hemora has had no way straight to the player for a while: she goes looking instead of fighting the wall between them. */
+function lost(world: World, a: Actor, ai: AIState): boolean {
+  if (a.def!.boss?.rules !== 'hemora') return false;
+  if (canReach(world.map, a.x, a.y, world.player)) ai.hiddenSince = -1;
+  else if (ai.hiddenSince < 0) ai.hiddenSince = world.time;
+  return ai.hiddenSince >= 0 && world.time - ai.hiddenSince > BOSS_RULES.hemora.seek;
+}
+
 function think(world: World, a: Actor, ai: AIState, dt: number): void {
   ai.brainTimer -= dt;
   if (ai.brainTimer > 0) return;
@@ -220,7 +228,8 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
   if (reached) ai.hiddenSince = -1;
   else if (ai.hiddenSince < 0) ai.hiddenSince = world.time;
   const waited = !reached && def.archetype !== 'boss' && def.archetype !== 'support' && world.time - ai.hiddenSince > ENEMY_RULES.patience;
-  ai.walled = waited || (!reached && d <= closeRange(def) + 1);
+  const seeking = lost(world, a, ai);
+  ai.walled = waited || seeking || (!reached && d <= closeRange(def) + 1);
   if (!courtMay(world, a)) return;
   if (def.tactic && !tacticMay(world, a, ai, reached)) return;
   const twin = isTwin(a);
@@ -242,6 +251,7 @@ function think(world: World, a: Actor, ai: AIState, dt: number): void {
     if (d < atk.minRange || d > atk.maxRange) continue;
     if (atk.phases && !atk.phases.includes(a.phase)) continue;
     if (atk.kind === 'summon' && a.summonCount >= (atk.summonCap ?? (isBoss(a) ? 6 : 4))) continue;
+    if (seeking && atk.kind !== 'summon') continue;
     if (atk.kind === 'summon' && def.swarmBound && ruleState(a).belly < 1) continue;
     if (atk.kind === 'plant' && !bannerWanted(world, a)) continue;
     if (atk.grimoire && !grimoireTurn(a, atk)) continue;
@@ -288,11 +298,16 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
   }
   // Intentional aim error for ranged attacks: never perfect.
   const err = atk.kind === 'volley' ? (world.rngAi.next() - 0.5) * 0.12 : 0;
-  const ang = Math.atan2(p.y - a.y, p.x - a.x) + err;
+  tmp.x = p.x;
+  tmp.y = p.y;
+  if (a.rule?.echo && (atk.kind === 'volley' || atk.kind === 'weapon' || atk.kind === 'glyph')) {
+    foresee(world, a, ai.timer + (atk.kind === 'volley' ? length(p.x - a.x, p.y - a.y) / atk.projectile!.speed : 0), tmp);
+  }
+  ai.aimX = tmp.x;
+  ai.aimY = tmp.y;
+  const ang = Math.atan2(ai.aimY - a.y, ai.aimX - a.x) + err;
   ai.dirX = Math.cos(ang);
   ai.dirY = Math.sin(ang);
-  ai.aimX = p.x;
-  ai.aimY = p.y;
   a.facing = ang;
   ai.telegraphId = world.nextId();
   const base = { id: ai.telegraphId, x: a.x, y: a.y, angle: ang, duration: ai.timer, actorId: a.id, width: 0, arcDeg: 0, radius: 0, sheltered: SHELTERED_KINDS.has(atk.kind) };
@@ -388,9 +403,9 @@ function startWindup(world: World, a: Actor, ai: AIState, atk: AttackDef, contin
     // The Sovereign's reel: a ring around the throne (fixed, not on the Crown) for the pull radius.
     case 'reel': world.events.emit('telegraph', { ...base, actorId: 0, kind: 'ring', x: world.heart.x, y: world.heart.y, radius: atk.radius }); break;
     case 'cut': {
-      // The cut runs from the Unraveler through the player's position up to its length or the first wall; a second one is
-      // measured: it goes where the player will be if they keep running.
-      if (continuing) {
+      // The cut runs from the Unraveler through the player's position up to its length or the first wall; the second of two,
+      // and from phase 2 on the single one, is measured: it goes where the player will be if they keep running.
+      if (continuing || (!atk.chain && a.phase >= BOSS_RULES.unraveler.measures)) {
         a.facing = base.angle = Math.atan2(p.y + p.vy * ai.timer - a.y, p.x + p.vx * ai.timer - a.x);
         ai.dirX = Math.cos(a.facing);
         ai.dirY = Math.sin(a.facing);
@@ -991,7 +1006,9 @@ function locomotion(world: World, a: Actor, ai: AIState, dt: number): void {
     mx = tmp.x;
     my = tmp.y;
   } else if (d > maxR || (ai.walled && !fleeing)) {
-    if (def.flying || !world.flow.directionOf(a, tmp)) { tmp.x = dx / d; tmp.y = dy / d; }
+    const seeking = def.boss?.rules === 'hemora' && ai.walled;
+    if (seeking) partMaze(world, a);
+    if (def.flying || !(seeking ? world.flow.broadWay(world.player.x, world.player.y) : world.flow).directionOf(a, tmp)) { tmp.x = dx / d; tmp.y = dy / d; }
     mx = tmp.x;
     my = tmp.y;
   } else if (d < minR) {

@@ -4,7 +4,10 @@ import { applyDamage, makePacket } from '../src/combat/damage';
 import { BOSS_RULES, COMBAT } from '../src/data/balance';
 import { getEnemy } from '../src/data/enemies';
 import { DMG_DOT, DMG_REACTION, TEAM_PLAYER } from '../src/sim/types';
+import { raiseWax } from '../src/sim/arena';
+import { canReach } from '../src/sim/motion';
 import type { World } from '../src/sim/world';
+import { Tile } from '../src/world/tilemap';
 import { begin, bossArena, hits, record, seconds } from './bossArena';
 import { step } from './helpers';
 
@@ -184,6 +187,83 @@ describe('the nine watches', () => {
     const ev = record(w, ['watch']);
     step(w, seconds(6));
     expect(ev).toHaveLength(0);
+  });
+});
+
+describe('out of her sight', () => {
+  /** A wall of stone between them, `half` tiles to each side, open at both ends. */
+  function hidden(seed: number, half = 5) {
+    const o = bossArena(ID, seed, 3);
+    o.boss.speedMul = 1;
+    for (let y = o.room.cy - half; y <= o.room.cy + half; y++) o.w.map.set(o.room.cx + 3, y, Tile.Obstacle);
+    o.w.flow.invalidate();
+    o.boss.ai!.cooldowns.set('atk.call_hounds', 1e9);
+    return o;
+  }
+  it('she comes around the wall instead of fighting it', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const { w, boss } = hidden(seed);
+      let seen = -1;
+      for (let i = 0; i < seconds(12) && seen < 0; i++) { step(w, 1); if (canReach(w.map, boss.x, boss.y, w.player)) seen = w.time; }
+      expect(seen, `seed ${seed}`).toBeGreaterThan(0);
+    }
+  });
+  it('she takes the way her body fits through, not the shortest', () => {
+    const { w, boss, room } = bossArena(ID, 3, 3);
+    boss.speedMul = 1;
+    boss.ai!.cooldowns.set('atk.call_hounds', 1e9);
+    // One tile open straight ahead, three at the far end.
+    for (let y = room.y; y < room.y + room.h; y++) if (y !== room.cy + 1 && y < room.y + room.h - 3) w.map.set(room.cx + 3, y, Tile.Obstacle);
+    w.flow.invalidate();
+    w.player.y = room.y + 1.5;
+    let near = Infinity;
+    for (let i = 0; i < seconds(14); i++) { step(w, 1); if (boss.x > room.cx + 4) near = Math.min(near, w.time); }
+    expect(near).toBeLessThan(Infinity);
+  });
+  it('she walks through the walls of her own maze, which fall where she touches them', () => {
+    const { w, boss, room } = bossArena(ID, 3, 3);
+    boss.speedMul = 1;
+    boss.ai!.cooldowns.set('atk.call_hounds', 1e9);
+    const wall: number[] = [];
+    for (let y = room.y; y < room.y + room.h; y++) wall.push(y * w.map.width + room.cx + 3);
+    expect(raiseWax(w, wall, 9999)).toHaveLength(room.h);
+    for (let i = 0; i < seconds(8) && !canReach(w.map, boss.x, boss.y, w.player); i++) step(w, 1);
+    expect(canReach(w.map, boss.x, boss.y, w.player)).toBe(true);
+    // Only the stretch she went through is gone.
+    expect(wall.filter((k) => w.map.tiles[k] === Tile.Wax).length).toBeGreaterThan(room.h - 7);
+  });
+  it('strikes nothing once she has lost the player for a second, and lets the nine watches go', () => {
+    const { w, boss, room } = bossArena(ID, 5, 3);
+    begin(w, boss, 'atk.nine_watches');
+    step(w, seconds(attack('atk.nine_watches').telegraph + 1.5));
+    boss.x = room.cx;
+    boss.y = room.cy;
+    for (let y = room.y; y < room.y + room.h; y++) w.map.set(room.cx + 3, y, Tile.Obstacle);
+    w.flow.invalidate();
+    for (const atk of boss.def!.attacks) boss.ai!.cooldowns.set(atk.id, atk.kind === 'summon' ? 1e9 : 0);
+    step(w, seconds(H.seek + 2));
+    const ev = record(w, ['telegraph', 'watch']);
+    step(w, seconds(5));
+    expect(ev.filter((x) => x.type === 'watch')).toEqual([]);
+    expect(ev.filter((x) => x.type === 'telegraph')).toEqual([]);
+  });
+  it('a run of lunges stops when the player is behind a wall', () => {
+    const { w, boss, room } = bossArena(ID, 5, 3);
+    begin(w, boss, 'atk.crimson_lunge');
+    for (let y = room.y; y < room.y + room.h; y++) w.map.set(room.cx + 3, y, Tile.Obstacle);
+    w.flow.invalidate();
+    const ev = record(w, ['telegraph']);
+    step(w, seconds(6));
+    expect(ev.filter((x) => x.e.kind === 'line').length).toBeLessThanOrEqual(1);
+  });
+  it('she still sends the hounds to look', () => {
+    const { w, boss, room } = bossArena(ID, 5, 3);
+    for (let y = room.y; y < room.y + room.h; y++) w.map.set(room.cx + 3, y, Tile.Obstacle);
+    w.flow.invalidate();
+    const ev = record(w, ['summon']);
+    step(w, seconds(8));
+    expect(ev.length).toBeGreaterThan(0);
+    expect(boss.ai!.last).toBe('atk.call_hounds');
   });
 });
 

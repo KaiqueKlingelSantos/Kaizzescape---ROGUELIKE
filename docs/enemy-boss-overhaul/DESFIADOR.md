@@ -108,3 +108,7 @@ Na fase 3 os preparos são 15 % mais curtos, como nos outros chefes: o leque da 
 | Equilíbrio | 6 | 6 | sem pessoas jogando, não dá para subir |
 | Diversão e repetição | — | — | precisam de jogadores |
 | Desempenho | 8 | 8 | dentro do limite de desenhos; sem medição em placa de vídeo real |
+
+## Etapa 7
+
+O corte único mede a corrida a partir da fase 2; equilíbrio 400 → 640. Medidas: [POLIMENTO.md](POLIMENTO.md) §3 e §4.

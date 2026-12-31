@@ -30,6 +30,8 @@ export interface AutopilotOptions {
   wary?: boolean;
   /** Share of threats (0 to 1) it fails to answer, always the same ones for the same seed: a person's mistakes. */
   slips?: number;
+  /** Goes round its foe always the same way, as many people do, instead of turning about every 1.3 s. */
+  circles?: boolean;
 }
 
 /** Turns tried, in order, to walk around harmful ground (radians). */
@@ -51,6 +53,7 @@ export class Autopilot {
   private strafe = 1;
   private strafeTimer = 0;
   private tickCount = 0;
+  private readonly drawn = new Map<number, { n: number; state: string }>();
 
   constructor(private readonly world: World, private readonly opts: AutopilotOptions = {}) {
     this.nav = new FlowField(world.map);
@@ -142,7 +145,7 @@ export class Autopilot {
     this.strafeTimer -= dt;
     if (this.strafeTimer <= 0) {
       this.strafeTimer = 1.3;
-      this.strafe = -this.strafe;
+      if (!this.opts.circles) this.strafe = -this.strafe;
     }
     // A blade wants its foe in reach, a shot or a rune only in sight.
     const blow = this.opts.armed ? w.run.moves?.combo[0] : undefined;
@@ -158,7 +161,7 @@ export class Autopilot {
     if (d < Math.max(2.2, reach) && !spawning && !held) inp.strikePressed = true;
     // Out in the rain, or about to be: into the dry circle.
     const r = w.rain, raining = r.left > 0 || (e.ai?.attack?.kind === 'bloodRain' && e.ai.state === 'windup');
-    if (raining && Math.hypot(p.x - r.x, p.y - r.y) > BOSS_RULES.hemora.rain.radius - 0.8) this.walkTo(r.x, r.y);
+    if (raining && !this.misses(e) && Math.hypot(p.x - r.x, p.y - r.y) > BOSS_RULES.hemora.rain.radius - 0.8) this.walkTo(r.x, r.y);
     this.avoidThreats();
     if (this.opts.wary) this.mind();
   }
@@ -170,6 +173,23 @@ export class Autopilot {
     let h = Math.imul(key | 0, 0x9e3779b1) ^ (this.world.run.seed | 0);
     h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
     return ((h ^ (h >>> 13)) >>> 0) / 4294967296 < share;
+  }
+
+  /** Whether the attack this creature is on goes unanswered: one draw per attack, kept from its warning to its end. */
+  private misses(a: Actor): boolean {
+    return (this.opts.slips ?? 0) > 0 && this.slips(a.id * 7919 + (this.drawn.get(a.id)?.n ?? 0));
+  }
+
+  /** Counts the attacks of each creature. */
+  private count(): void {
+    for (const a of this.world.actors) {
+      const state = a.ai?.state;
+      if (!state || a.team !== TEAM_ENEMY) continue;
+      let d = this.drawn.get(a.id);
+      if (!d) this.drawn.set(a.id, d = { n: 0, state });
+      if (state === 'windup' && d.state !== 'windup') d.n++;
+      d.state = state;
+    }
   }
 
   private harmful(x: number, y: number): boolean {
@@ -247,6 +267,7 @@ export class Autopilot {
       inp.moveY = perpendicular ? (ax / ad) * this.strafe + (ay / ad) * 0.3 : ay / ad;
       if (dash) inp.dashPressed = true;
     };
+    if (this.opts.slips) this.count();
     if (this.obey()) return;
     for (const s of w.strikes) {
       if (s.angle !== undefined) {
@@ -282,7 +303,7 @@ export class Autopilot {
     // The Archivist's page: into the nearest hole, or through the paper if it is already here.
     for (const a of w.actors) {
       const page = a.alive ? a.rule?.page : null;
-      if (!page) continue;
+      if (!page || this.misses(a)) continue;
       const along = page.axis === 'x', ahead = ((along ? p.x : p.y) - page.pos) * page.dir;
       if (ahead < -0.8) continue;
       const side = along ? p.y : p.x, hole = page.gaps.reduce((b, g) => (Math.abs(g - side) < Math.abs(b - side) ? g : b)), off = hole - side;
@@ -296,7 +317,7 @@ export class Autopilot {
     // The Unraveler's patch: out by the corner still sewn on, or over the cut when the ground is about to go.
     for (const a of w.actors) {
       const patch = a.alive ? a.rule?.patch : null;
-      if (!patch || Math.max(Math.abs(p.x - patch.x - 0.5), Math.abs(p.y - patch.y - 0.5)) > 4) continue;
+      if (!patch || this.misses(a) || Math.max(Math.abs(p.x - patch.x - 0.5), Math.abs(p.y - patch.y - 0.5)) > 4) continue;
       inp.moveX = patch.x + 0.5 + patch.gateX * 5 - p.x;
       inp.moveY = patch.y + 0.5 + patch.gateY * 5 - p.y;
       inp.dashPressed = patch.id > 0 && a.ai!.timer < 0.35;
@@ -304,7 +325,7 @@ export class Autopilot {
     }
     // The candle's turn: through the jet as it comes, against its turn.
     for (const a of w.actors) {
-      if (!a.alive || a.ai?.state !== 'active' || a.ai.attack?.kind !== 'vigil') continue;
+      if (!a.alive || a.ai?.state !== 'active' || a.ai.attack?.kind !== 'vigil' || this.misses(a)) continue;
       const rel = Math.atan2(p.y - a.y, p.x - a.x) - a.ai.emitAngle, ahead = Math.atan2(Math.sin(rel), Math.cos(rel)) * a.ai.sweep;
       if (ahead < -0.1 || ahead > 0.45) continue;
       const d = Math.hypot(p.x - a.x, p.y - a.y) || 1;
@@ -380,16 +401,17 @@ export class Autopilot {
       inp.dashPressed = dash;
       return true;
     };
-    if (o) {
+    const lost = !!crown && this.misses(crown);
+    if (o && !lost) {
       const d = Math.hypot(p.x - o.x, p.y - o.y), wrong = o.word === 'go' ? o.radius + 0.4 - d : d - o.radius + 0.5;
       if (wrong > 0) return o.word === 'go' ? go(2 * p.x - o.x + 1e-3, 2 * p.y - o.y, left < 0.2) : go(o.x, o.y, left < 0.2);
     }
-    if (h.hand && Math.hypot(p.x - h.hand.x, p.y - h.hand.y) < S.hand.palm + S.hand.length + 0.6) {
+    if (h.hand && !lost && Math.hypot(p.x - h.hand.x, p.y - h.hand.y) < S.hand.palm + S.hand.length + 0.6) {
       const x = h.hand.x - Math.cos(h.hand.angle) * 3, y = h.hand.y - Math.sin(h.hand.angle) * 3;
       if (Math.hypot(p.x - x, p.y - y) > 0.6) return go(x, y, left < 0.2);
     }
     for (const a of w.actors) {
-      if (!a.alive || a.ai?.attack?.kind !== 'fitting' || (a.ai.state !== 'windup' && a.ai.state !== 'active')) continue;
+      if (!a.alive || a.ai?.attack?.kind !== 'fitting' || (a.ai.state !== 'windup' && a.ai.state !== 'active') || this.misses(a)) continue;
       const angle = Math.atan2(a.ai.dirY, a.ai.dirX);
       if (!touchesStrip(p.x, p.y, p.radius + 0.4, a.x, a.y, angle, a.ai.reach + a.radius, a.radius * 2.2)) continue;
       const nx = -a.ai.dirY, ny = a.ai.dirX, side = (p.x - a.x) * nx + (p.y - a.y) * ny >= 0 ? 1 : -1;

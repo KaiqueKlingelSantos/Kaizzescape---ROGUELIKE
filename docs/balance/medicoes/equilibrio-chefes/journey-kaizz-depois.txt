@@ -1,0 +1,9 @@
+  hard luck: prison_heart fell after 7, wearing iron_brow:rare arcanist_mantle:uncommon smith_grips:rare ember_locket:common duelist_band:common
+char.kaizz: 40 profiles from nothing, each portal until it falls (12 tries at most), buying the cheapest and wearing what is found; then two Traversals.   41 min of fighting each
+  forgotten_forest    tries  1.07  first try  93 %  never 0  lost  0.68  boss   59 s   on arrival: 0.0 pieces worn,  0.0 upgrades
+  abyssal_catacombs   tries  1.18  first try  83 %  never 0  lost  0.74  boss   65 s   on arrival: 1.4 pieces worn,  7.0 upgrades
+  crimson_citadel     tries  1.38  first try  75 %  never 0  lost  0.80  boss   71 s   on arrival: 3.1 pieces worn, 11.2 upgrades
+  arcane_ruins        tries  1.10  first try  98 %  never 0  lost  0.59  boss   49 s   on arrival: 4.2 pieces worn, 15.3 upgrades
+  void_dimension      tries  1.02  first try  98 %  never 0  lost  0.46  boss   62 s   on arrival: 4.8 pieces worn, 19.4 upgrades
+  prison_heart        tries  1.32  first try  85 %  never 0  lost  0.71  boss   79 s   on arrival: 5.0 pieces worn, 22.8 upgrades
+  Traversal: won  94 %, floors 5.86; health lost by floor 0.17 0.29 0.33 0.30 0.23 0.36; boss seconds 26 37 45 38 46 63

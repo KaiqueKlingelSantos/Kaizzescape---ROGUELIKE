@@ -1,0 +1,27 @@
+KZS_BOSS_ROBOT=person KZS_BOSS_SLIPS=0.25
+Thornveil, the Rootbound Warden · 10/10 won in 240 s · 49 s a fight (15 / 17 / 17 by phase) · shut 0 % · reeling 25 % · 16 % of attacks broken off = 56
+Morvane, the Drowned Bellringer · 10/10 won in 240 s · 63 s a fight (19 / 23 / 21 by phase) · shut 0 % · reeling 27 % · 22 % of attacks broken off = 72
+The Wax Twins · 9/9 won in 240 s · 28 s a fight (4 / 8 / 16 by phase) · shut 0 % · reeling 30 % · 21 % of attacks broken off = 37
+Lady Hemora, the Crimson Castellan · 10/10 won in 240 s · 77 s a fight (22 / 27 / 28 by phase) · shut 1 % · reeling 26 % · 18 % of attacks broken off = 103
+The Archivist of a Thousand Hands · 10/10 won in 240 s · 58 s a fight (18 / 20 / 20 by phase) · shut 0 % · reeling 44 % · 37 % of attacks broken off = 53
+The Unraveler · 10/10 won in 240 s · 65 s a fight (18 / 24 / 23 by phase) · shut 0 % · reeling 46 % · 32 % of attacks broken off = 26
+Your Echo · 10/10 won in 240 s · 47 s a fight (13 / 16 / 17 by phase) · shut 0 % · reeling 46 % · 28 % of attacks broken off = 4
+The Hollow Sovereign · 10/10 won in 240 s · 93 s a fight (32 / 32 / 29 by phase) · shut 0 % · reeling 23 % · 19 % of attacks broken off = 107
+KZS_BOSS_ROBOT=person KZS_BOSS_SLIPS=1
+Thornveil, the Rootbound Warden · 10/10 won in 240 s · 47 s a fight (15 / 17 / 16 by phase) · shut 0 % · reeling 25 % · 15 % of attacks broken off = 148
+Morvane, the Drowned Bellringer · 10/10 won in 240 s · 58 s a fight (17 / 20 / 20 by phase) · shut 0 % · reeling 29 % · 17 % of attacks broken off = 249
+The Wax Twins · 9/9 won in 240 s · 29 s a fight (4 / 8 / 17 by phase) · shut 0 % · reeling 29 % · 20 % of attacks broken off = 87
+Lady Hemora, the Crimson Castellan · 10/10 won in 240 s · 73 s a fight (19 / 31 / 23 by phase) · shut 0 % · reeling 26 % · 17 % of attacks broken off = 257
+The Archivist of a Thousand Hands · 10/10 won in 240 s · 60 s a fight (18 / 22 / 19 by phase) · shut 0 % · reeling 42 % · 37 % of attacks broken off = 204
+The Unraveler · 10/10 won in 240 s · 55 s a fight (17 / 20 / 18 by phase) · shut 0 % · reeling 55 % · 34 % of attacks broken off = 92
+Your Echo · 10/10 won in 240 s · 47 s a fight (14 / 16 / 17 by phase) · shut 0 % · reeling 46 % · 34 % of attacks broken off = 47
+The Hollow Sovereign · 10/10 won in 240 s · 88 s a fight (27 / 32 / 29 by phase) · shut 0 % · reeling 24 % · 24 % of attacks broken off = 374
+KZS_BOSS_ROBOT=person KZS_BOSS_SLIPS=0.25 KZS_BOSS_CIRCLES=1
+Thornveil, the Rootbound Warden · 10/10 won in 240 s · 50 s a fight (16 / 18 / 16 by phase) · shut 0 % · reeling 24 % · 13 % of attacks broken off = 64
+Morvane, the Drowned Bellringer · 10/10 won in 240 s · 64 s a fight (19 / 24 / 22 by phase) · shut 0 % · reeling 27 % · 19 % of attacks broken off = 89
+The Wax Twins · 9/9 won in 240 s · 29 s a fight (4 / 11 / 14 by phase) · shut 0 % · reeling 28 % · 19 % of attacks broken off = 41
+Lady Hemora, the Crimson Castellan · 10/10 won in 240 s · 78 s a fight (20 / 30 / 28 by phase) · shut 0 % · reeling 25 % · 15 % of attacks broken off = 114
+The Archivist of a Thousand Hands · 10/10 won in 240 s · 57 s a fight (18 / 19 / 19 by phase) · shut 0 % · reeling 44 % · 40 % of attacks broken off = 33
+The Unraveler · 10/10 won in 240 s · 65 s a fight (17 / 22 / 27 by phase) · shut 0 % · reeling 45 % · 29 % of attacks broken off = 38
+Your Echo · 10/10 won in 240 s · 44 s a fight (14 / 15 / 15 by phase) · shut 0 % · reeling 48 % · 27 % of attacks broken off = 16
+The Hollow Sovereign · 10/10 won in 240 s · 90 s a fight (33 / 29 / 28 by phase) · shut 0 % · reeling 24 % · 22 % of attacks broken off = 99

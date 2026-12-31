@@ -99,3 +99,7 @@ a espada ficava sozinha no ar enquanto o corpo sumia. Uma sombra fora da tela ag
 | Equilíbrio | 3 | 4 | a repetição caiu, mas ele ainda não ameaça o robô e falta gente jogando |
 | Diversão e repetição | — | — | precisam de jogadores |
 | Desempenho | 7 | 7 | dentro do limite de desenhos; sem medição em placa de vídeo real |
+
+## Etapa 7
+
+Mira por onde você vai estar, arma em dois golpes e equilíbrio 380 → 610. Motivo, medidas e o que continua fraco: [POLIMENTO.md](POLIMENTO.md) §3 e §4.

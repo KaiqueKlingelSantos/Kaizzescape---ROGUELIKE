@@ -33,6 +33,27 @@ const seam = (w: World, boss: Actor, y: number): void => {
   p.y = py;
 };
 
+describe('the single cut', () => {
+  /** Runs south from before the warning to the blow. */
+  const run = (phase: number): number => {
+    const { w, boss, room } = bossArena(ID, 4242, phase), ev = record(w, ['hit']);
+    w.player.y = room.y + 2;
+    for (const atk of boss.def!.attacks) boss.ai!.cooldowns.set(atk.id, 1e9);
+    step(w, seconds(0.4), { moveX: 0, moveY: 1 });
+    boss.ai!.cooldowns.set('atk.unravel_cut', 0);
+    let began = false;
+    for (let i = 0; i < seconds(4) && !(began && over(boss)); i++) {
+      if (!began && boss.ai!.state === 'windup') { began = true; boss.ai!.cooldowns.set('atk.unravel_cut', 1e9); }
+      step(w, 1, { moveX: 0, moveY: 1 });
+    }
+    return hits(ev, w);
+  };
+  it('goes straight at the player in the first phase, and measures their run from the second on', () => {
+    expect(run(1)).toBe(0);
+    expect(run(2)).toBe(1);
+  });
+});
+
 describe('the measured second cut', () => {
   const run = (turn: boolean): number => {
     const { w, boss } = bossArena(ID, 4242, 2), ev = record(w, ['hit']);

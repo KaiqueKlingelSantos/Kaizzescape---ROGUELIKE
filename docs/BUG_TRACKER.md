@@ -21,6 +21,7 @@
 
 | ID | Sev | Area | Description | Fix | Evidence |
 |---|---|---|---|---|---|
+| KZS-104 | S2 | Boss | Lady Hemora could not leave the outer lane of her own blood maze (gaps of 1.4 m, a body of 2.2 m): she lunged at the walls for the rest of the fight, 2 fights in 10 did not end in 240 s. | Out of sight for 1 s she goes looking by a way her body fits, parts the maze where she touches it, and strikes nothing meanwhile | `tests/hemora.test.ts` ("out of her sight"), `probe:bosses` "shut away" |
 | KZS-102 | S2 | Loading | A hero or gear file that failed to download once was never asked for again: the whole session played with the old procedural hero. Fetching under the menu had made it likelier. | A failed load is asked for again at the next need | `tests/hero-asset-loader.test.ts` |
 | KZS-101 | S4 | HUD | Kaizz's trait line announced "next recharge −0%". | Each half of the line shows only when it has something to say | `tests/trait-line.test.ts` |
 | KZS-100 | S3 | Performance (hitch) | The first hostile shot of a session built two shader programs in the middle of the fight: shots are pooled by silhouette when the first one flies, and the floor's prewarm did not show their two materials. | The prewarm shows one of each | `tests/sample-programs.test.ts`; `e2e/creature-programs.mjs` |

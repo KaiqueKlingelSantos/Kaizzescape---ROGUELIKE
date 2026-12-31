@@ -5,6 +5,7 @@ import { BIOMES } from '../src/data/biomes';
 import { ENEMIES } from '../src/data/enemies';
 import { RUN_PLAN } from '../src/data/runPlan';
 import { Autopilot } from '../src/dev/autopilot';
+import { canReach } from '../src/sim/motion';
 import { RunState } from '../src/sim/run';
 import { World } from '../src/sim/world';
 import { generateFloor } from '../src/world/dungeon';
@@ -19,6 +20,8 @@ import { DT } from './helpers';
 const part = process.env.KZS_BOSS_PROBE;
 const LOOM = ['sigil.empower', 'sigil.multishot', 'sigil.spark_bolt'];
 const LIMIT = 240;
+/** KZS_BOSS_ROBOT=person: watches the floor and lets a quarter of the threats go unanswered, as in docs/balance. */
+const PERSON = process.env.KZS_BOSS_ROBOT === 'person';
 
 interface Row { casts: number; hits: number; damage: number }
 
@@ -34,12 +37,12 @@ it.skipIf(!part)('boss probe', () => {
       const pair = [bossId, def.boss.pair].filter(Boolean) as string[];
       const attacks = ENEMIES.filter((e) => pair.includes(e.id)).flatMap((e) => e.attacks);
       const rows = new Map<string, Row>(attacks.map((a) => [a.id, { casts: 0, hits: 0, damage: 0 }]));
-      const other: Row = { casts: 0, hits: 0, damage: 0 };
+      const others = new Map<string, Row>();
       const phase = [0, 0, 0];
-      let fought = 0, seconds = 0, open = 0, resting = 0, repeats = 0, casts = 0, gap = 0, won = 0, walked = 0;
+      let fought = 0, seconds = 0, open = 0, resting = 0, repeats = 0, casts = 0, gap = 0, won = 0, walked = 0, shut = 0, reeling = 0, broken = 0;
       for (let i = 0; i < runs; i++) {
         const seed = 900 + i * 7919;
-        const run = new RunState(seed, 'char.kaizz', [{ stat: 'damageMul', op: 'add', value: tier * 0.25 }], [], 0, [{ biomeId: biome.id, kind }]);
+        const run = new RunState(seed, 'char.kaizz', [{ stat: 'damageMul', op: 'add', value: tier * 0.25 }], [], 0, [{ biomeId: biome.id, kind, tier }]);
         LOOM.forEach((id, k) => { run.loom[k] = id; });
         run.recompile();
         const w = new World(generateFloor(seed, biome, kind, { rift: where === 'rift' }), run);
@@ -48,14 +51,19 @@ it.skipIf(!part)('boss probe', () => {
         fought++;
         w.player.x = room.cx + 0.5;
         w.player.y = room.cy + 2.5;
-        const bot = new Autopilot(w);
+        const bot = new Autopilot(w, PERSON ? { wary: true, slips: Number(process.env.KZS_BOSS_SLIPS ?? 0.25), circles: process.env.KZS_BOSS_CIRCLES === '1' } : {});
         const last = new Map<number, string>();
         let began = -1, quiet = 0, done = false;
         const state = new Map<number, string>();
+        // Shut away: over 4 s with no way straight to the player and without having gone a meter.
+        const post = { x: 0, y: 0, since: -1 };
         w.events.on('hit', (h) => {
           if (!h.toPlayer) return;
-          const match = attacks.find((a) => a.damage > 0 && Math.abs(h.amount - Math.round(a.damage * w.stats.damageTakenMul)) < 1);
-          const row = match ? rows.get(match.id)! : other;
+          // The world keeps the name of the last blow: its cause, whose it is and which attack.
+          const { cause, by, attack } = w.wound;
+          const key = attack && rows.has(attack) ? attack : cause === 'enemy' ? `${by}: ${attack}` : `${cause}${attack ? `: ${attack}` : ''}`;
+          let row = rows.get(key) ?? others.get(key);
+          if (!row) others.set(key, row = { casts: 0, hits: 0, damage: 0 });
           row.hits++;
           row.damage += h.amount;
         });
@@ -69,11 +77,16 @@ it.skipIf(!part)('boss probe', () => {
           phase[bosses[0].phase - 1] += DT;
           seconds += DT;
           if (bosses.some((b) => b.coreExposed > 0)) open += DT;
+          if (bosses[0].ai!.state === 'stagger') reeling += DT;
           if (bosses.every((b) => b.ai!.state === 'recover' || b.ai!.state === 'stagger')) resting += DT;
           if (bosses.every((b) => b.ai!.state === 'chase')) quiet += DT; else quiet = 0;
           gap = Math.max(gap, quiet);
+          const b0 = bosses[0];
+          if (canReach(w.map, b0.x, b0.y, w.player) || Math.hypot(b0.x - post.x, b0.y - post.y) > 1) { post.x = b0.x; post.y = b0.y; post.since = w.time; }
+          else if (w.time - post.since > 4) shut += DT;
           for (const b of bosses) {
             const s = b.ai!.state;
+            if (s === 'stagger' && state.get(b.id) === 'windup') broken++;
             if (s === 'chase') walked += DT / bosses.length;
             if (s === 'windup' && state.get(b.id) !== 'windup') {
               const id = b.ai!.attack!.id;
@@ -92,10 +105,10 @@ it.skipIf(!part)('boss probe', () => {
       if (!fought) continue;
       const pct = (n: number) => `${((100 * n) / seconds).toFixed(0)} %`;
       out.push(`${def.boss.title ?? def.name} · ${won}/${fought} won in ${LIMIT} s · ${(seconds / fought).toFixed(0)} s a fight (${phase.map((p) => (p / fought).toFixed(0)).join(' / ')} by phase)`);
-      out.push(`  ${((60 * casts) / seconds).toFixed(1)} attacks a minute, ${((100 * repeats) / casts).toFixed(0)} % repeat the one before · core open ${pct(open)} · resting ${pct(resting)} · walking ${pct(walked)} · longest quiet ${gap.toFixed(1)} s`);
+      out.push(`  ${((60 * casts) / seconds).toFixed(1)} attacks a minute, ${((100 * repeats) / casts).toFixed(0)} % repeat the one before · core open ${pct(open)} · resting ${pct(resting)} · walking ${pct(walked)} · longest quiet ${gap.toFixed(1)} s · shut away ${pct(shut)} · reeling ${pct(reeling)} · ${((100 * broken) / casts).toFixed(0)} % of attacks broken off`);
       for (const [id, r] of rows) if (r.casts) out.push(`    ${id.slice(4).padEnd(17)} ${((100 * r.casts) / casts).toFixed(0).padStart(3)} % of attacks  hits ${(r.hits / r.casts).toFixed(2)} each  ${(r.damage / fought).toFixed(0).padStart(4)} damage a fight`);
       for (const [id, r] of rows) if (!r.casts) out.push(`    ${id.slice(4).padEnd(17)} never used`);
-      out.push(`    ${'(others, ground)'.padEnd(17)} ${other.hits} hits, ${(other.damage / fought).toFixed(0)} damage a fight`);
+      for (const [key, r] of others) out.push(`    (${key})  ${r.hits} hits, ${(r.damage / fought).toFixed(0)} damage a fight`);
     }
   }
   process.stdout.write(`\n=== Bosses ===\n${out.join('\n')}\n`);

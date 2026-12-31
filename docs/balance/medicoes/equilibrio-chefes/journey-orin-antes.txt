@@ -1,0 +1,11 @@
+  hard luck: prison_heart fell after 8, wearing bellwether_staff:rare arcanist_mantle:uncommon ember_locket:uncommon duelist_band:uncommon
+  hard luck: forgotten_forest fell after 6, wearing quick_wraps:uncommon hunter_boots:uncommon tidewater_charm:uncommon duelist_band:common
+  hard luck: prison_heart fell after 11, wearing iron_brow:rare arcanist_mantle:uncommon quick_wraps:uncommon last_breath:legendary duelist_band:uncommon
+char.orin: 40 profiles from nothing, each portal until it falls (12 tries at most), buying the cheapest and wearing what is found; then two Traversals.   47 min of fighting each
+  forgotten_forest    tries  2.13  first try  40 %  never 0  lost  1.02  boss   60 s   on arrival: 0.0 pieces worn,  0.0 upgrades
+  abyssal_catacombs   tries  1.45  first try  68 %  never 0  lost  0.87  boss   67 s   on arrival: 2.4 pieces worn,  7.6 upgrades
+  crimson_citadel     tries  1.20  first try  88 %  never 0  lost  0.72  boss   60 s   on arrival: 3.8 pieces worn, 11.9 upgrades
+  arcane_ruins        tries  1.07  first try  95 %  never 0  lost  0.53  boss   51 s   on arrival: 4.6 pieces worn, 15.8 upgrades
+  void_dimension      tries  1.00  first try 100 %  never 0  lost  0.34  boss   61 s   on arrival: 5.0 pieces worn, 20.1 upgrades
+  prison_heart        tries  1.75  first try  73 %  never 0  lost  1.02  boss   89 s   on arrival: 5.3 pieces worn, 23.2 upgrades
+  Traversal: won  94 %, floors 5.79; health lost by floor 0.20 0.34 0.35 0.28 0.17 0.46; boss seconds 31 35 39 44 37 71

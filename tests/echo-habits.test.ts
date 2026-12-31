@@ -97,6 +97,20 @@ describe('Your Echo: what you carry', () => {
     expect(hits(ev, w)).toBe(1);
   });
 
+  it('strikes twice, as you do: the second blow has its own warning and goes where the player went', () => {
+    const { w, boss, mid } = duel(), ev = record(w, ['telegraph', 'echoBlow', 'hit']);
+    w.run.moves = MOVESETS.sword;
+    put(w, mid.x + 2, mid.y);
+    begin(w, boss, WEAPON);
+    put(w, mid.x + 1, mid.y + 5.5);
+    for (let i = 0; i < seconds(4) && boss.ai!.state !== 'chase'; i++) step(w, 1);
+    const cones = ev.filter((e) => e.e.kind === 'cone'), blows = ev.filter((e) => e.type === 'echoBlow');
+    expect(blows).toHaveLength(2);
+    expect(cones).toHaveLength(2);
+    expect(blows[1].at - cones[1].at).toBeGreaterThanOrEqual(0.65);
+    expect(hits(ev, w)).toBe(1);
+  });
+
   it('stays where it is when there is no ground to come in over, or the player is too far', () => {
     for (const cut of [true, false]) {
       const { w, room, boss, mid } = duel();
@@ -304,5 +318,65 @@ describe('Your Echo: how you fight', () => {
       return log.join('\n');
     };
     expect(run()).toBe(run());
+  });
+});
+
+describe('Your Echo: where you are going', () => {
+  /** The player runs south at a distance; at `turn` they double back a moment after the warning. Hits taken from one attack. */
+  function run(id: string, phase: number, turn: boolean, seed = 4242): number {
+    const { w, boss, room, mid } = duel(phase, seed);
+    w.run.moves = MOVESETS.sword;
+    put(w, mid.x + 5, room.y + 2);
+    for (let i = 0; i < seconds(0.7); i++) step(w, 1, { moveX: 0, moveY: 1 });
+    only(boss, id);
+    const ev = record(w, ['hit']);
+    let warned = -1;
+    for (let i = 0; i < seconds(3); i++) {
+      if (id === WEAPON && warned >= 0 && boss.ai!.state === 'recover') break; // the first blow of the two
+      if (warned < 0 && boss.ai!.state === 'windup') { warned = i; boss.ai!.cooldowns.set(id, 1e9); }
+      step(w, 1, { moveX: 0, moveY: turn && warned >= 0 && i > warned + 15 ? -1 : warned >= 0 && w.player.y > room.y + room.h - 2 ? 0 : 1 });
+    }
+    expect(warned).toBeGreaterThanOrEqual(0);
+    return hits(ev, w);
+  }
+  it('by the last phase it strikes where the player is heading; who turns back is not there', () => {
+    for (const id of ['atk.echo_bolts', WEAPON]) {
+      expect(run(id, 3, false), `${id}, straight on`).toBeGreaterThan(0);
+      expect(run(id, 3, true), `${id}, turned`).toBe(0);
+    }
+  });
+  it('knows the curve of a player who keeps circling it', () => {
+    for (const id of ['atk.echo_bolts', WEAPON]) for (const way of [1, -1]) {
+      const { w, boss, mid } = duel(3);
+      w.run.moves = MOVESETS.sword;
+      put(w, mid.x + 5.5, mid.y);
+      const ev = record(w, ['hit']);
+      const round = (n: number): void => {
+        for (let i = 0; i < n; i++) {
+          const dx = w.player.x - mid.x, dy = w.player.y - mid.y, d = Math.hypot(dx, dy), pull = (d - 5.5) * 0.5;
+          step(w, 1, { moveX: (-dy * way - dx * pull) / d, moveY: (dx * way - dy * pull) / d });
+        }
+      };
+      round(seconds(1));
+      only(boss, id);
+      round(seconds(0.3));
+      hold(boss);
+      round(seconds(1.8));
+      expect(hits(ev, w), `${id} ${way}`).toBeGreaterThan(0);
+    }
+  });
+  it('knows it better with every phase', () => {
+    expect(E.foresee.share).toHaveLength(3);
+    expect(E.foresee.share[0]).toBeLessThan(E.foresee.share[1]);
+    expect(E.foresee.share[1]).toBeLessThan(E.foresee.share[2]);
+    expect(E.foresee.share[2]).toBeLessThanOrEqual(1);
+  });
+  it('strikes a player who stands still where they stand, and never beyond a wall', () => {
+    const { w, boss, mid, room } = duel(3);
+    w.run.moves = MOVESETS.sword;
+    put(w, mid.x + 4, room.y + room.h - 1.2);
+    for (let i = 0; i < seconds(1); i++) step(w, 1, { moveX: 0, moveY: 1 });
+    begin(w, boss, 'atk.echo_bolts');
+    expect(boss.ai!.aimY).toBeLessThan(room.y + room.h);
   });
 });

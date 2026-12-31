@@ -26,8 +26,12 @@ const LEAP = 2.5;
 /** How far a corner may be from the straight way and still not count as one (m). */
 const STRAIGHT = 0.25;
 
-export function noHabits(): Pick<EchoState, 'trail' | 'trailHead' | 'trailCount' | 'spots' | 'seenAct' | 'keep' | 'steps' | 'lunge' | 'hands'> {
-  return { trail: new Float32Array(SAMPLES * 2), trailHead: 0, trailCount: 0, spots: [], seenAct: 0, keep: 7, steps: null, lunge: null, hands: [] };
+const FORESEEN = { x: 0, y: 0 };
+/** Turning faster than this (rad/s) is doubling back, not a curve. */
+const F_SHARP = 4;
+
+export function noHabits(): Pick<EchoState, 'trail' | 'trailHead' | 'trailCount' | 'spots' | 'seenAct' | 'keep' | 'goX' | 'goY' | 'turn' | 'steps' | 'lunge' | 'hands'> {
+  return { trail: new Float32Array(SAMPLES * 2), trailHead: 0, trailCount: 0, spots: [], seenAct: 0, keep: 7, goX: 0, goY: 0, turn: 0, steps: null, lunge: null, hands: [] };
 }
 
 // ------------------------------------------------------------------ watching
@@ -35,6 +39,14 @@ export function noHabits(): Pick<EchoState, 'trail' | 'trailHead' | 'trailCount'
 export function watchPlayer(world: World, a: Actor, st: EchoState, dt: number): void {
   const { player: p, ps } = world;
   if (!p.alive) return;
+  // A dash is no way of walking: it counts at walking pace.
+  const v = length(p.vx, p.vy), pace = v > world.stats.moveSpeed ? world.stats.moveSpeed / v : 1, k = Math.min(1, dt / E.foresee.over);
+  const was = length(st.goX, st.goY), wasX = st.goX, wasY = st.goY;
+  st.goX += (p.vx * pace - st.goX) * k;
+  st.goY += (p.vy * pace - st.goY) * k;
+  // Turned a little: a curve. Turned about, or hardly moving: none.
+  const now = length(st.goX, st.goY), bend = was > 1 && now > 1 ? Math.asin(Math.max(-1, Math.min(1, (wasX * st.goY - wasY * st.goX) / (was * now)))) / dt : 0;
+  st.turn += ((Math.abs(bend) < F_SHARP ? Math.max(-E.foresee.bend, Math.min(E.foresee.bend, bend)) : 0) - st.turn) * k;
   if (world.tick % EVERY === 0) {
     const last = (st.trailHead + SAMPLES - 1) % SAMPLES;
     if (st.trailCount && Math.abs(p.x - st.trail[last * 2]) + Math.abs(p.y - st.trail[last * 2 + 1]) > LEAP) st.trailCount = 0;
@@ -54,6 +66,24 @@ export function watchPlayer(world: World, a: Actor, st: EchoState, dt: number): 
   }
   // Its own runs do not count: only where the player puts themself.
   if (a.ai!.state === 'chase' || a.ai!.state === 'recover') st.keep += ((length(p.x - a.x, p.y - a.y) - st.keep) * dt) / E.keep.over;
+}
+
+/** Writes into `out` where the player will be `time` s from now if they go on as they have, as far as this phase has learnt it and the ground allows. */
+export function foresee(world: World, a: Actor, time: number, out: { x: number; y: number }): void {
+  const st = a.rule!.echo!, p = world.player, F = E.foresee, speed = length(st.goX, st.goY);
+  const far = Math.min(F.most, speed * time * F.share[Math.min(F.share.length, a.phase) - 1]);
+  out.x = p.x;
+  out.y = p.y;
+  if (far < 0.2) return;
+  // The averaged way lags behind a curve: what they do now is where it has got to.
+  let angle = length(p.vx, p.vy) > 1 ? Math.atan2(p.vy, p.vx) : Math.atan2(st.goY, st.goX);
+  for (let d = 0.25; d <= far; d += 0.25) {
+    angle += (st.turn * 0.25) / speed;
+    const cx = Math.cos(angle), cy = Math.sin(angle), x = out.x + cx * 0.25, y = out.y + cy * 0.25;
+    if (!world.map.isWalkableTile(world.map.get(Math.floor(x + cx * p.radius), Math.floor(y + cy * p.radius)))) return;
+    out.x = x;
+    out.y = y;
+  }
 }
 
 /** Phase 3: the nearest and farthest it stands from the player (its data before). */
@@ -78,16 +108,16 @@ export function echoWeapon(world: World): Pick<Blow, 'shape' | 'reach' | 'arcDeg
 }
 
 /** How far it has to come in before the weapon reaches: 0 when it already does or needs not, -1 without ground to do it on. */
-function comeIn(world: World, a: Actor, d: number): number {
-  const b = echoWeapon(world), p = world.player;
+function comeIn(world: World, a: Actor, x: number, y: number): number {
+  const b = echoWeapon(world), d = length(x - a.x, y - a.y);
   if (b.shape === 'circle' || d <= b.reach) return 0;
   const far = d - b.reach * E.weapon.near;
-  return dashReach(world, a, (p.x - a.x) / d, (p.y - a.y) / d, far) < far - 0.15 ? -1 : far;
+  return dashReach(world, a, (x - a.x) / d, (y - a.y) / d, far) < far - 0.15 ? -1 : far;
 }
 
 /** It shows the ground the weapon will cover, from where it will stand, and goes there. */
 export function beginWeapon(world: World, a: Actor, ai: AIState): void {
-  const b = echoWeapon(world), circle = b.shape === 'circle', p = world.player, d = length(p.x - a.x, p.y - a.y), far = Math.max(0, comeIn(world, a, d));
+  const b = echoWeapon(world), circle = b.shape === 'circle', far = Math.max(0, comeIn(world, a, ai.aimX, ai.aimY));
   const x = a.x + ai.dirX * far, y = a.y + ai.dirY * far;
   a.rule!.echo!.lunge = far > 0 ? { x, y } : null;
   ai.timer += far / E.weapon.speed;
@@ -252,7 +282,8 @@ function updateHands(world: World, a: Actor, st: EchoState, atk: AttackDef): voi
       tell(world, a, h, i, 'shot');
     } else if (!h.id && left <= H.aim) {
       h.id = world.nextId();
-      h.angle = Math.atan2(p.y - h.y, p.x - h.x);
+      foresee(world, a, left + length(p.x - h.x, p.y - h.y) / atk.projectile!.speed, FORESEEN);
+      h.angle = Math.atan2(FORESEEN.y - h.y, FORESEEN.x - h.x);
       world.events.emit('telegraph', { id: h.id, kind: 'line', x: h.x, y: h.y, radius: H.lineLength, angle: h.angle, arcDeg: 0, width: H.lineWidth, duration: left, actorId: 0 });
       tell(world, a, h, i, 'aims', left);
     }
@@ -275,7 +306,7 @@ export function habitReady(world: World, a: Actor, atk: AttackDef, d: number): b
   switch (atk.kind) {
     case 'weapon': {
       const b = echoWeapon(world);
-      return b.shape === 'circle' ? d <= b.ahead : comeIn(world, a, d) >= 0;
+      return b.shape === 'circle' ? d <= b.ahead : comeIn(world, a, world.player.x, world.player.y) >= 0;
     }
     case 'steps': return !!st && wayOf(world, st) !== null;
     case 'hands': return !!st && placesOf(world, a, st).length >= E.hands.least;

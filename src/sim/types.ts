@@ -230,6 +230,10 @@ export interface EchoState {
   spots: EchoSpot[];
   seenAct: number;
   keep: number;
+  /** How the player has been going lately (m/s), and how fast that has been turning (rad/s). */
+  goX: number;
+  goY: number;
+  turn: number;
   /** The steps being repeated, and the hands raised. */
   steps: EchoSteps | null;
   /** Coming in with the weapon: where it will strike from (null: it is there). */

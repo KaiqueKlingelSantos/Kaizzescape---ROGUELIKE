@@ -63,6 +63,13 @@ pessoa deve gastar mais (hipótese). As chances de sorteio **não** mudaram; só
 **Motivo comum:** a mana, não a mão, limita os lançamentos. Acelerar sem alimentar só esvaziava a barra mais cedo. O
 Tesouro, um conjunto de ouro, empatava com a lendária Bigorna Estelar. **Resultado esperado:** nenhuma escolha morta.
 
+## Depois do relatório: equilíbrio dos três últimos chefes
+| Item | Antes | Depois | Por quê | Medido |
+|---|---|---|---|---|
+| Equilíbrio: Arquivista, Desfiador, Seu Eco | 420, 400, 380 | 600, 640, 610 | Passavam 44 a 46 % da luta caídos; os outros, 23 a 30 % | Travessia 68 → 65 % (costume) e 90 → 90 % (tudo comprado); portais das Ruínas e do Vazio de 90 a 98 % de primeira |
+
+Medidas em `medicoes/equilibrio-chefes/`; explicação em [POLIMENTO.md](../enemy-boss-overhaul/POLIMENTO.md) §3.
+
 ## O que foi avaliado e ficou como estava
 | Item | Por quê |
 |---|---|

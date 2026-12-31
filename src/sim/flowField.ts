@@ -1,8 +1,11 @@
-import type { TileMap } from '../world/tilemap';
+import { Tile, type TileMap } from '../world/tilemap';
 import { length } from '../core/math';
 
 const UNREACHED = 0x7fffffff;
 const NEIGHBORS: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+/** How near the player (tiles) the wide field gives up asking for room: it leads as close as the body can come. */
+const WIDE_END = 3;
 
 /**
  * BFS distance field toward the player over walkable tiles. Recomputed only when the player
@@ -14,7 +17,10 @@ export class FlowField {
   private lastTx = -1;
   private lastTy = -1;
 
-  constructor(private readonly map: TileMap) {
+  private wide: FlowField | null = null;
+
+  /** `broad`: the way for a body over two tiles wide that goes through its own raised walls (`broadWay`). */
+  constructor(private readonly map: TileMap, private readonly broad = false) {
     this.dist = new Int32Array(map.width * map.height).fill(UNREACHED);
     this.queue = new Int32Array(map.width * map.height);
   }
@@ -22,6 +28,23 @@ export class FlowField {
   /** Forces recomputation (doors opened/closed, arena changed). */
   invalidate(): void {
     this.lastTx = -1;
+    this.wide?.invalidate();
+  }
+
+  /** The same field for a body that needs three tiles abreast and whose own raised walls do not stop it. Built when first asked for. */
+  broadWay(px: number, py: number): FlowField {
+    this.wide ??= new FlowField(this.map, true);
+    this.wide.update(px, py);
+    return this.wide;
+  }
+
+  private passes(t: number): boolean {
+    return this.map.isWalkableTile(t) || (this.broad && t === Tile.Wax);
+  }
+
+  private hasRoom(x: number, y: number): boolean {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!this.passes(this.map.get(x + dx, y + dy))) return false;
+    return true;
   }
 
   update(px: number, py: number): void {
@@ -49,7 +72,8 @@ export class FlowField {
         const ny = y + NEIGHBORS[k][1];
         if (!map.inBounds(nx, ny)) continue;
         const ni = ny * w + nx;
-        if (dist[ni] !== UNREACHED || !map.isWalkableTile(map.tiles[ni])) continue;
+        if (dist[ni] !== UNREACHED || !this.passes(map.tiles[ni])) continue;
+        if (this.broad && nd > WIDE_END && !this.hasRoom(nx, ny)) continue;
         dist[ni] = nd;
         queue[tail++] = ni;
       }
@@ -80,7 +104,7 @@ export class FlowField {
       if (!map.inBounds(nx, ny)) continue;
       if (dx !== 0 && dy !== 0) {
         // No corner cutting: both orthogonal neighbors must be walkable.
-        if (!map.isWalkableTile(map.get(tx + dx, ty)) || !map.isWalkableTile(map.get(tx, ty + dy))) continue;
+        if (!this.passes(map.get(tx + dx, ty)) || !this.passes(map.get(tx, ty + dy))) continue;
       }
       const d = dist[ny * w + nx];
       if (d < best) {
