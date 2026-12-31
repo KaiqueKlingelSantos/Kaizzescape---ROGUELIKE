@@ -146,6 +146,8 @@ export const CHEST_REWARDS = {
 export const ENCOUNTERS = {
   /** Times the plain encounter budget a wave of a world with squads may spend. */
   squadBudget: 1.8,
+  /** A poor wave may still take any squad at most this much dearer than the world's cheapest, so it has a choice. */
+  squadSlack: 2,
   /** Most foes one wave brings. */
   maxWave: 6,
 } as const;

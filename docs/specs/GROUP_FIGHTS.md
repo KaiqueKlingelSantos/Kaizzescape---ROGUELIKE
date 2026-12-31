@@ -33,3 +33,26 @@ and still beats the Ruins, the Void and the Prison nearly every time. ENM-2 (the
 Acceptance (`tests/encounters.test.ts`, 300 floors per world): at least 3 foes per wave on average, under 15 % of waves
 with one; deeper rooms cost more; every foe stands on floor. Gold by the boss within 10 % of before (probe).
 Whether it is fun, and how hard, takes people: the robot compares versions, it does not judge them.
+
+## More kinds of wave (ENM-4)
+
+**Problem.** The same groups came back: in 60 floors, 38, 24, 31 and 22 different waves (Catacombs to Void), and
+one single trio was 39 % of the Void's waves. A small purse could afford one squad only, so it always got that one.
+
+**Rule.** 28 more squads out of foes that already exist. A poor wave may take any squad up to `ENCOUNTERS.squadSlack` dearer
+than the world's cheapest. The Blood Hound costs 4, not 2: its price was set when only Lady Hemora called it, and it has
+as much health as a Shieldbearer. Fillers are more varied; a dear one fits only from the fourth room on.
+
+Measured, same 36 floors a world for the robot, before → after:
+
+| World | Different waves in 60 floors | Commonest wave | Seconds a fight | Health a fight costs | Gold by the boss |
+|---|---|---|---|---|---|
+| Catacombs | 38 → 58 | 9 → 8 % | 11.8 → 11.0 | 9.2 → 7.7 % | 208 → 198 |
+| Citadel | 24 → 52 | 23 → 15 % | 12.4 → 12.9 | 3.6 → 4.4 % | 278 → 271 |
+| Ruins | 31 → 57 | 29 → 9 % | 13.3 → 13.7 | 8.7 → 9.0 % | 315 → 310 |
+| Void | 22 → 50 | 39 → 14 % | 13.5 → 16.1 | 6.5 → 10.7 % | 396 → 417 |
+
+Whole expeditions, Kaizz, 20 each, usual profile: Citadel won 50 → 70 %, Void 90 → 70 %, every loss to the boss. With 20
+runs a few wins either way are chance. The Void was the lightest floor (docs/balance), so its rise is kept.
+Acceptance (`tests/encounters.test.ts`): 50 different waves or more in 60 floors, none above one in six.
+Not done: new foes, second attacks. Whether fights feel different takes people.

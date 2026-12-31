@@ -2,6 +2,11 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — Fifty kinds of wave in every world (ENM-4)
+
+- 28 more squads from foes that already exist, a poor wave chooses among the cheap ones (`squadSlack`), and the Blood Hound is priced by its health (2 → 4). Different waves in 60 floors: 38/24/31/22 → 58/52/57/50.
+- Same robot, same floors: three worlds cost as before, the Void 6.5 → 10.7 % of a health bar a fight. Numbers in `docs/specs/GROUP_FIGHTS.md`. No person has played it.
+
 ## 2026-12-31 — Floor, wall and backdrop told apart in grey (ART-3)
 
 - New `e2e/values.mjs` reads how light the floor, the wall tops and the backdrop are in real rooms. First run: Ruins walls had the value and the hue of the floor, the Void's drifting rock was as light as its floor, the Citadel was one wine red inside and out, and two worlds not in the audit (Forest, Heart) had walls within 3 L* of the floor.

@@ -450,8 +450,8 @@ function rollGroup(biome: BiomeDef, depth: number, budget: number, scaled: boole
   const price = (ids: readonly string[]) => ids.reduce((sum, id) => sum + getEnemy(id).cost, 0);
   const open = squads.groups.filter((g) => g.minDepth <= depth);
   const purse = scaled ? budget * ENCOUNTERS.squadBudget : budget;
-  let fits = open.filter((g) => price(g.foes) <= purse);
-  if (fits.length === 0) fits = [open.reduce((a, b) => (price(b.foes) < price(a.foes) ? b : a))];
+  const least = Math.min(...open.map((g) => price(g.foes)));
+  const fits = open.filter((g) => price(g.foes) <= Math.max(purse, least + ENCOUNTERS.squadSlack));
   const wave = [...fits[rng.weightedIndex(fits.map((g) => g.weight))].foes];
   if (!scaled) return wave;
   for (let left = purse - price(wave); wave.length < ENCOUNTERS.maxWave;) {

@@ -426,7 +426,7 @@ export const ENEMIES: EnemyDef[] = [
   {
     id: 'enemy.blood_hound', name: 'Blood Hound', archetype: 'melee', shape: 'bloodHound', tactic: 'surround',
     hp: 70, speed: 5.0, radius: 0.5, height: 0.9, poise: 20, armor: 0, resist: { blood: 0.5, ice: -0.3 },
-    cost: 2, gold: 1, color: 0x5a1420, accent: 0xff5a6a, flying: false, preferredRange: [0, 1.4], knockbackResist: 0.2,
+    cost: 4, gold: 1, color: 0x5a1420, accent: 0xff5a6a, flying: false, preferredRange: [0, 1.4], knockbackResist: 0.2,
     attacks: [{ id: 'atk.hound_bite', kind: 'lunge', minRange: 1.2, maxRange: 4.5, telegraph: 0.45, active: 0.22, recovery: 0.7, cooldown: 2.2, damage: 9, radius: 3.5, arcDeg: 0, token: 'melee', weight: 1 }],
   },
   {

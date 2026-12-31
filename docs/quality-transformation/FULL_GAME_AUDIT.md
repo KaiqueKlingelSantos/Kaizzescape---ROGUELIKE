@@ -309,6 +309,7 @@ O que preservar: quase todo inimigo depois da Floresta tem uma regra própria qu
 - **Impacto no jogador:** As mesmas lutas voltam no mesmo andar.
 - **Solução recomendada:** Dois ou três inimigos novos por bioma e um segundo ataque para os mais comuns.
 - **Critério de aceitação:** ≥ 50 ondas diferentes na mesma amostra.
+- **Situação:** critério atingido, com os inimigos que já existem. Em 60 andares, cada mundo do 2 ao 5 tem 50 ondas diferentes ou mais (eram 22 a 38; agora 50 a 58) e nenhuma passa de uma em seis (uma única era 39 % das ondas do Vazio e 29 % das das Ruínas). São 28 grupos novos, e o cão de sangue da Cidadela agora anda também sem a Lady Hemora. Medido com o mesmo robô nos mesmos andares, antes e depois (`docs/specs/GROUP_FIGHTS.md`): três mundos ficam como estavam e o Vazio, que era o mais leve, pesa mais (de 6,5 % para 10,7 % da vida por luta). Não feito: inimigos novos e um segundo ataque para os comuns; se a luta ainda cansa, só jogando se sabe.
 
 ## 9. Chefes
 

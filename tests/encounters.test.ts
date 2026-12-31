@@ -51,6 +51,16 @@ describe('the waves of a floor', () => {
     }
   }, 40_000);
 
+  it('seldom come back: fifty or more different ones in sixty floors, and none is more than one in six', () => {
+    for (const b of grouped) {
+      const seen = new Map<string, number>();
+      const waves = floors(b, 60).flatMap((f) => f.rooms.filter((r) => r.type === 'combat').flatMap((r) => r.waves));
+      for (const w of waves) { const k = w.map((s) => s.enemyId).sort().join(); seen.set(k, (seen.get(k) ?? 0) + 1); }
+      expect(seen.size, b.id).toBeGreaterThanOrEqual(50);
+      expect(Math.max(...seen.values()) / waves.length, b.id).toBeLessThanOrEqual(1 / 6);
+    }
+  }, 40_000);
+
   it('grow with depth, and every foe stands on floor', () => {
     for (const b of grouped) {
       const spent: Record<'near' | 'far', number[]> = { near: [], far: [] };

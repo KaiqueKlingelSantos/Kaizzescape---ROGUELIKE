@@ -101,6 +101,12 @@ export const BIOMES: BiomeDef[] = [
         { foes: ['enemy.lamplighter', 'enemy.lamplighter', 'enemy.crawler', 'enemy.crawler_half'], weight: 2.5, minDepth: 2 },
         { foes: ['enemy.carillon', 'enemy.crawler', 'enemy.crawler_half'], weight: 2.5, minDepth: 2 }, // the toll stuns, the bones arrive
         { foes: ['enemy.carillon', 'enemy.lamplighter', 'enemy.echo_thief'], weight: 1.5, minDepth: 3 },
+        { foes: ['enemy.crawler', 'enemy.crawler_half', 'enemy.crawler_half', 'enemy.crawler_half'], weight: 2, minDepth: 0 }, // a heap that would not lie down
+        { foes: ['enemy.echo_thief', 'enemy.lamplighter', 'enemy.crawler_half', 'enemy.crawler_half'], weight: 2, minDepth: 1 }, // the thief runs behind the light
+        { foes: ['enemy.carillon', 'enemy.echo_thief', 'enemy.crawler_half', 'enemy.crawler_half'], weight: 1.5, minDepth: 2 },
+        { foes: ['enemy.lamplighter', 'enemy.crawler_half', 'enemy.crawler_half', 'enemy.crawler_half'], weight: 2, minDepth: 1 },
+        { foes: ['enemy.echo_thief', 'enemy.crawler_half', 'enemy.crawler_half', 'enemy.crawler_half'], weight: 2, minDepth: 1 },
+        { foes: ['enemy.echo_thief', 'enemy.echo_thief', 'enemy.crawler'], weight: 1.2, minDepth: 3 }, // two hands in your pockets
       ],
       fillers: ['enemy.crawler_half', 'enemy.crawler_half', 'enemy.crawler'],
     },
@@ -127,14 +133,20 @@ export const BIOMES: BiomeDef[] = [
     squads: {
       groups: [
         { foes: ['enemy.gargoyle', 'enemy.gargoyle', 'enemy.gargoyle'], weight: 2.5, minDepth: 0 },
-        { foes: ['enemy.shieldbearer', 'enemy.gargoyle', 'enemy.gargoyle'], weight: 4, minDepth: 0 }, // a wall below, wings above
+        { foes: ['enemy.shieldbearer', 'enemy.gargoyle', 'enemy.gargoyle'], weight: 3, minDepth: 0 }, // a wall below, wings above
         { foes: ['enemy.standard_bearer', 'enemy.gargoyle', 'enemy.gargoyle'], weight: 3, minDepth: 1 },
         { foes: ['enemy.standard_bearer', 'enemy.blood_hound', 'enemy.blood_hound'], weight: 2.5, minDepth: 2 }, // the banner first, or the pack never falls
         { foes: ['enemy.standard_bearer', 'enemy.shieldbearer', 'enemy.gargoyle'], weight: 2.5, minDepth: 2 },
         { foes: ['enemy.executioner', 'enemy.gargoyle', 'enemy.gargoyle'], weight: 2, minDepth: 2 },
         { foes: ['enemy.executioner', 'enemy.shieldbearer', 'enemy.standard_bearer'], weight: 1.2, minDepth: 4 },
+        { foes: ['enemy.gargoyle', 'enemy.gargoyle', 'enemy.blood_hound'], weight: 2.5, minDepth: 1 }, // two keep your eyes up, one comes low
+        { foes: ['enemy.shieldbearer', 'enemy.blood_hound', 'enemy.blood_hound'], weight: 2.5, minDepth: 1 }, // the pack runs around the shield
+        { foes: ['enemy.executioner', 'enemy.blood_hound', 'enemy.blood_hound'], weight: 1.8, minDepth: 3 },
+        { foes: ['enemy.shieldbearer', 'enemy.standard_bearer', 'enemy.blood_hound', 'enemy.blood_hound'], weight: 1.5, minDepth: 3 },
+        { foes: ['enemy.shieldbearer', 'enemy.shieldbearer', 'enemy.gargoyle'], weight: 1.2, minDepth: 3 }, // two shields, and something over them
+        { foes: ['enemy.standard_bearer', 'enemy.gargoyle', 'enemy.blood_hound'], weight: 2, minDepth: 1 }, // the banner sends one low and one high
       ],
-      fillers: ['enemy.gargoyle'],
+      fillers: ['enemy.gargoyle', 'enemy.blood_hound', 'enemy.shieldbearer'],
     },
     nextWaveAt: 1,
     foeGold: 0.6,
@@ -163,6 +175,13 @@ export const BIOMES: BiomeDef[] = [
         { foes: ['enemy.scribe', 'enemy.wandering_glyph', 'enemy.paper_bird', 'enemy.paper_bird'], weight: 2.5, minDepth: 2 },
         { foes: ['enemy.prism_sentinel', 'enemy.prism_sentinel', 'enemy.paper_bird', 'enemy.paper_bird'], weight: 1.8, minDepth: 2 }, // beams that cross
         { foes: ['enemy.bibliophage', 'enemy.scribe', 'enemy.prism_sentinel'], weight: 1.2, minDepth: 4 },
+        { foes: ['enemy.bibliophage', 'enemy.wandering_glyph', 'enemy.paper_bird', 'enemy.paper_bird'], weight: 2, minDepth: 1 },
+        { foes: ['enemy.scribe', 'enemy.prism_sentinel', 'enemy.paper_bird', 'enemy.paper_bird'], weight: 2, minDepth: 2 }, // one writes where you stand, one cuts the way out
+        { foes: ['enemy.bibliophage', 'enemy.prism_sentinel', 'enemy.wandering_glyph'], weight: 1.5, minDepth: 2 },
+        { foes: ['enemy.scribe', 'enemy.scribe', 'enemy.paper_bird', 'enemy.paper_bird'], weight: 1.5, minDepth: 3 },
+        { foes: ['enemy.prism_sentinel', 'enemy.paper_bird', 'enemy.paper_bird', 'enemy.paper_bird'], weight: 2, minDepth: 0 },
+        { foes: ['enemy.wandering_glyph', 'enemy.paper_bird', 'enemy.paper_bird', 'enemy.paper_bird', 'enemy.paper_bird'], weight: 2, minDepth: 1 }, // a flock around one word
+        { foes: ['enemy.scribe', 'enemy.paper_bird', 'enemy.paper_bird', 'enemy.paper_bird'], weight: 2, minDepth: 2 },
       ],
       fillers: ['enemy.paper_bird', 'enemy.wandering_glyph'],
     },
@@ -187,14 +206,23 @@ export const BIOMES: BiomeDef[] = [
     ],
     squads: {
       groups: [
-        { foes: ['enemy.inverse_shard', 'enemy.inverse_shard', 'enemy.inverse_shard'], weight: 3, minDepth: 0 },
-        { foes: ['enemy.light_devourer', 'enemy.inverse_shard', 'enemy.inverse_shard'], weight: 3.5, minDepth: 0 },
-        { foes: ['enemy.unthreaded_weaver', 'enemy.inverse_shard', 'enemy.inverse_shard'], weight: 3, minDepth: 1 }, // linked shards share their wounds
+        { foes: ['enemy.inverse_shard', 'enemy.inverse_shard', 'enemy.inverse_shard'], weight: 2.2, minDepth: 0 },
+        { foes: ['enemy.light_devourer', 'enemy.inverse_shard', 'enemy.inverse_shard'], weight: 2.4, minDepth: 0 },
+        { foes: ['enemy.unthreaded_weaver', 'enemy.inverse_shard', 'enemy.inverse_shard'], weight: 2, minDepth: 1 }, // linked shards share their wounds
         { foes: ['enemy.broken_hourglass', 'enemy.inverse_shard', 'enemy.inverse_shard'], weight: 2.5, minDepth: 2 }, // slowed, then pulled in
         { foes: ['enemy.unthreaded_weaver', 'enemy.light_devourer', 'enemy.inverse_shard'], weight: 2, minDepth: 2 },
         { foes: ['enemy.broken_hourglass', 'enemy.unthreaded_weaver', 'enemy.light_devourer'], weight: 1.2, minDepth: 4 },
+        { foes: ['enemy.broken_hourglass', 'enemy.unthreaded_weaver', 'enemy.inverse_shard'], weight: 2, minDepth: 2 },
+        { foes: ['enemy.unthreaded_weaver', 'enemy.unthreaded_weaver', 'enemy.inverse_shard', 'enemy.inverse_shard'], weight: 1.5, minDepth: 3 }, // two hands on the same web
+        { foes: ['enemy.light_devourer', 'enemy.light_devourer', 'enemy.inverse_shard'], weight: 1.5, minDepth: 3 },
+        { foes: ['enemy.broken_hourglass', 'enemy.light_devourer', 'enemy.inverse_shard'], weight: 1.5, minDepth: 3 },
+        { foes: ['enemy.unthreaded_weaver', 'enemy.light_devourer', 'enemy.inverse_shard', 'enemy.inverse_shard'], weight: 1.5, minDepth: 4 },
+        { foes: ['enemy.broken_hourglass', 'enemy.broken_hourglass', 'enemy.inverse_shard'], weight: 1, minDepth: 5 },
+        { foes: ['enemy.unthreaded_weaver', 'enemy.unthreaded_weaver', 'enemy.light_devourer'], weight: 1.5, minDepth: 3 },
+        { foes: ['enemy.unthreaded_weaver', 'enemy.unthreaded_weaver', 'enemy.broken_hourglass'], weight: 1.2, minDepth: 3 },
+        { foes: ['enemy.unthreaded_weaver', 'enemy.unthreaded_weaver', 'enemy.inverse_shard'], weight: 2, minDepth: 1 },
       ],
-      fillers: ['enemy.inverse_shard'],
+      fillers: ['enemy.inverse_shard', 'enemy.inverse_shard', 'enemy.unthreaded_weaver', 'enemy.light_devourer', 'enemy.broken_hourglass'],
     },
     nextWaveAt: 1,
     foeGold: 0.5,

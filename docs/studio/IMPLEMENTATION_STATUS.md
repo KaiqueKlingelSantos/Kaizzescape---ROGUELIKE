@@ -70,3 +70,4 @@ As of 2026-12-31. Status words are defined in `QUALITY_GATES.md` §1.
 | E4 | A figure at the heart of each fight room (ART-2) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/visual-overhaul/BIOME_REDESIGN.md` §12; `tests/room-hearts.test.ts`; no real GPU, nobody played it |
 | E4 | Three sigils with a rule of their own (BLD-2) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/LOOM_2.md` §7; `tests/own-rules.test.ts`; filmed in the Forest, nobody played or heard it |
 | E4 | Floor, walls and backdrop in three values (ART-3) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/quality-transformation/FULL_GAME_AUDIT.md` ART-3; `e2e/values.mjs --check`; the owner has not seen it |
+| E4 | More kinds of wave in worlds 2 to 5 (ENM-4) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/GROUP_FIGHTS.md`; `tests/encounters.test.ts`; robot only, no person has played it |
