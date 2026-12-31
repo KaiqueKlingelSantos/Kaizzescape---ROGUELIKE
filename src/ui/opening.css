@@ -1,0 +1,75 @@
+/* The opening (docs/opening/PROPOSTA.md). The cloth, its needle and the lint move by transform and opacity alone, so they go on
+   while a world is built and the page is busy. */
+.opening { position: absolute; inset: 0; overflow: hidden; pointer-events: auto; }
+.screen.opening { opacity: 1; transform: none; transition: none; }
+.screen.opening.leaving { opacity: 0; }
+.fold { left: 0; right: 0; height: 60%; will-change: transform; transition: transform 600ms cubic-bezier(0.5, 0, 0.18, 1); }
+.fold-top { top: 0; bottom: auto; }
+.fold-bottom { top: auto; bottom: -1.7%; }
+.fold .cloth-body { background: var(--weave), linear-gradient(97deg, transparent 8%, rgba(255, 255, 255, 0.028) 17%, transparent 25% 38%, rgba(0, 0, 0, 0.3) 46%, transparent 55%, rgba(255, 255, 255, 0.034) 64%, transparent 73%), var(--cloth); }
+.opening.open .fold { transition-duration: 1100ms; transition-timing-function: cubic-bezier(0.6, 0, 0.12, 1); }
+.opening.open .fold-top { transform: translateY(-101%); }
+.opening.open .fold-bottom { transform: translateY(101%); }
+
+/* Light from the other side of the cloth. It swells with the name and never flickers. */
+.opening-light { position: absolute; inset: 0; background: radial-gradient(58% 34% at 50% 50%, rgba(232, 150, 82, 0.34), rgba(150, 70, 60, 0.12) 55%, transparent 78%); opacity: 0; transition: opacity 1600ms var(--ease-loop); }
+.opening.naming .opening-light { opacity: 1; }
+.opening.open .opening-light, .opening.waiting .opening-light { opacity: 0; transition-duration: 400ms; }
+.lint { position: absolute; width: 0.7rem; height: 1px; background: var(--bone); opacity: 0; animation: lint var(--t, 9s) linear infinite; animation-delay: var(--d, 0s); }
+.opening.open .lint { visibility: hidden; }
+@keyframes lint { 0% { transform: translate(0, 0) rotate(var(--r, 20deg)); opacity: 0; } 20%, 70% { opacity: 0.34; } 100% { transform: translate(var(--x, 6vw), -26vh) rotate(calc(var(--r, 20deg) + 150deg)); opacity: 0; } }
+
+/* The needle goes along the seam while the next world is being made. */
+.opening-seam { position: absolute; left: 0; right: 0; top: 50%; height: 0.84rem; margin-top: -0.42rem; opacity: 0; transition: opacity var(--normal); }
+.opening-seam i { position: absolute; top: 0; bottom: 0; right: 100%; width: 60vw; background: var(--needle-r) right center / 5.6rem 100% no-repeat, linear-gradient(180deg, transparent calc(50% - 1px), var(--accent) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left center / calc(100% - 5rem) 100% no-repeat; }
+.opening.waiting .opening-seam { opacity: 1; }
+.opening.waiting .opening-seam i { animation: seam 1500ms var(--ease-loop) infinite; }
+@keyframes seam { to { transform: translateX(160vw); } }
+
+/* Act II: the name is sewn. Each letter is a stitch of light that fills with bone. */
+.opening-name { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 360ms var(--ease), transform 900ms var(--ease); }
+.opening.open .opening-name, .opening.waiting .opening-name { opacity: 0; }
+.opening.open .opening-name { transform: scale(1.06); }
+.opening-name .logo-mark { height: auto; width: min(78vw, 68rem); }
+.sewn .ink { opacity: 0; animation: ink-in 700ms ease-out calc(var(--first) + var(--i) * var(--every) + 260ms) forwards; }
+.sewn .sew { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 1; stroke-dashoffset: 1; animation: sew 620ms ease-in-out calc(var(--first) + var(--i) * var(--every)) forwards, sew-out 900ms ease-out calc(var(--first) + var(--i) * var(--every) + 700ms) forwards; }
+.sewn .logo-mark .letter { animation: none; }
+.sewn .logo-mark .thread { animation: thread-in calc(var(--first) + 11 * var(--every)) linear both; }
+.sewn .thread-gap { opacity: 0; animation: ink-in 700ms ease-out calc(var(--first) + 11 * var(--every)) forwards; }
+.sewn .logo-needle { left: -30vw; right: -5.4rem; animation: needle-in calc(var(--first) + 11 * var(--every)) linear both; }
+@keyframes ink-in { to { opacity: 1; } }
+@keyframes sew { to { stroke-dashoffset: 0; } }
+@keyframes sew-out { to { opacity: 0; } }
+.opening-studio { font-family: var(--title); font-size: var(--fs-title); letter-spacing: 0.08em; color: var(--bone); animation: letter-in 700ms ease-out both; }
+
+/* One line per shot, low in the frame, on a shade of its own: it reads over any world. */
+.opening-line { position: absolute; left: 0; right: 0; bottom: 0; padding: 7rem var(--sp-6) max(12vh, 5.4rem); text-align: center; font-family: 'EB Garamond', Georgia, serif; font-style: italic; font-weight: 500; font-size: clamp(var(--fs-h2), 2.6vw, 2.6rem); line-height: 1.25; color: #f4ecdc; text-shadow: 0 0.1rem 0.7rem rgba(6, 5, 10, 0.95); background: linear-gradient(0deg, rgba(8, 7, 14, 0.82), rgba(8, 7, 14, 0.5) 45%, transparent); opacity: 0; transition: opacity 500ms var(--ease); }
+.opening-line.shown { opacity: 1; }
+.opening-line.on-cloth { top: 50%; bottom: auto; padding: 0 var(--sp-6) var(--sp-5); transform: translateY(-100%); background: none; }
+
+.opening-controls { opacity: 0.8; position: absolute; right: var(--sp-6); bottom: var(--sp-5); display: flex; gap: var(--sp-3); }
+.btn.opening-btn { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 2.6rem; background: rgba(13, 12, 19, 0.74); font-size: var(--fs-body); }
+.btn.opening-btn:focus { box-shadow: var(--focus-ring); }
+.opening-sound { position: absolute; left: var(--sp-6); bottom: var(--sp-5); margin: 0; font-size: var(--fs-body); color: var(--bone); text-shadow: 0 0.1rem 0.4rem #07080f; }
+@media (max-width: 760px) {
+  .opening-controls { right: var(--sp-4); bottom: var(--sp-3); }
+  .opening-sound { left: var(--sp-4); bottom: auto; top: var(--sp-4); }
+  .opening-line { padding-bottom: 5.6rem; }
+}
+
+/* Act IV: the cloth draws back to the left, and what is left of it is the menu. */
+.menu-screen.arriving { opacity: 1; transform: none; transition: none; }
+.arriving .cloth-menu { animation: cloth-back 1250ms cubic-bezier(0.62, 0, 0.16, 1) both; will-change: transform; }
+.arriving .cloth-menu::before { content: ''; position: absolute; top: 0; bottom: 0; right: calc(100% - 1px); width: 120vw; background: #0f0e16; }
+.arriving .menu-column, .arriving .menu-footer { animation: letter-in 700ms ease-out 700ms both; }
+@keyframes cloth-back { from { transform: translateX(106vw); } }
+
+/* With less motion the cloth does not travel: it comes and goes as a fade. */
+.still .fold { transition: opacity 400ms ease; }
+.opening.still.open .fold { transform: none; opacity: 0; }
+.still .lint { display: none; }
+.still .opening-seam i { animation: none; transform: translateX(80vw); }
+.opening.still.open .opening-name { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .arriving .cloth-menu { animation: none; }
+}

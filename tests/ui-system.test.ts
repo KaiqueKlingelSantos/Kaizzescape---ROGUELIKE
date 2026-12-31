@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { readdirSync, readFileSync } from 'node:fs';
+import { LETTER_SHAPES } from '../src/ui/letters';
 import { describe, expect, it } from 'vitest';
 import { FLASH_LIMITS, UI_TOKENS } from '../src/data/artDirection';
 import { HERO_ASSETS } from '../src/data/heroAssets';
@@ -139,7 +140,9 @@ describe('UI system: focus', () => {
 describe('UI system: loading screen', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   it('shows the wordmark, the thread and the tagline in both languages, as the game writes it', () => {
-    expect(html).toContain('<div class="loading-mark">KAIZZESCAPE</div>');
+    expect(html).toMatch(/<div class="loading-mark"><svg role="img" aria-label="KAIZZESCAPE"/);
+    // Drawn by the same tool as the letters of the menu, so both must be the same shapes.
+    for (const c of new Set('KAIZZESCAPE')) expect(html).toContain(LETTER_SHAPES[c].path);
     expect(html).toContain('class="loading-thread"');
     setLanguage('en');
     expect(html).toContain(`data-en="${t('app.tagline')}"`);

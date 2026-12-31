@@ -2,6 +2,7 @@ import { knownNote } from '../data/traces';
 import { LESSON_IDS } from '../data/lessons';
 import { sanitizeOpenRun, type OpenRun } from './openRun';
 import { checksum, type Envelope } from './envelope';
+import type { KeyValueStore } from './envelope';
 import { ACTIONS, cloneBindings, DEFAULT_BINDINGS, type Bindings } from '../input/input';
 import { QUALITY_PRESETS, type QualityPreset } from '../data/quality';
 import { CHARACTER_BY_ID } from '../data/characters';
@@ -32,6 +33,7 @@ export interface Settings {
   music: number;
   sfx: number;
   ui: number;
+  ambience: number;
   shake: number;
   hitStop: boolean;
   damageNumbers: boolean;
@@ -96,6 +98,8 @@ export interface Profile {
   arsenal: Arsenal;
   /** What the hints have taught, by lesson id (data/lessons.ts). */
   lessons: string[];
+  /** The opening has been shown (data/opening.ts): noted as it starts, so that nothing can make it start over. */
+  openingSeen: boolean;
   settings: Settings;
 }
 
@@ -119,7 +123,7 @@ export interface ChroniclesSave {
 
 export function defaultSettings(language: Language = 'en'): Settings {
   return {
-    master: 0.8, music: 0.6, sfx: 0.8, ui: 0.7, shake: 1, hitStop: true, damageNumbers: true, uiScale: 1,
+    master: 0.8, music: 0.6, sfx: 0.8, ui: 0.7, ambience: 0.7, shake: 1, hitStop: true, damageNumbers: true, uiScale: 1,
     reduceFlashing: false, colorblind: false, quality: 'medium', resolutionScale: 1, bloom: true, aimAssist: 0.5,
     language, bindings: cloneBindings(DEFAULT_BINDINGS),
   };
@@ -130,20 +134,16 @@ export function defaultProfile(language: Language = 'en'): Profile {
     echoes: 0, totalEchoes: 0, runs: 0, wins: 0, bestTime: 0, totalKills: 0, unlockedCharacters: ['char.kaizz'],
     constellation: [], discoveredSigils: [], discoveredRelics: [], achievements: [], history: [],
     biomesCleared: [], biomeBest: {}, seamsEntered: [], hearth: {}, lastCharacter: null,
-    chronicles: { read: [], seen: [], heroesRevealed: [], bosses: [], creatures: [], secrets: [], traces: [], heroRuns: {} }, openRun: null, arsenal: emptyArsenal(), lessons: [], settings: defaultSettings(language),
+    chronicles: { read: [], seen: [], heroesRevealed: [], bosses: [], creatures: [], secrets: [], traces: [], heroRuns: {} }, openRun: null, arsenal: emptyArsenal(), lessons: [], openingSeen: false, settings: defaultSettings(language),
   };
 }
 
 /** A new player's progress with this player's settings: erasing progress must not switch off what protects or fits them. */
 export function freshProgress(profile: Profile): Profile {
-  return { ...defaultProfile(profile.settings.language), settings: { ...profile.settings, bindings: cloneBindings(profile.settings.bindings) } };
+  return { ...defaultProfile(profile.settings.language), openingSeen: profile.openingSeen, settings: { ...profile.settings, bindings: cloneBindings(profile.settings.bindings) } };
 }
 
-export interface KeyValueStore {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
+export type { KeyValueStore };
 
 export class MemoryStore implements KeyValueStore {
   readonly data = new Map<string, string>();
@@ -372,8 +372,9 @@ function sanitize(d: Record<string, unknown>): Profile {
     arsenal: sanitizeArsenal(d.arsenal),
     // A player from before the hints has learned the game without them.
     lessons: Array.isArray(d.lessons) ? unique(strs(d.lessons, []).filter((id) => (LESSON_IDS as readonly string[]).includes(id))) : count(d.runs) > 0 ? [...LESSON_IDS] : [],
+    openingSeen: d.openingSeen === true,
     settings: {
-      master: range(s.master, ds.master, 0, 1), music: range(s.music, ds.music, 0, 1), sfx: range(s.sfx, ds.sfx, 0, 1), ui: range(s.ui, ds.ui, 0, 1),
+      master: range(s.master, ds.master, 0, 1), music: range(s.music, ds.music, 0, 1), sfx: range(s.sfx, ds.sfx, 0, 1), ui: range(s.ui, ds.ui, 0, 1), ambience: range(s.ambience, ds.ambience, 0, 1),
       shake: range(s.shake, ds.shake, 0, 1.5), hitStop: typeof s.hitStop === 'boolean' ? s.hitStop : ds.hitStop,
       damageNumbers: typeof s.damageNumbers === 'boolean' ? s.damageNumbers : ds.damageNumbers,
       uiScale: range(s.uiScale, ds.uiScale, 0.8, 1.5),

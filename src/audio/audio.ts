@@ -1,3 +1,5 @@
+import { AmbiencePlayer } from './ambience';
+import { OpeningMusic } from './openingMusic';
 import type { WeaponClass } from '../data/gear';
 import type { GearEventKind } from '../sim/gear';
 import type { DoorVoice } from '../data/doors';
@@ -31,6 +33,7 @@ export interface AudioVolumes {
   music: number;
   sfx: number;
   ui: number;
+  ambience: number;
 }
 
 const ELEMENT_TINT: Record<ElementId, { freq: number; wave: OscillatorType; noise: number; filter: number }> = {
@@ -72,10 +75,15 @@ export class AudioEngine {
   private musicBus!: GainNode;
   private sfxBus!: GainNode;
   private uiBus!: GainNode;
+  private ambienceBus!: GainNode;
   private noise!: AudioBuffer;
   private readonly voices = new Map<string, Voice[]>();
   private readonly lastPlay = new Map<string, number>();
-  private volumes: AudioVolumes = { master: 0.8, music: 0.6, sfx: 0.8, ui: 0.7 };
+  private volumes: AudioVolumes = { master: 0.8, music: 0.6, sfx: 0.8, ui: 0.7, ambience: 0.7 };
+  private ambience: AmbiencePlayer | null = null;
+  /** The place around the player, kept from before there was any sound to play. */
+  private place: string | null = null;
+  private score: OpeningMusic | null = null;
   private music: GenerativeMusic | null = null;
   private pickupStreak = 0;
   private lastPickup = 0;
@@ -101,9 +109,11 @@ export class AudioEngine {
       this.musicBus = this.ctx.createGain();
       this.sfxBus = this.ctx.createGain();
       this.uiBus = this.ctx.createGain();
+      this.ambienceBus = this.ctx.createGain();
       this.musicBus.connect(this.master);
       this.sfxBus.connect(this.master);
       this.uiBus.connect(this.master);
+      this.ambienceBus.connect(this.master);
       this.master.connect(comp).connect(this.ctx.destination);
       const len = this.ctx.sampleRate;
       this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -111,8 +121,16 @@ export class AudioEngine {
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       this.applyVolumes(this.volumes);
       this.music = new GenerativeMusic(this.ctx, this.musicBus, this.noise);
+      this.ambience = new AmbiencePlayer(this.ctx, this.ambienceBus);
+      this.ambience.set(this.place);
+      this.score = new OpeningMusic(this.ctx, this.musicBus);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  /** Everything stops where it is, or goes on from there. */
+  hold(on: boolean): void {
+    if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume());
   }
 
   applyVolumes(v: AudioVolumes): void {
@@ -123,6 +141,40 @@ export class AudioEngine {
     this.musicBus.gain.setTargetAtTime(v.music * 0.55, t, 0.05);
     this.sfxBus.gain.setTargetAtTime(v.sfx * 0.9, t, 0.05);
     this.uiBus.gain.setTargetAtTime(v.ui * 0.8, t, 0.05);
+    this.ambienceBus.gain.setTargetAtTime(v.ambience * 0.8, t, 0.05);
+  }
+
+  /** The place the player is in (a biome id), or null for none. Remembered until there is sound. */
+  setPlace(place: string | null): void {
+    this.place = place;
+    this.ambience?.set(place);
+  }
+
+  /** The opening's own music (data/openingScore.ts): made ready, played beat by beat, taken away at once. */
+  loadOpening(): Promise<void> {
+    return this.score?.load() ?? Promise.resolve();
+  }
+
+  openingMusic(beat: string, from = 0): void {
+    if (this.ready) this.score?.play(beat, from);
+  }
+
+  stopOpening(): void {
+    this.score?.stop();
+  }
+
+  /** The opening's cloth: the needle through it, letter by letter, and the folds that close and open. */
+  openingCloth(what: 'stitch' | 'close' | 'open', delay = 0): void {
+    if (!this.ready) return;
+    const bus = this.sfxBus;
+    if (what === 'stitch') {
+      this.hiss(bus, 0.05, { gain: 0.05, freq: 3400, endFreq: 1800, q: 1.4, delay });
+      this.tone(bus, 2400, 0.05, { wave: 'triangle', gain: 0.012, endFreq: 1500, delay });
+      return;
+    }
+    const closing = what === 'close';
+    this.hiss(bus, closing ? 0.7 : 1.1, { gain: 0.13, freq: closing ? 1500 : 300, endFreq: closing ? 240 : 1700, q: 0.6, attack: closing ? 0.25 : 0.14, delay });
+    this.tone(bus, closing ? 74 : 52, 0.6, { wave: 'sine', gain: closing ? 0.16 : 0.09, endFreq: 38, attack: 0.03, delay: delay + (closing ? 0.42 : 0) });
   }
 
   /** The music falls almost silent for `seconds`, then comes back with the blow. */
@@ -136,6 +188,7 @@ export class AudioEngine {
 
   setMusic(state: MusicState, rootMidi = 50, bpm = 92): void {
     this.music?.setState(state, rootMidi, bpm);
+    this.ambience?.underFight(state === 'combat' || state === 'boss');
   }
 
   /** The quiet reading of the codex, in the key of the chapter's world; null gives the room its music back. */

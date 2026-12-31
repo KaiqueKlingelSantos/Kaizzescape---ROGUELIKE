@@ -36,6 +36,13 @@ async function open({ query = '', locale = 'en-US', size = [1280, 800], save = n
   await page.waitForTimeout(700);
   return { page, context, errors };
 }
+/** The opening comes after the warning on a new profile (docs/opening, its own checks in e2e/opening.mjs): past it, to the menu. */
+const pastOpening = async (page, leave = () => page.keyboard.press('Escape')) => {
+  await page.waitForSelector('.opening', { timeout: 15000 });
+  await leave();
+  await page.waitForFunction(() => !document.querySelector('.opening') && document.activeElement?.closest('.menu-screen'), null, { timeout: 60000 });
+  await page.waitForTimeout(500);
+};
 const warned = (page) => page.locator('.warning-screen.shown').count().then((n) => n === 1);
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('kaizzescape.profile') ?? 'null')?.data ?? null);
 const focus = (page) => page.evaluate(() => document.activeElement?.id || document.activeElement?.textContent);
@@ -53,7 +60,9 @@ const FLOWS = {
     check('nothing is saved before an answer', (await saved(page)) === null);
     await page.keyboard.press('Enter');
     await page.waitForTimeout(500);
-    check('Continue opens the menu, on Play', !(await warned(page)) && (await focus(page)) === 'btn-new-run', await focus(page));
+    check('Continue closes the warning', !(await warned(page)));
+    await pastOpening(page);
+    check('then the opening, then the menu, on Play', (await focus(page)) === 'btn-new-run', await focus(page));
     check('and leaves "Reduce flashing" as it was', (await saved(page))?.settings.reduceFlashing === false);
     const save = await storage(page);
     await context.close();
@@ -89,6 +98,7 @@ const FLOWS = {
     await press(0);
     await page.waitForTimeout(400);
     check('gamepad: A answers', !(await warned(page)) && (await saved(page))?.settings.reduceFlashing === true);
+    await pastOpening(page, () => press(1));
     for (let i = 0; i < 4; i++) await press(13);
     await press(0);
     await page.waitForTimeout(500);
@@ -107,7 +117,7 @@ const FLOWS = {
   async credits() {
     const { page, context, errors } = await open();
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(500);
+    await pastOpening(page);
     for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await page.waitForSelector('.credits-panel');

@@ -30,11 +30,15 @@ async function context() {
   await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
   return ctx;
 }
-/** The photosensitivity warning always comes before the consent question. */
+/** The photosensitivity warning always comes before the consent question; the opening is between them, once per person. */
 let early = 0;
 async function answerWarning(page) {
   if (await page.locator('#playtest-yes').count()) early++;
   await page.click('#btn-warning-continue');
+  await page.waitForSelector('.opening', { timeout: 15000 });
+  if (await page.locator('#playtest-yes').count()) early++;
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('.opening'), null, { timeout: 60000 });
 }
 async function open(ctx, query = '') {
   const page = await ctx.newPage();

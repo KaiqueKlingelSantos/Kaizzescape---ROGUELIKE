@@ -71,7 +71,10 @@ async function open(home, windowed = true) {
   await a.page.waitForFunction(() => !document.getElementById('loading'));
   // A player without a save answers the photosensitivity warning first.
   a.warned = await a.page.locator('.warning-screen').count() === 1;
-  if (a.warned) { await a.page.click('#btn-warning-continue'); await a.page.waitForSelector('#btn-new-run'); }
+  if (a.warned) await a.page.click('#btn-warning-continue');
+  // Then the opening, once per player (docs/opening).
+  a.opened = await a.page.waitForSelector('.opening', { timeout: a.warned ? 15000 : 1500 }).then(() => true, () => false);
+  if (a.opened) { await a.page.keyboard.press('Escape'); await a.page.waitForFunction(() => !document.querySelector('.opening') && document.activeElement?.closest('.menu-screen'), null, { timeout: 60000 }); }
   return a;
 }
 /** The unpackaged shell lets the test go to its own debug address; the package goes nowhere (`package` checks it). */
@@ -89,6 +92,7 @@ async function shell() {
   let a = await open(home, false);
   check('the first start fills the screen', (await inside(a)) === '1920x1080', await inside(a));
   check('a new player answers the photosensitivity warning first', a.warned);
+  check('then sees the opening, over the whole screen, and leaves it with Esc', a.opened);
   check('the menu can close the game', await a.page.locator('.menu-item', { hasText: 'Quit' }).count() === 1);
   await sleep(800);
   await picture(a, 'menu');

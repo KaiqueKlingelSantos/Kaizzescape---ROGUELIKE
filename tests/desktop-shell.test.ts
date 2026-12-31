@@ -206,3 +206,20 @@ describe('Desktop log', () => {
     expect(() => new Log(path.join(dir, 'd', 'f', 'x')).write('lost')).not.toThrow();
   });
 });
+
+describe('what the shell takes from the game', () => {
+  // Types count too: one `import type` from the save once pulled the whole game into the shell's build and broke it.
+  it('is a handful of small files that need nothing else', () => {
+    const seen = new Set<string>();
+    const visit = (from: string): void => {
+      for (const [, to] of readFileSync(from, 'utf8').matchAll(/from '(\.[^']+)'/g)) {
+        const next = path.resolve(path.dirname(from), `${to}.ts`);
+        if (!existsSync(next) || seen.has(next)) continue;
+        seen.add(next);
+        visit(next);
+      }
+    };
+    for (const f of readdirSync('desktop/src')) if (f.endsWith('.ts')) visit(path.resolve('desktop/src', f));
+    expect([...seen].filter((f) => f.includes(`${path.sep}src${path.sep}`) && !f.includes(`desktop${path.sep}src`)).map((f) => path.relative('.', f)).sort()).toEqual(['src/platform/desktop.ts', 'src/save/envelope.ts']);
+  });
+});

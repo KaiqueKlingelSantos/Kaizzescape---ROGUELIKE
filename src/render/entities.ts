@@ -240,6 +240,8 @@ export class EntityView {
   private readonly barFg = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.25, 0.25), depthWrite: false });
   private readonly barGeo = new THREE.PlaneGeometry(1, 1);
   private readonly playerRing: THREE.Mesh;
+  /** A picture of the world, not a game: no ring at the hero's feet and no aim. */
+  picture = false;
   private readonly reticle: THREE.Mesh;
   private readonly playerLight: THREE.PointLight;
   private readonly playerLightY: number;
@@ -625,13 +627,13 @@ export class EntityView {
     // Player readability: ground ring, aim reticle, warm light.
     const p = world.player;
     this.playerRing.position.set(p.x, 0.03, p.y);
-    this.playerRing.visible = p.alive;
+    this.playerRing.visible = p.alive && !this.picture;
     const ax = world.ps.aimDirX;
     const ay = world.ps.aimDirY;
     this.reticle.position.set(p.x + ax * 1.15, 0.05, p.y + ay * 1.15);
     this.reticle.rotation.set(0, -Math.atan2(ay, ax), 0);
     // No aim reticle in the Hearth: nothing is cast there (spec H3, World.hub).
-    this.reticle.visible = p.alive && !world.hub;
+    this.reticle.visible = p.alive && !world.hub && !this.picture;
     this.playerLight.position.set(p.x, this.playerLightY, p.y);
   }
 

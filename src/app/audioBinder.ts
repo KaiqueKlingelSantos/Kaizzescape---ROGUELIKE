@@ -31,7 +31,8 @@ export class AudioBinder {
   private readonly secret: ReturnType<typeof secretDoor>;
   private whistleAt = 0;
 
-  constructor(private readonly audio: AudioEngine, private readonly world: World) {
+  /** `music: false` leaves the music to someone else (the opening has its own score). */
+  constructor(private readonly audio: AudioEngine, private readonly world: World, private readonly withMusic = true) {
     this.secret = secretDoor(world.floor);
     const ev = world.events;
     const a = audio;
@@ -218,6 +219,7 @@ export class AudioBinder {
 
   /** (Re)applies the current state, e.g. right after the audio context unlocks. */
   apply(): void {
+    if (!this.withMusic) return;
     const m = this.world.biome.music;
     this.audio.setMusic(this.music, m.root, m.bpm);
   }

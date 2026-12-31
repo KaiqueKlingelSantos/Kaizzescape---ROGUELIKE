@@ -30,7 +30,8 @@ bowed strings, skins and metal, computed as short buffers a little at a time so 
 network, no files.
 
 **Rule 5: ambience.** `src/data/ambience.ts`: per world a bed (wind, damp stone, embers, still air) and at least three
-occasional sounds from places around the player, with their own volume in Settings. It dips under a fight.
+occasional sounds from places around the player, with their own volume in Settings. It dips under a fight. *In the game
+since the opening (docs/opening), for the Hearth and the six worlds; not yet listened to by anyone.*
 
 **Rule 6: silence is a decision.** Every simulation event has a sound or a written reason to have none; a test fails
 otherwise.

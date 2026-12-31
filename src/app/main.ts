@@ -10,6 +10,7 @@ import '@fontsource/eb-garamond/600.css';
 import '@fontsource/eb-garamond/600-italic.css';
 import '../ui/styles.css';
 import '../ui/chronicles/chronicles.css';
+import '../ui/opening.css';
 import { AudioEngine } from '../audio/audio';
 import { ECONOMY } from '../data/balance';
 import { BIOME_BY_ID } from '../data/biomes';
@@ -79,6 +80,9 @@ import { PerfOverlay } from '../dev/perfOverlay';
 import { DRAW_BUDGET, TRIANGLE_BUDGET } from '../data/quality';
 import { CreditsScreen } from '../ui/credits';
 import { needsWarning, openWarning } from '../ui/warning';
+import { openingPlays } from '../data/opening';
+import { OpeningDirector } from './openingDirector';
+import type { Shot, View } from './openingShots';
 import { createBrowserPlaytest, groupFromUrl } from '../playtest/browser';
 import type { RunEndHow } from '../playtest/recorder';
 import type { Phase } from '../playtest/schema';
@@ -109,6 +113,8 @@ interface Session {
   unsubs: Array<() => void>;
   /** The tracker's counters as this floor began (what "Continue" goes back to). */
   floorNotes: SavedNotes | null;
+  /** A shot of the opening: the world moves by itself, under the shot's camera. */
+  film: Shot | null;
 }
 
 class LocalStore implements KeyValueStore {
@@ -144,7 +150,7 @@ class App implements UiContext {
       playtest.close(); // first: the reset below must not be recorded as the previous person's
       this.resetProgress(false);
       playtest.newParticipant();
-      this.warn(() => openConsent(this.playtestUi!, group));
+      this.warn(() => this.playOpening(() => openConsent(this.playtestUi!, group)));
     },
   };
   readonly playtestSettings = this.playtestUi && ((refresh: (focusId?: string) => void) => playtestRows(this.playtestUi!, refresh));
@@ -271,7 +277,7 @@ class App implements UiContext {
     this.input.onUiScroll = (f) => {
       if (this.stack.size > 0 && !this.input.rebinding) this.stack.scroll(f);
     };
-    this.input.onDeviceChange = () => this.hud.refreshHints();
+    this.input.onDeviceChange = () => { this.hud.refreshHints(); this.opening?.screen.refreshKeys(); };
     // A pad that dies mid-fight must not leave the hero standing there.
     this.input.onPadLost = () => { if (this.state === 'run' && this.stack.size === 0) this.openPause(); };
     this.input.onPadPress = () => { unlock(); playtest?.input('pad'); };
@@ -279,7 +285,8 @@ class App implements UiContext {
       if (this.audio.ready) return;
       this.audio.unlock();
       this.audio.applyVolumes(this.profile.settings);
-      if (this.session?.binder) this.session.binder.apply();
+      if (this.opening) this.opening.heard();
+      else if (this.session?.binder) this.session.binder.apply();
       else this.audio.setMusic('menu', 50, 92);
     };
     window.addEventListener('pointerdown', unlock, true);
@@ -287,6 +294,8 @@ class App implements UiContext {
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'run' && this.stack.size === 0) this.openPause();
+      // The picture stops with the page; the music must not go on without it.
+      if (this.opening) this.audio.hold(document.hidden);
     });
     // A window that loses the focus stays in sight, so the page is not "hidden": alt-tab must pause all the same.
     this.window?.onBlur(() => { if (this.state === 'run' && this.stack.size === 0) this.openPause(); });
@@ -307,17 +316,21 @@ class App implements UiContext {
     if (playtest) window.addEventListener('pageshow', (e) => { if (e.persisted) playtest.open(this.profile); });
     this.applySettings();
     this.resize();
-    if (this.saves.newerSaveKept) window.setTimeout(() => this.hud.toast(t('toast.newerSave'), 'warn big'), 500);
-    else if (this.saves.damagedSaveKept) window.setTimeout(() => this.hud.toast(t('toast.damagedSave'), 'warn big'), 500);
-    else if (this.saves.lastLoadSource === 'backup') window.setTimeout(() => this.hud.toast(t('toast.loadedBackup'), 'warn'), 500);
     this.goToMenu();
     // The boss had fallen and only the portal was missing: that journey is a win, with nothing left to continue.
     if (this.profile.openRun?.won) this.settleOpen('toast.openRunWon');
     this.watchOtherWindows();
     this.watchVideo(canvas);
     playtest?.open(this.profile);
-    const ask = () => { if (playtest?.shouldAsk) openConsent(this.playtestUi!, groupFromUrl(location.search)); };
-    if (needsWarning(this.saves.lastLoadSource, params.has('debug'))) this.warn(ask); else ask();
+    // The warning first, then the opening, then what the menu has to say.
+    const atMenu = () => {
+      if (this.saves.newerSaveKept) window.setTimeout(() => this.hud.toast(t('toast.newerSave'), 'warn big'), 500);
+      else if (this.saves.damagedSaveKept) window.setTimeout(() => this.hud.toast(t('toast.damagedSave'), 'warn big'), 500);
+      else if (this.saves.lastLoadSource === 'backup') window.setTimeout(() => this.hud.toast(t('toast.loadedBackup'), 'warn'), 500);
+      if (playtest?.shouldAsk) openConsent(this.playtestUi!, groupFromUrl(location.search));
+    };
+    const show = () => { if (openingPlays(this.profile, params.has('debug'))) this.playOpening(atMenu); else atMenu(); };
+    if (needsWarning(this.saves.lastLoadSource, params.has('debug'))) this.warn(show); else show();
     requestAnimationFrame(this.frame);
   }
 
@@ -328,6 +341,40 @@ class App implements UiContext {
       this.saveProfile();
       then();
     });
+  }
+
+  /** The opening (docs/opening), over the menu it ends at. Noted in the save as it starts, so nothing makes it start over. */
+  private playOpening(then: () => void): void {
+    if (this.opening) return;
+    if (!this.profile.openingSeen) { this.profile.openingSeen = true; this.saveProfile(); }
+    this.opening = new OpeningDirector({
+      audio: this.audio,
+      stack: this.stack,
+      still: prefersReducedMotion(),
+      keys: () => (this.input.lastDevice === 'gamepad' ? { next: 'A', skip: 'B' } : { next: 'Enter', skip: 'Esc' }),
+      heroReady: () => Promise.all([this.heroAssets.waitFor('char.kaizz', HERO_ASSETS.loadTimeout), this.clothes.request('char.kaizz')]),
+      film: (shot) => {
+        this.beginSession(shot.world.run, true, { world: shot.world, tracker: null });
+        const s = this.session!;
+        s.film = shot;
+        shot.world.hitStopEnabled = false;
+        this.numbers.enabled = false;
+        s.binder = new AudioBinder(this.audio, shot.world, false);
+      },
+      buildMenu: () => this.showMenuBackdrop(this.menuCharacter),
+      showMenu: () => this.showMenu(true),
+      ended: (how) => {
+        this.opening = null;
+        if (how === 'failed') this.goToMenu();
+        then();
+      },
+    });
+    this.opening.start();
+  }
+
+  /** Settings → Accessibility → "Watch again", offered from the menu only. */
+  get replayOpening(): (() => void) | null {
+    return this.state === 'menu' && !this.opening ? () => this.playOpening(() => {}) : null;
   }
 
   // ---------------------------------------------------------------- UiContext
@@ -567,7 +614,13 @@ class App implements UiContext {
     this.hud.unbind();
     this.input.gameplayEnabled = false;
     this.showMenuBackdrop(this.menuCharacter);
-    this.stack.replace(new MainMenu(this));
+    this.showMenu(false);
+  }
+
+  /** The menu's screen, music and place. `arriving`: the opening's cloth draws back and becomes the menu's. */
+  private showMenu(arriving: boolean): void {
+    this.stack.replace(new MainMenu(this, arriving));
+    this.audio.setPlace('biome.hearth');
     if (this.audio.ready) this.audio.setMusic('menu', 50, 92);
   }
 
@@ -630,12 +683,15 @@ class App implements UiContext {
 
   // ---------------------------------------------------------------- sessions
   /** Where the menu backdrop frames the hero: in the free part of the screen on top (ART_BIBLE §10.1). */
+  private readonly filmView: View = { x: 0, y: 0, zoom: 1 };
+  private opening: OpeningDirector | null = null;
+
   private backdropFraming(): number {
     return UI_TOKENS.framing.menu;
   }
 
   private showMenuBackdrop(characterId: string): void {
-    if (this.session?.demo && this.session.world.run.character.id === characterId) return;
+    if (this.session?.demo && this.session.world.hub && this.session.world.run.character.id === characterId) return;
     // Spec H3 / D14: the menu's live backdrop is the Hearth, so its stations and seams show from boot.
     const run = makeHearthRun(this.profile, characterId, 20271);
     this.backdropStill = prefersReducedMotion();
@@ -657,6 +713,7 @@ class App implements UiContext {
     previous?.detach();
     const world = next?.world ?? worldForRun(run);
     world.hitStopEnabled = this.profile.settings.hitStop;
+    this.numbers.enabled = true;
     const view = new WorldView(this.renderer, world, this.numbers, this.feel(), this.heroAssets.get(run.character.id), () => this.clothes.get(run.character.id));
     // The previous view, already out of the scene, is released only now (KZS-032): the new view's prewarm has
     // taken the shader programs both share, so three.js keeps them instead of deleting and recompiling them.
@@ -667,9 +724,10 @@ class App implements UiContext {
     void this.clothes.request(run.character.id); // the menu's hero sets the scene before anyone set out
     this.clothes.keepOnly(run.character.id);
     this.renderer.iso.setZoom(demo && world.hub ? HEARTH_LOOK.backdrop.zoom : 1);
-    const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, floorTimer: -1, ended: false, unsubs: [], floorNotes: null };
+    const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, floorTimer: -1, ended: false, unsubs: [], floorNotes: null, film: null };
     view.hearth?.showSeams((target) => (target === TRAVERSAL.id ? traversalOpen(this.profile) : seamOpen(this.profile, target)));
     if (demo) {
+      view.entities.picture = true;
       view.framing = this.backdropFraming();
     } else {
       // The Hearth is not a run: nothing there feeds achievements or the run summary.
@@ -677,6 +735,7 @@ class App implements UiContext {
       session.floorNotes = session.tracker?.notes() ?? null;
       this.coach.bind(world);
       session.binder = new AudioBinder(this.audio, world);
+      this.audio.setPlace(world.biome.id);
       if (this.audio.ready) session.binder.apply();
       if (DEBUG && params.has('autopilot') && !world.hub) session.pilot = new Autopilot(world, { godMode: params.has('god') });
       session.unsubs.push(
@@ -1231,6 +1290,7 @@ class App implements UiContext {
     if (this.fpsTime >= 1) { this.fps = this.frames / this.fpsTime; this.frames = 0; this.fpsTime = 0; }
     this.input.update(rawDt);
     this.handleGlobalInput();
+    this.opening?.tick(rawDt);
     if (playtest) this.updatePlaytest();
     const s = this.session;
     // Behind an open book the last frame stays on the canvas: nothing to draw until it closes or the window changes.
@@ -1261,11 +1321,20 @@ class App implements UiContext {
           s.floorTimer -= rawDt;
           if (s.floorTimer <= 0) this.continueToNextFloor();
         }
+      } else if (s.film) {
+        for (this.acc = Math.min(this.acc + rawDt, 0.1); this.acc >= DT; this.acc -= DT) {
+          this.blend.remember(w);
+          s.film.step();
+        }
       } else {
         this.acc = 0;
         this.blend.clear();
       }
-      if (s.demo) {
+      if (s.film) {
+        s.film.camera(this.opening?.time ?? s.film.def.seconds, this.filmView, this.backdropStill);
+        this.renderer.iso.setZoom(this.filmView.zoom);
+        s.view.directed = this.filmView;
+      } else if (s.demo) {
         s.view.framing = this.backdropFraming();
         if (s.view.hearth) {
           // The Hearth backdrop: the camera loops around the plaza so the seams and stations come into view.
@@ -1402,7 +1471,7 @@ class App implements UiContext {
   debugState(): Record<string, unknown> {
     const w = this.session?.world;
     return {
-      state: this.state, demo: this.session?.demo ?? null, lineup: this.lineup ? { focused: this.lineup.focusedId, zoom: this.renderer.iso.zoom } : null, screens: this.stack.size, top: this.stack.top?.constructor.name ?? null,
+      state: this.state, demo: this.session?.demo ?? null, lineup: this.lineup ? { focused: this.lineup.focusedId, zoom: this.renderer.iso.zoom } : null, opening: this.opening ? { beat: this.opening.beat, phase: this.opening.phase } : null, numbers: this.numbers.enabled, screens: this.stack.size, top: this.stack.top?.constructor.name ?? null,
       fps: Math.round(this.fps), hp: w?.player.hp, maxHp: w?.player.maxHp, px: w?.player.x, py: w?.player.y, mana: w?.ps.mana, kills: w?.run.kills, rooms: w?.run.roomsCleared,
       room: w?.rooms.current, gold: w?.run.gold, loom: w?.run.loom, bag: w?.run.bag, casts: w?.run.compiled.casts.length,
       hero: w?.run.character.id ?? null, expedition: w?.run.expeditionBiome ?? null, plan: w?.run.plan.map((f) => f.biomeId) ?? null, hub: w ? w.hub : null, victory: w?.victory, gameOver: w?.gameOver, floor: w?.run.floorIndex, floors: w?.run.plan.length, biome: w?.biome.id, echoes: this.profile.echoes, runs: this.profile.runs, time: w?.run.time,

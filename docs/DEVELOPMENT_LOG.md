@@ -2,6 +2,15 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2026-12-31 — The opening (request S)
+
+- A profile's first launch shows 19 s of opening between the photosensitivity warning and the menu: the name is sewn letter by letter on a cloth, three worlds run for real under a directed camera, and the cloth draws back to become the menu's. Skippable at any moment; "Watch again" in Settings.
+- Own lettering for KAIZZESCAPE. A bed and small sounds for the Hearth and each world, with their own volume. A score for the opening on the project's instruments.
+- The studio act is empty: no studio name exists, none was invented.
+- **Bugs found on the way.** The Windows version had not compiled since the weapons commit (a type import pulled the whole game into the shell); a test now guards it. On a very slow machine the music's preparation could drop the title, and a line could vanish before it was seen.
+- **Gates.** Typecheck clean; 2 182 unit tests (22 skipped); bench 17/17; web, playtest and Linux desktop builds; browser battery 27/27 after adapting the playtest step; the owner's 20 scenarios in `e2e/opening.mjs` and `e2e/desktop.mjs`.
+- Report, film and frames: `docs/opening/RELATORIO.md`. Nobody has watched or heard it; not measured on a real graphics card; Windows not opened.
+
 ## 2026-12-31 — The six heroes, delivery (request V, phases F and G)
 
 - Sefa flies more upright (from the front she read as a ball); Brann takes more edge light in play; the floor's name no longer wraps into a column on a 640 px window.

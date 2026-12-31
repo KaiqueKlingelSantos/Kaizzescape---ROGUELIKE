@@ -54,3 +54,4 @@ As of 2026-12-30. Status words are defined in `QUALITY_GATES.md` §1.
 | 5 | Six sculpted heroes | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/hero-overhaul/EXPANSAO.md`; `tests/hero-asset-spec.test.ts`; Kaizz and Vessa approved by the owner |
 | 5 | Worn equipment seen on the hero | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/equipment/VISUAL_RELATORIO.md`; `tests/worn-gear.test.ts`, `tests/worn-play.test.ts`, `e2e/worn.mjs` |
 | 5 | Every map rebuilt: rooms, arenas and ways per world, true-plan map, air of each world | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/world-map-overhaul/RELATORIO.md`; `tests/world-shapes.test.ts`, `tests/world-ways.test.ts`, `tests/map-plan.test.ts`, `tests/air.test.ts` |
+| 5 | Cinematic opening, own lettering, arrival at the menu, ambience of each place | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/opening/RELATORIO.md`; `tests/opening.test.ts`, `e2e/opening.mjs`; studio name pending, nobody has heard it |

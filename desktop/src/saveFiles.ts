@@ -1,7 +1,6 @@
 import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { isWholeSave } from '../../src/save/envelope';
-import type { KeyValueStore } from '../../src/save/save';
+import { isWholeSave, type KeyValueStore } from '../../src/save/envelope';
 
 /** Copies of the save kept from the start of past sessions. */
 export const SESSION_COPIES = 5;

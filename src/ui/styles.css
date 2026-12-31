@@ -414,16 +414,15 @@ p { margin: 0; }
 .menu-column { position: relative; padding-left: 7vw; }
 .menu-brand { position: relative; padding-bottom: var(--sp-5); }
 .wordmark { position: relative; width: max-content; }
-/* Odd letters lie over the thread, even ones under it: the name is woven. */
-.logo { font-weight: 700; font-size: clamp(var(--fs-display), 5.4vw, calc(var(--fs-display) * 1.5)); letter-spacing: 0.1em; line-height: 1; white-space: nowrap; color: #efe8da; }
-.logo span { position: relative; display: inline-block; text-shadow: 0 0.12rem 0.5rem rgba(8, 7, 12, 0.85); animation: letter-in var(--slow) var(--ease) both; }
-.logo .under { z-index: 0; }
-.logo .over { z-index: 2; }
-.logo-thread { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--accent); stroke-width: 0.2rem; animation: thread-in var(--reveal) var(--ease) both; }
-.logo-thread .gap { stroke: #0f0e16; stroke-width: 0.5rem; }
-.logo-needle { position: absolute; z-index: 1; left: -8vw; right: -7.6rem; top: 52%; height: 0.84rem; margin-top: -0.42rem; background: var(--needle-r) right center / 5.6rem 0.84rem no-repeat; transform-origin: left; animation: needle-in var(--reveal) var(--ease) both; }
+.logo { margin: 0; line-height: 0; color: #efe8da; }
+.logo-mark { height: clamp(4.4rem, 7.4vw, 7rem); overflow: visible; fill: currentColor; filter: drop-shadow(0 0.12rem 0.4rem rgba(8, 7, 12, 0.85)); }
+.logo-mark .letter { animation: letter-in var(--slow) var(--ease) both; }
+.logo-mark .thread, .logo-mark .thread-gap { fill: none; stroke: var(--accent); stroke-width: 4; }
+.logo-mark .thread { stroke-dasharray: 1; animation: thread-in var(--reveal) var(--ease) both; }
+.logo-mark .thread-gap { stroke: #0f0e16; stroke-width: 9; }
+.logo-needle { position: absolute; z-index: 1; left: -8vw; right: -7.6rem; top: 47.8%; height: 0.84rem; margin-top: -0.42rem; background: var(--needle-r) right center / 5.6rem 0.84rem no-repeat; transform-origin: left; animation: needle-in var(--reveal) var(--ease) both; }
 @keyframes letter-in { from { opacity: 0; } }
-@keyframes thread-in { from { clip-path: inset(-1rem 108% -1rem -9vw); } to { clip-path: inset(-1rem -9rem -1rem -9vw); } }
+@keyframes thread-in { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes needle-in { from { transform: translateX(-100%); } }
 .tagline { color: #c9c3b6; font-size: var(--fs-body); padding: var(--sp-3) 0 0 var(--sp-7); }
 /* The cord hangs from the name, past every item, down to a drop spindle that keeps it taut. */
@@ -755,7 +754,8 @@ p { margin: 0; }
 .loading { position: fixed; inset: 0; display: flex; flex-direction: column; gap: var(--sp-4); align-items: center; justify-content: center; background: var(--weave), #0d0c13; z-index: 200; transition: opacity var(--slow); color: var(--muted); }
 .loading.hide { opacity: 0; pointer-events: none; }
 /* Loading (§10.1): the wordmark, a needle drawing its thread along (a steady glide, no blink) and the tagline. */
-.loading-mark { font-family: var(--title); font-weight: 700; font-size: clamp(var(--fs-title), 5.4vw, calc(var(--fs-display) * 1.5)); letter-spacing: 0.1em; line-height: 1; margin-left: 0.1em; color: #efe8da; }
+.loading-mark { color: #efe8da; line-height: 0; }
+.loading-mark svg { height: clamp(3rem, 7.4vw, 7rem); max-width: 86vw; }
 .loading-thread { position: relative; width: min(26rem, 60vw); height: 0.84rem; background: linear-gradient(180deg, transparent calc(50% - 1px), var(--bone-dim) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)); overflow: hidden; }
 .loading-thread i { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: var(--needle-r) right center / 5.6rem 100% no-repeat, linear-gradient(180deg, transparent calc(50% - 1px), var(--accent) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) 0 0 / calc(100% - 5.2rem) 100% no-repeat; animation: loading-thread var(--loop-thread) var(--ease-loop) infinite; }
 @keyframes loading-thread { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
@@ -783,7 +783,7 @@ p { margin: 0; }
 @keyframes held-calm { 50% { transform: translateY(-5px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .screen, .choice-card, .toast, .result-stat, .logo span, .logo-thread, .logo-needle, .cord path, .menu-label, .peg::after, .key-art-img, .relic-art::before, .card-art::after, .result-title, .map-hero { animation: none !important; transition: none !important; }
+  .screen, .choice-card, .toast, .result-stat, .logo-mark .letter, .logo-mark .thread, .logo-needle, .menu-screen.arriving .cloth-menu, .cord path, .menu-label, .peg::after, .key-art-img, .relic-art::before, .card-art::after, .result-title, .map-hero { animation: none !important; transition: none !important; }
   .loading-thread i { animation: none; width: 100%; opacity: 0.6; }
 }
 

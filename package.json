@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:playtest": "tsc --noEmit && vite build --mode playtest --outDir dist-playtest",
+    "e2e:opening": "node e2e/opening.mjs",
     "e2e:desktop": "node e2e/desktop.mjs",
     "e2e:playtest": "node e2e/playtest-dashboard.mjs && node e2e/playtest-game.mjs",
     "preview": "vite preview --port 4173 --strictPort",

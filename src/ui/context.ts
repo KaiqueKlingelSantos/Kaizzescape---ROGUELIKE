@@ -37,6 +37,8 @@ export interface UiContext {
   openCredits(): void;
   openSanctum(tab?: 'constellation' | 'collection' | 'achievements' | 'history'): void;
   resetProgress(): void;
+  /** Plays the opening again; null anywhere but at the menu. */
+  readonly replayOpening: (() => void) | null;
   /** Playtest builds only: extra rows for Settings → Gameplay. */
   readonly playtestSettings: ((refresh: (focusId?: string) => void) => HTMLElement[]) | null;
   /** Desktop builds only: full screen and window size, for Settings → Video. */

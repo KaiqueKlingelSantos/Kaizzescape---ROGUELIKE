@@ -139,6 +139,8 @@ export class WorldView {
   /** Menu backdrop framing (UI_TOKENS.framing): the hero's place across the visible width, 0.5 = centered. */
   framing = 0.5;
   private framingNow = Number.NaN;
+  /** A camera that is told where to look (the opening's shots) instead of following the player. */
+  directed: { x: number; y: number } | null = null;
   /** Pending boss-death bursts (fixed slots: no allocation per kill). */
   private readonly bossBursts = [0, 1].map(() => ({ active: false, wait: 0, x: 0, y: 0, color: 0 }));
   /** Boss intro camera pull (art bible §8.2): target, seconds elapsed (negative = off). */
@@ -803,7 +805,12 @@ export class WorldView {
         b.active = false;
       }
     }
-    this.r.iso.update(dt, p.x + ox, p.y + oy, aimX + this.bossFrame.x, aimY + this.bossFrame.y, this.bossFrame.lookAhead);
+    const { directed } = this;
+    if (directed) {
+      this.r.iso.focusX = directed.x;
+      this.r.iso.focusY = directed.y;
+      this.r.iso.update(dt, directed.x, directed.y, directed.x, directed.y, 0);
+    } else this.r.iso.update(dt, p.x + ox, p.y + oy, aimX + this.bossFrame.x, aimY + this.bossFrame.y, this.bossFrame.lookAhead);
     this.r.followLight(this.r.iso.focusX, this.r.iso.focusY);
     this.level.expireWarnings(this.world.time);
     this.level.standAt(p.x, p.y);

@@ -1,4 +1,4 @@
-import type { KeyValueStore } from '../save/save';
+import type { KeyValueStore } from '../save/envelope';
 
 /**
  * What the desktop shell (`desktop/`) hands to the page, and all it hands: saves, the window, the way out and the log.

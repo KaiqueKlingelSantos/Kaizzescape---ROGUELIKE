@@ -84,3 +84,5 @@ Color-vision deficiency simulation in `e2e/capture.mjs` (dev tool, not shipped) 
 2. Record source URL, author, license, version and date in §2, and add the license text to `public/licenses/`.
 3. Never use assets ripped from other games, including the reference titles.
 4. Store-page capsule art and trailer music follow the same rule (see `STEAM_PREP.md`).
+
+Checked after the opening (request S): still no third-party file. The letters of the KAIZZESCAPE wordmark are original outlines drawn by `tools/wordmark.mjs` (they no longer use Cinzel); the cloth is CSS and procedural SVG; the opening's music, the sewing sounds and the ambience of each world are synthesized in code from the project's own instruments and noise.

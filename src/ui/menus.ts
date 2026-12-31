@@ -33,7 +33,8 @@ import { kbd, rarityClass, sigilChip } from './widgets';
 export class MainMenu implements Screen {
   readonly root: HTMLElement;
 
-  constructor(ctx: UiContext) {
+  /** `arriving`: the opening ends here, and its cloth draws back to become the menu's. */
+  constructor(ctx: UiContext, arriving = false) {
     const p = ctx.profile;
     const open = p.openRun;
     const floor = open?.start.counts.floorIndex ?? 0;
@@ -43,7 +44,7 @@ export class MainMenu implements Screen {
     const list = h('div', { class: 'menu-list' },
       open ? item('menu.continue', () => ctx.continueRun(), { 'data-autofocus': true, id: 'btn-continue', 'aria-describedby': 'menu-open-run' }) : null,
       open ? h('p', { id: 'menu-open-run', class: 'menu-open-run', text: t('menu.continueInfo', { hero: CHARACTER_BY_ID.get(open.start.character)?.name ?? '', place: contentName(place!.id, place!.name), n: floor + 1, total: open.start.plan.length }) }) : null,
-      item('menu.play', () => {
+      item(p.runs === 0 && !open ? 'menu.new' : 'menu.play', () => {
         if (!open) ctx.enterHearth();
         else confirmDialog(ctx.stack, t('menu.giveUp', { n: formatNumber(openRunEchoes(open)) }), t('menu.giveUpYes'), t('common.back'), () => ctx.giveUpOpenRun());
       }, { 'data-autofocus': open ? undefined : true, id: 'btn-new-run' }),
@@ -55,7 +56,7 @@ export class MainMenu implements Screen {
       dropSpindle(),
     );
     // The prison is a sheet of cloth, torn open on the world behind it; the thread of the name leads out of it.
-    this.root = h('div', { class: 'menu-screen' },
+    this.root = h('div', { class: `menu-screen${arriving ? ' arriving' : ''}` },
       tornCloth('menu'),
       h('div', { class: 'menu-column' },
         h('div', { class: 'menu-brand' }, wordmark('KAIZZESCAPE'), h('p', { class: 'tagline', text: t('app.tagline') })),
@@ -351,6 +352,7 @@ export class SettingsScreen implements Screen {
         this.slider('master', 'settings.master', () => s.master, (v) => { s.master = v; }, 0, 1, 0.1, pct);
         this.slider('music', 'settings.music', () => s.music, (v) => { s.music = v; }, 0, 1, 0.1, pct);
         this.slider('sfx', 'settings.sfx', () => s.sfx, (v) => { s.sfx = v; }, 0, 1, 0.1, pct);
+        this.slider('ambience', 'settings.ambience', () => s.ambience, (v) => { s.ambience = v; }, 0, 1, 0.1, pct);
         this.slider('ui', 'settings.ui', () => s.ui, (v) => { s.ui = v; }, 0, 1, 0.1, pct);
         break;
       case 'gameplay':
@@ -376,6 +378,7 @@ export class SettingsScreen implements Screen {
         this.slider('uiScale', 'settings.uiScale', () => s.uiScale, (v) => { s.uiScale = v; }, 0.8, 1.5, 0.1, pct);
         this.toggle('reduceFlashing', 'settings.reduceFlashing', () => s.reduceFlashing, (v) => { s.reduceFlashing = v; });
         this.toggle('colorblind', 'settings.colorblind', () => s.colorblind, (v) => { s.colorblind = v; });
+        if (this.ctx.replayOpening) this.row('settings.opening', h('div', { class: 'stepper' }, navButton(t('settings.openingAgain'), () => this.ctx.replayOpening?.(), 'btn', { id: 'set-opening', style: 'min-width:8rem' })));
         this.row('settings.warning', h('div', { class: 'stepper' }, navButton(t('settings.warningRead'), () => readWarning(this.ctx.stack), 'btn', { id: 'set-warning', style: 'min-width:8rem' })));
         break;
       case 'controls':

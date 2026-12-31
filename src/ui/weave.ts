@@ -2,6 +2,7 @@ import { inkOf } from '../data/harmony';
 import type { SigilDef } from '../data/sigils';
 import type { CompiledCast, CompileResult, Diagnostic } from '../magic/compiler';
 import { h } from './dom';
+import { LETTER_GAP, LETTER_KERN, LETTER_SHAPES } from './letters';
 
 /**
  * The Weaver's tool, drawn in code: torn cloth, the woven wordmark, the cord of the main menu and the threads of the
@@ -82,19 +83,69 @@ export function tornCloth(kind: 'menu' | 'hero'): HTMLElement {
 }
 
 // ------------------------------------------------------------------ main menu
-/** The wordmark: one thread weaves over a letter and under the next, and a needle leads it into the scene. */
-export function wordmark(text: string): HTMLElement {
+/** Where the thread runs through a letter, in its box of 100 units: under the first, over the next. */
+const THREAD_LOW = 78, THREAD_HIGH = 26, THREAD_MID = 52;
+
+function part(tag: 'g' | 'path', cls: string, attrs: Record<string, string> = {}): SVGElement {
+  const el = document.createElementNS(NS, tag);
+  el.setAttribute('class', cls);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+
+/**
+ * The wordmark, in the game's own letters (ui/letters.ts): one thread weaves over a letter and under the next, and a needle
+ * leads it into the scene. `sewn` adds the outline of each letter as a stitch, for the opening.
+ */
+export function wordmark(text: string, sewn = false): HTMLElement {
   const letters = [...text];
-  // One unit per letter; the thread comes in taut from the edge of the screen and leaves taut to the needle.
-  const thread = svg('logo-thread', `0 0 ${letters.length} 1`, true);
-  let d = 'M0 0.52';
-  letters.forEach((_, i) => { d += `Q${i + 0.5} ${i % 2 ? 0.2 : 0.84} ${i + 1} 0.52`; });
-  thread.append(strand(d, 'gap'), strand(`M-4 0.52H-0.5C-0.2 0.52 -0.12 0.44${d.replace('M', ' ')}H${letters.length + 0.5}`));
-  return h('div', { class: 'wordmark' },
-    h('h1', { class: 'logo', 'aria-label': text }, ...letters.map((c, i) => h('span', { class: i % 2 ? 'over' : 'under', 'aria-hidden': 'true', text: c }))),
-    thread,
+  const under = part('g', 'under'), over = part('g', 'over');
+  let x = 0;
+  let d = `M0 ${THREAD_MID}`;
+  letters.forEach((c, i) => {
+    const { width, path } = LETTER_SHAPES[c];
+    const next = x + width + (i === letters.length - 1 ? 0 : LETTER_KERN[c + letters[i + 1]] ?? LETTER_GAP);
+    const g = part('g', 'letter', { transform: `translate(${x} 0)`, style: `--i: ${i}` });
+    g.append(part('path', 'ink', { d: path }));
+    if (sewn) g.append(part('path', 'sew', { d: path, pathLength: '1' }));
+    (i % 2 ? over : under).append(g);
+    d += `Q${x + width / 2} ${i % 2 ? THREAD_HIGH : THREAD_LOW} ${next} ${THREAD_MID}`;
+    x = next;
+  });
+  // The thread comes in taut from the edge of the screen and leaves taut to the needle.
+  const mark = svg('logo-mark', `0 -14 ${x} 138`);
+  mark.append(under, part('path', 'thread-gap', { d }), part('path', 'thread', { d: `M-900 ${THREAD_MID}H-60C-24 ${THREAD_MID} -16 ${THREAD_MID - 9}${d.replace('M', ' ')}H${x + 60}`, pathLength: '1' }), over);
+  return h('div', { class: `wordmark${sewn ? ' sewn' : ''}` },
+    h('h1', { class: 'logo', 'aria-label': text }, mark),
     h('div', { class: 'logo-needle', 'aria-hidden': 'true' }),
   );
+}
+
+/** The two halves of the cloth that close over a world and open on the next one; they meet along one torn seam. */
+export function foldedCloth(): HTMLElement[] {
+  const rnd = seeded(71);
+  const seam: Array<[number, number]> = [];
+  let rip = 0;
+  for (let x = 0; x <= 100; x += 0.7) {
+    if (rnd() < 0.28) rip = (rnd() - 0.5) * 2.6;
+    seam.push([x, rip + (rnd() - 0.5) * 0.7]);
+  }
+  seam.push([100, rip]);
+  // Each half is 60 % of the window; the seam lies 10 % from its inner edge, and the lower half goes on under the upper one.
+  const half = (side: 'top' | 'bottom') => {
+    const y = (v: number) => (side === 'top' ? 83.4 + v : 14 + v);
+    const line = seam.map(([x, v]) => `${x.toFixed(1)}% ${y(v).toFixed(2)}%`);
+    const body = h('div', { class: 'cloth-body', style: { clipPath: `polygon(${side === 'top' ? `0 0, 100% 0, ${[...line].reverse().join(', ')}, 0 83.4%` : `${line.join(', ')}, 100% 14%, 100% 100%, 0 100%`})` } });
+    const fringe = svg('cloth-fringe', '0 0 100 100', true);
+    const strands = ['', '', ''];
+    for (const [x, v] of seam) for (let i = 0; i < 2; i++) {
+      const at = x + rnd() * 0.7, len = (0.5 + rnd() ** 3 * 9) * (side === 'top' ? 1 : -1), sway = (rnd() - 0.5) * 1.2, k = Math.abs(len) > 5 ? 2 : i;
+      strands[k] += `M${at.toFixed(2)} ${(y(v) - Math.sign(len)).toFixed(2)}C${at.toFixed(2)} ${(y(v) + len * 0.4).toFixed(2)} ${(at + sway * 0.4).toFixed(2)} ${(y(v) + len * 0.7).toFixed(2)} ${(at + sway).toFixed(2)} ${(y(v) + len).toFixed(2)}`;
+    }
+    fringe.append(strand(strands[0]), strand(strands[1], 'mid'), strand(strands[2], 'pale'));
+    return h('div', { class: `cloth fold fold-${side}` }, body, fringe);
+  };
+  return [half('bottom'), half('top')];
 }
 
 /** One menu item's stretch of the hanging cord. It hangs straight, and focus pulls it aside to the item (CSS transform). */
