@@ -37,6 +37,7 @@ import { COURT_WORDS, VOICE_TIME, type BossMoment } from '../data/voices';
 import { bossGreeting, bossLine } from '../narrative/voices';
 import type { Profile } from '../save/save';
 import { VoiceLine } from './voice';
+import { Captions } from './captions';
 import type { Action } from '../input/input';
 import { reactionRecipe } from './loom';
 import { shopCard } from './offers';
@@ -193,6 +194,8 @@ export class Hud {
   private slipLeft = 0;
   /** What the boss says, under the hints: a hint that has to show covers it. */
   private readonly voice = new VoiceLine();
+  /** Sounds written down (accessibility): fed by the sound itself, in app/main.ts. */
+  readonly captions = new Captions();
   private speaker: string | null = null;
   /** The profile the bosses know the player by; without it they are silent. */
   knows: (() => Profile) | null = null;
@@ -232,7 +235,7 @@ export class Hud {
       this.top,
       this.prompt, this.offer, this.lesson, this.slip, this.voice.root,
       h('div', { class: 'hud-bottom' }, this.loomBar),
-      this.hints,
+      this.hints, this.captions.root,
     );
     this.refreshHints();
   }
@@ -254,6 +257,7 @@ export class Hud {
     this.world = world;
     // The Weavers' Hearth: no fight, no build, one room. CSS (#hud.hub) hides health, mana, gold, the minimap, the
     // relics, the Loom bar and the map hint; the prompts, toasts and the hints for the arsenal and the pause stay.
+    this.captions.clear();
     this.root.classList.toggle('hub', world.hub);
     this.refreshHints();
     // The HUD is built before the saved language is applied, so its fixed words are written here.
@@ -636,14 +640,15 @@ export class Hud {
   /** The hint on screen (app/coach.ts), rebuilt when it or the device in hand changes. */
   showLesson(def: LessonDef | null, reaction: ReactionId | null): void {
     const pad = this.input.lastDevice === 'gamepad';
-    const key = def ? `${def.id}/${pad}/${def.id === 'reaction' ? reaction : def.keys.map((k) => this.lessonKeys(k).join()).join()}` : '';
+    const tap = def?.id === 'cast' && !!this.knows?.().settings.castToggle;
+    const key = def ? `${def.id}/${pad}/${tap}/${def.id === 'reaction' ? reaction : def.keys.map((k) => this.lessonKeys(k).join()).join()}` : '';
     if (key === this.lessonKey) return;
     this.lessonKey = key;
     this.lesson.classList.toggle('visible', !!def);
     if (!def) return; // the words stay for the fade
     clear(this.lesson);
     const r = def.id === 'reaction' ? REACTIONS.find((x) => x.id === reaction) : undefined;
-    const text = t(`lesson.${def.id}${pad && def.pad ? '.pad' : ''}` as StringKey, r ? { name: contentName(`react.${r.id}`, r.name), recipe: reactionRecipe(r) } : {});
+    const text = t(`lesson.${def.id}${tap ? '.tap' : ''}${pad && def.pad ? '.pad' : ''}` as StringKey, r ? { name: contentName(`react.${r.id}`, r.name), recipe: reactionRecipe(r) } : {});
     // `{0}` in the sentence is where its key goes.
     const [before, after = ''] = text.split('{0}');
     this.lesson.append(before, ...(def.keys.length ? this.lessonKeys(def.keys[0]).map(kbd) : []), after);
@@ -884,7 +889,16 @@ export class Hud {
     this.minimap.update(dt, world, cam, this.time);
     if (this.slipLeft > 0 && (this.slipLeft -= dt) <= 0) this.endSlip();
     this.voice.update(dt);
+    this.captions.update(dt);
   }
+
+  /** Casting is on by a tap: no finger on the button says so, the Loom does. */
+  showCasting(on: boolean): void {
+    if (on === this.castingShown) return;
+    this.castingShown = on;
+    this.loomBar.classList.toggle('casting', on);
+  }
+  private castingShown = false;
 
   /** Toast lifetimes: they run on every screen, with or without a world. */
   updateToasts(dt: number): void {

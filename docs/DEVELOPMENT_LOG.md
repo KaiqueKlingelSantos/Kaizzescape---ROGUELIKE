@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2027-01-01 — Accessibility options, shorter pauses, the polish list (UX-8, CMB-3, AUD-5, ENG-2)
+
+- **Settings → Accessibility** gains text size, high contrast, casting with a tap, and sounds written down with their side (`docs/specs/ACCESSIBILITY_OPTIONS.md`). Every control there is announced with its row's name. Older profiles load with all of it off.
+- **Pauses of impact** last what they say. Counted to zero, 0.035 s held the picture for 0.050. In 72 robot expeditions they fell from 3.15 to 2.10 % of the fight; a test fails above 3 %. Ilunë alone is still above (3.5–4.5 %).
+- **A boss's warning** pushes the music 3 dB back. Nobody has listened yet.
+- The "Wear it" button stays in view under a long comparison. Thirteen leftovers nobody called are gone.
+- Verified by: `tests/accessibility.test.ts`, `tests/game-details.test.ts`, `tests/audio.test.ts`; `e2e/access.mjs` 13/13 with real keys; `e2e/uimatrix.mjs` on 24 screens with text at 130 % and at interface 150 %, in Portuguese at 1280×800.
+
 ## 2027-01-01 — Less garbage at the start of a fight (PRF-4, KZS-106)
 
 - Cause found: a number born 0 is an integer to V8, and its first fraction throws away the optimized code of everything that reads the object. Each shape (actor, brain, rule state, projectile) now declares its fractions at load; a test plays every enemy and names a field that is missing from the list.

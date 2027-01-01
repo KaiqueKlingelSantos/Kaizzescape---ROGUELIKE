@@ -49,7 +49,18 @@ Um mundo por vez, na ordem das Costuras: encontros (~~ENM-1~~ critério atingido
 > **ENM-1 não espera a Fase 4 inteira.** É o maior ganho isolado de diversão. Recomendo adiantar a tabela de encontros das Catacumbas para o fim da Fase 2 como piloto. Ela muda o balanceamento, por isso depende do seu sim e de medições antes e depois.
 
 ## Fase 5 — Polimento
-CMB-3, CMB-5 (implementado, falta ver em tela rápida), CMB-6, ~~ART-5~~ (feito, aguardando você ver), AUD-5, UX-7, UX-8, UX-9, ~~STB-4~~ (feito), STB-5, PRF-4, PRF-5, ENG-2.
+| Item | Situação em 01/01/2027 |
+|---|---|
+| CMB-6, UX-7, UX-9, STB-4, STB-5, PRF-5 | Feitos, com teste |
+| ART-5, UX-8 | Feitos, aguardando você ver; ACC-06 (dificuldade) é decisão sua |
+| AUD-5 | Implementado, aguardando você ouvir |
+| CMB-5 | Implementado, falta ver em tela rápida |
+| CMB-3 | Pausas em 2,10 % da luta (limite 3 %); falta o teste cego com 5 pessoas |
+| PRF-4 | Parcial: 32 a 35 MB em 30 s, critério 10. Recomendo parar aqui até alguém ver um engasgo |
+| ENG-2 | Parcial: falta a política de segurança da versão web, que depende da hospedagem |
+
+O detalhe e a prova de cada um estão em `FULL_GAME_AUDIT.md`.
+
 **Aprovação:** lista zerada ou recusada por você, item a item.
 
 ## Fase 6 — Playtest

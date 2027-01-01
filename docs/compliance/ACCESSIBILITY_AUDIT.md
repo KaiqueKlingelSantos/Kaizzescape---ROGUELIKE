@@ -1,6 +1,6 @@
 # Auditoria de acessibilidade
 
-Versão 0.1 · 2026-12-24 · Leitura de código e testes automatizados existentes. **Nenhuma pessoa com deficiência testou o jogo, e o jogo não foi executado nesta auditoria.** Base legal: [LEGAL_REQUIREMENTS](LEGAL_REQUIREMENTS.md).
+Versão 0.1 · 2026-12-24 · Leitura de código e testes automatizados existentes. **Nenhuma pessoa com deficiência testou o jogo, e o jogo não foi executado nesta auditoria. As opções feitas depois foram conferidas no navegador (`e2e/access.mjs`).** Base legal: [LEGAL_REQUIREMENTS](LEGAL_REQUIREMENTS.md).
 
 ## 1. O que existe no código
 
@@ -27,12 +27,12 @@ Versão 0.1 · 2026-12-24 · Leitura de código e testes automatizados existente
 | ID | Prioridade | Falta | Ação |
 |---|---|---|---|
 | ACC-01 | Alta | Aviso de fotossensibilidade antes de jogar. **Feito em 25/12/2026**; texto sem revisão profissional e combate sem análise de vídeo | REC-07 |
-| ACC-02 | Alta | "Reduzir clarões" seguir a preferência do sistema na primeira vez | REC-08 |
-| ACC-03 | Alta | Alternar em vez de segurar o botão de lançar | REC-09 |
-| ACC-04 | Média | Aviso visual opcional para sons importantes; áudio mono | REC-09 |
-| ACC-05 | Média | Texto maior separado e modo de alto contraste | REC-09 |
+| ACC-02 | Alta | "Reduzir clarões" seguir a preferência do sistema na primeira vez. **Feito**, em perfil novo | REC-08 |
+| ACC-03 | Alta | Alternar em vez de segurar o botão de lançar. **Feito em 01/01/2027** ("Lançar com um toque"). Os golpes fortes das armas continuam pedindo segurar | REC-09 |
+| ACC-04 | Média | Aviso visual opcional para sons importantes; áudio mono. **Feito em 01/01/2027** ("Escrever sons importantes", 15 sons, com o lado) | REC-09 |
+| ACC-05 | Média | Texto maior separado e modo de alto contraste. **Feito em 01/01/2027**; vale para a interface, não para a cena 3D | REC-09 |
 | ACC-06 | Média | Opções de dificuldade ou assistência (dano recebido, velocidade) | Decisão de design do proprietário |
-| ACC-07 | Baixa | Rótulos das configurações não ligados aos controles | REC-10 |
+| ACC-07 | Baixa | Rótulos das configurações não ligados aos controles. **Feito em 01/01/2027**; sem teste com leitor de tela | REC-10 |
 | ACC-08 | Baixa | Reatribuir a navegação dos menus | Avaliar |
 
 O jogo depende de visão e reflexo em tempo real. Isso deve ser dito com honestidade na página, junto com as opções reais.

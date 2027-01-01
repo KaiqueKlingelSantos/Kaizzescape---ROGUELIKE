@@ -328,11 +328,3 @@ export function getSigil(id: string): SigilDef {
   if (!s) throw new Error(`Unknown sigil id: ${id}`);
   return s;
 }
-
-export const RARITY_COLOR: Record<Rarity, string> = {
-  common: '#b8c2cc',
-  uncommon: '#5fd38d',
-  rare: '#4fa8ff',
-  epic: '#c27dff',
-  legendary: '#ffb547',
-};

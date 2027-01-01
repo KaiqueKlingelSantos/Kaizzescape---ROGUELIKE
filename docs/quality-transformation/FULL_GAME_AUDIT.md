@@ -181,6 +181,7 @@ O que preservar: navegação completa por teclado e controle, remapeamento total
 - **Impacto no jogador:** Não dá para ler as relíquias nem os controles, ou sair do jogo no computador.
 - **Solução recomendada:** Relíquias com efeitos, resumo de controles, sair.
 - **Critério de aceitação:** Da pausa, qualquer efeito e qualquer tecla em até dois passos.
+- **Situação:** feito. A pausa mostra relíquias com efeitos, controles, configurações, salvar e sair.
 
 ### UX-8 · MÉDIO · Acessibilidade em aberto
 
@@ -190,6 +191,7 @@ O que preservar: navegação completa por teclado e controle, remapeamento total
 - **Impacto no jogador:** Parte das pessoas não consegue jogar com conforto.
 - **Solução recomendada:** ACC-02 e ACC-03 primeiro. ACC-06 (dificuldade) é decisão sua.
 - **Critério de aceitação:** ACC-02 a ACC-05 fechados com testes.
+- **Situação:** ACC-02 a ACC-05 e ACC-07 feitos, com testes (`docs/specs/ACCESSIBILITY_OPTIONS.md`, `tests/accessibility.test.ts`, `e2e/access.mjs`). ACC-06 é decisão sua; ACC-08 não foi feito. Nenhuma pessoa com deficiência testou.
 
 ### UX-9 · BAIXO · Palavras de desenvolvimento e termos misturados
 
@@ -199,6 +201,7 @@ O que preservar: navegação completa por teclado e controle, remapeamento total
 - **Impacto no jogador:** "Só um avanço atravessa o abismo" não leva ninguém à tecla chamada "Esquiva".
 - **Solução recomendada:** Um glossário, uma palavra por regra, e um teste que proíbe as aposentadas.
 - **Critério de aceitação:** Um nome só para cada regra e lugar.
+- **Situação:** feito. Glossário em `docs/quality-audit/GLOSSARIO.md` e `tests/wording.test.ts`.
 
 ### UX-10 · MÉDIO · Telas do Lar parecem um formulário
 
@@ -239,6 +242,7 @@ O que preservar: velocidade plena em 0,07 s; lançar nunca trava o movimento; im
 - **Impacto no jogador:** O botão de golpe pode parecer sem força.
 - **Solução recomendada:** Testar 0,02–0,03 s em golpe que acerta e em morte, dentro do limite atual.
 - **Critério de aceitação:** Teste cego com 5 pessoas prefere a versão nova; pausas < 3 % da luta.
+- **Situação:** parcial. Morte comum tem micropausa de 0,02 s; golpe comum continua sem, de propósito. Medido em 01/01/2027, 72 expedições do robô: as pausas somavam 3,15 % da luta. Uma pausa de 0,035 s durava 0,050 por arredondamento; corrigido, são **2,10 %**, e um teste falha acima de 3 %. Ilunë passa do limite sozinha (3,5 a 4,5 %), porque acerta muitos críticos. Falta o teste cego com 5 pessoas.
 
 ### CMB-4 · MÉDIO · Toque rápido de lançar se perde
 
@@ -268,6 +272,7 @@ O que preservar: velocidade plena em 0,07 s; lançar nunca trava o movimento; im
 - **Impacto no jogador:** Pequenas perdas de clareza.
 - **Solução recomendada:** Guardar o comando durante o avanço; som e brilho próprios; decidir a regra das reações; limites de cerca de 40 e 16.
 - **Critério de aceitação:** Um teste por regra.
+- **Situação:** feito. Uma regra, um teste: `tests/game-details.test.ts` (comando durante a esquiva, vapor que não atordoa o herói, 40 áreas, 16 armadilhas) e som e brilho do cambaleio.
 
 ## 8. Inimigos
 
@@ -618,6 +623,7 @@ O que preservar: efeitos variados por elemento e material, limite de vozes por s
 - **Impacto no jogador:** Ameaça fora da tela não diz de que lado vem.
 - **Solução recomendada:** Direção leve, um eco curto, música que cede aos avisos, limitador, e opção mono.
 - **Critério de aceitação:** Picos ≤ −1 dBFS na cena de estresse.
+- **Situação:** implementado, aguardando ouvido humano. Direção, limitador, mono e a música que recua 3 dB quando um chefe avisa o golpe; teto abaixo de −1 dBFS com teste (`tests/audio.test.ts`). O eco de espaço não foi feito: só vale decidir ouvindo.
 
 ## 16. Desempenho
 
@@ -658,7 +664,7 @@ O que preservar: simulação muito abaixo do limite (p99 0,51 ms com 60 inimigos
 - **Impacto no jogador:** Possíveis engasgos em máquinas fracas.
 - **Solução recomendada:** Reaproveitar listas nesses pontos.
 - **Critério de aceitação:** < 10 MB em 30 s.
-- **Situação:** parcial. 32 MB em 30 s na cena de estresse com 60 inimigos ou mais, cerca de 1 MB por segundo; o critério não foi atingido. O resto são dezenas de pontos pequenos, e recomendo não persegui-los sem um engasgo visto em máquina real. `npm run bench` falha acima de 40 MB (`docs/quality-audit/TECNICA.md`).
+- **Situação:** parcial. 32 a 35 MB em 30 s na cena de estresse com 60 inimigos ou mais, cerca de 1 MB por segundo; o critério não foi atingido. O resto são dezenas de pontos pequenos, e recomendo não persegui-los sem um engasgo visto em máquina real. `npm run bench` falha acima de 40 MB (`docs/quality-audit/TECNICA.md`).
 
 ### PRF-5 · MÉDIO · Celular abre, mas não joga
 
@@ -668,6 +674,7 @@ O que preservar: simulação muito abaixo do limite (p99 0,51 ms com 60 inimigos
 - **Impacto no jogador:** Visitante no celular vê um jogo quebrado.
 - **Solução recomendada:** Aviso claro já; toque só se você decidir incluir celular.
 - **Critério de aceitação:** Celular recebe aviso ou controles que funcionam.
+- **Situação:** feito. O celular recebe um aviso claro (`e2e/notices.mjs --only touch`). Controle por toque só se você decidir.
 
 ## 17. Estabilidade e engenharia
 
@@ -727,6 +734,7 @@ O que preservar: simulação separada da apresentação, tipos estritos, 1.421 t
 - **Impacto no jogador:** Parece que o botão não funciona.
 - **Solução recomendada:** Buscar o herói com o menu já aberto; mostrar progresso.
 - **Critério de aceitação:** Resposta visível em 200 ms a 5 Mbit/s.
+- **Situação:** feito. O herói é buscado com o menu aberto e, se ainda faltar, a espera é dita em até 200 ms (`e2e/first-minute.mjs`, linha lenta).
 
 ### ENG-2 · BAIXO · Sobras e documentos velhos
 
@@ -736,6 +744,7 @@ O que preservar: simulação separada da apresentação, tipos estritos, 1.421 t
 - **Impacto no jogador:** Nenhum direto.
 - **Solução recomendada:** Limpar quando o arquivo for tocado.
 - **Critério de aceitação:** Nenhum código inalcançável; todo número com comando e data.
+- **Situação:** parcial. Nenhum código sem uso: o compilador acusa zero variáveis soltas e 13 sobras que ninguém chamava saíram em 01/01/2027. Os números velhos do tamanho do jogo foram corrigidos. Falta a política de segurança da versão web, que depende de onde ela for hospedada.
 
 ## Falhas já conhecidas e registradas antes
 

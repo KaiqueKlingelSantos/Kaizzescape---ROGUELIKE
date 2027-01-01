@@ -56,5 +56,3 @@ export function pathDiagram(id: string): SVGSVGElement {
   add('circle', 'weaver', { cx: d.center ? 60 : 14, cy: 40, r: 5 });
   return el;
 }
-
-export const hasDiagram = (id: string): boolean => id in DIAGRAMS;

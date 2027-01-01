@@ -82,6 +82,25 @@
 }
 
 * { box-sizing: border-box; }
+/* High contrast (docs/specs/ACCESSIBILITY_OPTIONS.md): solid panels, brighter words and lines, a plate under what is written over the scene. */
+:root.high-contrast {
+  --bg: #000000;
+  --ink: #000000;
+  --cloth: #050508;
+  --cloth-2: #0e0d15;
+  --cloth-3: #1f1d2a;
+  --surface: #07070c;
+  --surface-2: #101018;
+  --surface-3: #18203f;
+  --bone: #fff6e0;
+  --bone-dim: #ddd4bf;
+  --metal: #d5deec;
+  --line: rgba(255, 246, 224, 0.5);
+  --line-strong: rgba(255, 246, 224, 0.85);
+  --text: #ffffff;
+  --muted: #d3daec;
+  --faint: #b5bdd4;
+}
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--body); overflow: hidden; user-select: none; -webkit-user-select: none; }
 body { -webkit-font-smoothing: antialiased; }
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; cursor: crosshair; }
@@ -105,7 +124,7 @@ p { margin: 0; }
 .screen.covered.under-full { visibility: hidden; }
 .dim { background: rgba(7, 8, 15, 0.78); }
 /* A paused screen is not read through the HUD: its widgets step back (toasts stay). */
-#ui:has(> .dim.shown) #hud > :is(.hud-tl, .hud-tr, .hud-bottom, .hints, .prompt, .offer, .lesson, .slip, .voice),
+#ui:has(> .dim.shown) #hud > :is(.hud-tl, .hud-tr, .hud-bottom, .hints, .prompt, .offer, .lesson, .slip, .voice, .captions),
 #ui:has(> .dim.shown) #hud > .hud-top > :not(.toasts) { opacity: 0; }
 
 /* ---------- panels: cloth stretched on a thread. The gap between cloth and thread is open, the lacing holds both. ---------- */
@@ -661,7 +680,7 @@ p { margin: 0; }
 .settings-panel { width: min(60rem, 94vw); height: min(46rem, 92vh); display: flex; flex-direction: column; }
 .settings-body { flex: 1; overflow: auto; padding-right: var(--sp-2); }
 .setting { display: grid; grid-template-columns: 1fr 18rem; align-items: center; gap: var(--sp-4); padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); }
-.setting label { color: var(--text); }
+.setting-name { color: var(--text); }
 .stepper { display: flex; align-items: center; gap: var(--sp-2); justify-content: flex-end; }
 .stepper .btn { min-height: 2rem; min-width: 2.2rem; padding: 0 var(--sp-2); font-family: var(--body); }
 .stepper .value { min-width: 7rem; text-align: center; font-variant-numeric: tabular-nums; }
@@ -1066,7 +1085,8 @@ button.gear-chip { cursor: pointer; }
 .gear-deltas { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 var(--sp-3); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
 .gear-deltas .was { color: var(--muted); text-align: right; }
 .gear-deltas b { text-align: right; }
-.gear-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-top: auto; }
+/* A long comparison scrolls behind what the player came to press. */
+.gear-acts { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-top: auto; padding: var(--sp-2) 0; background: var(--cloth); }
 .gear-acts .btn { padding: var(--sp-1) var(--sp-4); }
 .gear-sheet { grid-column: 1 / -1; padding-top: var(--sp-3); border-top: 1px solid var(--line-strong); }
 .gear-sheet .pouch-head { margin-bottom: var(--sp-1); }
@@ -1109,3 +1129,11 @@ button.gear-chip { cursor: pointer; }
 @media (max-width: 60rem) { .wardrobe, .gear-card { grid-template-columns: minmax(0, 1fr); } }
 @media (max-height: 820px) { .figure { height: 27rem; } .gear-card { min-height: 12rem; } }
 @media (prefers-reduced-motion: reduce) { .gear-find-card { animation: none; } }
+
+/* ---- Accessibility options: sounds written down, casting kept on by a tap, plates of the high contrast. */
+.captions { position: absolute; right: 1.2rem; bottom: 1.2rem; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); }
+.caption { padding: var(--sp-1) var(--sp-3); background: rgba(7, 8, 15, 0.82); font-size: var(--fs-body); color: var(--text); }
+.loom-bar.casting::before { height: 4px; filter: brightness(1.7); }
+.high-contrast .dim { background: rgba(0, 0, 0, 0.94); }
+.high-contrast :is(.hints, .voice, .caption) { background: #000; }
+.high-contrast .hints { padding: var(--sp-1) var(--sp-3); }

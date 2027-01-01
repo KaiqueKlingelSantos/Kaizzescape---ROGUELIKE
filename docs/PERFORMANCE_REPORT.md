@@ -71,6 +71,8 @@ Fixes applied, each verified by the profiler:
 
 ## 6. Bundle
 
+**2027-01-01** (`npx vite build`, then `du -sm dist/*`): 53 MB in all. Models 25 MB (each hero's file is fetched when that hero is needed), chapter pictures 19 MB (fetched as the book opens), code and styles 6 MB with fonts (the main chunk is 3,076 kB, 982 kB gzip), icons, portraits and the rest 3 MB. The lines below are the history.
+
 `vite build` (Phase 8): JS 1,195 kB (330 kB gzip), CSS 44 kB, plus fonts (woff/woff2 subsets); total `dist/` about 2.1 MB. No external model, texture or audio files. (At the first milestone build: JS 857 kB, 235 kB gzip, `dist/` 1.7 MB; the growth is the content expansion C1–C8.)
 
 Character step K5 (authored Kaizz): the main chunk is 1,275.72 kB (357.91 kB gzip). The glTF parser is a separate lazy chunk, `heroAssetParse`, 45.32 kB (13.28 kB gzip), fetched only when a hero file is first parsed; before that split the main chunk measured 1,317.95 kB. The model file `models/heroes/kaizz.glb` (1,205,696 bytes) and the portrait `portraits/kaizz.png` (157,061 bytes) are the first model and image files in `dist/`, now about 3.5 MB in total.

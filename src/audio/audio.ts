@@ -35,6 +35,8 @@ import type { AttackKind } from '../data/enemies';
 const SIDES = 2, SIDE_REACH = 0.62;
 /** What happens is heard over the music that plays under it. */
 const SFX_OVER = 1.5;
+/** What is left of the music under a boss's warning (−3 dB). */
+const DUCK = 0.71;
 /** The mix comes out this much louder (9.5 dB), below a ceiling of −2 dBFS (what is left is for the peaks between samples) that a sound approaches and never crosses. */
 const MAKE_UP = 3, TOP = 0.8, KNEE = 0.45;
 const CEILING = Float32Array.from({ length: 4097 }, (_, i) => {
@@ -91,6 +93,8 @@ export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private musicBus!: GainNode;
+  /** After the music's volume: how far it gives way to a warning (`duck`). */
+  private musicDip!: GainNode;
   /** The world's sounds, from left to right: a sound goes to the one nearest to where it happens. */
   private readonly sides: GainNode[] = [];
   private side = 0;
@@ -134,7 +138,8 @@ export class AudioEngine {
       this.output = this.ctx.createGain();
       this.uiBus = this.ctx.createGain();
       this.ambienceBus = this.ctx.createGain();
-      this.musicBus.connect(this.master);
+      this.musicDip = this.ctx.createGain();
+      this.musicBus.connect(this.musicDip).connect(this.master);
       for (let i = -SIDES; i <= SIDES; i++) {
         const g = this.ctx.createGain(), pan = this.ctx.createStereoPanner();
         pan.pan.value = (i / SIDES) * SIDE_REACH;
@@ -244,6 +249,14 @@ export class AudioEngine {
     g.cancelScheduledValues(t);
     g.setTargetAtTime(full * 0.06, t, 0.22);
     g.setTargetAtTime(full, t + seconds, 0.12);
+  }
+
+  /** The music stands 3 dB back for `seconds`: a boss says what comes next. */
+  private duck(seconds: number): void {
+    const g = this.musicDip.gain, t = this.ctx!.currentTime;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(DUCK, t, 0.04);
+    g.setTargetAtTime(1, t + seconds, 0.3);
   }
 
   setMusic(cue: MusicCue): void {
@@ -451,7 +464,7 @@ export class AudioEngine {
   /** A boss gathers itself for `seconds` before a blow: its own voice, over the danger beep every enemy shares. */
   bossWarns(id: string, kind: AttackKind, seconds: number): void {
     const warn = BOSS_VOICES[id]?.warn[kind];
-    if (warn && this.allow(`bossvoice:${kind}`, 2, 0.2, seconds)) warn(this.voicesOfSpells, seconds);
+    if (warn && this.allow(`bossvoice:${kind}`, 2, 0.2, seconds)) { warn(this.voicesOfSpells, seconds); this.duck(seconds); }
   }
 
   /** A common enemy draws back: who it is, over the danger beep. */

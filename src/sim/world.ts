@@ -517,7 +517,8 @@ export class World {
   update(dt: number, input: SimInput): void {
     if (this.hub) input = this.calm(input);
     if (this.hitStopCooldown > 0) this.hitStopCooldown -= dt;
-    if (this.hitStop > 0) {
+    // To the nearest step: counted to zero, a pause of two steps and a crumb held the picture for three.
+    if (this.hitStop > dt / 2) {
       this.hitStop -= dt;
       // The caller has already consumed these presses: hold them, so a hit stop never eats input.
       this.latchPresses(input);

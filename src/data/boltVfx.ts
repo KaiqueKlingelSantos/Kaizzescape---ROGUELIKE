@@ -1,6 +1,6 @@
 import type { ElementId } from './elements';
 import { PALETTE as P } from './harmony';
-import { BLAST_VFX, type BlastWeave, type Debris } from './blastVfx';
+import type { Debris } from './blastVfx';
 
 /**
  * The player's shots and areas (docs/combat-overhaul/COMBAT_ART_DIRECTION.md, "O tiro do herói tem corpo, a área tem chão").
@@ -71,8 +71,6 @@ export const MOTES: Readonly<Record<ElementId | 'raw', Mote>> = {
   blood: mote('shard', P.blood.main, 0.45, 2, 0.5, 0.08, 0.8, 9, 1),
   nature: mote('shard', P.nature.main, 0.4, 0.9, 1.3, 0.12, 0.8, -0.1, 1),
 };
-
-export const weaveOf = (e: ElementId | null | undefined): BlastWeave => BLAST_VFX[e ?? 'raw'].weave;
 
 /** The piece that flies off each matter: in the trail, when it is cast and where it hits. */
 export const SPLINTER: Readonly<Record<ElementId | 'raw', Debris['shape']>> = {

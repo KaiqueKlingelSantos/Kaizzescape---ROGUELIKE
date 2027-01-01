@@ -46,6 +46,13 @@ export interface Settings {
   uiScale: number;
   reduceFlashing: boolean;
   colorblind: boolean;
+  /** One press starts casting, the next stops it. */
+  castToggle: boolean;
+  /** Sounds that tell something are written too. */
+  soundCaptions: boolean;
+  /** Size of what is read, over the interface scale (1–1.3). */
+  textScale: number;
+  highContrast: boolean;
   quality: QualityPreset;
   /** `pending`: the game picks `quality` at the next menu (app/autoQuality.ts). `done`: it did. `off`: the player did. */
   autoQuality: AutoQualityState;
@@ -139,7 +146,7 @@ export interface ChroniclesSave {
 export function defaultSettings(language: Language = 'en'): Settings {
   return {
     master: 0.8, music: 0.6, sfx: 0.8, ui: 0.7, ambience: 0.7, mono: false, shake: 1, hitStop: true, damageNumbers: true, uiScale: 1,
-    reduceFlashing: false, colorblind: false, quality: 'medium', autoQuality: 'pending', resolutionScale: 1, cameraDistance: 'normal', bloom: true, aimAssist: 0.5,
+    reduceFlashing: false, colorblind: false, castToggle: false, soundCaptions: false, textScale: 1, highContrast: false, quality: 'medium', autoQuality: 'pending', resolutionScale: 1, cameraDistance: 'normal', bloom: true, aimAssist: 0.5,
     language, bindings: cloneBindings(DEFAULT_BINDINGS),
   };
 }
@@ -416,6 +423,7 @@ function sanitize(d: Record<string, unknown>): Profile {
       uiScale: range(s.uiScale, ds.uiScale, 0.8, 1.5),
       reduceFlashing: typeof s.reduceFlashing === 'boolean' ? s.reduceFlashing : ds.reduceFlashing,
       colorblind: typeof s.colorblind === 'boolean' ? s.colorblind : ds.colorblind,
+      castToggle: s.castToggle === true, soundCaptions: s.soundCaptions === true, textScale: range(s.textScale, ds.textScale, 1, 1.3), highContrast: s.highContrast === true,
       quality: QUALITY_PRESETS.includes(s.quality as QualityPreset) ? (s.quality as QualityPreset) : ds.quality,
       // A profile from before the automatic choice keeps the quality it was played with.
       autoQuality: AUTO_QUALITY_STATES.includes(s.autoQuality as AutoQualityState) ? (s.autoQuality as AutoQualityState) : 'off',

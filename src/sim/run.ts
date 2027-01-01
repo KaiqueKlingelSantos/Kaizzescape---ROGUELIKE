@@ -440,10 +440,6 @@ export class RunState {
     return this.stats.revives - this.revivesUsed;
   }
 
-  isUnlocked(id: string): boolean {
-    return this.unlocked.has(id);
-  }
-
   private rollRarity(depth: number, minRarity: Rarity = 'common'): Rarity {
     const weights = ECONOMY.rarityWeightsByDepth(depth + this.difficultyIndex * FLOORS.lootDepthPerFloor);
     const min = RARITIES.indexOf(minRarity);

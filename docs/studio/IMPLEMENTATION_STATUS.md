@@ -44,7 +44,7 @@ As of 2026-12-31. Status words are defined in `QUALITY_GATES.md` §1.
 | 8 | Legal and store compliance: audit | PARCIAL | `docs/compliance/`; no professional review |
 | 3 | Biome exploration: Forest forks, root gates, events | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/biome-exploration/VERTICAL_SLICE_PLAN.md` §7; off by default, waits for the owner to play it |
 | 3 | Biome exploration: special rooms, secret, map signs, other biomes | NÃO INICIADA | The same plan, steps 7 to 17 |
-| 5 | Onboarding, accessibility gaps | NÃO INICIADA | |
+| 5 | Onboarding, accessibility gaps | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `e2e/lessons.mjs`; `docs/specs/ACCESSIBILITY_OPTIONS.md`, `tests/accessibility.test.ts`, `e2e/access.mjs`; no person with a disability has tried it; difficulty options are the owner's decision |
 | 6 | Measurements on a real GPU and a Steam Deck | BLOQUEADA | Needs the hardware |
 | 7 | CI, error handling, final QA | NÃO INICIADA | |
 | 8 | Commercial preparation | NÃO INICIADA | `RELEASE_READINESS.md` |
@@ -75,3 +75,5 @@ As of 2026-12-31. Status words are defined in `QUALITY_GATES.md` §1.
 | E4 | Permanent purchases that are felt (PRG-4) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `docs/specs/HUB_AND_PROGRESSION.md` §4.2; `tests/hearth.test.ts`, `tests/run-setup.test.ts`, `tests/meta.test.ts` (save v7), `e2e/purchases.mjs`; needs players |
 | E4 | The next spell gathers in the hand (CA-3) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `src/render/gathering.ts`, `tests/gathering.test.ts`, `docs/combat-overhaul/COMBAT_ART_DIRECTION.md`; stills of the 10 elements seen, nobody played it |
 | E4 | Finishing list (ART-5) | IMPLEMENTADA, AGUARDANDO VALIDAÇÃO | `src/ui/damageNumbers.ts`, `tests/damage-numbers.test.ts`, `docs/quality-transformation/img/art5-antes-depois.jpg`; the owner has not seen it |
+| E4 | Less garbage at the start of a fight (PRF-4) | PARCIAL | `tests/fractions.test.ts`, `npm run bench` (limit 40 MB); 32 MB in 30 s, goal 10 |
+| E4 | Polish list closed item by item (CMB-3, CMB-6, AUD-5, UX-7, UX-8, UX-9, STB-5, PRF-5, ENG-2) | PARCIAL | the situation of each in `docs/quality-transformation/FULL_GAME_AUDIT.md`; left: a blind test, human ears, the web version's security policy |

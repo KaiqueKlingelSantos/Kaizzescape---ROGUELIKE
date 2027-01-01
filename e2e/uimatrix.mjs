@@ -46,6 +46,7 @@ const CONFIGS = [
   { id: '1920x1080-ui150', w: 1920, h: 1080, scale: 1.5, locale: 'en-US' },
   { id: '1920x1080-ptbr', w: 1920, h: 1080, scale: 1, locale: 'pt-BR' },
   { id: '1280x800-ptbr-ui150', w: 1280, h: 800, scale: 1.5, locale: 'pt-BR' },
+  { id: '1280x800-ptbr-text130', w: 1280, h: 800, scale: 1, locale: 'pt-BR', settings: { textScale: 1.3, highContrast: true } },
   { id: '1280x800-ui80', w: 1280, h: 800, scale: 0.8, locale: 'en-US' },
 ].filter((c) => !ONLY || ONLY.has(c.id));
 
@@ -236,6 +237,7 @@ async function runConfig(browser, cfg) {
   // The UI is DOM: the 3D backdrop stays on the cheapest preset so 4K frames stay fast under SwiftShader.
   await stage(page, 'quality', 'low');
   await stage(page, 'uiScale', cfg.scale);
+  if (cfg.settings) await stage(page, 'settings', cfg.settings);
   // A portal whose chronicle was never read opens the codex in place of its panel (CHRONICLES_SPEC R3): this script checks the panel.
   await page.evaluate(() => { const c = window.__kzs.profile().chronicles; window.__kzs.patchProfile({ chronicles: { ...c, read: ['biome.forgotten_forest'] } }); });
   await page.waitForTimeout(1500);

@@ -1,4 +1,3 @@
-import type { ElementId } from '../data/elements';
 import { getSigil, type SigilDef } from '../data/sigils';
 
 /**
@@ -164,10 +163,6 @@ export function icon(key: string, cls = 'icon'): SVGSVGElement {
 
 export function sigilIcon(id: string, cls = 'icon'): SVGSVGElement {
   return icon(iconKeyForSigil(getSigil(id)), cls);
-}
-
-export function elementIcon(e: ElementId, cls = 'icon'): SVGSVGElement {
-  return icon(e, cls);
 }
 
 /**

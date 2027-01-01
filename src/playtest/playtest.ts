@@ -216,11 +216,6 @@ export class Playtest {
     });
   }
 
-  /** The session turned out to be driven by a tool (capture stage, autopilot). */
-  markAutomated(): void {
-    this.recorder?.automated();
-  }
-
   /** The page goes away. A run in progress must be ended first (`runEnd(..., 'closed')`). */
   close(): void {
     this.stop('closed');

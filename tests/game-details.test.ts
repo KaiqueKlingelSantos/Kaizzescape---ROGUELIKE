@@ -12,7 +12,9 @@ import { spawnArea, spawnTrap } from '../src/sim/deliveries';
 import { RunState } from '../src/sim/run';
 import { DMG_NO_CRIT, TEAM_ENEMY, TEAM_PLAYER } from '../src/sim/types';
 import type { World } from '../src/sim/world';
-import { makeWorld, readyEnemy, step } from './helpers';
+import { Autopilot } from '../src/dev/autopilot';
+import { worldForRun } from '../src/sim/floorFlow';
+import { DT, makeWorld, readyEnemy, step } from './helpers';
 
 /** Small rules of a fight and the achievements that were missing (docs/quality-audit/AUDITORIA.md: CMB-3, CMB-6, PRG-3). */
 
@@ -98,6 +100,30 @@ describe('What the hero leaves on the floor', () => {
     expect(w.traps).toHaveLength(COMBAT.trapCap);
     expect(w.traps.some((t) => t.id === first)).toBe(false);
     expect(bursts).toBe(1);
+  });
+});
+
+describe('The pauses of impact', () => {
+  it.each([FEEL.hitStopKill, FEEL.hitStopCrit, FEEL.hitStopReaction, FEEL.hitStopKillElite, FEEL.hitStopBossKill])('one of %s s lasts that long, to the nearest step', (asked) => {
+    const w = makeWorld(5);
+    w.requestHitStop(asked);
+    let still = 0;
+    for (let i = 0; i < 30; i++) { const before = w.time; step(w, 1); if (w.time === before) still++; }
+    expect(still).toBe(Math.round(asked * 60));
+  });
+
+  it('a fight stands still for less than 3% of its time (CMB-3)', () => {
+    let fight = 0, still = 0;
+    for (const c of CHARACTERS) {
+      const w = worldForRun(makeExpeditionRun(defaultProfile(), c.id, 11, 'biome.forgotten_forest')), bot = new Autopilot(w, { godMode: true });
+      for (let k = 0; k < 400 * 60 && !w.victory; k++) {
+        const room = w.rooms.current, on = room >= 0 && w.rooms.state[room].phase === 'active', before = w.time;
+        w.update(DT, bot.next(DT));
+        if (on) { fight++; if (w.time === before) still++; }
+      }
+    }
+    expect(fight).toBeGreaterThan(300 * 60);
+    expect(still / fight).toBeLessThan(0.03);
   });
 });
 

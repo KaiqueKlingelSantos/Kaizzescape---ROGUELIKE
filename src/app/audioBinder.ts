@@ -2,6 +2,7 @@ import { ELITE_TRAITS } from '../data/eliteTraits';
 import { BIOME_BY_ID } from '../data/biomes';
 import { chestLook } from '../data/chests';
 import type { AudioEngine } from '../audio/audio';
+import type { CaptionId } from '../data/soundCaptions';
 import type { MusicState } from '../audio/soundtrack';
 import type { Unsubscribe } from '../core/events';
 import type { AttackKind } from '../data/enemies';
@@ -46,6 +47,10 @@ export class AudioBinder {
   private readonly secret: ReturnType<typeof secretDoor>;
   private whistleAt = 0;
   private beatAt = 0;
+  /** Where the sound of the event at hand comes from: −1 left, 1 right. */
+  private pan = 0;
+  /** Told of each sound that is also written (sound captions). */
+  told: ((id: CaptionId, pan: number) => void) | null = null;
 
   /** `music: false` leaves the music to someone else (the opening has its own score). */
   constructor(private readonly audio: AudioEngine, private readonly world: World, private readonly withMusic = true) {
@@ -54,7 +59,8 @@ export class AudioBinder {
     // Whatever happens somewhere is heard from there: the pan is set for the length of the handler.
     const ev = { on: <K extends keyof SimEvents>(type: K, handle: (e: SimEvents[K]) => void): Unsubscribe => world.events.on(type, (e) => {
       const at = e as { x?: number; y?: number };
-      a.from(at.x === undefined || at.y === undefined ? 0 : ((at.x - world.player.x) * EAR.x + (at.y - world.player.y) * EAR.y) / EAR.reach);
+      this.pan = at.x === undefined || at.y === undefined ? 0 : ((at.x - world.player.x) * EAR.x + (at.y - world.player.y) * EAR.y) / EAR.reach;
+      a.from(this.pan);
       handle(e);
       a.from(0);
     }) };
@@ -115,7 +121,7 @@ export class AudioBinder {
       ev.on('propHit', (e) => a.prop(world.props[e.index].def.material, 'hit', e.felt)),
       ev.on('groundCalmed', () => { if (ground) a.ground(ground.look, 'calm'); }),
       ev.on('groundWarns', () => { if (ground) a.ground(ground.look, 'warn'); }),
-      ev.on('propFuse', (e) => a.prop(world.props[e.index].def.material, 'fuse')),
+      ev.on('propFuse', (e) => { a.prop(world.props[e.index].def.material, 'fuse'); this.tell('fuse'); }),
       ev.on('propToll', () => a.propToll()),
       ev.on('propBreak', (e) => {
         a.prop(world.props[e.index].def.material, 'break');
@@ -129,19 +135,20 @@ export class AudioBinder {
         // The implode's pull ring (the second of its two telegraphs) starts the inward rush.
         if (e.kind === 'ring' && actor?.ai?.attack?.kind === 'implode') a.voidCue('implode');
       }),
-      ev.on('roomLocked', () => a.doors(true, doorLook(world.biome.id).voice)),
-      ev.on('roomCleared', () => { a.doors(false, doorLook(world.biome.id).voice); a.roomCleared(); }),
+      ev.on('roomLocked', () => { a.doors(true, doorLook(world.biome.id).voice); this.tell('shut'); }),
+      ev.on('roomCleared', () => { a.doors(false, doorLook(world.biome.id).voice); a.roomCleared(); this.tell('open'); }),
       ev.on('bossIntro', () => a.bossIntro()),
       ev.on('bossPhase', (e) => { if (e.phase > 1) a.bossPhase(world.actors.find((x) => x.alive && x.def?.archetype === 'boss')?.def!.id, e.phase); }),
       ev.on('noMana', () => a.noMana()),
       // The Void rift's wall has its own tear; every other one comes apart in its world's voice, then the secret chord.
       ev.on('secretRevealed', () => {
+        this.tell('secret');
         if (world.floor.rift) { a.echoCue('rift'); return; }
         const look = SECRETS[world.biome.id];
         if (look) a.secretWall(look.voice);
         a.secret(SECRET_RULES.chordDelay);
       }),
-      ev.on('secretStruck', () => a.hollow()),
+      ev.on('secretStruck', () => { a.hollow(); this.tell('hollow'); }),
       ev.on('traceFound', (e) => a.trace(getTrace(e.id).kind)),
       ev.on('offering', () => a.offering(shrineLook(world.biome.id).voice)),
       ev.on('mechanism', (e) => { const def = world.rooms.mechanism.state!.def; a.mechanism(def.voice, e.act, e.step, e.part, def.amount); }),
@@ -150,8 +157,8 @@ export class AudioBinder {
       ev.on('interactRefused', () => a.ui('error')),
       ev.on('trait', (e) => a.trait(e.kind, e.value)),
       ev.on('ringWave', (e) => a.bellToll(e.heavy, e.voice)),
-      ev.on('hush', (e) => { if (e.state === 'still') a.hushMusic(e.seconds); }),
-      ev.on('echoStolen', () => a.echoes('stolen')),
+      ev.on('hush', (e) => { if (e.state === 'still') { a.hushMusic(e.seconds); this.tell('hush'); } }),
+      ev.on('echoStolen', () => { a.echoes('stolen'); this.tell('thief'); }),
       ev.on('echoReturned', () => a.echoes('returned')),
       ev.on('thiefEscaped', () => a.echoes('escaped')),
       ev.on('waxLit', (e) => a.waxLit(e.seconds)),
@@ -191,7 +198,7 @@ export class AudioBinder {
       ev.on('swallow', (e) => a.voidCue(e.released ? 'spit' : 'swallow')),
       ev.on('link', (e) => { if (e.linked) a.voidCue('link'); }),
       ev.on('tug', () => a.voidCue('tug')),
-      ev.on('veil', (e) => a.creatureCue(e.on ? 'veil' : 'unveil')),
+      ev.on('veil', (e) => { a.creatureCue(e.on ? 'veil' : 'unveil'); if (e.on) this.tell('veil'); }),
       // The wet is many drops a sweep: the beam that leaves it is what is heard.
       ev.on('leaving', (e) => { if (e.kind === 'banner') a.creatureCue(e.laid ? 'planted' : 'bannerFalls'); else if (e.kind === 'spore' && e.laid) a.creatureCue('spore'); }),
       ev.on('bubble', (e) => a.voidCue(e.formed ? 'bubble' : 'bubblePop')),
@@ -215,13 +222,13 @@ export class AudioBinder {
         if (e.kind === 'dash' || e.kind === 'mirror') a.echoCue('dash');
         else if (e.kind === 'hesitate') a.echoCue('hesitate');
       }),
-      ev.on('steps', (e) => { if (e.state === 'rise') a.echoCue('steps'); }),
+      ev.on('steps', (e) => { if (e.state === 'rise') { a.echoCue('steps'); this.tell('steps'); } }),
       ev.on('hands', (e) => {
         if (e.state === 'shot') a.threat('loose', matterOf('enemy.echo'));
         else if (e.state === 'broken') a.echoCue('broken');
       }),
       ev.on('echoBlow', () => a.threat('swing', matterOf('enemy.echo'))),
-      ev.on('mend', (e) => a.forestCue(e.state === 'start' ? 'mendStart' : e.state === 'heal' ? 'mendHeal' : 'mendSnuff')),
+      ev.on('mend', (e) => { a.forestCue(e.state === 'start' ? 'mendStart' : e.state === 'heal' ? 'mendHeal' : 'mendSnuff'); if (e.state === 'start') this.tell('mend'); }),
       ev.on('bossCore', (e) => {
         if (e.exposed && world.actors.some((x) => x.alive && x.def?.boss?.rules === 'warden')) a.forestCue('cageOpen');
       }),
@@ -230,13 +237,13 @@ export class AudioBinder {
       ev.on('eventResolved', () => { if (world.rooms.explore.floorRead && !mapHeard) { mapHeard = true; a.secret(); } }),
       ev.on('playerDeath', (e) => { a.moment(e.revived ? 'back' : 'fall'); if (!e.revived) a.hushMusic(1.2); }),
       ev.on('floorComplete', () => a.moment('exit')),
-      ev.on('spawnPortal', (e) => a.moment('arrive', e.elite ? 1 : 0)),
+      ev.on('spawnPortal', (e) => { a.moment('arrive', e.elite ? 1 : 0); this.tell(e.elite ? 'elite' : 'arrive'); }),
       ev.on('stagger', () => a.moment('stagger')),
       ev.on('immune', () => a.moment('immune')),
       ev.on('hpPaid', () => a.moment('paid')),
       ev.on('swingBroken', () => a.moment('broken')),
       ev.on('shoved', () => a.moment('shove')),
-      ev.on('arenaWarning', (e) => a.moment('rumble', e.duration)),
+      ev.on('arenaWarning', (e) => { a.moment('rumble', e.duration); this.tell('rumble'); }),
       ev.on('fusion', () => a.moment('fusion')),
       ev.on('pageTurn', (e) => a.moment(e.state === 'rise' ? 'pageRise' : 'pageFall')),
       ev.on('seam', (e) => a.moment(e.state === 'dive' ? 'dive' : 'rise')),
@@ -268,6 +275,7 @@ export class AudioBinder {
     if ((state === 'combat' || state === 'boss') && w.time >= this.beatAt && w.player.hp < w.player.maxHp * HEART.below) {
       this.beatAt = w.time + HEART.every;
       this.audio.moment('beat');
+      this.told?.('heart', 0);
     }
     const phase = state === 'boss' ? this.phaseNow() : 1;
     if (state !== this.music || phase !== this.phase) {
@@ -284,6 +292,11 @@ export class AudioBinder {
     if (Math.hypot(d.x + 0.5 - w.player.x, d.y + 0.5 - w.player.y) > R.whistleReach || w.map.get(d.x, d.y) !== Tile.SecretWall) return;
     this.whistleAt = w.time + R.whistleEvery;
     this.audio.draft();
+    this.told?.('draft', ((d.x + 0.5 - w.player.x) * EAR.x + (d.y + 0.5 - w.player.y) * EAR.y) / EAR.reach);
+  }
+
+  private tell(id: CaptionId): void {
+    this.told?.(id, this.pan);
   }
 
   /** (Re)applies the current state, e.g. right after the audio context unlocks. */

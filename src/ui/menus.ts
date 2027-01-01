@@ -424,6 +424,10 @@ export class SettingsScreen implements Screen {
         break;
       case 'accessibility':
         this.slider('uiScale', 'settings.uiScale', () => s.uiScale, (v) => { s.uiScale = v; }, 0.8, 1.5, 0.1, pct);
+        this.slider('textScale', 'settings.textScale', () => s.textScale, (v) => { s.textScale = v; }, 1, 1.3, 0.15, pct);
+        this.toggle('highContrast', 'settings.highContrast', () => s.highContrast, (v) => { s.highContrast = v; });
+        this.toggle('castToggle', 'settings.castToggle', () => s.castToggle, (v) => { s.castToggle = v; });
+        this.toggle('soundCaptions', 'settings.soundCaptions', () => s.soundCaptions, (v) => { s.soundCaptions = v; });
         this.toggle('reduceFlashing', 'settings.reduceFlashing', () => s.reduceFlashing, (v) => { s.reduceFlashing = v; });
         this.toggle('colorblind', 'settings.colorblind', () => s.colorblind, (v) => { s.colorblind = v; });
         if (this.ctx.replayOpening) this.row('settings.opening', h('div', { class: 'stepper' }, navButton(t('settings.openingAgain'), () => this.ctx.replayOpening?.(), 'btn', { id: 'set-opening', style: 'min-width:8rem' })));
@@ -451,13 +455,20 @@ export class SettingsScreen implements Screen {
   }
 
   private row(labelKey: StringKey, control: HTMLElement): void {
-    this.body.append(h('div', { class: 'setting' }, h('label', { text: t(labelKey) }), control));
+    // The row's name is part of each control's: read alone, "On" or "›" says nothing.
+    const name = t(labelKey), id = `name-${labelKey.replace(/\W/g, '-')}`;
+    for (const b of control.querySelectorAll('button')) {
+      if (!b.hasAttribute('aria-label')) b.setAttribute('aria-label', `${name}: ${SIGNS[b.textContent!] ? t(SIGNS[b.textContent!]) : b.textContent}`);
+    }
+    control.setAttribute('role', 'group');
+    control.setAttribute('aria-labelledby', id);
+    this.body.append(h('div', { class: 'setting' }, h('span', { class: 'setting-name', id, text: name }), control));
   }
 
   private slider(id: string, key: StringKey, get: () => number, set: (v: number) => void, min: number, max: number, step: number, fmt: (v: number) => string): void {
     const v = get();
-    const dec = navButton('−', () => { set(Math.max(min, +(v - step).toFixed(3))); this.changed(`set-${id}-dec`); }, 'btn', { id: `set-${id}-dec`, 'aria-label': `${t(key)} −` });
-    const inc = navButton('+', () => { set(Math.min(max, +(v + step).toFixed(3))); this.changed(`set-${id}-inc`); }, 'btn', { id: `set-${id}-inc`, 'aria-label': `${t(key)} +` });
+    const dec = navButton('−', () => { set(Math.max(min, +(v - step).toFixed(3))); this.changed(`set-${id}-dec`); }, 'btn', { id: `set-${id}-dec`, 'aria-label': `${t(key)} −, ${fmt(v)}` });
+    const inc = navButton('+', () => { set(Math.min(max, +(v + step).toFixed(3))); this.changed(`set-${id}-inc`); }, 'btn', { id: `set-${id}-inc`, 'aria-label': `${t(key)} +, ${fmt(v)}` });
     dec.disabled = v <= min + 1e-6;
     inc.disabled = v >= max - 1e-6;
     if (dec.disabled) dec.setAttribute('data-nav-disabled-ok', '');
@@ -511,6 +522,9 @@ export class SettingsScreen implements Screen {
     }), 0);
   }
 }
+
+/** What a control drawn as a sign is called. */
+const SIGNS: Record<string, StringKey> = { '‹': 'settings.before', '›': 'settings.after' };
 
 // ------------------------------------------------------------------ results
 export class ResultScreen implements Screen {
@@ -664,11 +678,6 @@ export class ShrineScreen implements Screen {
 /** Pad hint text for the Loom footer ("A select / place · B close"). */
 export function loomPadHint(ctx: UiContext): string {
   return ctx.input.lastDevice === 'gamepad' ? t('loom.helpPad', { confirm: padLabel(0), back: padLabel(1) }) : '';
-}
-
-/** Small helper so other modules can show a key glyph with a label. */
-export function glyphLabel(ctx: UiContext, action: Action, text: string): HTMLElement {
-  return h('span', { class: 'row', style: { gap: 'var(--sp-2)' } }, kbd(ctx.input.glyph(action)), text);
 }
 
 function lastBossName(run: RunState): string {

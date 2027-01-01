@@ -74,12 +74,13 @@ describe('boss voices (docs/enemy-boss-overhaul)', () => {
 
 describe('the sounds of the world', () => {
   /** An engine on a device that only writes down which notes are asked of it. */
-  function listening(): { a: AudioEngine; pans: Array<{ value: number }>; went: unknown[]; out: () => Record<string, unknown>; notes: number[]; noises: () => number; at: (t: number) => void } {
+  function listening(): { a: AudioEngine; pans: Array<{ value: number }>; went: unknown[]; out: () => Record<string, unknown>; notes: number[]; noises: () => number; asked: Array<[number, number]>; at: (t: number) => void } {
     const notes: number[] = [];
     let noises = 0;
+    const asked: Array<[number, number]> = [];
     const pans: Array<{ value: number }> = [], went: unknown[] = [];
     let last: Record<string, unknown> = {};
-    const param = (hear?: (v: number) => void) => ({ value: 0, setValueAtTime: (v: number) => hear?.(v), setTargetAtTime: () => {}, exponentialRampToValueAtTime: () => {}, linearRampToValueAtTime: () => {} });
+    const param = (hear?: (v: number) => void) => ({ value: 0, setValueAtTime: (v: number) => hear?.(v), setTargetAtTime: (v: number, t: number) => { asked.push([v, t]); }, cancelScheduledValues: () => {}, exponentialRampToValueAtTime: () => {}, linearRampToValueAtTime: () => {} });
     const node = (more = {}) => { const n: Record<string, unknown> = { gain: param(), frequency: param(), Q: param(), detune: param(), playbackRate: param(), threshold: param(), ratio: param(), attack: param(), release: param(), start: () => {}, stop: () => {}, ...more }; n.connect = (to: unknown) => { n.to = to; if (to === ctx.destination) last = n; went.push(n); return to; }; return n; };
     const ctx = {
       currentTime: 0, state: 'running', sampleRate: 100, destination: {},
@@ -93,7 +94,7 @@ describe('the sounds of the world', () => {
     const a = new AudioEngine();
     a.unlock();
     g.window = had;
-    return { a, pans, went, out: () => last, notes, noises: () => noises, at: (t) => { ctx.currentTime = t; notes.length = 0; } };
+    return { a, pans, went, out: () => last, notes, noises: () => noises, asked, at: (t) => { ctx.currentTime = t; notes.length = 0; } };
   }
 
   /** Where along the way out the last sound asked for went: the pan of the side it entered. */
@@ -111,6 +112,20 @@ describe('the sounds of the world', () => {
     for (let i = 1; i < heard.length; i++) expect(heard[i]).toBeGreaterThan(heard[i - 1]);
     // Never in one ear alone.
     for (const h of heard) expect(Math.abs(h)).toBeLessThan(0.75);
+  });
+
+  it('the music gives way to a warning that matters and comes back when it is over; a common foe moves nothing', () => {
+    const { a, asked, at } = listening();
+    at(1);
+    asked.length = 0;
+    a.creatureWarns('enemy.thornling', 'lunge', 0.5);
+    expect(asked).toEqual([]);
+    a.bossWarns('enemy.warden', 'swipe', 0.8);
+    const [down, up] = asked;
+    expect(down[0]).toBeGreaterThan(0.5);
+    expect(down[0]).toBeLessThan(0.8);
+    expect(down[1]).toBe(1);
+    expect(up).toEqual([1, 1.8]);
   });
 
   it('mono folds everything into one channel, and back', () => {

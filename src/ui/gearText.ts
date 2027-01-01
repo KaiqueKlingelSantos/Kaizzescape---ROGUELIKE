@@ -3,7 +3,7 @@ import { getGear } from '../data/gear';
 import { getRelic, RELIC_SET_BY_ID, type StatKey, type StatModifier } from '../data/relics';
 import { BOON_BY_ID } from '../data/props';
 import { attributeSheet, elementSheet, finalStats, strikeNumbers, type Build, type StatSource } from '../sim/attributes';
-import { itemsIn, strikeOf, virtueAwake, virtuesOf, type GearItem, type WornGear } from '../sim/gearItems';
+import { itemsIn, strikeOf, virtueAwake, virtuesOf, type GearItem } from '../sim/gearItems';
 import { contentDescription, contentMove, contentName, contentTitle, language, t, type StringKey } from './i18n';
 
 /**
@@ -202,5 +202,3 @@ export function sheetRows(b: Build): SheetLine[] {
   for (const e of elementSheet(b)) out.push({ stat: `element.${e.element as ElementId}`, text: signed(statValue(`element.${e.element as ElementId}`, e.value), e.value), limited: false, parts: [] });
   return out;
 }
-
-export const wornBuild = (b: Build, worn: WornGear): Build => ({ ...b, worn });

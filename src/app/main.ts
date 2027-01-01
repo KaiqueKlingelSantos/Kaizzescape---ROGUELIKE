@@ -17,6 +17,7 @@ import { CHARACTER_BY_ID } from '../data/characters';
 import { bossTitleOf, getEnemy } from '../data/enemies';
 import { Autopilot } from '../dev/autopilot';
 import { Stage } from '../dev/stage';
+import { CastHold } from '../input/castHold';
 import { cloneBindings, InputManager } from '../input/input';
 import { PAD_AIM, padAim } from '../input/padAim';
 import { enterSeam, seamOpen, takeNews, traversalOpen } from '../meta/hearth';
@@ -73,7 +74,7 @@ import { HeroRevealScreen } from '../ui/chronicles/reveal';
 import { boughtText, seamTargetName } from '../ui/hearthText';
 import { SanctumScreen, type SanctumTab } from '../ui/sanctum';
 import type { HeroPortrayal, UiContext } from '../ui/context';
-import { uiRootPx } from '../ui/scale';
+import { readingSizes, uiRootPx } from '../ui/scale';
 import { HEARTH_LOOK, UI_TOKENS } from '../data/artDirection';
 import { AudioBinder, musicOf } from './audioBinder';
 import { RunTracker } from './runTracker';
@@ -206,6 +207,7 @@ class App implements UiContext {
   private readonly clothes = new WornLoader({ baseUrl: import.meta.env.BASE_URL, fetchBytes: browserFetchBytes, paint: paintWorn, forget: forgetWorn, warn: DEBUG ? (m) => console.warn(m) : () => {} });
   /** Only the latest run start goes ahead (a second click while a hero file loads replaces the first). */
   private runStartToken = 0;
+  private readonly castHold = new CastHold();
   /** Visits to each keeper since the last journey: each one says the next thing (narrative/voices.ts). */
   private visits = { forge: 0, peddler: 0 };
   /** The picture between a chronicle's last page and the floor it opens on, while it covers the window. */
@@ -253,7 +255,7 @@ class App implements UiContext {
     loadHero: (id) => Promise.all([this.heroAssets.request(id), this.requestGear(), this.clothes.request(id)]).then(([t]) => t !== null),
     openScreen: (name) => { if (name === 'loom') this.openLoom(); else if (name === 'map') this.openMap(); else this.openPause(); },
     setQuality: (q) => { this.profile.settings.quality = q; this.applySettings(); },
-    setUiScale: (k) => { this.profile.settings.uiScale = k; this.applySettings(); },
+    setSettings: (patch) => { Object.assign(this.profile.settings, patch); this.applySettings(); },
     setZoom: (k) => { if (this.session) this.session.view.zoomHeld = true; this.renderer.iso.setZoom(k); },
     lookAt: (x, y) => this.renderer.iso.snap(x, y),
     bones: (id, names) => this.session?.view?.entities.bones(id, names) ?? {},
@@ -448,6 +450,8 @@ class App implements UiContext {
     // CSS pulses (low-HP vignette, hurt flash, rarity glow) read this class: see ART_BIBLE §11.
     document.documentElement.classList.toggle('reduce-flashing', s.reduceFlashing);
     document.documentElement.classList.toggle('colorblind', s.colorblind);
+    document.documentElement.classList.toggle('high-contrast', s.highContrast);
+    if (this.session) this.writeSounds(this.session);
     if (!this.input.rebinding) this.input.bindings = cloneBindings(s.bindings);
     if (this.session) {
       this.session.view.applyFeel(this.feel());
@@ -816,6 +820,7 @@ class App implements UiContext {
     this.clothes.keepOnly(run.character.id);
     view.zoomHeld = demo;
     if (demo) this.renderer.iso.setZoom(world.hub ? HEARTH_LOOK.backdrop.zoom : 1);
+    this.castHold.release();
     const session: Session = { world, view, demo, tracker: null, binder: null, pilot: null, endTimer: -1, floorTimer: -1, ended: false, unsubs: [], floorNotes: null, film: null };
     view.hearth?.showSeams((target) => (target === TRAVERSAL.id ? traversalOpen(this.profile) : seamOpen(this.profile, target)));
     if (demo) {
@@ -827,6 +832,7 @@ class App implements UiContext {
       session.floorNotes = session.tracker?.notes() ?? null;
       this.coach.bind(world);
       session.binder = new AudioBinder(this.audio, world);
+      this.writeSounds(session);
       this.audio.setPlace(world.biome.id);
       if (this.audio.ready) session.binder.apply();
       if (DEBUG && params.has('autopilot') && !world.hub) session.pilot = new Autopilot(world, { godMode: params.has('god') });
@@ -1221,7 +1227,16 @@ class App implements UiContext {
 
   private updateUiScale(): void {
     this.rootPx = uiRootPx(window.innerHeight, this.profile.settings.uiScale);
-    document.documentElement.style.fontSize = `${this.rootPx.toFixed(2)}px`;
+    const style = document.documentElement.style;
+    style.fontSize = `${this.rootPx.toFixed(2)}px`;
+    const k = this.profile.settings.textScale;
+    for (const [name, rem] of Object.entries(readingSizes(k))) {
+      if (k > 1) style.setProperty(`--fs-${name}`, `${rem.toFixed(3)}rem`); else style.removeProperty(`--fs-${name}`);
+    }
+  }
+
+  private writeSounds(s: Session): void {
+    if (s.binder) s.binder.told = this.profile.settings.soundCaptions ? (id, pan) => this.hud.captions.say(id, pan) : null;
   }
 
   private buildInput(world: World): SimInput {
@@ -1258,8 +1273,12 @@ class App implements UiContext {
     inp.aimX = pad ? reachX : this.aim.x;
     inp.aimY = pad ? reachY : this.aim.y;
     const castWasHeld = inp.castHeld;
-    inp.castHeld = this.input.held('cast');
-    inp.castPressed = this.input.consume('cast');
+    const tap = this.profile.settings.castToggle && !world.hub;
+    if (!world.player.alive) this.castHold.release();
+    const cast = this.castHold.read(this.input.held('cast'), this.input.consume('cast'), tap);
+    inp.castHeld = cast.held;
+    inp.castPressed = cast.pressed;
+    this.hud.showCasting(tap && cast.held);
     inp.strikePressed = this.input.consume('strike');
     inp.strikeHeld = this.input.held('strike');
     inp.dashPressed = this.input.consume('dash');
@@ -1408,6 +1427,7 @@ class App implements UiContext {
     if (this.fpsTime >= 1) { this.fps = this.frames / this.fpsTime; this.frames = 0; this.fpsTime = 0; }
     this.input.update(rawDt);
     this.handleGlobalInput();
+    if (this.state !== 'run' || this.stack.size > 0) { this.castHold.release(); this.hud.showCasting(false); }
     this.opening?.tick(rawDt);
     // Only under an open screen: a piece takes a few milliseconds, and nothing moves under the player's hand there.
     if (PIECES.waiting && this.stack.size > 0) PIECES.work(Math.max(CARVE.least, rawDt * 1000 * CARVE.share));

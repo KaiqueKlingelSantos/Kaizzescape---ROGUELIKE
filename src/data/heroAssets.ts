@@ -48,7 +48,6 @@ export const HERO_CLIPS: readonly HeroClipSpec[] = [
   { name: 'strike', layer: 'overlay', loop: false, length: 0.34 },
   { name: 'hit', layer: 'overlay', loop: false, length: 0.3 },
 ];
-export const REQUIRED_CLIPS: readonly string[] = HERO_CLIPS.map((c) => c.name);
 /** Frames per second the clips are authored and sampled at. */
 export const HERO_CLIP_FPS = 30;
 

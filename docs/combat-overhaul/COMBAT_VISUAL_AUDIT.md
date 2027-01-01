@@ -47,16 +47,16 @@ apresentação por eventos; a parte visual não decide dano, colisão nem tempo.
 
 | Nº | Gravidade | Problema | Prova |
 |---|---|---|---|
-| CV-1 | Alta | **A explosão do jogador parece perigo inimigo.** O disco laranja do fogo é quase igual ao círculo de aviso do chefe | `antes/02`, linha 4, 2ª imagem |
-| CV-2 | Alta | **A explosão é um disco liso e perfeito**, sem altura, sem núcleo e sem diferença entre centro e borda | `antes/01`, todas as linhas |
-| CV-3 | Alta | **Fogo, gelo, arcano e magia pura explodem com a mesma forma.** Só a cor muda | `shockwave` não recebe o elemento |
-| CV-4 | Alta | **A área cobre os inimigos.** Duas sobrepostas viram uma bolha opaca | `antes/03`, linha 1 |
-| CV-5 | Alta | **O projétil pesado é uma bola branca** que esconde o alvo; o elemento some no brilho | `antes/02`, linha 1 |
-| CV-6 | Média | O efeito passa por cima do muro e cai no abismo, onde o dano não chega | `antes/01`, linha 3 |
-| CV-7 | Média | O Golpe da Trama é uma fila de pontos, sem lâmina nem peso | `antes/03`, linha 3 |
-| CV-8 | Média | A lança é um tubo reto e uniforme | `antes/02`, linha 2 |
-| CV-9 | Média | As partículas são bolinhas: brasa, lasca, gota e folha têm a mesma forma | `particles.ts`, shader único |
-| CV-10 | Média | Nada escurece: não há fumaça, poeira, queimado nem gelo no chão. Tudo é luz somada | mistura aditiva em tudo |
+| CV-1 | Alta | ~~A explosão do jogador parece perigo inimigo. O disco laranja do fogo é quase igual ao círculo de aviso do chefe~~ **Resolvido:** forma própria por elemento, diferente do aviso inimigo (`blastView.ts`) | `antes/02`, linha 4, 2ª imagem |
+| CV-2 | Alta | ~~A explosão é um disco liso e perfeito, sem altura, sem núcleo e sem diferença entre centro e borda~~ **Resolvido:** núcleo, frente rasgada e coroa com altura (`tests/blast-view.test.ts`) | `antes/01`, todas as linhas |
+| CV-3 | Alta | ~~Fogo, gelo, arcano e magia pura explodem com a mesma forma. Só a cor muda~~ **Resolvido:** uma matéria por elemento, nenhuma repetida (`tests/blast-view.test.ts`) | `shockwave` não recebe o elemento |
+| CV-4 | Alta | ~~A área cobre os inimigos. Duas sobrepostas viram uma bolha opaca~~ **Resolvido:** a área é chão, sem somar brilho (`fieldView.ts`) | `antes/03`, linha 1 |
+| CV-5 | Alta | ~~O projétil pesado é uma bola branca que esconde o alvo; o elemento some no brilho~~ **Resolvido:** o projétil tem o corpo do elemento (`boltView.ts`, `tests/bolt-view.test.ts`) | `antes/02`, linha 1 |
+| CV-6 | Média | ~~O efeito passa por cima do muro e cai no abismo, onde o dano não chega~~ **Resolvido:** o efeito para onde o dano para (`tests/blast-view.test.ts`) | `antes/01`, linha 3 |
+| CV-7 | Média | ~~O Golpe da Trama é uma fila de pontos, sem lâmina nem peso~~ **Resolvido:** cada arma desenha o próprio corte (`strikeView.ts`, `tests/swing.test.ts`) | `antes/03`, linha 3 |
+| CV-8 | Média | ~~A lança é um tubo reto e uniforme~~ **Resolvido:** feixe com a trama do elemento (`strandView.ts`) | `antes/02`, linha 2 |
+| CV-9 | Média | ~~As partículas são bolinhas: brasa, lasca, gota e folha têm a mesma forma~~ **Resolvido:** ponto, agulha, lasca e fumaça (`particles.ts`) | `particles.ts`, shader único |
+| CV-10 | Média | ~~Nada escurece: não há fumaça, poeira, queimado nem gelo no chão. Tudo é luz somada~~ **Resolvido:** fumaça, poeira e marcas no chão (`blastVfx.ts`) | mistura aditiva em tudo |
 | CV-11 | Média | ~~O anel de aviso do chefe brilha tanto que invade o corpo dele~~ **Resolvido** com os inimigos comuns: anel dos pés a 45 % da luz, luz própria do corpo com teto, e opacidade do aviso limitada a 1 | `antes/02`, linha 4 |
 | CV-12 | Baixa | ~~A mina e o glifo giram em velocidade constante~~ **Resolvido:** a mina virou folha de campo; o glifo acelera com o pavio | `updateGlyphs` |
 
@@ -64,10 +64,10 @@ apresentação por eventos; a parte visual não decide dano, colisão nem tempo.
 
 | Nº | Gravidade | Problema |
 |---|---|---|
-| CA-1 | Alta | **O inimigo não reage na direção do golpe.** Ele achata na vertical e pisca branco, venha de onde vier; leve e pesado reagem igual |
-| CA-2 | Alta | **O cambaleio é invisível.** A regra existe (interrompe o ataque por 0,55 s; chefes, 1,6 s), mas não tem pose, efeito nem som |
+| CA-1 | Alta | ~~O inimigo não reage na direção do golpe. Ele achata na vertical e pisca branco, venha de onde vier; leve e pesado reagem igual~~ **Resolvido:** tomba para longe do golpe, conforme o peso (`struck.ts`) |
+| CA-2 | Alta | ~~O cambaleio é invisível. A regra existe (interrompe o ataque por 0,55 s; chefes, 1,6 s), mas não tem pose, efeito nem som~~ **Resolvido:** pose, brilho e som próprios (`entities.ts`, `moments.ts`) |
 | CA-3 | Média | **Não há preparação visível.** A magia sai no mesmo instante do botão, e isso deve continuar; mas a recarga entre um lançamento e outro também não mostra nada. **Tratado:** com o botão apertado, a próxima magia se junta na mão durante a recarga do Tear, na matéria do elemento, e o nó cresce até ela sair (`src/render/gathering.ts`, `tests/gathering.test.ts`). O tempo não mudou. Sem apertar, a recarga aparece só no fio sob os espaços do Tear |
-| CA-4 | Média | O clarão branco no corpo inteiro apaga o desenho do inimigo a cada golpe |
+| CA-4 | Média | ~~O clarão branco no corpo inteiro apaga o desenho do inimigo a cada golpe~~ **Resolvido:** o brilho tem a cor da magia e é mais fraco (`struck.ts`) |
 | CA-5 | Média | ~~A morte é a mesma para todos os elementos: só muda a cor da borda~~ **Resolvido:** onze jeitos de se desfazer, veja "Mortes por elemento" em COMBAT_ART_DIRECTION.md |
 | CA-6 | Baixa | ~~O chefe quase não reage a golpes~~ **Resolvido:** a trama se abre no lugar do golpe |
 
@@ -75,8 +75,8 @@ apresentação por eventos; a parte visual não decide dano, colisão nem tempo.
 
 | Nº | Gravidade | Problema |
 |---|---|---|
-| CS-1 | Alta | **Toda explosão toca o mesmo som**, seja qual for o elemento |
-| CS-2 | Média | Não há camadas no tempo: nem preparação, nem cauda. A lança e o projétil não soam no caminho |
+| CS-1 | Alta | ~~Toda explosão toca o mesmo som, seja qual for o elemento~~ **Resolvido:** três camadas próprias por elemento (`blastSounds.ts`) |
+| CS-2 | Média | ~~Não há camadas no tempo: nem preparação, nem cauda. A lança e o projétil não soam no caminho~~ **Resolvido:** preparação com o botão apertado e cauda em cada som (`blastSounds.ts`) |
 | CS-3 | Média | ~~Cambaleio e golpe que erra são mudos~~ **Resolvido** na etapa de som da auditoria (`moments.ts`: `stagger`; o corte da arma soa mesmo sem acertar) |
 
 ## 6. Desempenho
