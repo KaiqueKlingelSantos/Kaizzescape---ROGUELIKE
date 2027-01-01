@@ -12,6 +12,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i >= 0 ? process.argv[i + 1] : def; };
 const PORT = Number(arg('port', '4771'));
 const SHOTS = arg('shots', '');
+/** What changed between two saves, field by field. */
+const changed = (a, b) => {
+  const [x, y] = [a, b].map((t) => { const env = JSON.parse(t); const { settings, ...rest } = env.data; return { savedAt: env.savedAt, ...rest, ...settings }; });
+  return Object.keys(x).filter((k) => JSON.stringify(x[k]) !== JSON.stringify(y[k])).map((k) => `${k}: ${JSON.stringify(x[k])} → ${JSON.stringify(y[k])}`).join(', ');
+};
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const BASE = `http://localhost:${PORT}/`;
 const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock', '--outDir', arg('dist', 'dist')], { cwd: root, stdio: 'ignore' });
@@ -118,6 +123,8 @@ const FLOWS = {
     await page.waitForSelector('.opening');
     await page.keyboard.press('Escape');
     await atMenu(page);
+    // The machine's own quality is measured at the menu and written once; the viewing must add nothing to that.
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('kaizzescape.profile')).data.settings.autoQuality === 'done', null, { timeout: 60000 });
     const before = await raw(page);
     await page.locator('.menu-item', { hasText: 'Configurações' }).click();
     await page.locator('.tab', { hasText: 'Acessibilidade' }).click();
@@ -126,7 +133,8 @@ const FLOWS = {
     check('4  "Rever" plays the opening from the menu', true);
     for (const l of LINES) await line(page, l);
     await atMenu(page);
-    check('4  and the save is the same, byte for byte', (await raw(page)) === before);
+    const after = await raw(page);
+    check('4  and the save is the same, byte for byte', after === before, changed(before, after));
     check('4  no console errors', errors.length === 0, errors[0]);
     await page.click('#btn-new-run');
     await page.waitForFunction(() => !document.querySelector('.menu-screen'), null, { timeout: 30000 });

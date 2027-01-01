@@ -208,6 +208,21 @@ async function saves() {
   await ended(a);
   check('the saves use only the player\'s folder', !existsSync(path.join(STAGE, 'saves')) && readdirSync(data(home)).sort().join() === 'engine,logs,saves,window.json', readdirSync(data(home)).join());
   check('no page errors', a.errors.length === 0, a.errors.slice(0, 2).join(' | '));
+
+  // The save of one computer, which is a file here, brought into another (docs/specs/PROGRESS_COPY_AND_PAGE_SAFETY.md).
+  const other = newHome();
+  a = await open(other);
+  await a.page.locator('.menu-item', { hasText: /^(Settings|Configurações)/ }).click();
+  await a.page.click('.tabs .tab:nth-child(2)');
+  check('here the saves are files already, so the game offers only to bring one', await a.page.locator('#set-copyUse').count() === 1 && await a.page.locator('#set-copySave').count() === 0);
+  const [chooser] = await Promise.all([a.page.waitForEvent('filechooser'), a.page.click('#set-copyUse')]);
+  await chooser.setFiles(data(home, 'saves', 'kaizzescape.profile.json'));
+  await a.page.locator('.modal .btn', { hasText: /^(Use a copy|Usar cópia)$/ }).click();
+  check('a save from another computer comes in', !!(await until(() => profileOf(other).echoes === one.echoes)), `${profileOf(other).echoes} Echoes`);
+  await a.page.waitForTimeout(1500);
+  await press('alt+F4');
+  await ended(a);
+  check('and stays after the game closes', profileOf(other).echoes === one.echoes);
 }
 
 // ---------------------------------------------------------------- the game itself

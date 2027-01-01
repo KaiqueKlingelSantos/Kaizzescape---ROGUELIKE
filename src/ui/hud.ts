@@ -12,6 +12,7 @@ import { relicOf } from '../data/relicVfx';
 import type { DeedEventKind } from '../sim/deeds';
 import { getSigil } from '../data/sigils';
 import type { Unsubscribe } from '../core/events';
+import { FlashGate } from '../core/flashGate';
 import type { InputManager } from '../input/input';
 import type { IsoCamera } from '../render/isoCamera';
 import type { CompileResult } from '../magic/compiler';
@@ -160,6 +161,7 @@ export class Hud {
   private readonly prompt = h('div', { class: 'prompt' });
   private readonly vignette = h('div', { class: 'vignette' });
   private readonly hurt = h('div', { class: 'hurt-flash' });
+  private readonly hurtGate = new FlashGate();
   /** Boss title card (art bible §8.2): cosmetic, skippable, never blocks control. */
   readonly card = new BossCard();
   private readonly hints = h('div', { class: 'hints' });
@@ -279,6 +281,7 @@ export class Hud {
     this.beatAt.clear();
     this.dashCount = -1;
     this.bossId = -1;
+    this.hurtGate.reset();
     this.promptId = null;
     this.lastStatusMask = -1;
     this.traitCode = -1;
@@ -293,6 +296,7 @@ export class Hud {
     const ev = world.events;
     this.subs.push(
       ev.on('playerHurt', () => {
+        if (!this.hurtGate.open(this.time)) return;
         this.hurt.classList.remove('on');
         void this.hurt.offsetWidth;
         this.hurt.classList.add('on');

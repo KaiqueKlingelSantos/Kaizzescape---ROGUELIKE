@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2027-01-01 — Flashes in combat, counted (REC-07, KZS-110)
+
+- `e2e/flashes.mjs` films 14 scenes step by step and counts flashes by WCAG 2.3.1 (`src/dev/flashMeter.ts`). Results and limits: `docs/compliance/FOTOSSENSIBILIDADE.md`. It is a measurement of ours, not a professional opinion.
+- Two scenes could pass the limit and were fixed: the red edge of a wounded hero under poison or fire, and the Sovereign's warnings under piled camera shake (4 → 3; 2 with "Reduce flashing", which now softens the shake too). No single blow shakes differently.
+- `e2e/opening.mjs` compared the save while the game was still choosing its quality; it now waits for that choice. The game was right.
+- A save file from one computer was brought into another through the computer version's own window: three new checks in `e2e/desktop.mjs` (on Linux; Windows itself is still untested).
+- Verified by: 2 721 unit tests, bench, the computer version (51/51, and 13/13 in the part that grew), the 14 scenes with and without the option, the 33-step browser battery on the commit before (32 passed, `opening` passed after the script's fix).
+
 ## 2027-01-01 — A copy of the progress, and a page that loads only its own files
 
 - **Settings → Gameplay:** save the progress as a file and bring one back (spec `PROGRESS_COPY_AND_PAGE_SAFETY.md`). A changed, foreign, newer or oversized file changes nothing and says why. This computer's settings stay.

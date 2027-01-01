@@ -47,7 +47,7 @@ import { FieldView } from './fieldView';
 import { ThreatView } from './threatView';
 import { bossStageFor, type BossStage } from './bosses/bossStage';
 import { matterOf, THREAT_BURST_FROM } from '../data/threatVfx';
-import { ISO } from './isoCamera';
+import { ISO, calmShake } from './isoCamera';
 import { ViewDistance } from './viewDistance';
 import { FxView } from './fx';
 import { HearthView } from './hearthView';
@@ -234,7 +234,7 @@ export class WorldView {
 
   applyFeel(feel: FeelSettings): void {
     this.view.distance = feel.cameraDistance;
-    this.r.iso.shakeScale = feel.shake;
+    this.r.iso.shakeScale = calmShake(feel.shake, feel.reduceFlashing);
     this.numbers.enabled = feel.damageNumbers;
     this.telegraphs.colorblind = feel.colorblindTelegraphs;
     this.fx.lightScale = feel.reduceFlashing ? 0.4 : 1;

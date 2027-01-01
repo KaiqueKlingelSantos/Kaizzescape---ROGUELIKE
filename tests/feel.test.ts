@@ -4,7 +4,7 @@ import { FEEL } from '../src/data/balance';
 import { RELICS } from '../src/data/relics';
 import { SIGILS } from '../src/data/sigils';
 import { deathLurch, deathSwell, playerFlashLevel, rewardTier } from '../src/render/entities';
-import { IsoCamera } from '../src/render/isoCamera';
+import { ISO, IsoCamera } from '../src/render/isoCamera';
 import type { Interactable, InteractableKind } from '../src/sim/types';
 import { BossCardState, phaseNumeral } from '../src/ui/bossCard';
 import { EMPTY_INPUT } from '../src/sim/world';
@@ -90,6 +90,21 @@ describe('camera kick and shake', () => {
     const peak = { v: 0 };
     settle(cam, 0.5, peak);
     expect(peak.v).toBeLessThanOrEqual(FEEDBACK.kick.max + 1e-9);
+  });
+
+  it('many blows together shake no more than the ceiling, and one blow shakes as it always did', () => {
+    const reach = (blows: number, each: number): number => {
+      const cam = new IsoCamera(), still = new IsoCamera();
+      cam.snap(3, 4);
+      still.snap(3, 4);
+      for (let i = 0; i < blows; i++) cam.addTrauma(each);
+      cam.update(DT, 3, 4, 3, 4);
+      still.update(DT, 3, 4, 3, 4);
+      return cam.camera.position.distanceTo(still.camera.position);
+    };
+    expect(reach(8, 0.5)).toBeCloseTo(reach(1, ISO.shakeCeiling), 9);
+    expect(ISO.shakeCeiling).toBeGreaterThanOrEqual(Math.max(FEEDBACK.tiers.bossKill.trauma, FEEDBACK.tiers.bossPhase.trauma));
+    expect(reach(1, 0.4) / reach(1, 0.8)).toBeCloseTo(0.25, 2);
   });
 
   it('with shake at 0% neither trauma nor kicks move the camera', () => {

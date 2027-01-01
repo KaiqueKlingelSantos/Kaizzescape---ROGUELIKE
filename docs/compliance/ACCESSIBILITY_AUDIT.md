@@ -8,8 +8,8 @@ Versão 0.1 · 2026-12-24 · Leitura de código e testes automatizados existente
 |---|---|---|
 | Escala da interface, 80 % a 150 % | `src/ui/menus.ts:353`; piso de 9 px em `src/ui/scale.ts` | Escala tudo; não há tamanho de texto separado |
 | Contraste do texto da interface | Teste AA (4,5:1) em `tests/art-direction.test.ts:145` | Cobre as cores definidas, não texto sobre a cena 3D |
-| Reduzir clarões | `src/ui/menus.ts:354`; estabiliza pulsos e reduz bloom | **Desligado por padrão** |
-| Limite de pulsos | Teste: até 3 Hz; áreas grandes ou vermelhas até 1,5 Hz (`tests/art-direction.test.ts:19`) | Mede valores definidos, não a imagem final em combate |
+| Reduzir clarões | `src/ui/menus.ts:354`; estabiliza pulsos, reduz bloom e suaviza o tremor | **Desligado por padrão** |
+| Limite de pulsos | Teste: até 3 Hz; áreas grandes ou vermelhas até 1,5 Hz (`tests/art-direction.test.ts:19`) | Valores definidos. A imagem final em combate foi medida em [FOTOSSENSIBILIDADE](FOTOSSENSIBILIDADE.md) |
 | Alertas para daltonismo | Outra cor **e** listras (`src/render/telegraphs.ts`); marcas de borda (`src/ui/styles.css:373`) | Só alertas; elementos e itens não mudam |
 | Tremor de tela, 0 a 150 % | `src/ui/menus.ts:341` | — |
 | Pausa de impacto, números de dano | `src/ui/menus.ts:342-343` | — |
@@ -26,7 +26,7 @@ Versão 0.1 · 2026-12-24 · Leitura de código e testes automatizados existente
 
 | ID | Prioridade | Falta | Ação |
 |---|---|---|---|
-| ACC-01 | Alta | Aviso de fotossensibilidade antes de jogar. **Feito em 25/12/2026**; texto sem revisão profissional e combate sem análise de vídeo | REC-07 |
+| ACC-01 | Alta | Aviso de fotossensibilidade antes de jogar. **Feito em 25/12/2026**; texto sem revisão profissional. Combate medido por programa em 01/01/2027, dentro do limite: [FOTOSSENSIBILIDADE](FOTOSSENSIBILIDADE.md) | REC-07 |
 | ACC-02 | Alta | "Reduzir clarões" seguir a preferência do sistema na primeira vez. **Feito**, em perfil novo | REC-08 |
 | ACC-03 | Alta | Alternar em vez de segurar o botão de lançar. **Feito em 01/01/2027** ("Lançar com um toque"). Os golpes fortes das armas continuam pedindo segurar | REC-09 |
 | ACC-04 | Média | Aviso visual opcional para sons importantes; áudio mono. **Feito em 01/01/2027** ("Escrever sons importantes", 15 sons, com o lado) | REC-09 |
@@ -39,7 +39,7 @@ O jogo depende de visão e reflexo em tempo real. Isso deve ser dito com honesti
 
 ## 3. Não testado
 
-Leitor de tela; pessoas com baixa visão, daltonismo, surdez, deficiência motora ou cognitiva; ferramenta de análise de fotossensibilidade sobre vídeo de combate; controle físico; Steam Deck; TV à distância.
+Leitor de tela; pessoas com baixa visão, daltonismo, surdez, deficiência motora ou cognitiva; ferramenta reconhecida de análise de fotossensibilidade (o que há é uma medição própria, [FOTOSSENSIBILIDADE](FOTOSSENSIBILIDADE.md)); controle físico; Steam Deck; TV à distância.
 
 ## 4. Próximo passo
 

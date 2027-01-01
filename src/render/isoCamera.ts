@@ -17,7 +17,16 @@ export const ISO = {
   shakeMaxOffset: 0.55,
   shakeMaxRoll: 0.035,
   shakeDecay: 1.6,
+  /** Where blows that pile up stop adding: above every single shake of FEEDBACK. Past it, a striped warning on the ground trembles into more than three flashes a second (e2e/flashes.mjs). */
+  shakeCeiling: 0.85,
+  /** What is left of the shake with "Reduce flashing". */
+  calmShake: 0.4,
 } as const;
+
+/** The shake the player chose, softened when they asked for fewer flashes: high contrast that trembles is a flash too. */
+export function calmShake(shake: number, reduceFlashing: boolean): number {
+  return reduceFlashing ? shake * ISO.calmShake : shake;
+}
 
 export class IsoCamera {
   readonly camera: THREE.OrthographicCamera;
@@ -88,7 +97,7 @@ export class IsoCamera {
   }
 
   addTrauma(amount: number): void {
-    this.trauma = Math.min(1, this.trauma + amount);
+    this.trauma = Math.min(ISO.shakeCeiling, this.trauma + amount);
   }
 
   /**

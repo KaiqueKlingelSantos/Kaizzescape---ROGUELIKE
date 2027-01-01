@@ -37,6 +37,8 @@ The text says what "Reduce flashing" does and that it does not remove every flas
 - [x] An existing profile and a `?debug` address go straight to the menu.
 - [x] Every production dependency has an entry, with the version installed. A test fails when one is added or updated without its entry.
 - [x] English and Portuguese; nothing cut at 1280×800, with the interface at 80 % and at 150 %.
-- [ ] Professional review of the warning's text; video analysis of combat; the author's name.
+- [x] No more than three flashes in any second, light or red, in the filmed fights and at the red edge of a wounded hero (WCAG 2.3.1, strict reading): `e2e/flashes.mjs`, `docs/compliance/FOTOSSENSIBILIDADE.md`.
+- [x] The red edge cannot light more than three times in a second however often the hero is hurt; "Reduce flashing" softens the shake.
+- [ ] Professional review of the warning's text and of the flash measurement; the author's name.
 
 Evidence: `tests/notices.test.ts`, `e2e/notices.mjs`, `e2e/playtest-game.mjs`, `e2e/desktop.mjs`.

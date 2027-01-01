@@ -343,7 +343,7 @@ Written before the code, with its acceptance criteria. Feedback scales with impo
 
 **Rules:**
 - **One source per shake.** The boss-phase and boss-kill shakes come only from this table; the simulation no longer emits its own `shake` for them (it used to add 0.6 and 0.8 on top, which maxed the camera out). The player-hurt shake is the opposite case: it stays in the simulation, and the table adds none.
-- **Camera kick** is a directional offset on a critically damped spring: out in about 0.06 s, back in about 0.3 s. It is scaled by the shake setting, so 0% means no kick and no shake. Kicks add up to at most 0.35 m.
+- **Camera kick** is a directional offset on a critically damped spring: out in about 0.06 s, back in about 0.3 s. It is scaled by the shake setting, so 0% means no kick and no shake. Shakes that pile up stop at 0.85 (`ISO.shakeCeiling`), above every single one in this table. Kicks add up to at most 0.35 m.
 - **The player's hit flash** (KZS-034) is capped: 0.06 s, at an intensity low enough to stay under the bloom threshold. It is a short body tint, never a white blob, so an attacker at melee range stays visible. The red edge vignette and the red sparks carry the hurt. Under Reduce flashing, the body flash is off.
 - **Death pop.** A killed enemy lurches 0.25 m along the killing blow (from the player toward it) and swells 12% for 0.08 s, then dissolves as before. Its burst is split into sparks thrown along the blow, and two soul motes (pale, slow) rise from it: the Echo it releases. Budgets: kill ≤ 22 particles at density 1 (§8), elite kill ≤ 36, boss kill ≤ 3 × 60.
 - **Rewards scale by rarity, in shape as well as color.** Each offer on a pedestal (sigil choice, relic choice, shop sigil or relic) has rays behind it and splinters around it, at the rarity of its best choice: the rays reach 0.34 / 0.48 / 0.62 / 0.78 / 0.98 m and there are 0 / 2 / 4 / 6 / 9 splinters (`FEEDBACK.offer`). A cursed relic's splinters point down and turn the other way. A chest shows none: what it holds is unknown until it opens (docs/loot-overhaul/). A legendary reward also has its own spawn sequence: motes converge for 0.5 s, then a burst and a small shake. The pillar is a vertical, steady additive cylinder (HDR capped, no pulse above `pickupGlow`), so it never reads as a ground telegraph. Relics use their own rarity, except cursed relics (epic, in their own color) and boss relics (legendary).
@@ -481,7 +481,7 @@ Owner's request of 2026-12-22: the seam and results images and the sigil picture
   - no luminance oscillation above 3 Hz;
   - large or red areas at most 1.5 Hz with at most ±25% amplitude;
   - global flashes at most once per 0.4 s.
-- **"Reduce flashing"** makes every pulse steady (`pulse()` returns 0). It also lowers bloom, removes chromatic aberration and scales down shake and hit-flash intensity.
+- **"Reduce flashing"** makes every pulse steady (`pulse()` returns 0). It also lowers bloom, removes chromatic aberration, lowers the shake to 40% (`ISO.calmShake`) and scales down hit-flash intensity. The red edge of a wounded hero rests 0.4 s between two lights, with the option or without it (`FlashGate`).
 - **Every pulse is a token in `PULSES`:**
 
 | Token | Hz | Amplitude | Large area |
