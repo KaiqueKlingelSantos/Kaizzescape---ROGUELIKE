@@ -84,5 +84,7 @@ Regressão completa, Windows e Steam Deck, revisão jurídica (`docs/compliance/
 ## Depende de pessoas ou de fora
 Ouvir o som · jogar em Windows e Steam Deck · controle físico · grupos de teste · advogado · músico ou licenças, se você escolher esse caminho.
 
-## Documentos que faltam do conjunto pedido
-`ART_DIRECTION`, `GAMEPLAY_QUALITY`, `BIOME_QUALITY`, `BOSS_QUALITY`, `NARRATIVE_QUALITY` e `AUDIO_QUALITY` nascem com o trabalho das Fases 2 a 4; `PERFORMANCE_REPORT` com as primeiras medidas reais; `PLAYTEST_REPORT` com as primeiras pessoas; `FINAL_RELEASE_CHECKLIST` na Fase 7. Criá-los hoje seria repetir esta auditoria ou inventar resultados.
+## Documentos do conjunto pedido
+Escritos em 01/01/2027, uma página cada: [ART_DIRECTION](ART_DIRECTION.md), [GAMEPLAY_QUALITY](GAMEPLAY_QUALITY.md), [BIOME_QUALITY](BIOME_QUALITY.md), [BOSS_QUALITY](BOSS_QUALITY.md), [NARRATIVE_QUALITY](NARRATIVE_QUALITY.md), [AUDIO_QUALITY](AUDIO_QUALITY.md) e [FINAL_RELEASE_CHECKLIST](FINAL_RELEASE_CHECKLIST.md).
+
+Faltam dois, de propósito: `PERFORMANCE_REPORT`, que nasce com a primeira medida em aparelho real, e `PLAYTEST_REPORT`, com as primeiras pessoas. Escrevê-los agora seria inventar resultados.
