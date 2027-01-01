@@ -658,6 +658,7 @@ O que preservar: simulação muito abaixo do limite (p99 0,51 ms com 60 inimigos
 - **Impacto no jogador:** Possíveis engasgos em máquinas fracas.
 - **Solução recomendada:** Reaproveitar listas nesses pontos.
 - **Critério de aceitação:** < 10 MB em 30 s.
+- **Situação:** parcial. 32 MB em 30 s na cena de estresse com 60 inimigos ou mais, cerca de 1 MB por segundo; o critério não foi atingido. O resto são dezenas de pontos pequenos, e recomendo não persegui-los sem um engasgo visto em máquina real. `npm run bench` falha acima de 40 MB (`docs/quality-audit/TECNICA.md`).
 
 ### PRF-5 · MÉDIO · Celular abre, mas não joga
 

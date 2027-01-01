@@ -1,3 +1,4 @@
+import { declareFractions } from '../core/fractions';
 import { QueryBuffer } from '../core/spatialHash';
 import { ENEMY_RULES } from '../data/balance';
 import { applyDamage, canAct, makePacket } from '../combat/damage';
@@ -27,14 +28,25 @@ import { interruptMend } from './enemyAI';
  * - the Lantern Stag's Mend interrupt (damage during the windup).
  */
 export function ruleState(a: Actor): RuleState {
-  return (a.rule ??= {
+  return (a.rule ??= emptyRule(a.def?.adopts ?? null));
+}
+
+function emptyRule(adopted: RuleState['adopted']): RuleState {
+  return {
     marks: [], phrase: [], hush: 0, parried: false, counter: false, watch: 0, held: 0, escapeTimer: 0, snuffedAt: -1, puddleTimer: 0, extinguished: false, walls: [], cueUntil: -1,
     latchTimer: 0, drainTimer: 0, latchHp: 0, coag: 0, coagAt: -99, breakReadyAt: 0,
-    adopted: a.def?.adopts ?? null, path: [], pathCount: 0, readIndex: 0, readDamage: 0, readId: 0, school: 0, mimic: null, shelves: [], torn: 0, noteId: 0, line: { x: 0, y: 0, angle: 0, length: 0 }, page: null, seams: [], sewn: [], patch: null, exit: { x: 0, y: 0, at: 0 },
+    adopted, path: [], pathCount: 0, readIndex: 0, readDamage: 0, readId: 0, school: 0, mimic: null, shelves: [], torn: 0, noteId: 0, line: { x: 0, y: 0, angle: 0, length: 0 }, page: null, seams: [], sewn: [], patch: null, exit: { x: 0, y: 0, at: 0 },
     linkOwner: 0, linkTimer: 0, linkPulse: 0, tugId: 0, tugLeft: 0, tugAt: 0, belly: ENEMY_RULES.belly.start, bannerUntil: 0, places: [], charges: 0, echo: null,
     mendDamage: 0, mendId: 0, wallAxis: 0, wallTiles: [], wallEnd: 0, wallRaised: [], wallPending: [], trailX: 0, trailY: 0, trailSet: false,
-  });
+  };
 }
+
+/** The numbers of it that take fractions (core/fractions.ts, tests/fractions.test.ts). */
+export const RULE_FRACTIONS = [
+  'hush', 'watch', 'escapeTimer', 'snuffedAt', 'puddleTimer', 'cueUntil', 'latchTimer', 'drainTimer', 'latchHp', 'coag', 'coagAt', 'breakReadyAt',
+  'readDamage', 'linkTimer', 'linkPulse', 'tugLeft', 'tugAt', 'belly', 'bannerUntil', 'mendDamage', 'wallAxis', 'wallEnd', 'trailX', 'trailY',
+] as const satisfies ReadonlyArray<keyof RuleState>;
+declareFractions(() => emptyRule(null), RULE_FRACTIONS);
 
 /** The thief's lunge connected: it takes Echoes from the run and starts to flee. */
 export function stealEchoes(world: World, a: Actor, amount: number): void {

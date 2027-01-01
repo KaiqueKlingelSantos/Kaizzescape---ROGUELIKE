@@ -60,6 +60,10 @@ Trinta segundos com 60 inimigos que não morrem:
 
 **Medido de novo depois das regras dos inimigos comuns:** 51 a 54 MB no começo, 18 MB aquecido. O começo voltou ao que era antes; o contínuo não mudou (KZS-106).
 
+**Causa achada em 01/01/2027 (KZS-106).** Um número que nasce 0 é guardado como inteiro; na primeira fração, o navegador joga fora o código já otimizado de tudo que lê aquele objeto. As regras novas trouxeram uma dúzia desses campos. Agora cada forma declara quais números aceitam fração antes da primeira luta (`src/core/fractions.ts`), e um teste acusa campo que falte na lista.
+
+A sonda também estava exagerando: ela passa 30 s de jogo em 1 s, e o compilador do navegador, que trabalha em paralelo, não acompanhava. Agora espera por ele, como acontece no jogo. Nessa medida: 27 MB antes das regras, 48 MB com elas, **32 MB agora**. `npm run bench` falha acima de 40 MB, para não voltar a subir sem ninguém ver.
+
 Meta: menos de 10 MB. **Parcial.** O que mais pesava eram números com casas decimais, que o navegador transforma em objeto ao passar por certas funções, e duas buscas da raiz de Thornveil que o navegador compilava e jogava fora sem parar. O resto está espalhado em dezenas de pontos pequenos. Hoje isso dá uma ou duas limpezas de memória a cada 30 s, de 1 a 3 ms cada; continuar custaria legibilidade no código das regras sem ganho que se perceba.
 
 `npm run probe:alloc` agora mede o jogo empacotado, como na build, e diz quem chamou cada função.

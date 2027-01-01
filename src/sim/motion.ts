@@ -115,10 +115,12 @@ function coverUnder(map: TileMap, x: number, y: number, dirX: number, dirY: numb
  * cover right under either end does not hide it (a chain also leaves from a flyer), everything in between still does.
  */
 export function canReach(map: TileMap, x: number, y: number, a: Actor): boolean {
+  // Open ground under both, as almost always: asked too seldom for V8 to optimize, so nothing is worked out before this.
+  if (!map.solidAt(x, y) && !map.solidAt(a.x, a.y)) return hasLineOfSight(map, x, y, a.x, a.y);
   const dx = a.x - x;
   const dy = a.y - y;
   const dist = Math.sqrt(dx * dx + dy * dy);
-  if (dist < 1e-4 || (!map.isSolidTile(map.get(Math.floor(x), Math.floor(y))) && !map.isSolidTile(map.get(Math.floor(a.x), Math.floor(a.y))))) return hasLineOfSight(map, x, y, a.x, a.y);
+  if (dist < 1e-4) return true;
   const ux = dx / dist;
   const uy = dy / dist;
   const from = coverUnder(map, x, y, ux, uy, dist);

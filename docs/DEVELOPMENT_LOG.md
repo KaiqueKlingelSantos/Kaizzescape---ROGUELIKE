@@ -2,6 +2,11 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2027-01-01 — Less garbage at the start of a fight (PRF-4, KZS-106)
+
+- Cause found: a number born 0 is an integer to V8, and its first fraction throws away the optimized code of everything that reads the object. Each shape (actor, brain, rule state, projectile) now declares its fractions at load; a test plays every enemy and names a field that is missing from the list.
+- `canReach` asks nothing before it has to. The probe runs single-threaded, as the game's pace allows the compiler to finish: 48 → 32 MB in 30 s. `npm run bench` fails above 40 MB.
+
 ## 2026-12-31 — Finishing list closed (ART-5)
 
 - A reaction's name that would cover the hero shows just over the head; the boss's name and health step back with the rest of the HUD behind a paused screen; the drop cap Q of the Chronicles no longer touches the words beside it.

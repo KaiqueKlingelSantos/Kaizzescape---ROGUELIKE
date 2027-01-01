@@ -1,5 +1,6 @@
 import type { EliteTraitId } from '../data/eliteTraits';
 import { EventBus } from '../core/events';
+import { declareFractions } from '../core/fractions';
 import { QueryBuffer, SpatialHash } from '../core/spatialHash';
 import { streamFor, type Rng } from '../core/rng';
 import { BIOME_BY_ID, type BiomeDef } from '../data/biomes';
@@ -225,13 +226,7 @@ export class World {
   }
 
   private createActor(team: number, x: number, y: number, radius: number): Actor {
-    const a: Actor = {
-      id: this.nextId(), team, def: null, alive: true, x, y, vx: 0, vy: 0, kx: 0, ky: 0, radius, height: 1,
-      facing: Math.PI / 2, hp: 1, maxHp: 1, poise: 1, maxPoise: 1, armor: 0, status: new StatusSet(), flash: 0,
-      invuln: 0, reactionCd: 0, elite: false, damageMul: 1, speedMul: 1, roomIndex: -1, summonerId: 0, summonCount: 0,
-      ai: null, phase: 1, coreExposed: 0, rule: null, splitChild: false, rally: 0,
-      trait: null, traitN: 0, traitT: 0, traitX: x, traitY: y,
-    };
+    const a = emptyActor(this.nextId(), team, x, y, radius);
     this.actors.push(a);
     this.byId.set(a.id, a);
     return a;
@@ -643,6 +638,16 @@ function emptyProjectile(): Projectile {
   };
 }
 
+function emptyActor(id: number, team: number, x: number, y: number, radius: number): Actor {
+  return {
+    id, team, def: null, alive: true, x, y, vx: 0, vy: 0, kx: 0, ky: 0, radius, height: 1,
+    facing: Math.PI / 2, hp: 1, maxHp: 1, poise: 1, maxPoise: 1, armor: 0, status: new StatusSet(), flash: 0,
+    invuln: 0, reactionCd: 0, elite: false, damageMul: 1, speedMul: 1, roomIndex: -1, summonerId: 0, summonCount: 0,
+    ai: null, phase: 1, coreExposed: 0, rule: null, splitChild: false, rally: 0,
+    trait: null, traitN: 0, traitT: 0, traitX: x, traitY: y,
+  };
+}
+
 function createAI(phase: number): AIState {
   return {
     state: 'spawning', timer: COMBAT.spawnPortalTime, brainTimer: phase * 0.1, attack: null, cooldowns: new Map(),
@@ -652,3 +657,19 @@ function createAI(phase: number): AIState {
     orbit: false, orbitAngle: 0, orbitRadius: 0, waitSince: -1, calledUntil: -1, holdUntil: -1, answering: false, veil: 0, veiled: false,
   };
 }
+
+/** The numbers of each shape that take fractions (core/fractions.ts). A new timer, angle or place goes on its list: tests/fractions.test.ts. */
+export const ACTOR_FRACTIONS = [
+  'x', 'y', 'vx', 'vy', 'kx', 'ky', 'radius', 'height', 'facing', 'hp', 'maxHp', 'poise', 'maxPoise', 'armor', 'flash', 'invuln', 'reactionCd',
+  'damageMul', 'speedMul', 'coreExposed', 'rally', 'traitN', 'traitT', 'traitX', 'traitY',
+] as const satisfies ReadonlyArray<keyof Actor>;
+export const AI_FRACTIONS = [
+  'timer', 'brainTimer', 'aimX', 'aimY', 'dirX', 'dirY', 'strafeTimer', 'emitTimer', 'emitAngle', 'anchorX', 'anchorY', 'reach', 'hiddenSince',
+  'orbitAngle', 'orbitRadius', 'waitSince', 'calledUntil', 'holdUntil', 'veil', 'sweep',
+] as const satisfies ReadonlyArray<keyof AIState>;
+export const PROJECTILE_FRACTIONS = [
+  'x', 'y', 'vx', 'vy', 'speed', 'radius', 'life', 'maxLife', 'homing', 'homingTimer', 'pullRadius', 'bounceBurst', 'areaMul', 'wave', 'wavePhase', 'turn',
+] as const satisfies ReadonlyArray<keyof Projectile>;
+declareFractions(() => emptyActor(0, 0, 0, 0, 0), ACTOR_FRACTIONS);
+declareFractions(() => createAI(0), AI_FRACTIONS);
+declareFractions(emptyProjectile, PROJECTILE_FRACTIONS);
