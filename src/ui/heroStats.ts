@@ -1,7 +1,7 @@
 import { UI_TOKENS } from '../data/artDirection';
 import { CHARACTERS, type CharacterDef } from '../data/characters';
 import type { StatKey } from '../data/relics';
-import type { StringKey } from './i18n';
+import { decimal, type StringKey } from './i18n';
 
 /**
  * The hero select's stat panel (spec HUB_AND_PROGRESSION §8): every number comes from `CharacterDef` (the stats a
@@ -13,8 +13,8 @@ export type HeroStat = Extract<StatKey, 'maxHp' | 'maxMana' | 'manaRegen' | 'mov
 export const HERO_STATS: ReadonlyArray<{ stat: HeroStat; label: StringKey; format: (v: number) => string }> = [
   { stat: 'maxHp', label: 'char.stat.hp', format: (v) => String(Math.round(v)) },
   { stat: 'maxMana', label: 'char.stat.mana', format: (v) => String(Math.round(v)) },
-  { stat: 'manaRegen', label: 'char.stat.regen', format: (v) => `${v}/s` },
-  { stat: 'moveSpeed', label: 'char.stat.speed', format: (v) => v.toFixed(1) },
+  { stat: 'manaRegen', label: 'char.stat.regen', format: (v) => `${decimal(v, 1)}/s` },
+  { stat: 'moveSpeed', label: 'char.stat.speed', format: (v) => decimal(v, 1, false) },
   { stat: 'critChance', label: 'char.stat.crit', format: (v) => `${Math.round(v * 100)}%` },
   { stat: 'strikeDamage', label: 'char.stat.strike', format: (v) => String(Math.round(v)) },
   { stat: 'dashCharges', label: 'char.stat.dashes', format: (v) => String(v) },

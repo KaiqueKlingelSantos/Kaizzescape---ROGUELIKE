@@ -477,8 +477,18 @@ const EN = {
   'settings.lessonsAgain': 'Show the hints again',
   'settings.lessonsOn': 'The hints will show again',
   'settings.progress': 'Progress',
+  'settings.copy': 'A copy of your progress',
+  'settings.copySave': 'Save a copy',
+  'settings.copyUse': 'Use a copy',
+  'settings.copyConfirm': 'This copy has {echoes} Echoes and {runs} journeys. It takes the place of your present progress. Your settings stay as they are.',
+  'settings.copy.saved': 'The copy is in your downloads.',
+  'settings.copy.nothing': 'There is nothing saved yet.',
+  'settings.copy.large': 'This file is too large to be a copy of your progress. Nothing changed.',
+  'settings.copy.newer': 'This copy comes from a newer version of the game. Nothing changed.',
+  'settings.copy.unreadable': 'This file is not a whole copy of a KAIZZESCAPE progress. Nothing changed.',
+  'settings.copy.hand': 'Use the mouse or the keyboard here: the browser does not open files for a controller.',
   'settings.resetProgress': 'Erase all progress',
-  'settings.resetProgressConfirm': 'Erase Echoes, heroes, upgrades, the codex and achievements? Your settings stay as they are. This cannot be undone.',
+  'settings.resetProgressConfirm': 'Erase Echoes, heroes, upgrades, the codex and achievements? Older copies kept by the game go too. Your settings stay as they are. This cannot be undone.',
   'action.moveUp': 'Move up',
   'action.moveDown': 'Move down',
   'action.moveLeft': 'Move left',
@@ -1133,8 +1143,8 @@ const PT: Record<StringKey, string> = {
   'loom.reactions': 'Reações que este Tear provoca',
   'loom.recipe': '{list} em um inimigo: {status}',
   'loom.recipeAny': 'Qualquer outro elemento em um inimigo: {status}',
-  'loom.delay': '{n}s de atraso',
-  'loom.cycle': 'Ciclo completo: {mana} de mana · recarga {recharge}s',
+  'loom.delay': '{n} s de atraso',
+  'loom.cycle': 'Ciclo completo: {mana} de mana · recarga {recharge} s',
   'loom.diagnostics': 'Notas da trama',
   'loom.noDiagnostics': 'A trama está limpa.',
   'loom.synergies': 'Sinergias ativas',
@@ -1311,8 +1321,18 @@ const PT: Record<StringKey, string> = {
   'settings.lessonsAgain': 'Mostrar as dicas de novo',
   'settings.lessonsOn': 'As dicas vão aparecer de novo',
   'settings.progress': 'Progresso',
+  'settings.copy': 'Cópia do seu progresso',
+  'settings.copySave': 'Salvar cópia',
+  'settings.copyUse': 'Usar cópia',
+  'settings.copyConfirm': 'Esta cópia tem {echoes} Ecos e {runs} jornadas. Ela toma o lugar do seu progresso atual. Suas configurações ficam como estão.',
+  'settings.copy.saved': 'A cópia está nos seus downloads.',
+  'settings.copy.nothing': 'Ainda não há nada salvo.',
+  'settings.copy.large': 'Este arquivo é grande demais para ser uma cópia do progresso. Nada mudou.',
+  'settings.copy.newer': 'Esta cópia veio de uma versão mais nova do jogo. Nada mudou.',
+  'settings.copy.unreadable': 'Este arquivo não é uma cópia inteira do progresso do KAIZZESCAPE. Nada mudou.',
+  'settings.copy.hand': 'Use o mouse ou o teclado aqui: o navegador não abre arquivos para um controle.',
   'settings.resetProgress': 'Apagar todo o progresso',
-  'settings.resetProgressConfirm': 'Apagar Ecos, heróis, melhorias, códice e conquistas? Suas configurações ficam como estão. Isso não pode ser desfeito.',
+  'settings.resetProgressConfirm': 'Apagar Ecos, heróis, melhorias, códice e conquistas? As cópias antigas guardadas pelo jogo também somem. Suas configurações ficam como estão. Isso não pode ser desfeito.',
   'action.moveUp': 'Mover para cima',
   'action.moveDown': 'Mover para baixo',
   'action.moveLeft': 'Mover para a esquerda',
@@ -1606,7 +1626,7 @@ const PT: Record<StringKey, string> = {
   'toast.severCut': 'Espaço {n} cortado por {s} s',
   'toast.severRestored': 'Seu Tear está inteiro de novo',
   'toast.crownGuarded': 'O Manto protege a Coroa — abra o Manto primeiro',
-  'toast.mantleOpen': 'O Manto se abriu — ataque a Coroa! ({s}s)',
+  'toast.mantleOpen': 'O Manto se abriu — ataque a Coroa! ({s} s)',
   'toast.mantleKnit': 'O Manto se costura de novo',
   'toast.reel': 'O trono puxa suas magias e devolve cada uma — segure o tiro',
   'toast.handClose': 'A mão está se fechando — entre antes que os fios subam',
@@ -1686,8 +1706,15 @@ export function language(): Language {
 
 export function t(key: StringKey, vars?: Record<string, string | number>): string {
   let s = TABLES[current][key] ?? EN[key];
-  if (vars) for (const k in vars) s = s.split(`{${k}}`).join(String(vars[k]));
+  if (vars) for (const k in vars) s = s.split(`{${k}}`).join(typeof vars[k] === 'number' ? local(String(vars[k])) : vars[k]);
   return s;
+}
+
+const local = (digits: string): string => (current === 'pt' ? digits.replace('.', ',') : digits);
+
+/** A number with a fraction as each language writes it: 0.25 or 0,25. `whole` drops the zeros at the end. */
+export function decimal(v: number, places: number, whole = true): string {
+  return local(whole ? String(Number(v.toFixed(places))) : v.toFixed(places));
 }
 
 /** Browser language → supported language (Portuguese variants map to PT-BR). */
@@ -1703,7 +1730,7 @@ export function formatTime(seconds: number): string {
 }
 
 export function formatNumber(n: number): string {
-  if (n >= 10000) return `${(n / 1000).toFixed(1)}K`;
+  if (n >= 10000) return `${decimal(n / 1000, 1, false)}K`;
   return Math.round(n).toLocaleString(current === 'pt' ? 'pt-BR' : 'en-US');
 }
 

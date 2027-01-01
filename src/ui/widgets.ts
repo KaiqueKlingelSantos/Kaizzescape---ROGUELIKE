@@ -1,11 +1,11 @@
 import { inkOf } from '../data/harmony';
 import { FUSION_RECIPES } from '../data/fusions';
 import { getRelic, RELIC_SET_BY_ID } from '../data/relics';
-import { getSigil, type SigilDef } from '../data/sigils';
+import { getSigil, type Rarity, type SigilDef } from '../data/sigils';
 import { getPath, onPath } from '../data/sigilPaths';
 import { addArt } from './art';
 import { h, setTip } from './dom';
-import { contentDescription, contentName, t, type StringKey } from './i18n';
+import { contentDescription, contentName, decimal, t, type StringKey } from './i18n';
 import { sigilIcon } from './icons';
 
 /** Localized sigil / relic / relic-set text (English from the catalogs, PT-BR from CONTENT_PT). */
@@ -25,8 +25,8 @@ export function setBonusText(setId: string, pieces: 2 | 3): string {
   return contentDescription(`${setId}.${pieces}`, pieces === 2 ? set.bonus2.description : set.bonus3.description);
 }
 
-/** Shared widgets: sigil chips (rarity frame + pip letter + painting, with the icon as its fallback), relic chips and their tooltips. */
-const PIP: Record<string, string> = { common: 'C', uncommon: 'U', rare: 'R', epic: 'E', legendary: 'L' };
+/** The letter that tells a rarity without its color: the first of its name, in the language on screen. */
+export const rarityPip = (rarity: Rarity): string => t(`rarity.${rarity}`)[0];
 
 export function rarityClass(r: string): string {
   return `rframe r-${r}`;
@@ -38,9 +38,10 @@ export function sigilTint(s: SigilDef): string | null {
   return null;
 }
 
+/** Shared widgets: sigil chips (rarity frame + pip letter + painting, with the icon as its fallback), relic chips and their tooltips. */
 export function sigilChip(id: string, cls: string, tag: 'div' | 'button' = 'div', attrs: Record<string, unknown> = {}, path?: string): HTMLElement {
   const s = getSigil(id);
-  const el = h(tag, { class: `${cls} ${rarityClass(s.rarity)}`, 'data-sigil': id, ...attrs }, sigilIcon(id), h('span', { class: 'rpip', text: PIP[s.rarity] }));
+  const el = h(tag, { class: `${cls} ${rarityClass(s.rarity)}`, 'data-sigil': id, ...attrs }, sigilIcon(id), h('span', { class: 'rpip', text: rarityPip(s.rarity) }));
   const tint = sigilTint(s);
   if (tint) (el.querySelector('svg') as SVGElement).style.color = tint;
   addArt(el, id);
@@ -62,15 +63,13 @@ export function sigilCardArt(id: string): HTMLElement {
   return el;
 }
 
-function fmt(n: number, digits = 1): string {
-  return Number.isInteger(n) ? String(n) : n.toFixed(digits);
-}
+const fmt = (n: number, places = 1): string => decimal(n, places);
 
 export function sigilTip(id: string, path?: string): HTMLElement {
   const s = path ? onPath(getPath(path)) : getSigil(id);
   const kindKey = `kind.${s.kind}` as StringKey;
   const stats: Array<[string, string]> = [[t('stat.mana'), fmt(s.mana)]];
-  if (s.castDelay !== 0) stats.push([t('stat.castDelay'), `${s.castDelay > 0 ? '+' : ''}${fmt(s.castDelay, 2)}s`]);
+  if (s.castDelay !== 0) stats.push([t('stat.castDelay'), `${s.castDelay > 0 ? '+' : ''}${fmt(s.castDelay, 2)} s`]);
   if (s.stats) {
     if (s.stats.damage) stats.push([t('stat.damage'), fmt(s.stats.damage)]);
     if (s.stats.radius && s.delivery !== 'projectile') stats.push([t('stat.radius'), `${fmt(s.stats.radius)} m`]);

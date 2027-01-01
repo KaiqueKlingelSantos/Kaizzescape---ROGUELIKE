@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { withPagePolicy } from './src/platform/pagePolicy.ts';
 
 /** Nobody can agree to hand data to a person who is not named: a playtest build without an organizer would record nothing. */
 function requireOrganizer(): void {
@@ -13,6 +15,11 @@ export default defineConfig(({ mode }) => {
   if (mode === 'playtest') requireOrganizer();
   return {
     base: './',
+    // The built page carries its own content policy (docs/specs/PROGRESS_COPY_AND_PAGE_SAFETY.md); the development server needs more.
+    plugins: [{
+      name: 'page-policy', apply: 'build' as const,
+      transformIndexHtml: { order: 'post' as const, handler: (html: string) => withPagePolicy(html, (text) => createHash('sha256').update(text).digest('base64')) },
+    }],
     // One version for the menu, the packages and the build information.
     define: { __APP_VERSION__: JSON.stringify((JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version) },
     build: {

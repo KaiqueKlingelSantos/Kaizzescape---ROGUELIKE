@@ -27,7 +27,7 @@ O segundo comando instala as ferramentas da versão desktop em `desktop/node_mod
 | `npm run desktop:steam` | Prepara o script do SteamPipe. **Não envia nada.** Exige App ID e Depot ID reais |
 | `npm run e2e:desktop` | Testa a janela, os saves e o pacote em Linux |
 
-A versão web continua com `npm run dev` e `npm run build`, e sai em `dist/`. As duas nunca escrevem na mesma pasta.
+A versão web continua com `npm run dev` e `npm run build`, e sai em `dist/`. Para publicar na web, use `npm run build:public` (`dist-public/`), que sai sem as ferramentas de teste. As duas nunca escrevem na mesma pasta.
 
 ## O que sai
 

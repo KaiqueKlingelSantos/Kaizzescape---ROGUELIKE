@@ -4,7 +4,7 @@ import { getRelic, RELIC_SET_BY_ID, type StatKey, type StatModifier } from '../d
 import { BOON_BY_ID } from '../data/props';
 import { attributeSheet, elementSheet, finalStats, strikeNumbers, type Build, type StatSource } from '../sim/attributes';
 import { itemsIn, strikeOf, virtueAwake, virtuesOf, type GearItem } from '../sim/gearItems';
-import { contentDescription, contentMove, contentName, contentTitle, language, t, type StringKey } from './i18n';
+import { contentDescription, contentMove, contentName, decimal, contentTitle, language, t, type StringKey } from './i18n';
 
 /**
  * Weapons, equipment and attributes in words and numbers (docs/equipment/PROJETO.md §9). No DOM here: every number the
@@ -73,21 +73,16 @@ export function statName(s: ShownStat): string {
   return t(`attr.${s}` as StringKey);
 }
 
-function digits(v: number, places: number): string {
-  const s = String(Number(v.toFixed(places)));
-  return language() === 'pt' ? s.replace('.', ',') : s;
-}
-
 /** A total, as the sheet shows it. */
 export function statValue(s: ShownStat, v: number): string {
   switch (kindOf(s)) {
-    case 'n': return digits(v, 0);
-    case 'n1': return digits(v, 1);
-    case 'pct': return `${digits(v * 100, 0)}%`;
-    case 'mul': return `${digits(v * 100, 0)}%`;
-    case 'x': return `×${digits(v, 2)}`;
-    case 'rate': return `${digits(v, 1)}/s`;
-    case 'm': return `${digits(v, 1)} m`;
+    case 'n': return decimal(v, 0);
+    case 'n1': return decimal(v, 1);
+    case 'pct': return `${decimal(v * 100, 0)}%`;
+    case 'mul': return `${decimal(v * 100, 0)}%`;
+    case 'x': return `×${decimal(v, 2)}`;
+    case 'rate': return `${decimal(v, 1)}/s`;
+    case 'm': return `${decimal(v, 1)} m`;
   }
 }
 
@@ -97,7 +92,7 @@ const signed = (text: string, v: number): string => `${v < 0 ? '−' : '+'}${tex
 export function lineText(m: StatModifier): { text: string; good: boolean } {
   const s = m.stat as ShownStat;
   const percent = m.op === 'mul' || ['pct', 'mul', 'x'].includes(kindOf(s));
-  const amount = percent ? `${digits(m.value * 100, 0)}%` : digits(m.value, 1);
+  const amount = percent ? `${decimal(m.value * 100, 0)}%` : decimal(m.value, 1);
   const less = !isElement(s) && VIEW.get(s)?.less;
   return { text: `${signed(amount, m.value)} ${statName(s).toLocaleLowerCase(language()).replace(isElement(s) ? /^.*$/ : /$^/, statName(s))}`, good: less ? m.value < 0 : m.value > 0 };
 }
@@ -186,7 +181,7 @@ export function sheetRows(b: Build): SheetLine[] {
       const parts: SheetPart[] = [];
       if (stat === 'strikeHit') {
         const dmg = stats.get('strikeDamage')!;
-        parts.push({ source: 'hero', text: statValue(stat, dmg.value) }, ...(kind ? [{ source: 'weapon' as const, text: `×${digits(form.damage, 2)}` }] : []));
+        parts.push({ source: 'hero', text: statValue(stat, dmg.value) }, ...(kind ? [{ source: 'weapon' as const, text: `×${decimal(form.damage, 2)}` }] : []));
         for (const k of ['strikeMul', 'damageMul'] as const) for (const p of stats.get(k)!.parts) parts.push({ source: p.source, text: delta('spellMul', p.delta) });
       } else if (stat === 'strikeRate') {
         parts.push({ source: kind ? 'weapon' : 'hero', text: statValue(stat, 1 / form.cooldown) });

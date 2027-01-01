@@ -3,7 +3,7 @@ import { HEARTH_STATION_BY_ID, HEARTH_UPGRADE_BY_ID, TRAVERSAL, type HearthUpgra
 import { HERO_STATS } from './heroStats';
 import type { Bought } from '../meta/hearth';
 import { NODE_BY_ID } from '../meta/progression';
-import { contentDescription, contentName, t, type StringKey } from './i18n';
+import { contentDescription, contentName, decimal, t, type StringKey } from './i18n';
 
 const KIND_KEY: Record<'forge' | 'peddler' | 'starTable' | 'hall' | 'codex', StringKey> = {
   forge: 'station.forge',
@@ -53,7 +53,7 @@ export function upgradeLabel(up: HearthUpgrade): string {
 
 /** The value as the player reads it: a share of the damage in percent, everything else as a whole number. */
 export function upgradeValueText(up: HearthUpgrade, value: number): string {
-  if (up.effect.kind === 'stats' && up.effect.modifiers[0].stat === 'damageTakenMul') return `${(value * 100).toFixed(1).replace(/\.0$/, '')}%`;
+  if (up.effect.kind === 'stats' && up.effect.modifiers[0].stat === 'damageTakenMul') return `${decimal(value * 100, 1)}%`;
   return String(Math.round(value));
 }
 

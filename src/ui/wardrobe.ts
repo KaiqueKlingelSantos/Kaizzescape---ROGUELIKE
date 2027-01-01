@@ -10,14 +10,13 @@ import { clear, h, navButton, setTip, type UiSound } from './dom';
 import { compareGear, gearLore, gearMove, gearName, gearVirtue, lineText, partText, sheetRows, statName, statValue, type ShownStat } from './gearText';
 import { t } from './i18n';
 import { icon } from './icons';
-import { rarityClass } from './widgets';
+import { rarityClass, rarityPip } from './widgets';
 
 /**
  * Weapons and equipment on the screen (docs/equipment/PROJETO.md §9): a piece as a picture, a card that says what
  * it is, the change it would make, and the wardrobe: the hero in the middle, each thing worn tied to them by a thread.
  * The Loom (during a journey) and the Arsenal (in the Hearth) both show the wardrobe; only its host differs.
  */
-const PIP: Record<string, string> = { common: 'C', uncommon: 'U', rare: 'R', epic: 'E', legendary: 'L' };
 
 export function gearSign(def: string): string {
   const g = getGear(def);
@@ -26,7 +25,7 @@ export function gearSign(def: string): string {
 
 export function gearChip(it: GearItem, cls: string, tag: 'div' | 'button' = 'div', attrs: Record<string, unknown> = {}): HTMLElement {
   const el = h(tag, { class: `gear-chip ${cls} ${rarityClass(it.rarity)}`, 'data-gear': it.def, 'data-uid': it.uid, ...(tag === 'button' ? { type: 'button', 'data-nav': true, 'aria-label': `${gearName(it.def)}, ${t(`rarity.${it.rarity}`)}` } : {}), ...attrs },
-    icon(gearSign(it.def)), h('span', { class: 'rpip', text: PIP[it.rarity] }), it.temper > 0 ? h('span', { class: 'temper', text: `+${it.temper}` }) : null);
+    icon(gearSign(it.def)), h('span', { class: 'rpip', text: rarityPip(it.rarity) }), it.temper > 0 ? h('span', { class: 'temper', text: `+${it.temper}` }) : null);
   addArt(el, it.def);
   return el;
 }

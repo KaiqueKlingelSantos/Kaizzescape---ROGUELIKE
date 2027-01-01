@@ -55,7 +55,7 @@ Reconhecidos por conhecimento geral (NV-CG); a origem não foi confirmada. São 
 | `src/dev/brush.ts:19` | `hash`, constantes `123.34, 456.21, 45.32` | Tutoriais "The Art of Code" | Não: só as imagens geradas |
 | `src/render/fxMaterials.ts:17`, `src/render/seamWindow.ts:65`, `src/render/kits/voidRift.ts:42` | `sin(dot(...)) * 43758.5453` e `127.1, 311.7` | Fórmula de uso geral | Sim |
 
-O cabeçalho de `brush.ts` diz "no third-party shader" e o de `relicPaint.ts`, "original code". Risco baixo, mas a afirmação fica mais forte se os trechos forem trocados ou creditados: REC-12.
+Em 01/01/2027 o cabeçalho de `brush.ts` passou a dizer de onde vem a fórmula; antes afirmava "no third-party shader". Trocar os dois primeiros mudaria as artes ao gerar de novo. Risco baixo; a decisão de trocar ou creditar segue em REC-12.
 
 ## 5. Semelhança com obras de terceiros
 

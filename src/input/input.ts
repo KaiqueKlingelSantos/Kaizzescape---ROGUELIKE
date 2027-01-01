@@ -27,13 +27,18 @@ export function cloneBindings(b: Bindings): Bindings {
 
 const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'D-pad ↑', 'D-pad ↓', 'D-pad ←', 'D-pad →'];
 
-export function keyLabel(code: string): string {
-  if (code === 'Mouse0') return 'LMB';
-  if (code === 'Mouse1') return 'MMB';
-  if (code === 'Mouse2') return 'RMB';
+/** Keys whose name is a word; letters, digits and arrows are the same everywhere. */
+const KEY_WORDS: Record<'en' | 'pt', Record<string, string>> = {
+  en: { Mouse0: 'LMB', Mouse1: 'MMB', Mouse2: 'RMB', Space: 'Space', ShiftRight: 'R-Shift' },
+  pt: { Mouse0: 'Clique esq.', Mouse1: 'Clique meio', Mouse2: 'Clique dir.', Space: 'Espaço', ShiftRight: 'Shift dir.' },
+};
+
+export function keyLabel(code: string, language: 'en' | 'pt' = 'en'): string {
+  const word = KEY_WORDS[language][code];
+  if (word) return word;
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Digit')) return code.slice(5);
-  const map: Record<string, string> = { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'R-Shift', Escape: 'Esc', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', ControlLeft: 'Ctrl', AltLeft: 'Alt' };
+  const map: Record<string, string> = { ShiftLeft: 'Shift', Escape: 'Esc', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', ControlLeft: 'Ctrl', AltLeft: 'Alt' };
   return map[code] ?? code;
 }
 
@@ -63,6 +68,8 @@ function rebindSwap<C>(map: Record<Action, C[]>, action: Action, code: C): void 
 
 export class InputManager {
   bindings: Bindings = cloneBindings(DEFAULT_BINDINGS);
+  /** The language the names of keys are shown in. */
+  language: 'en' | 'pt' = 'en';
   lastDevice: Device = 'kbm';
   readonly move = { x: 0, y: 0 };
   readonly aimStick = { x: 0, y: 0, active: false };
@@ -306,6 +313,6 @@ export class InputManager {
 
   glyph(action: Action): string {
     if (this.lastDevice === 'gamepad') return padLabel(this.bindings.pad[action][0] ?? -1);
-    return keyLabel(this.bindings.keys[action][0] ?? '');
+    return keyLabel(this.bindings.keys[action][0] ?? '', this.language);
   }
 }

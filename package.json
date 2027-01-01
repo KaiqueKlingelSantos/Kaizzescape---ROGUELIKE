@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:public": "tsc --noEmit && vite build --mode public --outDir dist-public",
     "build:playtest": "tsc --noEmit && vite build --mode playtest --outDir dist-playtest",
     "e2e:opening": "node e2e/opening.mjs",
     "e2e:desktop": "node e2e/desktop.mjs",
@@ -33,7 +34,7 @@
     "desktop:build": "node desktop/scripts/build.mjs",
     "desktop:verify": "node desktop/scripts/verify.mjs",
     "desktop:steam": "node desktop/scripts/steam.mjs",
-    "build:single": "npm run build && node scripts/build-single.mjs"
+    "build:single": "npm run build:public && node scripts/build-single.mjs"
   },
   "dependencies": {
     "@fontsource/cinzel": "^5.3.0",

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { pagePolicy } from '../../src/platform/pagePolicy';
 
 /** The game's own address inside the shell. No web server and no `file://`. */
 export const SCHEME = 'kaizz';
@@ -32,12 +33,7 @@ export function resolveAsset(root: string, url: string): string | null {
   return file.startsWith(root + path.sep) ? file : null;
 }
 
-/** Content security policy of the page: its own files, its own inline script by hash, no other address at all. */
+/** The page's content policy, sent as a header: here it may also refuse to be framed. */
 export function contentPolicy(html: string): string {
-  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => ` 'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join('');
-  return [
-    "default-src 'none'", `script-src 'self'${hashes}`, "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self' data:",
-    // blob: is how the glTF loader reads the textures packed inside a hero's file.
-    "connect-src 'self' blob:", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
-  ].join('; ');
+  return `${pagePolicy(html, (text) => createHash('sha256').update(text).digest('base64'))}; frame-ancestors 'none'`;
 }

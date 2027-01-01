@@ -679,6 +679,7 @@ p { margin: 0; }
 @media (max-width: 60rem) { .pause-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; overflow: auto; } .pause-facts { overflow: visible; padding: 0; border-left: 0; } }
 .settings-panel { width: min(60rem, 94vw); height: min(46rem, 92vh); display: flex; flex-direction: column; }
 .settings-body { flex: 1; overflow: auto; padding-right: var(--sp-2); }
+.setting-note:empty { display: none; }
 .setting { display: grid; grid-template-columns: 1fr 18rem; align-items: center; gap: var(--sp-4); padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); }
 .setting-name { color: var(--text); }
 .stepper { display: flex; align-items: center; gap: var(--sp-2); justify-content: flex-end; }

@@ -220,6 +220,6 @@ describe('what the shell takes from the game', () => {
       }
     };
     for (const f of readdirSync('desktop/src')) if (f.endsWith('.ts')) visit(path.resolve('desktop/src', f));
-    expect([...seen].filter((f) => f.includes(`${path.sep}src${path.sep}`) && !f.includes(`desktop${path.sep}src`)).map((f) => path.relative('.', f)).sort()).toEqual(['src/platform/desktop.ts', 'src/save/envelope.ts']);
+    expect([...seen].filter((f) => f.includes(`${path.sep}src${path.sep}`) && !f.includes(`desktop${path.sep}src`)).map((f) => path.relative('.', f)).sort()).toEqual(['src/platform/desktop.ts', 'src/platform/pagePolicy.ts', 'src/save/envelope.ts']);
   });
 });

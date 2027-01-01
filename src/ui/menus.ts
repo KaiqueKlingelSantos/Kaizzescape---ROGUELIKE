@@ -15,6 +15,7 @@ import { openRunEchoes, type SettledRun } from '../meta/runSetup';
 import { SEAMS } from '../data/hearth';
 import type { RunState } from '../sim/run';
 import type { Interactable, Wound } from '../sim/types';
+import { pickText, type ProgressCopy } from './progressCopy';
 import type { Language, Settings } from '../save/save';
 import { CHARACTER_BY_ID } from '../data/characters';
 import { BIOME_BY_ID } from '../data/biomes';
@@ -408,6 +409,7 @@ export class SettingsScreen implements Screen {
         this.row('settings.lessons', h('div', { class: 'stepper' }, this.ctx.profile.lessons.length === 0
           ? h('span', { class: 'small muted', text: t('settings.lessonsOn') })
           : navButton(t('settings.lessonsAgain'), () => { this.ctx.restartLessons(); this.render(); focusFirst(this.body); }, 'btn', { id: 'set-lessons' })));
+        if (this.ctx.progressCopy) this.copyRow(this.ctx.progressCopy);
         // Last, and away from the controls: beside "Reset controls" it was one slip from erasing everything.
         this.row('settings.progress', h('div', { class: 'stepper' }, navButton(t('settings.resetProgress'), () => confirmDialog(this.ctx.stack, t('settings.resetProgressConfirm'), t('settings.resetProgress'), t('common.back'), () => this.ctx.resetProgress()), 'btn danger', { id: 'set-resetProgress' })));
         break;
@@ -465,6 +467,23 @@ export class SettingsScreen implements Screen {
     this.body.append(h('div', { class: 'setting' }, h('span', { class: 'setting-name', id, text: name }), control));
   }
 
+  /** Settings → Gameplay: the progress as a file (docs/specs/PROGRESS_COPY_AND_PAGE_SAFETY.md). */
+  private copyRow(copy: ProgressCopy): void {
+    const said = h('p', { class: 'small muted setting-note', role: 'status', id: 'set-copy-said' });
+    const say = (key: StringKey) => { said.textContent = t(key); };
+    const use = () => pickText((text) => {
+      const got = copy.read(text);
+      if ('refused' in got) return say(`settings.copy.${got.refused}`);
+      const { echoes, runs } = got.profile;
+      confirmDialog(this.ctx.stack, t('settings.copyConfirm', { echoes, runs }), t('settings.copyUse'), t('common.back'), () => copy.bring(got.profile));
+    });
+    this.row('settings.copy', h('div', { class: 'stepper' },
+      copy.save ? navButton(t('settings.copySave'), () => say(copy.save!() ? 'settings.copy.saved' : 'settings.copy.nothing'), 'btn', { id: 'set-copySave' }) : null,
+      // A browser opens its file window for a hand on a key, a mouse or the screen, never for a controller.
+      navButton(t('settings.copyUse'), () => { if (navigator.userActivation?.isActive === false) say('settings.copy.hand'); else use(); }, 'btn', { id: 'set-copyUse' })));
+    this.body.append(said);
+  }
+
   private slider(id: string, key: StringKey, get: () => number, set: (v: number) => void, min: number, max: number, step: number, fmt: (v: number) => string): void {
     const v = get();
     const dec = navButton('−', () => { set(Math.max(min, +(v - step).toFixed(3))); this.changed(`set-${id}-dec`); }, 'btn', { id: `set-${id}-dec`, 'aria-label': `${t(key)} −, ${fmt(v)}` });
@@ -494,7 +513,7 @@ export class SettingsScreen implements Screen {
     const input = this.ctx.input;
     this.body.append(h('div', { class: 'bind-row' }, h('span'), h('b', { class: 'small muted', text: t('settings.keyboard') }), h('b', { class: 'small muted', text: t('settings.gamepad') })));
     for (const action of ACTIONS) {
-      const keys = input.bindings.keys[action].map(keyLabel).join(' / ') || '—';
+      const keys = input.bindings.keys[action].map((k) => keyLabel(k, input.language)).join(' / ') || '—';
       const pads = input.bindings.pad[action].map(padLabel).join(' / ') || '—';
       const kb = navButton(keys, () => this.rebind(action, 'key', kb), 'btn', { id: `bind-${action}-key` });
       const pb = navButton(pads, () => this.rebind(action, 'pad', pb), 'btn', { id: `bind-${action}-pad` });

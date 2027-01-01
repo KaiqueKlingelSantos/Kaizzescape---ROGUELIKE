@@ -656,7 +656,11 @@ export class Hud {
 
   private lessonKeys(k: LessonDef['keys'][number]): string[] {
     // Spelled out: a newcomer may not know what LMB stands for.
-    const said = (a: Action) => ({ LMB: t('lesson.lmb'), RMB: t('lesson.rmb') })[this.input.glyph(a)] ?? this.input.glyph(a);
+    const mouse: Record<string, StringKey> = { Mouse0: 'lesson.lmb', Mouse2: 'lesson.rmb' };
+    const said = (a: Action) => {
+      const word = this.input.lastDevice === 'gamepad' ? undefined : mouse[this.input.bindings.keys[a][0]];
+      return word ? t(word) : this.input.glyph(a);
+    };
     if (k !== 'move') return [said(k)];
     return this.input.lastDevice === 'gamepad' ? [t('lesson.stick')] : (['moveUp', 'moveLeft', 'moveDown', 'moveRight'] as const).map((a) => this.input.glyph(a));
   }

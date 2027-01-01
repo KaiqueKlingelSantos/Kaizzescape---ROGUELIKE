@@ -2,7 +2,7 @@ import { CAMERA_DISTANCES, type CameraDistance } from '../data/artDirection';
 import { knownNote } from '../data/traces';
 import { LESSON_IDS } from '../data/lessons';
 import { sanitizeOpenRun, type OpenRun } from './openRun';
-import { checksum, type Envelope } from './envelope';
+import { checksum, isWholeSave, type Envelope } from './envelope';
 import type { KeyValueStore } from './envelope';
 import { ACTIONS, cloneBindings, DEFAULT_BINDINGS, type Bindings } from '../input/input';
 import { QUALITY_PRESETS, type QualityPreset } from '../data/quality';
@@ -26,6 +26,8 @@ const BACKUP_KEY = 'kaizzescape.profile.bak';
 const NEWER_KEY = 'kaizzescape.profile.newer';
 /** A save this version could not read, set aside before a fresh profile is written. */
 const DAMAGED_KEY = 'kaizzescape.profile.damaged';
+/** Characters a copy may have: a full profile is under a tenth of it. */
+export const COPY_LIMIT = 1_000_000;
 
 export type Language = 'en' | 'pt';
 
@@ -165,6 +167,22 @@ export function freshProgress(profile: Profile): Profile {
   return { ...defaultProfile(profile.settings.language), openingSeen: profile.openingSeen, settings: { ...profile.settings, bindings: cloneBindings(profile.settings.bindings) } };
 }
 
+/** The progress of `from` with the settings of `here`: a copy from another computer does not bring its volume or screen. */
+export function withProgress(here: Profile, from: Profile): Profile {
+  return { ...from, settings: { ...here.settings, bindings: cloneBindings(here.settings.bindings) } };
+}
+
+export type CopyRefusal = 'large' | 'newer' | 'unreadable';
+
+/** Reads a copy the player picked, with the same check, migration and cleaning as a save being loaded. */
+export function readCopy(text: string): { profile: Profile } | { refused: CopyRefusal } {
+  if (text.length > COPY_LIMIT) return { refused: 'large' };
+  const saves = new SaveStore(new MemoryStore());
+  const profile = saves.parse(text);
+  if (profile) return { profile };
+  return { refused: isWholeSave(text) && (JSON.parse(text) as Envelope).version > SAVE_VERSION ? 'newer' : 'unreadable' };
+}
+
 export type { KeyValueStore };
 
 export class MemoryStore implements KeyValueStore {
@@ -276,7 +294,7 @@ export class SaveStore {
 
   constructor(private readonly store: KeyValueStore) {}
 
-  private parse(raw: string | null): Profile | null {
+  parse(raw: string | null): Profile | null {
     if (!raw) return null;
     try {
       const env = JSON.parse(raw) as Envelope;
@@ -372,11 +390,16 @@ export class SaveStore {
     return this.superseded;
   }
 
+  /** The save as it stands, for the player to keep outside the game. Null before the first one. */
+  copy(): string | null {
+    return this.store.getItem(KEY);
+  }
+
+  /** Erases every copy, those set aside from newer or damaged saves included. */
   reset(): void {
     this.known = null;
     this.superseded = false;
-    this.store.removeItem(KEY);
-    this.store.removeItem(BACKUP_KEY);
+    for (const key of [KEY, BACKUP_KEY, NEWER_KEY, DAMAGED_KEY]) this.store.removeItem(key);
   }
 }
 
@@ -453,14 +476,13 @@ function sanitizeBindings(v: unknown): Bindings {
 /** A run record as saved, or null when it names no hero. Its optional `loom` is kept only as a list of strings. */
 function sanitizeRecord(v: unknown): RunRecord | null {
   if (!v || typeof v !== 'object' || typeof (v as RunRecord).character !== 'string') return null;
-  const r = { ...(v as RunRecord) };
-  for (const k of ['time', 'kills', 'rooms', 'echoes', 'seed'] as const) if (typeof r[k] !== 'number' || !Number.isFinite(r[k])) r[k] = 0;
-  r.victory = r.victory === true;
-  if (r.biome !== undefined && !SEAM_BY_BIOME.has(r.biome)) delete r.biome;
-  if (r.by !== undefined && !ENEMY_BY_ID.has(r.by)) delete r.by;
-  if (r.loom === undefined) return r;
-  if (Array.isArray(r.loom)) r.loom = r.loom.filter((x): x is string => typeof x === 'string');
-  else delete r.loom;
+  const d = v as RunRecord;
+  const number = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+  const r: RunRecord = { character: d.character, victory: d.victory === true, time: number(d.time), kills: number(d.kills), rooms: number(d.rooms), echoes: number(d.echoes), seed: number(d.seed) };
+  if (typeof d.floor === 'number' && Number.isFinite(d.floor)) r.floor = d.floor;
+  if (Array.isArray(d.loom)) r.loom = d.loom.filter((x): x is string => typeof x === 'string');
+  if (d.biome !== undefined && SEAM_BY_BIOME.has(d.biome)) r.biome = d.biome;
+  if (d.by !== undefined && ENEMY_BY_ID.has(d.by)) r.by = d.by;
   return r;
 }
 

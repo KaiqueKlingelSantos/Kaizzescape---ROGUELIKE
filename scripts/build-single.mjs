@@ -1,22 +1,24 @@
 /**
- * Packs the production build (dist/) into ONE self-contained HTML file: dist-single/index.html.
+ * Packs the public build (dist-public/) into ONE self-contained HTML file: dist-single/index.html.
  * JS and CSS are inlined and the woff2 fonts become data: URIs (the woff fallbacks are dropped:
  * every supported browser reads woff2). Used for hosts that only accept a single document or that
  * sandbox the page with an opaque origin, where module scripts and fonts loaded by URL need CORS.
- * Usage: npm run build && node scripts/build-single.mjs
+ * Usage: npm run build:single
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withPagePolicy } from '../src/platform/pagePolicy.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dist = path.join(root, 'dist');
+const dist = path.join(root, 'dist-public');
 const outDir = path.join(root, 'dist-single');
 let html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
 
 const scriptTag = html.match(/<script type="module" crossorigin src="\.\/(assets\/[^"]+\.js)"><\/script>/);
 const cssTag = html.match(/<link rel="stylesheet" crossorigin href="\.\/(assets\/[^"]+\.css)">/);
-if (!scriptTag || !cssTag) throw new Error('unexpected dist/index.html layout: script or stylesheet tag not found');
+if (!scriptTag || !cssTag) throw new Error('unexpected dist-public/index.html layout: script or stylesheet tag not found');
 
 let css = fs.readFileSync(path.join(dist, cssTag[1]), 'utf8');
 let fonts = 0;
@@ -42,6 +44,9 @@ html = html.replace(cssTag[0], () => `<style>${css}</style>`);
 html = html.replace(scriptTag[0], () => '');
 // The module must run after #game/#ui exist: inline it at the end of <body> (inline modules are deferred anyway).
 html = html.replace('</body>', () => `<script type="module">${js}</script>\n  </body>`);
+
+// The policy of the page knows its scripts by hash, and here there is one more.
+html = withPagePolicy(html.replace(/\s*<meta http-equiv="Content-Security-Policy"[^>]*>/, ''), (text) => createHash('sha256').update(text).digest('base64'));
 
 fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'index.html'), html);

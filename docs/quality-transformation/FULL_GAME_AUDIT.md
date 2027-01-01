@@ -744,7 +744,7 @@ O que preservar: simulação separada da apresentação, tipos estritos, 1.421 t
 - **Impacto no jogador:** Nenhum direto.
 - **Solução recomendada:** Limpar quando o arquivo for tocado.
 - **Critério de aceitação:** Nenhum código inalcançável; todo número com comando e data.
-- **Situação:** parcial. Nenhum código sem uso: o compilador acusa zero variáveis soltas e 13 sobras que ninguém chamava saíram em 01/01/2027. Os números velhos do tamanho do jogo foram corrigidos. Falta a política de segurança da versão web, que depende de onde ela for hospedada.
+- **Situação:** feito. Nenhum código sem uso: o compilador acusa zero variáveis soltas e 13 sobras que ninguém chamava saíram em 01/01/2027. Os números velhos do tamanho do jogo foram corrigidos. A versão web ganhou política de segurança dentro da página e um build público sem ferramentas de teste (`npm run build:public`).
 
 ## Falhas já conhecidas e registradas antes
 

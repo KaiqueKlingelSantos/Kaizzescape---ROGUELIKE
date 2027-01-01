@@ -5,6 +5,7 @@ e2e/artifacts/
 .DS_Store
 .vite/
 dist-single/
+dist-public/
 release/
 
 # Python bytecode from the Blender build scripts (art/blender)

@@ -2,6 +2,14 @@
 
 > Chronological record of what was built and **how it was verified**. Newest entry first.
 
+## 2027-01-01 — A copy of the progress, and a page that loads only its own files
+
+- **Settings → Gameplay:** save the progress as a file and bring one back (spec `PROGRESS_COPY_AND_PAGE_SAFETY.md`). A changed, foreign, newer or oversized file changes nothing and says why. This computer's settings stay.
+- "Erase all progress" now erases the copies set aside too. A run record keeps only known fields.
+- The built page carries its content policy, the same list the Windows shell uses. `npm run build:public` leaves the test tools out.
+- Portuguese: names of keys, rarity letters and decimal commas (KZS-016).
+- Verified by: 2 710 unit tests, bench 18/18 (35 MB), `e2e/copy.mjs` 13/13 with real files in two browsers, `uimatrix` 24 screens, the single file opened from disk. Not verified: bringing a copy into the Windows version.
+
 ## 2027-01-01 — Accessibility options, shorter pauses, the polish list (UX-8, CMB-3, AUD-5, ENG-2)
 
 - **Settings → Accessibility** gains text size, high contrast, casting with a tap, and sounds written down with their side (`docs/specs/ACCESSIBILITY_OPTIONS.md`). Every control there is announced with its row's name. Older profiles load with all of it off.

@@ -1,3 +1,4 @@
+import { downloadText } from '../ui/progressCopy';
 import { Playtest } from './playtest';
 import { GROUP_CODES, type DeviceInfo, type GroupCode } from './schema';
 import type { PlaytestKv } from './store';
@@ -62,11 +63,6 @@ export function createBrowserPlaytest(gameVersion: string, dev: boolean): Playte
 }
 
 /** Hands the player a file. */
-export function download(name: string, text: string, type = 'application/json'): void {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+export function download(name: string, text: string, type?: string): void {
+  downloadText(text, name, type);
 }

@@ -42,7 +42,7 @@ import { HeroLineupView } from '../render/heroLineup';
 import { GameRenderer } from '../render/renderer';
 import { StepBlend } from '../render/stepBlend';
 import { WorldView, type FeelSettings } from '../render/worldView';
-import { defaultProfile, freshProgress, SaveStore, type AutoQualityState, type KeyValueStore, type Profile } from '../save/save';
+import { defaultProfile, freshProgress, readCopy, SaveStore, withProgress, type AutoQualityState, type KeyValueStore, type Profile } from '../save/save';
 import { AutoQuality, type Place, type Verdict } from './autoQuality';
 import { activeRunPlan, RUN_PLAN, type FloorPlan } from '../data/runPlan';
 import { nextFloorWorld, worldForRun } from '../sim/floorFlow';
@@ -56,6 +56,7 @@ import { contentName, detectLanguage, formatNumber, setLanguage, t } from '../ui
 import { LoomScreen } from '../ui/loom';
 import { MapScreen } from '../ui/map';
 import { CharacterSelect, ChoiceScreen, loomPadHint, MainMenu, PauseScreen, ResultScreen, SettingsScreen, ShrineScreen } from '../ui/menus';
+import { downloadText, type ProgressCopy } from '../ui/progressCopy';
 import { PathScreen } from '../ui/path';
 import { echoQuote, EventScreen } from '../ui/events';
 import { FusionScreen } from '../ui/fusion';
@@ -139,7 +140,8 @@ class LocalStore implements KeyValueStore {
 /** The desktop shell around the page (`desktop/`), or null in a browser. */
 const desktop = desktopBridge();
 const params = new URLSearchParams(location.search);
-const DEBUG = import.meta.env.DEV || params.has('debug');
+/** The test tools. The public build leaves them out, whatever the address says (docs/specs/PROGRESS_COPY_AND_PAGE_SAFETY.md, rule 6). */
+const DEBUG = import.meta.env.DEV || (import.meta.env.MODE !== 'public' && params.has('debug'));
 /** Playtest recorder (docs/playtest/SPEC.md): only in `vite build --mode playtest`. A normal build drops the code. */
 const playtest = import.meta.env.MODE === 'playtest' ? createBrowserPlaytest(VERSION, DEBUG) : null;
 
@@ -342,8 +344,8 @@ class App implements UiContext {
       else if (this.saves.lastLoadSource === 'backup') window.setTimeout(() => this.hud.toast(t('toast.loadedBackup'), 'warn'), 500);
       if (playtest?.shouldAsk) openConsent(this.playtestUi!, groupFromUrl(location.search));
     };
-    const show = () => { if (openingPlays(this.profile, params.has('debug'))) this.playOpening(atMenu); else atMenu(); };
-    const begin = () => { if (needsWarning(this.saves.lastLoadSource, params.has('debug'))) this.warn(show); else show(); };
+    const show = () => { if (openingPlays(this.profile, DEBUG)) this.playOpening(atMenu); else atMenu(); };
+    const begin = () => { if (needsWarning(this.saves.lastLoadSource, DEBUG)) this.warn(show); else show(); };
     if (!desktop && onlyTouch(pointersAtHand())) {
       const notice: NoticeScreen = new NoticeScreen('touch', () => { this.stack.remove(notice); begin(); });
       this.stack.push(notice);
@@ -453,6 +455,7 @@ class App implements UiContext {
     document.documentElement.classList.toggle('high-contrast', s.highContrast);
     if (this.session) this.writeSounds(this.session);
     if (!this.input.rebinding) this.input.bindings = cloneBindings(s.bindings);
+    this.input.language = s.language;
     if (this.session) {
       this.session.view.applyFeel(this.feel());
       this.session.world.hitStopEnabled = s.hitStop;
@@ -774,6 +777,23 @@ class App implements UiContext {
     this.applySettings();
     this.goToMenu();
   }
+
+  /** Settings → Gameplay: the progress as a file. The desktop keeps its own files, so there it only takes one in. */
+  readonly progressCopy: ProgressCopy | null = playtest ? null : {
+    save: desktop ? null : () => {
+      this.saveProfile();
+      const text = this.saves.copy();
+      if (text) downloadText(text, `kaizzescape-${new Date().toISOString().slice(0, 10)}.json`);
+      return !!text;
+    },
+    read: readCopy,
+    bring: (from) => {
+      this.profile = withProgress(this.profile, from);
+      this.saveProfile();
+      this.applySettings();
+      this.goToMenu();
+    },
+  };
 
   // ---------------------------------------------------------------- sessions
   /** Where the menu backdrop frames the hero: in the free part of the screen on top (ART_BIBLE §10.1). */

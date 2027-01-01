@@ -7,7 +7,6 @@
 
 | ID | Sev | Area | Description | Notes / next step |
 |---|---|---|---|---|
-| KZS-016 | S4 | Localization | A few texts are still English in PT-BR: rarity letters on sigil chips, keyboard key names, the fatal error detail. Synergies, reactions and Constellation nodes were translated on 2026-12-22. | Translate the key names (`input.ts`) and the rarity letters (`widgets.ts`) |
 | KZS-017 | S4 | Platform | Rich presence strings are plain localized text, not Steam localization tokens. | Use Steam rich-presence tokens once `SteamPlatform` exists |
 | KZS-018 | S4 | Performance | The sim still allocates in combat: 1–3 minor GCs in 30 s of the 104-enemy stress (1–3 ms each); 27 MB sampled at the start, 17 MB once warm (50 and 37 before 2026-12-31). Gate "zero GC in combat" is not fully met. | Remaining: fractions boxed across many small calls (`canReach`, `think`, `updatePlayer`) and event payload objects. See `docs/quality-audit/TECNICA.md`. |
 | KZS-019 | S4 | Performance | The presentation layer (three.js scene updates, DOM HUD, damage numbers) has not been allocation- or GPU-profiled. | Needs real hardware + Chrome DevTools |
@@ -21,6 +20,8 @@
 
 | ID | Sev | Area | Description | Fix | Evidence |
 |---|---|---|---|---|---|
+| KZS-109 | S4 | Combat feel | Pauses of impact lasted up to a step longer than written (0.035 s held for 0.050). | The pause ends at the nearest step | `tests/game-details.test.ts`, "The pauses of impact" |
+| KZS-016 | S4 | Localization | Key names, rarity letters and decimal points were still English in PT-BR. | Key words per language (`input.ts`), the letter from the rarity's own name, one `decimal()` for every number with a fraction. The technical detail after a fatal error stays as the browser wrote it: it is for whoever helps the player | `tests/key-names.test.ts`; `uimatrix` in Portuguese at text 130 % |
 | KZS-106 | S4 | Performance | The start of a fight made about twice the garbage it did before the common enemies' rules (`bd648e8`). | A number born 0 is stored as an integer, and its first fraction makes V8 throw away every optimized function that reads the object. The rules had brought a dozen such fields, each turning at its own moment. Every shape now declares its fractions before the first fight (`src/core/fractions.ts`). Measured the way the game runs: 48 → 32 MB in 30 s (27 before the rules) | `tests/fractions.test.ts`; `npm run bench` fails above 40 MB |
 | KZS-108 | S4 | Visual | The hero fell and lay washed out in white until the defeat screen: the flash of a blow only ran down while they were alive, so the fatal one stopped at its peak. | The flash and the grace after a blow run down during the fall too | `tests/combat.test.ts` |
 | KZS-107 | S3 | Visual | Every hit put a boss's glowing core out for a tenth of a second (the body flash replaced its own light), so a held spell made it blink at the cast rate; an enemy glyph jumped to another angle when its fuse was lit. | Bosses show the blow where it fell, with no flash over the body; the glyph speeds up from its slow turn | `tests/struck.test.ts`, `tests/actor-shader.test.ts` |

@@ -3,6 +3,7 @@ import type { DesktopWindow } from '../platform/desktop';
 import type { Profile } from '../save/save';
 import type { WornGear } from '../sim/gearItems';
 import type { ScreenStack, UiSound } from './dom';
+import type { ProgressCopy } from './progressCopy';
 
 /** The hero as shown on an equipment screen. */
 export interface HeroPortrayal {
@@ -37,6 +38,8 @@ export interface UiContext {
   openCredits(): void;
   openSanctum(tab?: 'constellation' | 'collection' | 'achievements' | 'history'): void;
   resetProgress(): void;
+  /** Null in a playtest build. */
+  readonly progressCopy: ProgressCopy | null;
   /** Plays the opening again; null anywhere but at the menu. */
   readonly replayOpening: (() => void) | null;
   /** Playtest builds only: extra rows for Settings → Gameplay. */

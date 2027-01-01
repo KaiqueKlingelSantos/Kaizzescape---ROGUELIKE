@@ -1,7 +1,8 @@
 /**
  * The brush of the relic paintings, the biome key art and the Chronicles' plates. Offline only (dev pages and
  * `e2e/key-art.mjs`); none of it ships. All of it is
- * original code written for this project: noise, light and shapes, no texture and no third-party shader.
+ * written for this project: noise, light and shapes, no texture. Its one-line hash is a formula common in public tutorials
+ * (docs/compliance/INTELLECTUAL_PROPERTY_REGISTER.md, §4).
  *
  * Space: `p` is centered, y up, the frame's half-height is 1. Scenes add light to `col` (HDR), then `finish` tone-maps.
  */
